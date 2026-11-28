@@ -1,0 +1,214 @@
+'use strict';
+// Customer panel API (/api/me, Blueprint §6). Every query is scoped to req.customer.id.
+// No admin revenue, expenses, staff or business reports are ever exposed here.
+const express = require('express');
+const db = require('../db');
+const auth = require('../auth');
+const bookings = require('../bookings');
+const payments = require('../payments');
+const vouchers = require('../vouchers');
+const recurring = require('../recurring');
+const tournaments = require('../tournaments');
+const community = require('../community');
+const discounts = require('../discounts');
+const media = require('../media');
+const settings = require('../settings');
+const audit = require('../audit');
+const { fail, str, normEmail, int, asyncH } = require('../util');
+const { customerPublic } = require('./authRoutes');
+
+const router = express.Router();
+router.use(auth.requireCustomer);
+const raw = express.raw({ type: () => true, limit: '12mb' });
+
+const v = (b) => bookings.publicView(b);
+
+router.get('/overview', (req, res) => {
+  bookings.expireStale();
+  const id = req.customer.id;
+  const t = db.now();
+  const d = db.get();
+  res.json({
+    customer: customerPublic(req.customer),
+    upcoming: d.prepare(`SELECT * FROM bookings WHERE customer_id = ? AND booking_status = 'approved' AND start_at > ? ORDER BY start_at LIMIT 5`).all(id, t).map(v),
+    active: d.prepare(`SELECT * FROM bookings WHERE customer_id = ? AND booking_status = 'approved' AND start_at <= ? AND end_at > ? ORDER BY start_at`).all(id, t, t).map(v),
+    pending: d.prepare(`SELECT * FROM bookings WHERE customer_id = ? AND booking_status IN ('pending','on_hold') ORDER BY start_at LIMIT 5`).all(id).map(v),
+    pending_payment: d.prepare(`SELECT * FROM bookings WHERE customer_id = ? AND booking_status IN ('pending','on_hold','approved') AND due_amount > 0 AND recurring_id IS NULL ORDER BY start_at LIMIT 5`).all(id).map(v),
+    history: d.prepare(`SELECT * FROM bookings WHERE customer_id = ? AND (booking_status IN ('completed','cancelled','rejected','expired','no_show') OR end_at <= ?) ORDER BY start_at DESC LIMIT 5`).all(id, t).map(v),
+    vouchers: d.prepare(`SELECT v.voucher_no, b.* FROM vouchers v JOIN bookings b ON b.id = v.booking_id WHERE b.customer_id = ? ORDER BY v.id DESC LIMIT 3`).all(id)
+      .map((b) => ({ voucher_no: b.voucher_no, status: vouchers.effectiveStatus(vouchers.byBooking(b.id), b), booking: v(b) })),
+    due_total: d.prepare(`SELECT COALESCE(SUM(due_amount),0) s FROM bookings WHERE customer_id = ? AND booking_status IN ('pending','on_hold','approved') AND recurring_id IS NULL`).get(id).s,
+    loyalty: { enabled: !!settings.get('loyalty_enabled'), balance: discounts.balance(id) },
+    tournaments: d.prepare(`SELECT tt.id, tt.name AS team, tt.status, tt.payment_status, t.name_en, t.code, t.start_date, t.status AS tournament_status FROM tournament_teams tt JOIN tournaments t ON t.id = tt.tournament_id
+      WHERE tt.captain_customer_id = ? ORDER BY t.start_date DESC LIMIT 3`).all(id),
+    unread: d.prepare(`SELECT COUNT(*) c FROM notifications WHERE recipient_type = 'customer' AND recipient_id = ? AND read_at IS NULL`).get(id).c,
+    notifications: d.prepare(`SELECT id, title_en, title_bn, body_en, body_bn, link, read_at, created_at FROM notifications WHERE recipient_type = 'customer' AND recipient_id = ? ORDER BY id DESC LIMIT 4`).all(id),
+    stats: d.prepare(`SELECT COUNT(*) total, SUM(booking_status = 'completed') completed, COALESCE(SUM(paid_amount),0) spent FROM bookings WHERE customer_id = ?`).get(id),
+    recurring: d.prepare(`SELECT COUNT(*) n FROM recurring_bookings WHERE customer_id = ? AND status IN ('pending','approved')`).get(id).n,
+  });
+});
+
+router.get('/bookings', (req, res) => {
+  bookings.expireStale();
+  const tab = String(req.query.tab || 'upcoming');
+  const t = db.now();
+  const where = {
+    upcoming: `booking_status = 'approved' AND end_at > ${t}`,
+    pending: `booking_status IN ('pending','on_hold')`,
+    history: `(booking_status IN ('completed','cancelled','rejected','expired','no_show') OR (booking_status = 'approved' AND end_at <= ${t}))`,
+    all: '1=1',
+  }[tab];
+  if (!where) fail(400, 'bad_tab', 'Unknown list.');
+  const page = Math.max(1, int(req.query.page) || 1);
+  const rows = db.get().prepare(`SELECT * FROM bookings WHERE customer_id = ? AND ${where} ORDER BY start_at ${tab === 'history' || tab === 'all' ? 'DESC' : 'ASC'} LIMIT 21 OFFSET ?`).all(req.customer.id, (page - 1) * 20);
+  const rv = require('../reviews');
+  res.json({ bookings: rows.slice(0, 20).map((b) => {
+    const out = v(b);
+    const r = rv.byBooking(b.id);
+    out.review = r ? { rating: r.rating, comment: r.comment, status: r.status } : null;
+    out.can_review = !r && b.booking_status === 'completed';
+    return out;
+  }), has_more: rows.length > 20, page });
+});
+
+router.get('/payments', (req, res) => {
+  const rows = db.get().prepare(`SELECT p.*, COALESCE(b.reference, r.code, 'Team ' || tt.name) AS reference FROM payments p
+    LEFT JOIN bookings b ON b.id = p.booking_id LEFT JOIN recurring_bookings r ON r.id = p.recurring_id LEFT JOIN tournament_teams tt ON tt.id = p.team_id
+    WHERE b.customer_id = ? OR r.customer_id = ? OR tt.captain_customer_id = ? ORDER BY p.id DESC LIMIT 200`).all(req.customer.id, req.customer.id, req.customer.id);
+  const refunds = db.get().prepare(`SELECT rf.amount, rf.status, rf.reason, rf.created_at, b.reference FROM refunds rf JOIN bookings b ON b.id = rf.booking_id WHERE b.customer_id = ? ORDER BY rf.id DESC`).all(req.customer.id);
+  const due = db.get().prepare(`SELECT * FROM bookings WHERE customer_id = ? AND booking_status IN ('pending','on_hold','approved') AND due_amount > 0 AND recurring_id IS NULL ORDER BY start_at`).all(req.customer.id).map(v);
+  res.json({ payments: rows.map((p) => ({ reference: p.reference, ...payments.customerView(p) })), refunds, due });
+});
+
+router.get('/vouchers', (req, res) => {
+  const rows = db.get().prepare(`SELECT v.*, b.id AS bid FROM vouchers v JOIN bookings b ON b.id = v.booking_id WHERE b.customer_id = ? ORDER BY b.start_at DESC LIMIT 200`).all(req.customer.id);
+  res.json({ vouchers: rows.map((x) => { const b = bookings.byId(x.bid); return { voucher_no: x.voucher_no, status: vouchers.effectiveStatus(x, b), booking: v(b) }; }) });
+});
+
+router.get('/notifications', (req, res) => {
+  const rows = db.get().prepare(`SELECT id, event, title_en, title_bn, body_en, body_bn, link, channel, delivery_status, read_at, created_at
+    FROM notifications WHERE recipient_type = 'customer' AND recipient_id = ? ORDER BY id DESC LIMIT 200`).all(req.customer.id);
+  res.json({ notifications: rows });
+});
+router.post('/notifications/read', (req, res) => {
+  const id = int(req.body?.id);
+  if (id) db.get().prepare(`UPDATE notifications SET read_at = ? WHERE id = ? AND recipient_type = 'customer' AND recipient_id = ? AND read_at IS NULL`).run(db.now(), id, req.customer.id);
+  else db.get().prepare(`UPDATE notifications SET read_at = ? WHERE recipient_type = 'customer' AND recipient_id = ? AND read_at IS NULL`).run(db.now(), req.customer.id);
+  res.json({ ok: true });
+});
+
+router.post('/reviews', (req, res) => {
+  const r = require('../reviews').create(req.customer, req.body || {}, req.ip);
+  res.status(201).json({ review: { rating: r.rating, comment: r.comment, status: r.status } });
+});
+
+router.patch('/profile', (req, res) => {
+  const b = req.body || {};
+  const c = req.customer;
+  const next = { full_name: c.full_name, email: c.email, language: c.language };
+  if (b.full_name !== undefined) { const n = str(b.full_name, 80); if (n.length < 2) fail(400, 'validation', 'Enter your full name.', { fields: { full_name: 'Required.' } }); next.full_name = n; }
+  if (b.email !== undefined) { const e = normEmail(b.email); if (e === undefined) fail(400, 'validation', 'Invalid email.', { fields: { email: 'Invalid email.' } }); next.email = e; }
+  if (b.language !== undefined) next.language = b.language === 'bn' ? 'bn' : 'en';
+  if (next.email && next.email !== c.email && db.get().prepare('SELECT 1 FROM customers WHERE email = ? AND id <> ?').get(next.email, c.id)) fail(409, 'validation', 'That email is used by another account.', { fields: { email: 'Already used.' } });
+  db.get().prepare('UPDATE customers SET full_name = ?, email = ?, language = ?, email_verified_at = CASE WHEN ? IS NOT email THEN NULL ELSE email_verified_at END WHERE id = ?')
+    .run(next.full_name, next.email, next.language, next.email, c.id);
+  audit.log({ type: 'customer', id: c.id }, 'customer.profile_update', 'customer', c.id, { full_name: c.full_name, email: c.email, language: c.language }, next, null, req.ip);
+  res.json({ customer: customerPublic(db.get().prepare('SELECT * FROM customers WHERE id = ?').get(c.id)) });
+});
+
+/** Profile photo (optional, §7). Square-cropped WebP. */
+router.post('/profile/photo', raw, asyncH(async (req, res) => {
+  let crop = null; try { crop = req.headers['x-crop'] ? JSON.parse(req.headers['x-crop']) : null; } catch { crop = null; }
+  const out = await media.processImage(req.body, { crop, aspect: '1:1', maxWidth: 480, prefix: 'avatar' });
+  const src = `${out.base}-${out.sizes[out.sizes.length - 1]}.webp`;
+  db.get().prepare('UPDATE customers SET photo = ? WHERE id = ?').run(src, req.customer.id);
+  db.get().prepare('UPDATE player_profiles SET photo = ? WHERE customer_id = ?').run(src, req.customer.id);
+  res.json({ photo: src });
+}));
+router.delete('/profile/photo', (req, res) => {
+  db.get().prepare('UPDATE customers SET photo = NULL WHERE id = ?').run(req.customer.id);
+  res.json({ ok: true });
+});
+
+router.get('/summary', (req, res) => {
+  const r = db.get().prepare(`SELECT COUNT(*) total,
+      SUM(booking_status = 'completed') completed, SUM(booking_status = 'cancelled') cancelled,
+      COALESCE(SUM(paid_amount),0) spent, COALESCE(SUM(CASE WHEN booking_status IN ('pending','on_hold','approved') THEN due_amount END),0) due
+    FROM bookings WHERE customer_id = ?`).get(req.customer.id);
+  res.json(r);
+});
+
+// ---------------------------------------------------------------- recurring (§10)
+router.get('/recurring', (req, res) => {
+  res.json({ series: db.get().prepare('SELECT * FROM recurring_bookings WHERE customer_id = ? ORDER BY id DESC').all(req.customer.id).map((s) => recurring.view(s)),
+    min_advance_slots: settings.get('recurring_min_advance_slots'), enabled: !!settings.get('recurring_enabled') });
+});
+router.get('/recurring/:code', (req, res) => {
+  const s = recurring.byCode(req.params.code);
+  if (!s || s.customer_id !== req.customer.id) fail(404, 'not_found', 'Not found.');
+  res.json({ series: recurring.view(s), payments: payments.forPayable('recurring', s.id).map(payments.customerView), payment_methods: payments.publicMethods() });
+});
+router.post('/recurring', rlRecurring(), (req, res) => {
+  const s = recurring.create(req.body || {}, { customerId: req.customer.id, actor: { type: 'customer', id: req.customer.id }, ip: req.ip });
+  res.status(201).json({ series: recurring.view(s) });
+});
+router.post('/recurring/:code/payments', (req, res) => {
+  const s = recurring.byCode(req.params.code);
+  if (!s || s.customer_id !== req.customer.id) fail(404, 'not_found', 'Not found.');
+  const p = payments.submitFor('recurring', s.id, req.body || {}, { actor: { type: 'customer', id: req.customer.id }, source: 'customer', ip: req.ip });
+  res.status(201).json({ payment: payments.customerView(p), series: recurring.view(recurring.byId(s.id)) });
+});
+router.post('/recurring/:code/cancel', (req, res) => {
+  const s = recurring.byCode(req.params.code);
+  if (!s || s.customer_id !== req.customer.id) fail(404, 'not_found', 'Not found.');
+  res.json({ results: recurring.cancelByCustomer(s.id, req.customer.id, str(req.body?.reason, 200), req.ip), series: recurring.view(recurring.byId(s.id)) });
+});
+router.post('/recurring/:code/change', (req, res) => {
+  const s = recurring.byCode(req.params.code);
+  if (!s || s.customer_id !== req.customer.id) fail(404, 'not_found', 'Not found.');
+  res.json({ series: recurring.view(recurring.requestChange(s.id, req.customer.id, req.body?.request)) });
+});
+function rlRecurring() { return require('../ratelimit').perIp('recurring_create', 10, 3600); }
+
+// ---------------------------------------------------------------- player profile & community (§15)
+router.get('/player', (req, res) => res.json({ profile: community.profile(req.customer.id), levels: community.EXPERIENCE }));
+router.put('/player', (req, res) => res.json({ profile: community.saveProfile(req.customer, req.body || {}) }));
+router.get('/community', (req, res) => res.json({
+  mine: db.get().prepare('SELECT * FROM player_requests WHERE customer_id = ? ORDER BY id DESC').all(req.customer.id).map((r) => community.requestView(r, req.customer.id)),
+  joined: db.get().prepare(`SELECT r.* FROM player_requests r JOIN player_request_members m ON m.request_id = r.id WHERE m.customer_id = ? AND m.status = 'joined' ORDER BY r.play_date`).all(req.customer.id).map((r) => community.requestView(r, req.customer.id)),
+  ratings_enabled: !!settings.get('player_ratings_enabled'),
+}));
+router.post('/community', (req, res) => res.status(201).json({ request: community.createRequest(req.customer, req.body || {}) }));
+router.post('/community/:id/join', (req, res) => res.json({ request: community.join(req.customer, int(req.params.id), req.body?.message) }));
+router.post('/community/:id/leave', (req, res) => res.json({ request: community.leave(req.customer, int(req.params.id)) }));
+router.post('/community/:id/close', (req, res) => { community.closeOwn(req.customer, int(req.params.id)); res.json({ ok: true }); });
+router.post('/community/rate', (req, res) => res.json({ rating: community.rate(req.customer, req.body || {}) }));
+
+// ---------------------------------------------------------------- tournaments (§16)
+router.get('/tournaments', (req, res) => res.json({
+  teams: db.get().prepare(`SELECT tt.*, t.name_en, t.code, t.start_date, t.end_date, t.status AS tournament_status, t.sport, (SELECT COUNT(*) FROM tournament_players p WHERE p.team_id = tt.id) AS players
+    FROM tournament_teams tt JOIN tournaments t ON t.id = tt.tournament_id WHERE tt.captain_customer_id = ? ORDER BY t.start_date DESC`).all(req.customer.id),
+  open: tournaments.list().filter((t) => t.status === 'registration'),
+  payment_methods: payments.publicMethods(),
+}));
+router.post('/tournaments/:code/register', require('../ratelimit').perIp('team_register', 10, 3600), (req, res) => {
+  const t = tournaments.byCode(req.params.code);
+  if (!t) fail(404, 'not_found', 'Tournament not found.');
+  res.status(201).json({ team: tournaments.registerTeam(t.id, req.body || {}, { customer: req.customer, ip: req.ip }) });
+});
+router.post('/tournaments/teams/:id/payments', (req, res) => {
+  const tm = tournaments.teamById(int(req.params.id));
+  if (!tm || tm.captain_customer_id !== req.customer.id) fail(404, 'not_found', 'Team not found.');
+  const p = payments.submitFor('team', tm.id, req.body || {}, { actor: { type: 'customer', id: req.customer.id }, source: 'customer', ip: req.ip });
+  res.status(201).json({ payment: payments.customerView(p), team: tournaments.teamById(tm.id) });
+});
+
+// ---------------------------------------------------------------- loyalty (§17)
+router.get('/loyalty', (req, res) => {
+  const s = settings.getAll();
+  res.json({ enabled: !!s.loyalty_enabled, balance: discounts.balance(req.customer.id), history: discounts.loyaltyHistory(req.customer.id),
+    policy: { per_100: s.loyalty_points_per_100, point_value: s.loyalty_point_value, min_redeem: s.loyalty_min_redeem, max_percent: s.loyalty_max_redeem_percent, expiry_days: s.loyalty_expiry_days },
+    rewards: db.get().prepare('SELECT id, name_en, name_bn, points_cost, reward_type, value FROM loyalty_rewards WHERE active = 1 ORDER BY points_cost').all() });
+});
+
+module.exports = router;

@@ -1,0 +1,16 @@
+# dependencies
+node_modules/
+# secrets and local data — never commit
+.env
+data/
+backups/
+logs/
+storage/uploads/*
+!storage/uploads/.gitkeep
+public/images/uploads/
+# build output (zips are attached to releases instead)
+dist/
+# OS / editor
+.DS_Store
+Thumbs.db
+*.log

@@ -1,0 +1,61 @@
+'use strict';
+// Admin: Additional Items (§18) — categories, products, inventory, suppliers, purchases, POS, sales, shifts.
+const express = require('express');
+const auth = require('../auth');
+const shop = require('../shop');
+const media = require('../media');
+const voucherView = require('../voucherView');
+const { fail, str, int, asyncH } = require('../util');
+
+const router = express.Router();
+const P = auth.requirePerm;
+const raw = express.raw({ type: () => true, limit: '16mb' });
+
+router.get('/items/categories', P('products.view'), (req, res) => res.json({ categories: shop.categories({ all: true }) }));
+router.post('/items/categories', P('products.edit'), (req, res) => res.status(201).json({ category: shop.saveCategory(null, req.body || {}, req.staff, req.ip) }));
+router.patch('/items/categories/:id', P('products.edit'), (req, res) => res.json({ category: shop.saveCategory(int(req.params.id), req.body || {}, req.staff, req.ip) }));
+router.delete('/items/categories/:id', P('products.edit'), (req, res) => { shop.deleteCategory(int(req.params.id), req.staff, req.ip); res.json({ ok: true }); });
+
+router.get('/items/products', P('products.view'), (req, res) => res.json({ products: shop.listProducts(req.query) }));
+router.post('/items/products', P('products.edit'), (req, res) => res.status(201).json({ product: shop.saveProduct(null, req.body || {}, req.staff, req.ip) }));
+router.patch('/items/products/:id', P('products.edit'), (req, res) => res.json({ product: shop.saveProduct(int(req.params.id), req.body || {}, req.staff, req.ip) }));
+router.delete('/items/products/:id', P('products.edit'), (req, res) => { shop.deleteProduct(int(req.params.id), req.staff, req.ip); res.json({ ok: true }); });
+/** Product image: raw image body, optional crop in headers. Stored as WebP sizes under /images/uploads. */
+router.post('/items/products/:id/image', P('products.edit'), raw, asyncH(async (req, res) => {
+  const p = shop.product(int(req.params.id));
+  if (!p) fail(404, 'not_found', 'Product not found.');
+  let crop = null; try { crop = req.headers['x-crop'] ? JSON.parse(req.headers['x-crop']) : null; } catch { crop = null; }
+  const out = await media.processImage(req.body, { crop, aspect: '1:1', maxWidth: 960, prefix: 'product' });
+  const src = `${out.base}-${out.sizes[out.sizes.length - 1]}.webp`;
+  shop.saveProduct(p.id, { ...p, image: src, track_stock: p.track_stock, featured: p.featured }, req.staff, req.ip);
+  res.json({ image: src });
+}));
+
+router.get('/items/inventory', P('products.view'), (req, res) => res.json({ products: shop.listProducts({ status: req.query.status || '' }), movements: shop.movements(int(req.query.product_id) || null, 300) }));
+router.post('/items/inventory/adjust', P('inventory.manage'), (req, res) => res.json({ product: shop.adjust(req.body || {}, req.staff, req.ip) }));
+
+router.get('/items/suppliers', P('products.view'), (req, res) => res.json({ suppliers: shop.suppliers() }));
+router.post('/items/suppliers', P('purchases.manage'), (req, res) => res.status(201).json({ id: shop.saveSupplier(null, req.body || {}, req.staff, req.ip) }));
+router.patch('/items/suppliers/:id', P('purchases.manage'), (req, res) => res.json({ id: shop.saveSupplier(int(req.params.id), req.body || {}, req.staff, req.ip) }));
+router.get('/items/purchases', P('products.view'), (req, res) => res.json({ purchases: shop.purchases(req.query) }));
+router.get('/items/purchases/:id', P('products.view'), (req, res) => { const p = shop.purchase(int(req.params.id)); if (!p) fail(404, 'not_found', 'Purchase not found.'); res.json({ purchase: p }); });
+router.post('/items/purchases', P('purchases.manage'), (req, res) => res.status(201).json({ purchase: shop.createPurchase(req.body || {}, req.staff, req.ip) }));
+router.post('/items/purchases/:id/pay', P('purchases.manage'), (req, res) => res.json({ purchase: shop.payPurchase(int(req.params.id), req.body?.amount, req.staff, req.ip) }));
+
+// POS
+router.get('/pos', P('pos.sell'), (req, res) => res.json({
+  products: shop.listProducts({}).filter((p) => p.status !== 'hidden'), categories: shop.categories(), shift: shop.currentShift(req.staff.id),
+  methods: require('../payments').methods().map((m) => ({ code: m.code, name_en: m.name_en })),
+}));
+router.post('/pos/sell', P('pos.sell'), (req, res) => res.status(201).json({ sale: shop.sell(req.body || {}, req.staff, req.ip) }));
+router.post('/pos/shift/open', P('pos.sell'), (req, res) => res.status(201).json({ shift: shop.openShift(req.staff, req.body?.opening_cash, req.ip) }));
+router.post('/pos/shift/close', P('pos.sell'), (req, res) => res.json({ shift: shop.closeShift(req.staff, req.body || {}, { canAll: auth.can(req, 'shifts.view_all'), ip: req.ip }) }));
+router.get('/pos/shifts', P('pos.sell'), (req, res) => res.json({ shifts: shop.shifts({ staffId: auth.can(req, 'shifts.view_all') ? null : req.staff.id }) }));
+
+// Sales
+router.get('/items/sales', P('sales.view'), (req, res) => res.json({ sales: shop.sales({ from: req.query.from, to: req.query.to, status: str(req.query.status, 10), staffId: int(req.query.staff_id) || null }) }));
+router.get('/items/sales/:id', P('sales.view'), (req, res) => { const s = shop.sale(int(req.params.id)); if (!s) fail(404, 'not_found', 'Sale not found.'); res.json({ sale: s }); });
+router.get('/items/sales/:id/invoice', P('sales.view'), (req, res) => { const s = shop.sale(int(req.params.id)); if (!s) fail(404, 'not_found', 'Sale not found.'); voucherView.invoicePdf(res, s); });
+router.post('/items/sales/:id/void', P('sales.void'), (req, res) => res.json({ sale: shop.voidSale(int(req.params.id), req.body?.reason, req.staff, req.ip) }));
+
+module.exports = router;

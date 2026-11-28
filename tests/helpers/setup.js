@@ -1,0 +1,106 @@
+'use strict';
+// Shared test harness: fresh temp database, real HTTP server, cookie-jar clients with CSRF.
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nx7-test-'));
+process.env.NX7_ENV_FILE = path.join(dir, 'none.env');
+process.env.DB_PATH = path.join(dir, 'test.db');
+process.env.BACKUP_DIR = path.join(dir, 'backups');
+process.env.SESSION_SECRET = 'test-secret-'.padEnd(64, 'x');
+process.env.NODE_ENV = 'test';
+process.env.SMS_WEBHOOK_TOKEN = 'test-webhook-token-'.padEnd(48, 'z');
+
+const db = require('../../src/db');
+require('../../scripts/migrate')({ quiet: true });
+const { createApp } = require('../../server');
+const auth = require('../../src/auth');
+const time = require('../../src/time');
+
+let server, base;
+async function start() {
+  if (server) return base;
+  server = createApp().listen(0, '127.0.0.1');
+  await new Promise((r) => server.once('listening', r));
+  base = `http://127.0.0.1:${server.address().port}`;
+  return base;
+}
+function stop() { if (server) server.close(); server = null; }
+
+class Client {
+  constructor() { this.jar = {}; }
+  cookieHeader() { return Object.entries(this.jar).map(([k, v]) => `${k}=${v}`).join('; '); }
+  store(res) {
+    for (const c of res.headers.getSetCookie?.() || []) {
+      const [kv] = c.split(';');
+      const i = kv.indexOf('=');
+      const k = kv.slice(0, i), v = kv.slice(i + 1);
+      if (/Max-Age=0/.test(c)) delete this.jar[k]; else this.jar[k] = v;
+    }
+  }
+  async req(method, url, body) {
+    if (!this.jar.nx7_csrf && method !== 'GET') await this.req('GET', '/api/csrf');
+    const headers = { cookie: this.cookieHeader() };
+    if (body !== undefined) headers['content-type'] = 'application/json';
+    if (this.jar.nx7_csrf) headers['x-csrf-token'] = decodeURIComponent(this.jar.nx7_csrf);
+    const res = await fetch(base + url, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), redirect: 'manual' });
+    this.store(res);
+    const ct = res.headers.get('content-type') || '';
+    const data = ct.includes('json') ? await res.json() : await res.text();
+    return { status: res.status, data, headers: res.headers };
+  }
+  get(u) { return this.req('GET', u); }
+  post(u, b = {}) { return this.req('POST', u, b); }
+  patch(u, b = {}) { return this.req('PATCH', u, b); }
+  put(u, b = {}) { return this.req('PUT', u, b); }
+}
+
+let custN = 0;
+async function newCustomer() {
+  // The register limiter is real (10/hour per IP); the tests create many accounts from one IP, so clear it here.
+  db.get().prepare(`DELETE FROM rate_limits WHERE bucket LIKE 'register:%' OR bucket LIKE 'booking_create:%'`).run();
+  const c = new Client();
+  custN++;
+  const mobile = '0171' + String(1000000 + custN).slice(-7);
+  const r = await c.post('/api/auth/register', { full_name: `Sample Customer ${custN}`, mobile, password: 'sample-pass-123', confirm_password: 'sample-pass-123', terms: true });
+  if (r.status !== 201) throw new Error('register failed ' + JSON.stringify(r.data));
+  c.mobile = mobile;
+  return c;
+}
+
+const ROLE_ALIAS = { staff: 'booking_staff' }; // v1 name -> v2 role
+async function newStaff(role, username = `${role}_${Math.random().toString(36).slice(2, 7)}`) {
+  role = ROLE_ALIAS[role] || role;
+  const hash = await auth.hashPassword('staff-password-123');
+  db.get().prepare(`INSERT INTO staff(full_name, username, password_hash, role, status, created_at) VALUES (?, ?, ?, ?, 'active', ?)`).run(`Sample ${role}`, username, hash, role, db.now());
+  const c = new Client();
+  await c.get(require('../../src/adminGate').adminPath() + '/'); // the hidden admin entrance sets the gate cookie
+  const r = await c.post('/api/admin/auth/login', { username, password: 'staff-password-123' });
+  if (r.status !== 200) throw new Error('staff login failed ' + JSON.stringify(r.data));
+  return c;
+}
+
+/**
+ * A guest browser with a verified mobile (human check -> OTP -> verify). In tests the site is not live and OTP test mode
+ * is on, so the server returns the code in the response (it never does after go-live).
+ */
+async function newGuest(mobile, name = 'Sample Guest') {
+  db.get().prepare(`DELETE FROM rate_limits WHERE bucket LIKE 'guest_%' OR bucket LIKE 'otp%' OR bucket LIKE 'booking_create:%'`).run();
+  db.get().prepare('DELETE FROM otp_codes WHERE target = ?').run(mobile);
+  const c = new Client();
+  const hc = await c.get('/api/auth/human-check');
+  const answer = hc.data.question.split('+').reduce((a, x) => a + Number(x), 0);
+  const s = await c.post('/api/auth/guest/start', { name, mobile, human_token: hc.data.token, human_answer: answer });
+  if (s.status !== 200 || !s.data.test_code) throw new Error('guest start failed ' + JSON.stringify(s.data));
+  const v = await c.post('/api/auth/guest/verify', { name, mobile, code: s.data.test_code });
+  if (v.status !== 200) throw new Error('guest verify failed ' + JSON.stringify(v.data));
+  c.mobile = mobile;
+  return c;
+}
+
+/** A date N days ahead (Asia/Dhaka). */
+const day = (n = 1) => time.addDays(time.today(), n);
+const H = (h) => h * 60;
+
+module.exports = { dir, db, start, stop, Client, newCustomer, newStaff, newGuest, day, H, time };

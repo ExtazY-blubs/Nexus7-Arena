@@ -1,0 +1,92 @@
+/* Booking detail (owner or OTP-verified guest): status timeline, 15-minute hold countdown, advance payment by
+   TrxID (always "pending verification" until staff/SMS match verify it), payments, refunds, cancel (72-hour rule), voucher. */
+(async function () {
+  'use strict';
+  const { t, h, $, $$, api, svg, money, pick, actIcon, fmtDateTime, digits, qs, badge, toast, confetti } = NX7;
+  const ref = qs('ref') || '';
+  const main = $('#main');
+  main.innerHTML = `<section class="band tight"><div class="wrap mid" id="box">${NX7.skeleton(2)}</div></section>`;
+  const r = await NX7.shell({ active: '/book.html' });
+  let tick = null;
+  async function load() {
+    let d;
+    try { d = await api.get('/api/bookings/' + encodeURIComponent(ref)); }
+    catch (e) {
+      $('#box').innerHTML = e.status === 404 ? NX7.emptyState({ icon: 'search', title: t('booking_not_found'), text: t('booking_not_found_d'), action: `<div class="row" style="justify-content:center"><a class="btn btn-primary" href="/track.html?ref=${encodeURIComponent(ref)}">${h(t('track_guest'))}</a><a class="btn btn-glass" href="/login.html?next=${encodeURIComponent(location.pathname + location.search)}">${h(t('login'))}</a></div>` }) : '';
+      if (e.status !== 404) NX7.errorState($('#box'), e, load);
+      return;
+    }
+    paint(d);
+  }
+  function paint(d) {
+    const b = d.booking, ds = b.display_status;
+    const isNew = qs('new') === '1';
+    const stages = [['created', true], ['payment', ['pending_verification', 'pending_approval', 'approved', 'completed'].includes(ds) || b.paid > 0], ['verified', b.paid > 0 || b.payment_status === 'covered_by_series'], ['approved', ['approved', 'completed'].includes(b.booking_status)], ['voucher', !!b.voucher]];
+    const methods = d.payment_methods.filter((m) => m.available && m.code !== 'cash');
+    const pend = d.payments.filter((p) => p.status === 'pending_verification').reduce((a, p) => a + p.amount, 0);
+    const open = b.total - b.paid - pend;
+    const canPay = ['pending', 'on_hold', 'approved'].includes(b.booking_status) && !b.recurring_code && open > 0;
+    $('#box').innerHTML = `${isNew ? `<div class="success"><svg class="check-anim" viewBox="0 0 96 96" aria-hidden="true"><circle cx="48" cy="48" r="40"/><path d="M30 50l12 12 24-26"/></svg><h1 style="font-size:var(--fs-h2)">${h(t('booking_created'))}</h1><p class="lead">${h(t('booking_created_d', { n: digits(r.info?.settings?.pending_hold_minutes || 15) }))}</p></div>` : ''}
+      <div class="card stack"><div class="row between"><div class="row nowrap"><span class="ico-circle">${actIcon(b.activity)}</span><div><h1 style="font-size:var(--fs-h3);margin:0">${h(pick(b, 'activity_name'))}</h1><div class="muted small num">${h(b.reference)} ${NX7.sampleTag(b.is_sample)}</div></div></div>
+        <div class="row">${badge(ds)} ${badge(b.payment_status)}</div></div>
+        ${b.hold_expires_at ? `<div class="note warn"><svg class="ring" viewBox="0 0 44 44" aria-hidden="true"><circle class="bg" cx="22" cy="22" r="18"/><circle class="fg" cx="22" cy="22" r="18" stroke-dasharray="113" id="ringFg"/></svg><div><b class="timer" id="timer"></b><div>${h(t('hold_explain'))}</div></div></div>` : ''}
+        ${b.status_reason && ['rejected', 'cancelled', 'on_hold', 'no_show'].includes(b.booking_status) ? `<p class="note bad">${svg('info')} ${h(b.status_reason)}</p>` : ''}
+        <ol class="steps" aria-label="${h(t('progress'))}">${stages.map(([k, done], i) => `<li class="${done ? 'done' : (stages.findIndex((x) => !x[1]) === i ? 'on' : '')}">${h(t('stage_' + k))}</li>`).join('')}</ol>
+        <dl class="kv"><dt>${h(t('date'))}</dt><dd>${h(b.date_label)}</dd><dt>${h(t('time'))}</dt><dd class="num">${h(b.time_label)}</dd><dt>${h(t('resource'))}</dt><dd>${h(b.units.map((u) => pick(u, 'name')).join(', ') || b.unit_labels)}</dd>
+          ${b.quantity > 1 ? `<dt>${h(t('swimmers'))}</dt><dd>${h(digits(b.quantity))}</dd>` : ''}${b.recurring_code ? `<dt>${h(t('recurring_booking'))}</dt><dd><a href="/account/#/recurring/${h(b.recurring_code)}">${h(b.recurring_code)}</a></dd>` : ''}</dl>
+        <div class="divider"></div>
+        ${b.segments.map((g) => `<div class="sum-row"><span>${h(t('seg_' + g.label))} ${h(g.from)}–${h(g.to)}</span><span class="num">${money(g.amount)}</span></div>`).join('')}
+        ${(b.discount_lines || []).map((l) => `<div class="sum-row" style="color:var(--ok)"><span>${h(l.name)}</span><span class="num">−${money(l.amount)}</span></div>`).join('')}
+        <div class="sum-row total"><span>${h(t('total'))}</span><b class="num">${money(b.total)}</b></div>
+        <div class="grid g3"><div class="kpi card solid"><span class="k-lbl">${h(t('advance_required'))}</span><span class="k-val">${money(b.advance)}</span></div><div class="kpi card solid"><span class="k-lbl">${h(t('paid_verified'))}</span><span class="k-val">${money(b.paid)}</span></div><div class="kpi card solid"><span class="k-lbl">${h(t('due'))}</span><span class="k-val">${money(b.due)}</span></div></div>
+        <div class="row">${b.voucher && b.voucher.status === 'approved' ? `<a class="btn btn-primary" href="/voucher.html?ref=${encodeURIComponent(b.reference)}">${svg('ticket')} ${h(t('view_voucher'))}</a>` : ''}
+          ${b.can_cancel ? `<button class="btn btn-danger" type="button" id="cancelBtn">${svg('ban')} ${h(t('cancel_booking'))}</button>` : ''}<a class="btn btn-glass" href="${r.me.customer ? '/account/#/bookings' : '/track.html'}">${h(t('back'))}</a></div></div>
+      ${canPay ? `<div class="card stack" id="payCard"><h2 style="font-size:var(--fs-h3)">${svg('wallet')} ${h(t('pay_advance'))}</h2><p class="muted">${h(t('pay_how'))}</p>
+        ${methods.length ? `<div class="seg" id="mSeg" role="radiogroup">${methods.map((m, i) => `<button type="button" aria-pressed="${i === 0}" data-m="${m.code}">${h(pick(m, 'name'))}</button>`).join('')}</div><div id="mInfo"></div>
+        <form id="payForm" class="form-grid" novalidate><input type="hidden" name="method"><div class="field"><label for="amt">${h(t('amount_sent'))}</label><input id="amt" name="amount" type="number" inputmode="numeric" min="1" value="${Math.min(open, Math.max(0, b.advance - b.paid - pend)) || open}"><span class="hint">${h(t('advance_hint', { a: money(Math.max(0, b.advance - b.paid - pend)), f: money(open) }))}</span></div>
+          <div class="field"><label for="trx">${h(t('trx_id'))}</label><input id="trx" name="trx_id" class="input" autocomplete="off" style="text-transform:uppercase" required></div>
+          <div class="field"><label for="snd">${h(t('sender_number'))}</label><input id="snd" name="sender_number" class="input" inputmode="tel" placeholder="01XXXXXXXXX"></div>
+          <div class="full"><p class="note">${svg('shield')} ${h(t('trx_note'))}</p><button class="btn btn-primary btn-lg" type="submit">${svg('check')} ${h(t('submit_payment'))}</button><p class="form-err" hidden></p></div></form>`
+          : `<p class="note warn">${svg('info')} ${h(t('no_online_methods'))}</p>`}</div>` : ''}
+      ${d.payments.length ? `<div class="card"><h2 style="font-size:var(--fs-h3)">${h(t('payments'))}</h2><div class="table-wrap"><table class="table cards"><thead><tr><th>${h(t('method'))}</th><th>${h(t('amount'))}</th><th>TrxID</th><th>${h(t('status'))}</th><th>${h(t('receipt'))}</th></tr></thead><tbody>
+        ${d.payments.map((p) => `<tr><td data-label="${h(t('method'))}">${h(p.method)}</td><td data-label="${h(t('amount'))}" class="num">${money(p.amount)}</td><td data-label="TrxID" class="num">${h(p.trx_id || '—')}</td><td data-label="${h(t('status'))}">${badge(p.status)}${p.reason ? `<div class="small muted">${h(p.reason)}</div>` : ''}</td><td data-label="${h(t('receipt'))}" class="num">${h(p.receipt_no || '—')}</td></tr>`).join('')}</tbody></table></div></div>` : ''}
+      ${d.refunds.length ? `<div class="card"><h2 style="font-size:var(--fs-h3)">${h(t('refunds'))}</h2>${d.refunds.map((x) => `<div class="sum-row"><span>${badge(x.status)} ${h(x.reason)}</span><b class="num">${money(x.amount)}</b></div>`).join('')}</div>` : ''}`;
+    if (isNew) { confetti(); history.replaceState(null, '', location.pathname + '?ref=' + encodeURIComponent(ref)); }
+    // hold countdown
+    clearInterval(tick);
+    if (b.hold_expires_at) {
+      const total = (r.info?.settings?.pending_hold_minutes || 15) * 60;
+      const upd = () => {
+        const left = b.hold_expires_at - Math.floor(Date.now() / 1000);
+        if (left <= 0) { clearInterval(tick); $('#timer').textContent = t('hold_expired'); setTimeout(load, 3000); return; }
+        $('#timer').textContent = t('hold_left', { t: digits(`${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`) });
+        $('#ringFg').style.strokeDashoffset = String(113 * (1 - left / total));
+      };
+      upd(); tick = setInterval(upd, 1000);
+    }
+    // payment form
+    if (canPay && methods.length) {
+      const setM = (code) => {
+        const m = methods.find((x) => x.code === code);
+        $$('#mSeg button').forEach((bt) => bt.setAttribute('aria-pressed', String(bt.dataset.m === code)));
+        $('#payForm [name="method"]').value = code;
+        $('#mInfo').innerHTML = `<div class="card solid pad-sm row between"><div><div class="label">${h(t('send_to'))}</div><b class="num" style="font-size:1.4rem">${h(m.receiving_number)}</b>${m.account_name ? `<div class="small muted">${h(m.account_name)}</div>` : ''}</div><button class="btn btn-sm btn-glass" type="button" id="copyNum">${svg('copy')} ${h(t('copy'))}</button></div><p class="small muted" style="margin-top:8px">${h(pick(m, 'instructions'))}</p>`;
+        $('#copyNum').addEventListener('click', () => navigator.clipboard?.writeText(m.receiving_number).then(() => toast(t('copied'))));
+        $('#snd').closest('.field').hidden = code === 'bank';
+      };
+      $('#mSeg').addEventListener('click', (e) => { const bt = e.target.closest('[data-m]'); if (bt) setM(bt.dataset.m); });
+      setM(methods[0].code);
+      NX7.bindForm($('#payForm'), async (f) => {
+        await api.post(`/api/bookings/${encodeURIComponent(ref)}/payments`, { ...f, amount: +f.amount });
+        toast(t('payment_submitted')); await load();
+      });
+    }
+    $('#cancelBtn')?.addEventListener('click', async () => {
+      const eligible = b.refund_eligible_if_cancelled && b.paid > 0;
+      const reason = await NX7.askReason(t('cancel_booking'), { text: b.paid > 0 ? (eligible ? t('cancel_refund_yes', { h: digits(d.cancellation_policy.hours) }) : t('cancel_refund_no', { h: digits(d.cancellation_policy.hours) })) : t('cancel_nothing_paid'), okLabel: t('cancel_booking'), cls: 'btn-danger', optional: true });
+      if (reason == null) return;
+      try { const out = await api.post(`/api/bookings/${encodeURIComponent(ref)}/cancel`, { reason }); toast(out.refund_requested ? t('cancelled_refund_requested') : t('cancelled')); load(); } catch (e) { toast(e.message, 'err'); }
+    });
+  }
+  load();
+})();

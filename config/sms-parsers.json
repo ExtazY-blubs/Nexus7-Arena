@@ -1,0 +1,42 @@
+{
+  "_README": [
+    "SMS parsing patterns, one block per provider. Edit this file to match the real messages your business phone receives; no code change is needed.",
+    "STATUS: PLACEHOLDER. These patterns were NOT built from real bKash/Nagad/Rocket messages. They are generic guesses so the pipeline can be tested.",
+    "Send real sample messages (with private numbers blurred) and set verified_with_real_samples to true per provider once they parse correctly.",
+    "Use Admin > SMS Inbox > Settings > 'Test a message' to check a message against these patterns without storing it.",
+    "All regexes are case-insensitive. Each must have exactly one capture group. 'incoming' must match for a message to count as money received.",
+    "time_formats: tokens DD MM YYYY YY HH hh mm A (A = AM/PM). Times are read as Asia/Dhaka. If no time is found, the forwarder's or server's time is used."
+  ],
+  "providers": {
+    "bkash": {
+      "senders": ["bKash"],
+      "verified_with_real_samples": false,
+      "incoming": "(received|cash\\s*in)",
+      "trx_id": "Tr[xa]n?s?ID\\s*[:#]?\\s*([A-Z0-9]{8,12})",
+      "amount": "Tk\\.?\\s*([0-9][0-9,]*(?:\\.[0-9]{1,2})?)",
+      "sender_number": "from\\s+(?:\\+?88)?(01[3-9][0-9]{8})",
+      "time": "(\\d{2}[/-]\\d{2}[/-]\\d{4}\\s+\\d{1,2}:\\d{2}(?:\\s*[AP]M)?)",
+      "time_formats": ["DD/MM/YYYY HH:mm", "DD-MM-YYYY HH:mm", "DD/MM/YYYY hh:mm A"]
+    },
+    "nagad": {
+      "senders": ["NAGAD"],
+      "verified_with_real_samples": false,
+      "incoming": "(received|cash\\s*in)",
+      "trx_id": "Tx[nr]?\\s*ID\\s*[:#]?\\s*([A-Z0-9]{8,12})",
+      "amount": "(?:Tk|BDT)\\.?\\s*([0-9][0-9,]*(?:\\.[0-9]{1,2})?)",
+      "sender_number": "(?:from|sender)\\s*:?\\s*(?:\\+?88)?(01[3-9][0-9]{8})",
+      "time": "(\\d{2}[/-]\\d{2}[/-]\\d{4}\\s+\\d{1,2}:\\d{2}(?:\\s*[AP]M)?)",
+      "time_formats": ["DD/MM/YYYY HH:mm", "DD-MM-YYYY HH:mm", "DD/MM/YYYY hh:mm A"]
+    },
+    "rocket": {
+      "senders": ["Rocket"],
+      "verified_with_real_samples": false,
+      "incoming": "(received|cash\\s*in)",
+      "trx_id": "Tx[nr]?\\s*ID\\s*[:#]?\\s*([A-Z0-9]{8,14})",
+      "amount": "(?:Tk|BDT)\\.?\\s*([0-9][0-9,]*(?:\\.[0-9]{1,2})?)",
+      "sender_number": "from\\s+(?:A\\/C\\s*)?(?:\\+?88)?(01[3-9][0-9]{8,9})",
+      "time": "(\\d{2}[/-]\\d{2}[/-]\\d{4}\\s+\\d{1,2}:\\d{2}(?:\\s*[AP]M)?)",
+      "time_formats": ["DD/MM/YYYY HH:mm", "DD-MM-YYYY HH:mm", "DD/MM/YYYY hh:mm A"]
+    }
+  }
+}

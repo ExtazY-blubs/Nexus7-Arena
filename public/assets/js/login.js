@@ -1,0 +1,96 @@
+/* Customer authentication (§7): login, register (name, mobile, optional email, password, confirm, optional photo),
+   forgot password (one-time code), reset (code or staff link), guest mode (§8). Customer and admin logins are separate. */
+(async function () {
+  'use strict';
+  const { t, h, $, $$, api, svg, picture, qs, toast } = NX7;
+  await NX7.info().catch(() => {}); // media slots + brand before the first picture()
+  const main = $('#main');
+  main.innerHTML = `<section class="band"><div class="wrap split even" style="align-items:center">
+    <div class="media tall reveal" style="max-height:640px;display:none" id="authArt">${picture('auth-bg', { fallback: 'football', sizes: '50vw' })}</div>
+    <div class="card stack" style="max-width:520px;width:100%;margin:0 auto"><div class="tabs" role="tablist" id="tabs">
+      <button role="tab" data-tab="login" aria-selected="true">${h(t('login'))}</button><button role="tab" data-tab="register">${h(t('register'))}</button><button role="tab" data-tab="guest">${h(t('guest_mode'))}</button></div>
+      <div id="pane"></div></div></div></section>`;
+  if (matchMedia('(min-width: 960px)').matches) $('#authArt').style.display = '';
+  const r = await NX7.shell({ active: '/login.html' });
+  const next = qs('next') && qs('next').startsWith('/') && !qs('next').startsWith('//') ? qs('next') : '/account/';
+  if (r.me.customer && !location.hash.startsWith('#reset')) { location.replace(next); return; }
+  const tb = NX7.tabs($('#tabs'), (k) => { history.replaceState(null, '', '#' + k); show(k); });
+
+  const views = {
+    login() {
+      $('#pane').innerHTML = `<form id="f" class="stack" novalidate><h1 style="font-size:var(--fs-h2)">${h(t('welcome_back'))}</h1>
+        <div class="field"><label for="id">${h(t('mobile_or_email'))}</label><input id="id" name="identifier" class="input" autocomplete="username" required></div>
+        <div class="field"><label for="pw">${h(t('password'))}</label><input id="pw" name="password" type="password" class="input" autocomplete="current-password" required></div>
+        <button class="btn btn-primary btn-lg btn-block" type="submit">${svg('login')} ${h(t('login'))}</button><p class="form-err" hidden></p>
+        <div class="row between"><button class="linkbtn" type="button" data-go="forgot">${h(t('forgot_password'))}</button><button class="linkbtn" type="button" data-go="register">${h(t('create_account'))}</button></div></form>`;
+      NX7.bindForm($('#f'), async (d) => { await api.post('/api/auth/login', d); toast(t('logged_in')); location.href = next; });
+    },
+    register() {
+      $('#pane').innerHTML = `<form id="f" class="stack" novalidate><h1 style="font-size:var(--fs-h2)">${h(t('create_account'))}</h1>
+        <div class="row"><label class="avatar lg" for="photo" style="cursor:pointer" id="ph" title="${h(t('profile_photo_optional'))}">${svg('image')}</label><div><b>${h(t('profile_photo_optional'))}</b><br><input id="photo" type="file" accept="image/*" class="small"></div></div>
+        <div class="form-grid"><div class="field full"><label for="fn">${h(t('full_name'))}</label><input id="fn" name="full_name" class="input" autocomplete="name" required></div>
+        <div class="field"><label for="mb">${h(t('mobile'))}</label><input id="mb" name="mobile" class="input" inputmode="tel" autocomplete="tel" placeholder="01XXXXXXXXX" required></div>
+        <div class="field"><label for="em">${h(t('email_optional'))}</label><input id="em" name="email" type="email" class="input" autocomplete="email"></div>
+        <div class="field"><label for="p1">${h(t('password'))}</label><input id="p1" name="password" type="password" class="input" autocomplete="new-password" minlength="8" required><span class="hint">${h(t('password_hint'))}</span></div>
+        <div class="field"><label for="p2">${h(t('confirm_password'))}</label><input id="p2" name="confirm_password" type="password" class="input" autocomplete="new-password" required></div></div>
+        <label class="check"><input type="checkbox" name="terms"> <span>${h(t('accept_terms'))}</span></label>
+        <input type="hidden" name="language" value="${NX7.lang}">
+        <button class="btn btn-primary btn-lg btn-block" type="submit">${svg('user')} ${h(t('create_account'))}</button><p class="form-err" hidden></p><p class="small muted">${h(t('register_note'))}</p></form>`;
+      let file = null;
+      $('#photo').addEventListener('change', (e) => { file = e.target.files[0] || null; if (file) $('#ph').innerHTML = `<img src="${URL.createObjectURL(file)}" alt="" style="width:100%;height:100%;object-fit:cover">`; });
+      NX7.bindForm($('#f'), async (d) => {
+        await api.post('/api/auth/register', d);
+        if (file) { try { await api.upload('/api/me/profile/photo', file); } catch (e) { toast(e.message, 'err'); } }
+        NX7.confetti(); toast(t('account_created'));
+        // Offer to link guest bookings made with this number.
+        try { const l = await api.post('/api/auth/link-guest-bookings'); if (l.linked) toast(t('guest_linked', { n: NX7.digits(l.linked) })); } catch { /* needs verified mobile */ }
+        setTimeout(() => { location.href = next; }, 600);
+      });
+    },
+    async guest() {
+      const g = r.me.guest_verified_mobile;
+      if (g) { $('#pane').innerHTML = `<div class="stack"><div class="note ok">${svg('check')} ${h(t('guest_verified_as', { m: g }))}</div><a class="btn btn-primary btn-lg" href="/book.html">${h(t('book_now'))}</a><a class="btn btn-glass" href="/track.html">${h(t('nav_track'))}</a></div>`; return; }
+      $('#pane').innerHTML = `<form id="f" class="stack" novalidate><h1 style="font-size:var(--fs-h2)">${h(t('guest_mode'))}</h1><p class="muted">${h(t('guest_intro'))}</p>
+        <div class="field"><label for="gn">${h(t('full_name'))}</label><input id="gn" name="name" class="input" autocomplete="name" required></div>
+        <div class="field"><label for="gm">${h(t('mobile'))}</label><input id="gm" name="mobile" class="input" inputmode="tel" autocomplete="tel" placeholder="01XXXXXXXXX" required></div><div id="hc"></div>
+        <button class="btn btn-primary btn-lg btn-block" type="submit">${svg('phone')} ${h(t('send_code'))}</button><p class="form-err" hidden></p></form>`;
+      const human = await NX7.humanCheck($('#hc'));
+      NX7.bindForm($('#f'), async (d) => {
+        const out = await api.post('/api/auth/guest/start', { ...d, ...human() });
+        codeStep(t('enter_code_sent', { m: d.mobile }), out, async (code) => { await api.post('/api/auth/guest/verify', { mobile: d.mobile, name: d.name, code }); toast(t('mobile_verified')); location.href = qs('next') || '/book.html'; });
+      });
+    },
+    async forgot() {
+      $('#pane').innerHTML = `<form id="f" class="stack" novalidate><h1 style="font-size:var(--fs-h2)">${h(t('forgot_password'))}</h1><p class="muted">${h(t('forgot_intro'))}</p>
+        <div class="field"><label for="id">${h(t('mobile_or_email'))}</label><input id="id" name="identifier" class="input" autocomplete="username" required></div><div id="hc"></div>
+        <button class="btn btn-primary btn-lg btn-block" type="submit">${h(t('send_code'))}</button><p class="form-err" hidden></p><button class="linkbtn" type="button" data-go="login">${h(t('back_to_login'))}</button></form>`;
+      const human = await NX7.humanCheck($('#hc'));
+      NX7.bindForm($('#f'), async (d) => {
+        const out = await api.post('/api/auth/forgot', { ...d, ...human() });
+        resetStep({ identifier: d.identifier }, out);
+      });
+    },
+  };
+  function codeStep(msg, out, onCode) {
+    $('#pane').innerHTML = `<div class="stack"><p>${h(msg)}</p>${out.test_code ? `<div class="testcode">${h(t('test_code_label'))} <b>${h(out.test_code)}</b><br><small>${h(t('test_code_note'))}</small></div>` : out.delivery === 'queued' ? '' : `<p class="note warn">${svg('info')} ${h(t('sms_not_connected'))}</p>`}<div id="otp"></div><p class="form-err" hidden></p><button class="btn btn-primary btn-block" type="button" id="vb">${h(t('verify'))}</button></div>`;
+    const otp = NX7.otpInputs($('#otp'), () => go());
+    async function go() { try { await onCode(otp.value()); } catch (e) { NX7.showErr($('#pane'), e); otp.clear(); } }
+    $('#vb').addEventListener('click', go); otp.focus();
+  }
+  function resetStep(ctx, out) {
+    $('#pane').innerHTML = `<form id="f" class="stack" novalidate><h1 style="font-size:var(--fs-h2)">${h(t('set_new_password'))}</h1>
+      ${ctx.token ? `<p class="muted">${h(t('reset_link_ok'))}</p>` : `<p class="muted">${h(t('reset_code_sent'))}</p>${out && out.test_code ? `<div class="testcode">${h(t('test_code_label'))} <b>${h(out.test_code)}</b><br><small>${h(t('test_code_note'))}</small></div>` : out && out.delivery !== 'queued' && !out.test_code ? `<p class="note warn">${svg('info')} ${h(t('reset_no_sms'))}</p>` : ''}<div class="field"><label>${h(t('otp_code'))}</label><div id="otp"></div></div>`}
+      <div class="field"><label for="np">${h(t('new_password'))}</label><input id="np" name="new_password" type="password" class="input" autocomplete="new-password" required></div>
+      <div class="field"><label for="cp">${h(t('confirm_password'))}</label><input id="cp" name="confirm_password" type="password" class="input" autocomplete="new-password" required></div>
+      <button class="btn btn-primary btn-lg btn-block" type="submit">${h(t('save_password'))}</button><p class="form-err" hidden></p></form>`;
+    const otp = ctx.token ? null : NX7.otpInputs($('#otp'));
+    NX7.bindForm($('#f'), async (d) => { await api.post('/api/auth/reset', { ...d, ...ctx, code: otp ? otp.value() : undefined }); toast(t('password_saved')); location.href = '/account/'; });
+  }
+  function show(k) { (views[k] || views.login)(); NX7.applyI18n($('#pane')); }
+  $('#pane').addEventListener('click', (e) => { const b = e.target.closest('[data-go]'); if (b) { const k = b.dataset.go; if (['login', 'register', 'guest'].includes(k)) tb.set(k); else { history.replaceState(null, '', '#' + k); show(k); } } });
+  const h0 = location.hash.slice(1);
+  if (h0.startsWith('reset=')) resetStep({ token: h0.slice(6) });
+  else if (['register', 'guest'].includes(h0)) tb.set(h0);
+  else if (h0 === 'forgot') show('forgot');
+  else show('login');
+})();

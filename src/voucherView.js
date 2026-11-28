@@ -1,0 +1,182 @@
+'use strict';
+// Voucher (Blueprint §14) and POS invoice (§18.4) documents. Both use the logo from /public/brand.
+const fs = require('fs');
+const path = require('path');
+const QRCode = require('qrcode');
+const PDFDocument = require('pdfkit');
+const config = require('./config');
+const db = require('./db');
+const time = require('./time');
+const settings = require('./settings');
+const vouchers = require('./vouchers');
+const bookings = require('./bookings');
+
+const qrUrl = (v) => `${config.publicBaseUrl}/v/${v.qr_token}`;
+const LOGO_PNG = path.join(config.root, 'public', 'brand', 'logo-mark.png');
+
+function customerOf(b) {
+  if (b.customer_id) {
+    const c = db.get().prepare('SELECT customer_code, full_name, mobile FROM customers WHERE id = ?').get(b.customer_id);
+    return { name: c.full_name, mobile: c.mobile, customer_code: c.customer_code };
+  }
+  return { name: b.guest_name, mobile: b.guest_mobile, customer_code: null };
+}
+
+/** Full voucher for the booking owner or staff. */
+function data(b, v) {
+  const view = bookings.publicView(b);
+  const s = settings.getAll();
+  const approver = b.approved_by ? db.get().prepare('SELECT full_name FROM staff WHERE id = ?').get(b.approved_by)?.full_name : null;
+  return {
+    voucher_no: v.voucher_no,
+    voucher_status: vouchers.effectiveStatus(v, b),
+    issued_at: v.issued_at,
+    qr_url: qrUrl(v),
+    customer: customerOf(b),
+    booking: view,
+    approval: { approved_at: b.approved_at, approved_by: approver ? approver : (b.approved_at ? 'System (auto-approval setting)' : null) },
+    terms_en: s.voucher_terms_en, terms_bn: s.voucher_terms_bn,
+    business: { name: s.business_name, phone: s.business_phone, address_en: s.business_address_en, tagline: s.tagline_en },
+    brand: { mark: `/brand/logo-mark.svg?v=${s.brand_version || 1}`, primary: s.brand_primary, accent: s.brand_accent },
+  };
+}
+
+const money = (n) => 'Tk ' + Number(n || 0).toLocaleString('en-IN');
+
+function fonts(doc) {
+  const fontDir = path.join(config.root, 'node_modules', '@fontsource', 'manrope', 'files');
+  try {
+    doc.registerFont('M', path.join(fontDir, 'manrope-latin-500-normal.woff'));
+    doc.registerFont('MB', path.join(fontDir, 'manrope-latin-800-normal.woff'));
+  } catch { doc.registerFont('M', 'Helvetica'); doc.registerFont('MB', 'Helvetica-Bold'); }
+}
+
+function header(doc, title, number, s) {
+  const W = doc.page.width, M = 36;
+  const primary = s.brand_primary || '#102D25', accent = s.brand_accent || '#B7F34A';
+  doc.rect(0, 0, W, 86).fill(primary);
+  if (fs.existsSync(LOGO_PNG)) doc.image(LOGO_PNG, M, 19, { width: 48, height: 48 });
+  doc.fillColor('#F4F6F2').font('MB').fontSize(20).text(s.business_name || 'Nexus7', M + 60, 24, { width: W - 2 * M - 230 });
+  doc.fillColor(accent).font('M').fontSize(8.5).text(s.tagline_en || '', M + 60, 52, { width: W - 2 * M - 230 });
+  doc.fillColor('#F4F6F2').font('MB').fontSize(10).text(title, W - M - 170, 28, { width: 170, align: 'right' });
+  doc.font('M').fontSize(9.5).text(number, W - M - 170, 46, { width: 170, align: 'right' });
+}
+
+async function pdf(res, b, v) {
+  const d = data(b, v);
+  const s = settings.getAll();
+  const qrPng = await QRCode.toBuffer(d.qr_url, { margin: 1, width: 360, errorCorrectionLevel: 'M' });
+  const doc = new PDFDocument({ size: 'A5', margin: 36, info: { Title: `${s.business_name} voucher ${d.voucher_no}`, Author: s.business_name } });
+  res.setHeader('Content-Type', 'application/pdf');
+  res.setHeader('Content-Disposition', `inline; filename="${d.voucher_no}.pdf"`);
+  res.setHeader('Cache-Control', 'no-store');
+  doc.pipe(res);
+  fonts(doc);
+  const W = doc.page.width, M = 36;
+  const ink = '#101713', muted = '#5B6B62', line = '#D9E2DC';
+  header(doc, 'BOOKING VOUCHER', d.voucher_no, s);
+
+  let y = 100;
+  const row = (k, val, opts = {}) => {
+    doc.fillColor(muted).font('M').fontSize(8).text(k, M, y, { width: 112 });
+    doc.fillColor(ink).font(opts.bold ? 'MB' : 'M').fontSize(opts.size || 9.8).text(String(val ?? '—'), M + 112, y - 1, { width: opts.wide ? W - 2 * M - 112 : W - 2 * M - 112 - 128 });
+    y += opts.gap || 17;
+  };
+  doc.image(qrPng, W - M - 118, y, { width: 118 });
+  doc.fillColor(muted).font('M').fontSize(7).text('Scan to validate', W - M - 118, y + 120, { width: 118, align: 'center' });
+  row('Voucher number', d.voucher_no, { bold: true });
+  row('Booking ID', d.booking.reference, { bold: true, size: 9.2 });
+  row('Customer name', d.customer.name);
+  row('Customer ID', d.customer.customer_code || 'Guest booking');
+  row('Mobile number', d.customer.mobile);
+  row('Facility', d.booking.activity_name_en, { bold: true });
+  row('Resource', d.booking.unit_labels);
+  row('Booking date', d.booking.date_label);
+  row('Start time', d.booking.time_label.split(' – ')[0]);
+  row('End time', d.booking.time_label.split(' – ')[1]);
+  y += 4; doc.moveTo(M, y).lineTo(W - M, y).lineWidth(0.5).stroke(line); y += 9;
+  for (const sg of d.booking.segments) row(`${sg.label[0].toUpperCase() + sg.label.slice(1)} ${sg.from}–${sg.to}`, money(sg.amount), { gap: 15, size: 9, wide: true });
+  for (const dl of d.booking.discount_lines || []) row(dl.name, '- ' + money(dl.amount), { gap: 15, size: 9, wide: true });
+  row('Total amount', money(d.booking.total), { bold: true, wide: true });
+  row('Advance paid', money(d.booking.paid), { wide: true });
+  row('Due amount', money(d.booking.due), { bold: true, wide: true });
+  const st = (x) => String(x).replace(/_/g, ' ');
+  row('Payment status', st(d.booking.payment_status === 'covered_by_series' ? 'paid via recurring series' : d.booking.payment_status), { wide: true });
+  row('Booking status', st(d.booking.booking_status), { wide: true });
+  row('Voucher status', st(d.voucher_status), { bold: true, wide: true });
+  row('Approved', d.approval.approved_at ? `${time.fmtDate(d.approval.approved_at)} ${time.fmtTime(d.approval.approved_at)} by ${d.approval.approved_by}` : 'Pending approval', { wide: true });
+  y += 4; doc.moveTo(M, y).lineTo(W - M, y).lineWidth(0.5).stroke(line); y += 8;
+  doc.fillColor(muted).font('M').fontSize(7.6).text('Terms: ' + d.terms_en, M, y, { width: W - 2 * M }); y = doc.y + 22;
+  doc.moveTo(W - M - 150, y).lineTo(W - M, y).stroke(ink);
+  doc.fillColor(muted).fontSize(7.6).text('Authorised signature', W - M - 150, y + 4, { width: 150, align: 'center' });
+  doc.fillColor(muted).fontSize(7).text(`Issued ${time.fmtDate(v.issued_at)} · Times in Asia/Dhaka`, M, y + 4);
+  doc.end();
+}
+
+/** Minimal public validation: no names, phones, amounts or payment data. */
+function validation(token) {
+  const v = db.get().prepare('SELECT * FROM vouchers WHERE qr_token = ?').get(String(token || ''));
+  if (!v) return { valid: false };
+  const b = bookings.byId(v.booking_id);
+  const status = vouchers.effectiveStatus(v, b);
+  const act = bookings.getActivity(b.activity);
+  return {
+    valid: status === 'approved',
+    voucher_status: status,
+    voucher_no_tail: v.voucher_no.slice(-4),
+    activity_en: act.name_en, activity_bn: act.name_bn,
+    area: b.unit_labels,
+    date_label: time.fmtDate(b.start_at),
+    time_label: `${time.fmtTime(b.start_at)} – ${time.fmtTime(b.end_at)}`,
+    _voucher_id: v.id,
+  };
+}
+
+async function dataWithQr(b, v) {
+  const d = data(b, v);
+  d.qr_svg = await QRCode.toString(d.qr_url, { type: 'svg', margin: 1, errorCorrectionLevel: 'M', color: { dark: '#101713', light: '#FFFFFF' } });
+  return d;
+}
+
+/** POS sales invoice PDF (80 mm receipt width friendly, A6). */
+function invoicePdf(res, sale) {
+  const s = settings.getAll();
+  const doc = new PDFDocument({ size: 'A5', margin: 36, info: { Title: `Invoice ${sale.invoice_no}`, Author: s.business_name } });
+  res.setHeader('Content-Type', 'application/pdf');
+  res.setHeader('Content-Disposition', `inline; filename="${sale.invoice_no}.pdf"`);
+  res.setHeader('Cache-Control', 'no-store');
+  doc.pipe(res);
+  fonts(doc);
+  const W = doc.page.width, M = 36, ink = '#101713', muted = '#5B6B62';
+  header(doc, sale.status === 'void' ? 'INVOICE (VOID)' : 'SALES INVOICE', sale.invoice_no, s);
+  let y = 100;
+  const kv = (k, v) => { doc.fillColor(muted).font('M').fontSize(8).text(k, M, y, { width: 100 }); doc.fillColor(ink).font('M').fontSize(9.5).text(v, M + 100, y - 1); y += 15; };
+  kv('Sale date', `${time.fmtDate(sale.created_at)} ${time.fmtTime(sale.created_at)} (business day ${sale.business_date})`);
+  kv('Staff', sale.staff_name);
+  if (sale.customer_name || sale.customer_mobile) kv('Customer', [sale.customer_name, sale.customer_mobile].filter(Boolean).join(' · '));
+  kv('Payment method', sale.method + (sale.trx_id ? ` · ${sale.trx_id}` : ''));
+  y += 8;
+  const cols = [M, M + 170, M + 215, M + 280, W - M - 70];
+  doc.rect(M, y, W - 2 * M, 18).fill('#EEF3EF');
+  doc.fillColor(ink).font('MB').fontSize(8.5);
+  ['Product', 'Qty', 'Unit price', 'Discount', 'Total'].forEach((h, i) => doc.text(h, cols[i] + 4, y + 5, { width: i === 4 ? 66 : 90, align: i === 4 ? 'right' : 'left' }));
+  y += 24;
+  doc.font('M').fontSize(9);
+  for (const it of sale.items) {
+    doc.fillColor(ink).text(it.name, cols[0] + 4, y, { width: 160 });
+    doc.text(String(it.qty), cols[1] + 4, y); doc.text(money(it.unit_price), cols[2] + 4, y); doc.text(it.discount ? money(it.discount) : '—', cols[3] + 4, y);
+    doc.text(money(it.line_total), cols[4] + 4, y, { width: 66, align: 'right' });
+    y += 18;
+  }
+  doc.moveTo(M, y).lineTo(W - M, y).lineWidth(0.5).stroke('#D9E2DC'); y += 8;
+  const tot = (k, v, b) => { doc.fillColor(b ? ink : muted).font(b ? 'MB' : 'M').fontSize(b ? 11 : 9).text(k, W - M - 220, y, { width: 140, align: 'right' }); doc.text(v, W - M - 76, y, { width: 76, align: 'right' }); y += b ? 18 : 14; };
+  const lineDisc = sale.items.reduce((a, i) => a + i.discount, 0);
+  tot('Subtotal', money(sale.subtotal - lineDisc));
+  if (sale.discount - lineDisc > 0) tot('Discount', '- ' + money(sale.discount - lineDisc));
+  tot('Total amount', money(sale.total), true);
+  if (sale.status === 'void') { y += 6; doc.fillColor('#B3203A').font('MB').fontSize(10).text(`VOID: ${sale.void_reason || ''}`, M, y); }
+  doc.fillColor(muted).font('M').fontSize(7.5).text(`${s.business_name}${s.business_phone ? ' · ' + s.business_phone : ''} · Thank you!`, M, doc.page.height - 60, { width: W - 2 * M, align: 'center' });
+  doc.end();
+}
+
+module.exports = { data, dataWithQr, pdf, validation, qrUrl, invoicePdf };

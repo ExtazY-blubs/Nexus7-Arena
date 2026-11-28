@@ -1,0 +1,597 @@
+/* Nexus7 front-end core (no framework): i18n, formatting, API client with CSRF, Logo component, site shell
+   (header with sliding nav pill, drawer, bottom nav, footer, test-mode banner), icons, pitch-line illustrations,
+   responsive pictures from Admin > Media, modals, toasts, loading/empty/error/offline states, charts, motion helpers. */
+(function () {
+  'use strict';
+  const LS = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch { /* private mode */ } }, del(k) { try { localStorage.removeItem(k); } catch { /* */ } } };
+  const root = document.documentElement;
+  const lang = root.lang === 'bn' ? 'bn' : 'en';
+
+  // ---------------------------------------------------------------- i18n & formatting
+  const dict = () => (window.NX7_I18N || {})[lang] || {};
+  function t(key, vars) {
+    let s = dict()[key] ?? window.NX7_I18N?.en?.[key] ?? key;
+    if (vars) for (const k of Object.keys(vars)) s = s.split('{' + k + '}').join(vars[k]);
+    return s;
+  }
+  const BN = '০১২৩৪৫৬৭৮৯';
+  const digits = (s) => (lang === 'bn' ? String(s).replace(/[0-9]/g, (d) => BN[d]) : String(s));
+  const num = (n) => digits(Number(n || 0).toLocaleString('en-IN'));
+  const money = (n) => (n == null ? '—' : '৳' + num(n));
+  const pick = (o, base) => (o ? (lang === 'bn' && o[base + '_bn'] ? o[base + '_bn'] : o[base + '_en'] ?? o[base]) : '');
+  const OFF = 6 * 3600;
+  const dk = (e) => { const d = new Date((e + OFF) * 1000); return { y: d.getUTCFullYear(), m: d.getUTCMonth(), d: d.getUTCDate(), dow: d.getUTCDay(), h: d.getUTCHours(), min: d.getUTCMinutes() }; };
+  const DOW = { en: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'], bn: ['রবি', 'সোম', 'মঙ্গল', 'বুধ', 'বৃহঃ', 'শুক্র', 'শনি'] };
+  const MON = { en: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'], bn: ['জানু', 'ফেব্রু', 'মার্চ', 'এপ্রিল', 'মে', 'জুন', 'জুলাই', 'আগস্ট', 'সেপ্টে', 'অক্টো', 'নভে', 'ডিসে'] };
+  function fmtTime(e) { const p = dk(e); const h = ((p.h + 11) % 12) + 1; return digits(`${h}:${String(p.min).padStart(2, '0')}`) + ' ' + (lang === 'bn' ? (p.h < 12 ? 'এএম' : 'পিএম') : (p.h < 12 ? 'AM' : 'PM')); }
+  const toEpoch = (d, m = 0) => { const [y, mo, da] = d.split('-').map(Number); return Date.UTC(y, mo - 1, da) / 1000 + m * 60 - OFF; };
+  function fmtDate(e, o = {}) { const p = dk(e); return `${o.noDow ? '' : DOW[lang][p.dow] + ', '}${digits(p.d)} ${MON[lang][p.m]}${o.year ? ' ' + digits(p.y) : ''}`; }
+  const fmtDay = (d, o) => fmtDate(toEpoch(d, 720), o);
+  const fmtMinute = (m) => fmtTime(toEpoch('2026-01-01', m));
+  const fmtDateTime = (e) => (e ? `${fmtDate(e, { year: true })} · ${fmtTime(e)}` : '—');
+  function ago(e) { const s = Math.floor(Date.now() / 1000) - e; if (s < 60) return t('just_now'); if (s < 3600) return t('min_ago', { n: digits(Math.floor(s / 60)) }); if (s < 86400) return t('h_ago', { n: digits(Math.floor(s / 3600)) }); return fmtDate(e); }
+
+  // ---------------------------------------------------------------- DOM
+  const h = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const $ = (s, el = document) => el.querySelector(s);
+  const $$ = (s, el = document) => Array.from(el.querySelectorAll(s));
+  const qs = (k) => new URLSearchParams(location.search).get(k);
+  function applyI18n(el = document) {
+    $$('[data-i18n]', el).forEach((n) => { n.textContent = t(n.dataset.i18n); });
+    $$('[data-i18n-ph]', el).forEach((n) => { n.placeholder = t(n.dataset.i18nPh); });
+    $$('[data-i18n-label]', el).forEach((n) => n.setAttribute('aria-label', t(n.dataset.i18nLabel)));
+  }
+  const reducedMotion = () => root.dataset.motion === 'reduced' || (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+
+  // ---------------------------------------------------------------- API (CSRF double-submit)
+  const csrf = () => { const m = document.cookie.match(/(?:^|;\s*)nx7_csrf=([^;]+)/); return m ? decodeURIComponent(m[1]) : null; };
+  let csrfP = null;
+  async function ensureCsrf() { if (csrf()) return; csrfP ||= fetch('/api/csrf', { credentials: 'same-origin' }); await csrfP; }
+  async function api(method, url, body, extra = {}) {
+    if (method !== 'GET') await ensureCsrf();
+    const isBlob = body instanceof Blob;
+    let res;
+    try {
+      res = await fetch(url, {
+        method, credentials: 'same-origin',
+        headers: { ...(body !== undefined && !isBlob ? { 'Content-Type': 'application/json' } : {}), ...(isBlob ? { 'Content-Type': 'application/octet-stream' } : {}), ...(method !== 'GET' ? { 'X-CSRF-Token': csrf() || '' } : {}), ...(extra.headers || {}) },
+        body: body === undefined ? undefined : isBlob ? body : JSON.stringify(body),
+      });
+    } catch { const e = new Error(t('err_network')); e.network = true; throw e; }
+    let data = null;
+    try { data = await res.json(); } catch { /* not json */ }
+    if (!res.ok) { const e = new Error((data && data.message) || t('err_generic')); e.status = res.status; e.code = data && data.error; e.data = data; throw e; }
+    return data;
+  }
+  api.get = (u) => api('GET', u); api.post = (u, b = {}) => api('POST', u, b); api.patch = (u, b = {}) => api('PATCH', u, b); api.put = (u, b = {}) => api('PUT', u, b); api.del = (u, b) => api('DELETE', u, b);
+  api.upload = (u, file, headers = {}) => api('POST', u, file, { headers });
+
+  let infoP = null;
+  const info = () => (infoP ||= api.get('/api/public/info').then((d) => { infoData = d; media = d.images || {}; brand = d.brand; settings = d.settings; return d; }));
+  let media = {}, brand = null, settings = {}, infoData = null;
+
+  // ---------------------------------------------------------------- icons (24px stroke set drawn for this project)
+  const P = {
+    home: 'M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z', cal: 'M3 5h18v16H3zM3 10h18M8 3v4M16 3v4', plus: 'M12 5v14M5 12h14', minus: 'M5 12h14',
+    ticket: 'M3 8a2 2 0 0 0 2-2h14a2 2 0 0 0 2 2v2a2 2 0 0 0 0 4v2a2 2 0 0 0-2 2H5a2 2 0 0 0-2-2v-2a2 2 0 0 0 0-4zM14 6v12', user: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c1.5-4 4.5-6 8-6s6.5 2 8 6',
+    users: 'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21c1-3.5 3.6-5.5 7-5.5s6 2 7 5.5M16 3.5a4 4 0 0 1 0 7.5M18 15c2 .7 3.4 2.6 4 5', trophy: 'M8 4h8v5a4 4 0 0 1-8 0zM8 6H4a3 3 0 0 0 4 4M16 6h4a3 3 0 0 1-4 4M12 13v4M8 21h8M9 17h6',
+    pin: 'M12 21s-7-6.5-7-12a7 7 0 0 1 14 0c0 5.5-7 12-7 12zM12 11.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z', bell: 'M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4', sun: 'M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M5 19l1.5-1.5M17.5 6.5L19 5',
+    moon: 'M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z', menu: 'M4 7h16M4 12h16M4 17h16', x: 'M6 6l12 12M18 6L6 18', check: 'M5 12l5 5 9-10', clock: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3 2',
+    ban: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM6 6l12 12', flag: 'M5 21V4h11l-2 4 2 4H5', search: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4', filter: 'M4 5h16l-6 8v6l-4-2v-4z',
+    arrow: 'M5 12h14M13 6l6 6-6 6', back: 'M19 12H5M11 6l-6 6 6 6', chev: 'M9 6l6 6-6 6', down: 'M6 9l6 6 6-6', repeat: 'M4 12a8 8 0 0 1 14-5l2 2M20 4v5h-5M20 12a8 8 0 0 1-14 5l-2-2M4 20v-5h5',
+    star: 'M12 3l2.8 5.8 6.2.9-4.5 4.4 1 6.2L12 17.4l-5.5 2.9 1-6.2L3 9.7l6.2-.9z', gift: 'M4 11h16v10H4zM2 7h20v4H2zM12 7v14M12 7S9 2 6.5 4 9 7 12 7zM12 7s3-5 5.5-3S15 7 12 7z',
+    download: 'M12 4v11M7 10l5 5 5-5M5 20h14', print: 'M7 9V3h10v6M7 17H4v-7h16v7h-3M7 14h10v7H7z', qr: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 14h2v2h-2zM14 18h2v2h-2zM18 18h2v2h-2z',
+    phone: 'M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z', mail: 'M3 5h18v14H3zM3 7l9 6 9-6', map: 'M9 4L3 6v14l6-2 6 2 6-2V4l-6 2zM9 4v14M15 6v14',
+    info: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 11v6M12 7.5v.5', warn: 'M12 3l10 18H2zM12 10v5M12 18v.5', edit: 'M4 20h4L19 9l-4-4L4 16zM14 6l4 4', trash: 'M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14',
+    image: 'M3 5h18v14H3zM3 16l5-5 4 4 3-3 6 6M15.5 9.5a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3z', upload: 'M12 20V9M7 14l5-5 5 5M5 4h14', key: 'M14 10a5 5 0 1 0-4.6 5H11v2h2v2h3v-3l-2-2', lock: 'M6 11h12v10H6zM8 11V7a4 4 0 0 1 8 0v4',
+    list: 'M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01', grid: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z', refresh: 'M20 11A8 8 0 0 0 6 6L4 8M4 4v4h4M4 13a8 8 0 0 0 14 5l2-2M20 20v-4h-4',
+    eye: 'M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z', wallet: 'M3 7h16a2 2 0 0 1 2 2v10H5a2 2 0 0 1-2-2zM3 7l13-4v4M16 13h2', tag: 'M3 12V3h9l9 9-9 9zM7.5 7.5h.01',
+    percent: 'M19 5L5 19M7 9a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM17 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4z', store: 'M3 9l2-5h14l2 5M4 9v11h16V9M3 9h18M9 20v-6h6v6', tool: 'M14 6a4 4 0 0 0 5 5L11 19a2.8 2.8 0 0 1-4-4L15 7', chart: 'M4 20V10M10 20V4M16 20v-8M22 20H2',
+    cash: 'M2 6h20v12H2zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM6 9v.01M18 15v.01', shield: 'M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z', settings: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-2.7 1.2V21a2 2 0 0 1-4 0v-.1a1.6 1.6 0 0 0-2.7-1.1l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0-1.2-2.7H3a2 2 0 0 1 0-4h.1a1.6 1.6 0 0 0 1.1-2.7l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 2.7-1.2V3a2 2 0 0 1 4 0v.1a1.6 1.6 0 0 0 2.7 1.1l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0 1.2 2.7H21a2 2 0 0 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1.3z',
+    logout: 'M15 4h4v16h-4M10 8l-4 4 4 4M6 12h11', login: 'M9 4H5v16h4M14 8l4 4-4 4M18 12H7', bolt: 'M13 2L4 14h7l-1 8 9-12h-7z', spark: 'M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5L18 18M6 18l2.5-2.5M15.5 8.5L18 6',
+    whistle: 'M3 12a5 5 0 1 0 10 0V9h8V6H9a6 6 0 0 0-6 6zM8 12h.01', coffee: 'M4 8h13v6a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5zM17 10h2a2 2 0 0 1 0 4h-2M8 2v3M12 2v3', juice: 'M7 7h10l-1.5 14h-7zM9 3l3 4M7 11h10',
+    drink: 'M8 3h8l-1 18H9zM8 8h8', snack: 'M4 9h16l-2 11H6zM8 9V6a4 4 0 0 1 8 0v3', food: 'M5 3v8a2 2 0 0 0 2 2v8M9 3v8M7 3v8M17 3c-2 2-2 6 0 8v10', box: 'M3 7l9-4 9 4-9 4zM3 7v10l9 4 9-4V7M12 11v10',
+    football: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7l4 3-1.5 4.5h-5L8 10zM12 7V3M16 10l4.5-1.5M14.5 14.5l2.5 4M9.5 14.5L7 18.5M8 10L3.5 8.5',
+    cricket: 'M4 20L15 9l2 2L6 22zM16 8l3-3M18 4l2 2M19 17a2 2 0 1 0 0 .01', minibar: 'M3 7h6v10H3zM15 7h6v10h-6zM12 4v16M12 12a2 2 0 1 0 0 .01',
+    badminton: 'M5 19l6-6M11 13a5 5 0 1 0 7-7 5 5 0 0 0-7 7zM16 18l2-2 3 3-2 2z', pool: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM11.5 11h1.2v2.2',
+    swim: 'M2 18c2 0 2-1.5 4-1.5s2 1.5 4 1.5 2-1.5 4-1.5 2 1.5 4 1.5 2-1.5 4-1.5M2 14c2 0 2-1.5 4-1.5s2 1.5 4 1.5 2-1.5 4-1.5 2 1.5 4 1.5M15 9a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM6 11l4-4 3 3',
+    fb: 'M14 8h3V4h-3a4 4 0 0 0-4 4v3H7v4h3v6h4v-6h3l1-4h-4V8z', ig: 'M4 4h16v16H4zM12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM17 7h.01', yt: 'M3 7a3 3 0 0 1 3-3h12a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3zM10 9l5 3-5 3z',
+    tiktok: 'M14 3v12a3 3 0 1 1-3-3M14 3c0 3 2 5 5 5', wa: 'M4 20l1.3-4A8 8 0 1 1 8 19zM9 9c0 3 3 6 6 6l1.5-1.5-2-1-1 1c-1-.4-2.1-1.5-2.5-2.5l1-1-1-2z', copy: 'M8 8h12v12H8zM4 16V4h12', share: 'M18 8a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM6 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM18 22a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM8.6 13.5l6.8 4M15.4 6.5l-6.8 4',
+    install: 'M12 3v12M7 10l5 5 5-5M5 21h14', log: 'M5 3h10l4 4v14H5zM9 9h6M9 13h6M9 17h4', receipt: 'M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2zM9 8h6M9 12h6', crown: 'M3 8l4 4 5-7 5 7 4-4-2 11H5z',
+  };
+  const svg = (name, cls = '') => P[name] ? `<svg class="${cls}" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${P[name]}"/></svg>` : '';
+  const ACT_ICON = { football: 'football', cricket: 'cricket', mini_bar_football: 'minibar', badminton: 'badminton', pool_8ball: 'pool', swimming: 'swim' };
+  const actIcon = (code) => svg(ACT_ICON[code] || 'grid');
+
+  // ---------------------------------------------------------------- pitch-line illustrations (fallback when a photo slot is empty)
+  function art(kind = 'football', { w = 800, ht = 600, cls = '' } = {}) {
+    const L = 'stroke="rgba(244,246,242,.55)" stroke-width="3" fill="none"';
+    const lines = {
+      football: `<rect x="60" y="60" width="680" height="480" rx="6" ${L}/><line x1="400" y1="60" x2="400" y2="540" ${L}/><circle cx="400" cy="300" r="70" ${L}/><rect x="60" y="190" width="90" height="220" ${L}/><rect x="650" y="190" width="90" height="220" ${L}/>`,
+      cricket: `<ellipse cx="400" cy="300" rx="330" ry="240" ${L}/><rect x="370" y="170" width="60" height="260" ${L}/><line x1="355" y1="200" x2="445" y2="200" ${L}/><line x1="355" y1="400" x2="445" y2="400" ${L}/>`,
+      mini_bar_football: `<rect x="60" y="60" width="680" height="480" rx="6" ${L}/><line x1="400" y1="60" x2="400" y2="540" stroke-dasharray="14 10" ${L}/><rect x="60" y="250" width="40" height="100" ${L}/><rect x="700" y="250" width="40" height="100" ${L}/><rect x="360" y="250" width="40" height="100" ${L}/><rect x="400" y="250" width="40" height="100" ${L}/>`,
+      badminton: `<rect x="120" y="80" width="560" height="440" ${L}/><line x1="400" y1="80" x2="400" y2="520" stroke-width="6" stroke="rgba(183,243,74,.7)"/><line x1="160" y1="80" x2="160" y2="520" ${L}/><line x1="640" y1="80" x2="640" y2="520" ${L}/><line x1="120" y1="300" x2="680" y2="300" ${L}/><line x1="320" y1="80" x2="320" y2="520" ${L}/><line x1="480" y1="80" x2="480" y2="520" ${L}/>`,
+      pool_8ball: `<rect x="90" y="110" width="620" height="380" rx="40" ${L}/><rect x="130" y="150" width="540" height="300" rx="16" ${L}/>${[[130, 150], [400, 140], [670, 150], [130, 450], [400, 460], [670, 450]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="16" fill="rgba(244,246,242,.35)"/>`).join('')}<circle cx="520" cy="300" r="12" fill="rgba(183,243,74,.8)"/><circle cx="260" cy="300" r="12" fill="rgba(244,246,242,.8)"/>`,
+      swimming: `<rect x="60" y="80" width="680" height="440" rx="10" ${L}/>${[160, 240, 320, 400].map((y) => `<line x1="60" y1="${y + 20}" x2="740" y2="${y + 20}" stroke-dasharray="10 12" stroke="rgba(183,243,74,.6)" stroke-width="3"/>`).join('')}`,
+    };
+    const body = lines[kind] || lines.football;
+    return `<svg class="${cls}" viewBox="0 0 800 600" width="${w}" height="${ht}" preserveAspectRatio="xMidYMid slice" role="img" aria-label="${h(t('illustration'))}"><defs><linearGradient id="ga${kind}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#14382D"/><stop offset=".6" stop-color="#0F2A22"/><stop offset="1" stop-color="#0B1510"/></linearGradient><radialGradient id="gb${kind}" cx=".8" cy=".1" r=".7"><stop offset="0" stop-color="#B7F34A" stop-opacity=".35"/><stop offset="1" stop-color="#B7F34A" stop-opacity="0"/></radialGradient></defs><rect width="800" height="600" fill="url(#ga${kind})"/><rect width="800" height="600" fill="url(#gb${kind})"/>${body}</svg>`;
+  }
+  /** Product tile when the venue has not uploaded a product photo: themed gradient + category icon. */
+  function productArt(p = {}) {
+    const c = String(p.category_en || '').toLowerCase();
+    const ic = /coffee/.test(c) ? 'coffee' : /juice|drink/.test(c) ? 'drink' : /snack|food/.test(c) ? 'snack' : 'box';
+    return `<svg viewBox="0 0 200 200" width="480" height="480" role="img" aria-label="${h(t('illustration'))}"><defs><linearGradient id="pa${ic}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#14382D"/><stop offset="1" stop-color="#0B1510"/></linearGradient></defs><rect width="200" height="200" fill="url(#pa${ic})"/><circle cx="160" cy="40" r="60" fill="rgba(183,243,74,.12)"/><circle cx="100" cy="100" r="46" fill="rgba(244,246,242,.06)" stroke="rgba(183,243,74,.35)" stroke-width="2"/><g transform="translate(70 70) scale(2.5)" stroke="#B7F34A" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="${P[ic] || P.box}"/></g></svg>`;
+  }
+  /** Empty-state artwork (drawn, themed). */
+  function emptyArt(kind = 'cal') {
+    return `<svg class="art" viewBox="0 0 180 130" aria-hidden="true"><defs><linearGradient id="ea" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="rgb(var(--brand-accent-rgb))" stop-opacity=".9"/><stop offset="1" stop-color="rgb(var(--brand-primary-rgb))"/></linearGradient></defs>
+      <ellipse cx="90" cy="116" rx="62" ry="8" fill="currentColor" opacity=".08"/><rect x="38" y="18" width="104" height="88" rx="18" fill="url(#ea)" opacity=".18"/><rect x="48" y="28" width="84" height="68" rx="14" fill="none" stroke="url(#ea)" stroke-width="3"/>
+      <g transform="translate(68 40) scale(1.8)" stroke="rgb(var(--brand-accent-rgb))" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="${P[kind] || P.cal}"/></g>
+      <circle cx="150" cy="24" r="5" fill="rgb(var(--brand-accent-rgb))"/><circle cx="28" cy="40" r="3" fill="rgb(var(--brand-accent-rgb))" opacity=".6"/></svg>`;
+  }
+
+  // ---------------------------------------------------------------- pictures from Admin > Media
+  function picture(slot, { alt, eager = false, cls = '', sizes = '(max-width: 700px) 100vw, 50vw', fallback } = {}) {
+    const m = media[slot];
+    if (!m) return art(fallback || (slot.split('-')[1] || 'football'), { cls }).replace('<svg ', `<svg data-slot="${slot}" `);
+    const a = alt ?? (lang === 'bn' ? m.alt_bn : m.alt_en);
+    return `<img class="${cls}" data-slot="${slot}" src="${m.src}?v=${m.v}" srcset="${m.srcset.split(', ').map((x) => x.replace(' ', `?v=${m.v} `)).join(', ')}" sizes="${sizes}" width="${m.width}" height="${m.height}" alt="${h(a)}" ${eager ? 'fetchpriority="high"' : 'loading="lazy"'} decoding="async">${m.placeholder && settings.photos_are_stock !== false ? `<span class="photo-tag">${h(t('stock_photo'))}</span>` : ''}`;
+  }
+  const hasPhoto = (slot) => !!media[slot];
+
+  // ---------------------------------------------------------------- liquid-glass pointer light
+  // Interactive glass catches a soft light where the cursor is (CSS reads --mx / --my). Hover devices only; one rAF per frame.
+  if (window.matchMedia && matchMedia('(hover: hover)').matches) {
+    let pending = null;
+    document.addEventListener('pointermove', (e) => {
+      const el = e.target.closest && e.target.closest('.card-hover, .btn');
+      if (!el || pending) return;
+      pending = requestAnimationFrame(() => {
+        pending = null;
+        const r = el.getBoundingClientRect();
+        el.style.setProperty('--mx', `${e.clientX - r.left}px`); el.style.setProperty('--my', `${e.clientY - r.top}px`);
+      });
+    }, { passive: true });
+  }
+
+  // ---------------------------------------------------------------- on-site photo editor (staff with media rights only)
+  // "Edit photos" -> every photo on the page gets a Change button; pick a file and it is replaced at once (auto-cropped to the
+  // slot's shape on the server, saved as WebP in 3 sizes). The server re-checks the permission on every upload.
+  function photoEditor() {
+    if (!infoData || !infoData.photo_editor || $('#photoEdit')) return;
+    const fab = document.createElement('button');
+    fab.id = 'photoEdit'; fab.type = 'button'; fab.className = 'photo-edit-fab glass';
+    fab.innerHTML = `${svg('image')}<span>${h(t('edit_photos'))}</span>`;
+    fab.setAttribute('aria-pressed', 'false');
+    document.body.appendChild(fab);
+    const panel = document.createElement('div'); panel.className = 'photo-edit-panel glass'; panel.hidden = true; document.body.appendChild(panel);
+    const fi = document.createElement('input'); fi.type = 'file'; fi.accept = 'image/jpeg,image/png,image/webp,image/avif'; fi.hidden = true; document.body.appendChild(fi);
+    let target = null, labels = {};
+    const slotsOnPage = () => [...new Set($$('[data-slot]').map((e) => e.dataset.slot))];
+    const choose = (slot) => { target = slot; fi.value = ''; fi.click(); };
+    const paintPanel = () => {
+      const list = slotsOnPage();
+      panel.innerHTML = `<div class="row between"><b>${h(t('photos_on_page'))} (${list.length})</b><a class="small" href="/admin/#/media">${h(t('all_photos'))}</a></div>
+        <p class="small muted">${h(t('photo_edit_hint'))}</p><div class="pe-list">${list.map((sl) => `<div class="pe-row"><span class="pe-thumb">${media[sl] ? `<img src="${media[sl].src}?v=${media[sl].v}" alt="">` : svg('image')}</span><span class="pe-name">${h(labels[sl] || sl)}${media[sl] && media[sl].placeholder ? `<small class="muted"> · ${h(t('stock_photo'))}</small>` : ''}</span><button class="btn btn-sm btn-primary" type="button" data-pe="${sl}">${svg('upload')} ${h(t('change'))}</button></div>`).join('')}</div>`;
+    };
+    const addInline = () => $$('[data-slot]').forEach((el) => {
+      const host = el.parentElement;
+      if (!host || host.querySelector(':scope > .slot-edit') || el.closest('.hero .slides')) return;
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'slot-edit glass'; b.dataset.pe = el.dataset.slot;
+      b.innerHTML = `${svg('image')} ${h(t('change_photo'))}`; host.classList.add('has-slot-edit'); host.appendChild(b);
+    });
+    const on = (v) => {
+      document.body.classList.toggle('photo-editing', v); fab.setAttribute('aria-pressed', String(v)); panel.hidden = !v;
+      if (v) { addInline(); paintPanel(); api.get('/api/admin/media').then((d) => { labels = Object.fromEntries(d.slots.map((x) => [x.slot, x.label])); paintPanel(); }).catch(() => {}); }
+      else $$('.slot-edit').forEach((b) => b.remove());
+    };
+    fab.addEventListener('click', () => on(fab.getAttribute('aria-pressed') !== 'true'));
+    document.addEventListener('click', (e) => { const b = e.target.closest('[data-pe]'); if (b) { e.preventDefault(); e.stopPropagation(); choose(b.dataset.pe); } }, true);
+    fi.addEventListener('change', async () => {
+      const f = fi.files[0]; if (!f || !target) return;
+      if (f.size > 15 * 1024 * 1024) return toast(t('photo_too_big'), 'err');
+      const slot = target;
+      $$(`[data-slot="${slot}"]`).forEach((el) => el.closest('.has-slot-edit, .slide, .media, .bg')?.classList.add('pe-busy'));
+      try {
+        const out = await api.upload('/api/admin/media/' + encodeURIComponent(slot), f, { 'X-Filename': encodeURIComponent(f.name) });
+        const im = out.slot.image;
+        media[slot] = { ...im, placeholder: false };
+        $$(`[data-slot="${slot}"]`).forEach((el) => {
+          if (el.tagName === 'IMG') { el.src = `${im.src}?v=${im.v}`; el.srcset = im.srcset.split(', ').map((x) => x.replace(' ', `?v=${im.v} `)).join(', '); el.nextElementSibling?.classList.contains('photo-tag') && el.nextElementSibling.remove(); }
+          else el.outerHTML = picture(slot);
+        });
+        toast(t('photo_changed')); confetti();
+        paintPanel();
+      } catch (e) { toast(e.message, 'err'); }
+      finally { $$('.pe-busy').forEach((x) => x.classList.remove('pe-busy')); }
+    });
+  }
+
+  // ---------------------------------------------------------------- toasts, modals
+  function toast(msg, kind) {
+    let host = $('.toast-host');
+    if (!host) { host = document.createElement('div'); host.className = 'toast-host'; host.setAttribute('role', 'status'); host.setAttribute('aria-live', 'polite'); document.body.appendChild(host); }
+    const n = document.createElement('div'); n.className = 'toast' + (kind === 'err' ? ' err' : ''); n.textContent = msg; host.appendChild(n);
+    setTimeout(() => { n.style.opacity = '0'; n.style.transform = 'translateY(8px)'; n.style.transition = 'all .25s'; setTimeout(() => n.remove(), 260); }, 4200);
+  }
+  /** modal({ title, body (html), wide, actions: [{label, cls, value}] }) -> Promise(value|null). onOpen(el) for wiring. */
+  function modal({ title = '', body = '', wide = false, actions = [{ label: t('close'), cls: 'btn-glass', value: null }], onOpen, dismissable = true } = {}) {
+    return new Promise((resolve) => {
+      const back = document.createElement('div'); back.className = 'modal-back';
+      back.innerHTML = `<div class="modal ${wide ? 'wide' : ''}" role="dialog" aria-modal="true" aria-label="${h(title)}"><div class="modal-head"><h3>${h(title)}</h3>${dismissable ? `<button class="icon-btn" type="button" data-x aria-label="${h(t('close'))}">${svg('x')}</button>` : ''}</div><div class="modal-body">${body}</div>${actions.length ? `<div class="modal-foot">${actions.map((a, i) => `<button type="button" class="btn ${a.cls || 'btn-glass'}" data-a="${i}">${h(a.label)}</button>`).join('')}</div>` : ''}</div>`;
+      const prev = document.activeElement;
+      const done = (v) => { back.remove(); document.removeEventListener('keydown', esc); if (prev && prev.focus) prev.focus(); resolve(v); };
+      const esc = (e) => { if (e.key === 'Escape' && dismissable) done(null); };
+      back.addEventListener('click', async (e) => {
+        if (e.target === back && dismissable) return done(null);
+        if (e.target.closest('[data-x]')) return done(null);
+        const b = e.target.closest('[data-a]');
+        if (!b) return;
+        const a = actions[+b.dataset.a];
+        if (a.handler) {
+          b.classList.add('is-loading'); b.disabled = true;
+          try { const v = await a.handler(back.querySelector('.modal')); if (v !== false) done(v ?? a.value); }
+          catch (err) { showErr(back.querySelector('.modal'), err); }
+          finally { b.classList.remove('is-loading'); b.disabled = false; }
+        } else done(a.value);
+      });
+      document.addEventListener('keydown', esc);
+      document.body.appendChild(back);
+      onOpen && onOpen(back.querySelector('.modal'), done);
+      setTimeout(() => (back.querySelector('input,select,textarea,button:not([data-x])') || back.querySelector('.modal')).focus(), 30);
+    });
+  }
+  const confirmBox = (title, text, okLabel = t('confirm'), cls = 'btn-primary') => modal({ title, body: `<p>${h(text)}</p>`, actions: [{ label: t('cancel'), value: false }, { label: okLabel, cls, value: true }] });
+  /** Ask for a reason (required). Resolves the trimmed text or null. */
+  function askReason(title, { label = t('reason'), okLabel = t('confirm'), cls = 'btn-primary', optional = false, text = '' } = {}) {
+    return modal({ title, body: `${text ? `<p class="muted">${h(text)}</p>` : ''}<div class="field"><label for="rsn">${h(label)}</label><textarea id="rsn" class="input" maxlength="300"></textarea><p class="err" hidden></p></div>`,
+      actions: [{ label: t('cancel'), value: null }, { label: okLabel, cls, handler: (m) => { const v = $('#rsn', m).value.trim(); if (!v && !optional) { const e = $('.err', m); e.textContent = t('reason_required'); e.hidden = false; return false; } return v || ''; } }] });
+  }
+  function showErr(scope, err) {
+    let box = $('.form-err', scope);
+    if (!box) { box = document.createElement('p'); box.className = 'form-err'; box.setAttribute('role', 'alert'); (scope.querySelector('.modal-body') || scope).appendChild(box); }
+    box.textContent = err.message; box.hidden = false;
+    $$('.field.invalid', scope).forEach((f) => { f.classList.remove('invalid'); const e = $('.err', f); if (e) e.hidden = true; });
+    const fields = err.data && err.data.fields;
+    if (fields) for (const [k, msg] of Object.entries(fields)) {
+      const inp = scope.querySelector(`[name="${k}"]`); const f = inp && inp.closest('.field');
+      if (f) { f.classList.add('invalid'); let e = $('.err', f); if (!e) { e = document.createElement('p'); e.className = 'err'; f.appendChild(e); } e.textContent = msg; e.hidden = false; }
+    }
+  }
+  function formData(form) {
+    const o = {};
+    for (const el of form.elements) {
+      if (!el.name || el.disabled) continue;
+      if (el.type === 'checkbox') o[el.name] = el.checked; else if (el.type === 'radio') { if (el.checked) o[el.name] = el.value; } else o[el.name] = el.value;
+    }
+    return o;
+  }
+  /** Wire a form: submit -> handler(data); button spinner; field errors. */
+  function bindForm(form, handler) {
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const btn = form.querySelector('[type="submit"]');
+      btn && (btn.classList.add('is-loading'), btn.disabled = true);
+      const box = $('.form-err', form); if (box) box.hidden = true;
+      try { await handler(formData(form), form); } catch (err) { showErr(form, err); } finally { btn && (btn.classList.remove('is-loading'), btn.disabled = false); }
+    });
+  }
+
+  // ---------------------------------------------------------------- states
+  const skeleton = (n = 3, cls = 'skel-card') => `<div class="grid g3" aria-busy="true" aria-label="${h(t('loading'))}">${Array.from({ length: n }, () => `<div class="skel ${cls}"></div>`).join('')}</div>`;
+  const emptyState = ({ icon = 'cal', title = t('empty_title'), text = '', action = '', level = 3 } = {}) => `<div class="empty">${emptyArt(icon)}<h${level} class="empty-title">${h(title)}</h${level}>${text ? `<p>${h(text)}</p>` : ''}${action}</div>`;
+  function errorState(el, err, retry) {
+    el.innerHTML = `<div class="state-err" role="alert"><span>${svg(err.network ? 'warn' : 'info')} ${h(err.network ? t('err_offline') : err.message)}</span>${retry ? `<button class="btn btn-sm btn-glass" type="button">${svg('refresh')} ${h(t('retry'))}</button>` : ''}</div>`;
+    if (retry) $('button', el).addEventListener('click', retry);
+  }
+  /** load(el, fn): shows skeleton, runs fn, shows error with retry on failure. */
+  async function load(el, fn, { skel = skeleton(3) } = {}) {
+    el.innerHTML = skel;
+    try { await fn(); } catch (e) { if (e.status === 401 && e.code !== 'guest_verify') return; errorState(el, e, () => load(el, fn, { skel })); }
+  }
+
+  // ---------------------------------------------------------------- status badges (text + icon + colour)
+  const BADGE = {
+    pending: ['b-warn', 'clock'], temporary_hold: ['b-warn', 'clock'], pending_payment: ['b-warn', 'wallet'], pending_verification: ['b-info', 'clock'], pending_approval: ['b-info', 'clock'], on_hold: ['b-warn', 'clock'],
+    approved: ['b-ok', 'check'], verified: ['b-ok', 'check'], paid: ['b-ok', 'check'], partially_paid: ['b-info', 'wallet'], covered_by_series: ['b-ok', 'repeat'],
+    rejected: ['b-bad', 'ban'], cancelled: ['b-bad', 'ban'], expired: ['', 'ban'], no_show: ['b-bad', 'ban'], void: ['b-bad', 'ban'],
+    completed: ['b-accent', 'flag'], used: ['b-accent', 'flag'], unpaid: ['b-warn', 'wallet'], refunded: ['b-info', 'refresh'], partially_refunded: ['b-info', 'refresh'],
+    requested: ['b-warn', 'clock'], open: ['b-ok', 'check'], full: ['b-info', 'users'], closed: ['', 'ban'], hidden: ['b-bad', 'eye'], draft: ['', 'edit'], registration: ['b-ok', 'users'], ongoing: ['b-accent', 'bolt'],
+    withdrawn: ['', 'ban'], available: ['b-ok', 'check'], low_stock: ['b-warn', 'warn'], sold_out: ['b-bad', 'ban'], unavailable: ['', 'ban'], active: ['b-ok', 'check'], blocked: ['b-bad', 'ban'], disabled: ['b-bad', 'ban'],
+    generated: ['b-info', 'check'], queued: ['b-info', 'clock'], sent: ['b-ok', 'check'], failed: ['b-bad', 'warn'], not_configured: ['b-warn', 'info'], matched: ['b-ok', 'check'], unmatched: ['b-warn', 'clock'], needs_review: ['b-warn', 'warn'], ignored: ['', 'ban'],
+  };
+  function badge(status, label) {
+    const [cls, icon] = BADGE[status] || ['', 'info'];
+    return `<span class="badge ${cls}">${svg(icon)}${h(label || t('s_' + status) || status)}</span>`;
+  }
+  const sampleTag = (on) => (on ? `<span class="sample-tag" title="${h(t('sample_hint'))}">${h(t('sample'))}</span>` : '');
+
+  // ---------------------------------------------------------------- motion helpers
+  // Reveal-on-scroll. IntersectionObserver alone misses elements that a fast flick moves past within one frame (they would
+  // stay invisible), so every pending element whose top has reached the viewport — or already passed it — is shown.
+  const pendingReveal = new Set();
+  let revealQueued = false;
+  function revealCheck() {
+    revealQueued = false;
+    // At the bottom of the page there is no more scrolling to trigger it, so anything visible is shown.
+    const atEnd = scrollY + innerHeight >= document.documentElement.scrollHeight - 4;
+    const limit = atEnd ? innerHeight : innerHeight * 0.94;
+    let n = 0;
+    for (const el of pendingReveal) {
+      if (!el.isConnected) { pendingReveal.delete(el); continue; }
+      if (el.getBoundingClientRect().top < limit) {
+        el.style.transitionDelay = `${Math.min(n++, 5) * 55}ms`;
+        el.classList.add('in'); pendingReveal.delete(el);
+      }
+    }
+  }
+  const queueReveal = () => { if (!revealQueued && pendingReveal.size) { revealQueued = true; requestAnimationFrame(revealCheck); } };
+  addEventListener('scroll', queueReveal, { passive: true });
+  addEventListener('resize', queueReveal, { passive: true });
+  function reveal(scope = document) {
+    const els = $$('.reveal:not(.in)', scope);
+    if (reducedMotion()) { els.forEach((e) => e.classList.add('in')); return; }
+    els.forEach((e) => pendingReveal.add(e));
+    queueReveal();
+    // Safety net: nothing may stay hidden (e.g. a tab restored in the background, print, or a missed frame).
+    setTimeout(() => { if (document.visibilityState !== 'visible') pendingReveal.forEach((e) => e.classList.add('in')); }, 2500);
+  }
+  function counters(scope = document) {
+    for (const el of $$('[data-count]', scope)) {
+      const end = Number(el.dataset.count) || 0, isMoney = el.dataset.money === '1';
+      const out = (v) => { el.textContent = isMoney ? money(Math.round(v)) : num(Math.round(v)); };
+      if (reducedMotion() || end === 0) { out(end); continue; }
+      const t0 = performance.now(), dur = 900;
+      const step = (now) => { const p = Math.min(1, (now - t0) / dur); out(end * (1 - Math.pow(1 - p, 3))); if (p < 1) requestAnimationFrame(step); };
+      requestAnimationFrame(step);
+    }
+  }
+  function confetti() {
+    if (reducedMotion()) return;
+    const host = document.createElement('div'); host.className = 'confetti'; host.setAttribute('aria-hidden', 'true');
+    const colors = ['#B7F34A', '#F4F6F2', '#8BE59A', '#FFD166', '#2E7D5B'];
+    for (let i = 0; i < 70; i++) {
+      const p = document.createElement('i');
+      p.style.left = Math.random() * 100 + 'vw'; p.style.background = colors[i % colors.length];
+      p.style.setProperty('--dx', (Math.random() * 200 - 100) + 'px'); p.style.setProperty('--rot', (Math.random() * 900 - 450) + 'deg');
+      p.style.animationDelay = Math.random() * 400 + 'ms'; p.style.animationDuration = 1300 + Math.random() * 1200 + 'ms';
+      host.appendChild(p);
+    }
+    document.body.appendChild(host); setTimeout(() => host.remove(), 3000);
+  }
+  // Tap ripple on buttons (transform/opacity only).
+  document.addEventListener('pointerdown', (e) => {
+    if (reducedMotion()) return;
+    const b = e.target.closest('.btn, .chip, .slot, .day, .unit, .icon-btn');
+    if (!b || b.disabled) return;
+    const r = b.getBoundingClientRect(), s = Math.max(r.width, r.height);
+    const span = document.createElement('span'); span.className = 'ripple';
+    span.style.width = span.style.height = s + 'px'; span.style.left = e.clientX - r.left - s / 2 + 'px'; span.style.top = e.clientY - r.top - s / 2 + 'px';
+    if (getComputedStyle(b).position === 'static') b.style.position = 'relative';
+    b.appendChild(span); setTimeout(() => span.remove(), 600);
+  }, { passive: true });
+  /** Sliding indicator under tabs / nav: el = container, ind = indicator element. */
+  function slideTo(container, active, ind, { vertical = false } = {}) {
+    if (!active || !ind) { if (ind) ind.style.opacity = '0'; return; }
+    const c = container.getBoundingClientRect(), a = active.getBoundingClientRect();
+    ind.style.opacity = '1'; ind.style.width = a.width + 'px';
+    ind.style.transform = `translateX(${a.left - c.left + container.scrollLeft}px)${vertical ? ` translateY(${a.top - c.top}px)` : ''}`;
+  }
+  function tabs(el, onChange) {
+    const ind = document.createElement('span'); ind.className = 'ind'; el.appendChild(ind);
+    const btns = $$('button[role="tab"], a[role="tab"]', el);
+    const set = (b, fire = true) => { btns.forEach((x) => x.setAttribute('aria-selected', x === b ? 'true' : 'false')); slideTo(el, b, ind); if (fire) onChange && onChange(b.dataset.tab, b); };
+    btns.forEach((b) => b.addEventListener('click', () => set(b)));
+    const cur = btns.find((b) => b.getAttribute('aria-selected') === 'true') || btns[0];
+    requestAnimationFrame(() => set(cur, false));
+    addEventListener('resize', () => slideTo(el, btns.find((b) => b.getAttribute('aria-selected') === 'true'), ind));
+    return { set: (k) => { const b = btns.find((x) => x.dataset.tab === k); if (b) set(b); } };
+  }
+
+  // ---------------------------------------------------------------- charts (SVG, animated with transform)
+  function barChart(series, { keys = ['v'], labels = [], height = 180, fmt = (v) => num(v), cls = ['', 'b2', 'b3'] } = {}) {
+    const W = Math.max(300, series.length * 34), H = height, pad = 26;
+    const max = Math.max(1, ...series.flatMap((s) => keys.map((k) => s[k] || 0)));
+    const bw = (W - pad * 2) / series.length, inner = (bw * 0.7) / keys.length;
+    let bars = '';
+    series.forEach((s, i) => keys.forEach((k, j) => {
+      const v = s[k] || 0, bh = ((H - pad * 2) * v) / max;
+      bars += `<rect class="bar ${cls[j] || ''}" style="animation-delay:${i * 25}ms" x="${pad + i * bw + bw * 0.15 + j * inner}" y="${H - pad - bh}" width="${Math.max(2, inner - 2)}" height="${bh}" rx="3"><title>${h(s.label)}: ${h(fmt(v))}</title></rect>`;
+    }));
+    const step = Math.ceil(series.length / 10);
+    const xl = series.map((s, i) => (i % step ? '' : `<text x="${pad + i * bw + bw / 2}" y="${H - 8}" text-anchor="middle">${h(s.short || s.label)}</text>`)).join('');
+    const grid = [0.25, 0.5, 0.75, 1].map((g) => `<line x1="${pad}" x2="${W - pad}" y1="${H - pad - (H - pad * 2) * g}" y2="${H - pad - (H - pad * 2) * g}"/><text x="2" y="${H - pad - (H - pad * 2) * g + 3}">${h(fmt(Math.round(max * g)))}</text>`).join('');
+    return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${h(t('chart'))}"><g class="grid">${grid}</g>${bars}${xl}</svg>${labels.length ? `<div class="chart-legend">${labels.map((l, j) => `<span><i style="background:${['var(--accent)', 'var(--info)', 'var(--warn)'][j]}"></i>${h(l)}</span>`).join('')}</div>` : ''}`;
+  }
+  function donut(parts, { size = 140 } = {}) {
+    const total = parts.reduce((a, p) => a + p.value, 0) || 1, r = 52, C = 2 * Math.PI * r;
+    let off = 0;
+    const colors = ['var(--accent)', 'var(--info)', 'var(--warn)', 'var(--ok)', 'var(--bad)', 'var(--neutral)'];
+    const segs = parts.map((p, i) => { const len = (p.value / total) * C; const s = `<circle cx="70" cy="70" r="${r}" stroke="${colors[i % colors.length]}" stroke-dasharray="${len} ${C - len}" stroke-dashoffset="${-off}" transform="rotate(-90 70 70)"><title>${h(p.label)}: ${h(num(p.value))}</title></circle>`; off += len; return s; }).join('');
+    return `<div class="row nowrap" style="gap:18px"><svg class="donut" viewBox="0 0 140 140" width="${size}" height="${size}" role="img" aria-label="${h(t('chart'))}"><circle cx="70" cy="70" r="${r}" stroke="var(--surface-2)"/>${segs}</svg><div class="chart-legend" style="display:grid;gap:6px">${parts.map((p, i) => `<span><i style="background:${colors[i % colors.length]}"></i>${h(p.label)} · <b>${h(num(p.value))}</b></span>`).join('')}</div></div>`;
+  }
+
+  // ---------------------------------------------------------------- Logo component (reads /public/brand only)
+  function logoHtml({ mark = false, onDark = false } = {}) {
+    const v = (brand && brand.version) || (settings && settings.brand_version) || 1;
+    const name = (settings && settings.business_name) || 'Nexus7';
+    if (mark) return `<img class="mark" src="/brand/logo-mark.svg?v=${v}" width="36" height="36" alt="${h(name)}">`;
+    const theme = onDark || root.dataset.theme !== 'light' ? 'dark' : 'light';
+    return `<img src="/brand/logo-lockup-${theme}.svg?v=${v}" data-lockup height="34" width="160" alt="${h(name)}">`;
+  }
+  // The header floats over photo heroes, where the light-on-dark logo is used in both themes.
+  const overPhoto = () => !!document.querySelector('#main > .hero:first-child, #main > .page-hero.has-photo:first-child');
+  function paintLogos() { $$('[data-logo]').forEach((el) => { el.innerHTML = logoHtml({ mark: el.dataset.logo === 'mark', onDark: !!el.closest('body:not(.admin) .site-head') && overPhoto() }); if (!el.getAttribute('href') && el.tagName === 'A') el.href = '/'; }); }
+
+  // ---------------------------------------------------------------- theme / language / motion
+  function setTheme(th) { root.dataset.theme = th; LS.set('nx7_theme', th); paintLogos(); $$('[data-theme-ico]').forEach((b) => { b.innerHTML = svg(th === 'dark' ? 'sun' : 'moon'); }); }
+  const toggleTheme = () => setTheme(root.dataset.theme === 'dark' ? 'light' : 'dark');
+  function setLang(l) { LS.set('nx7_lang', l); location.reload(); }
+  function setMotion(reduced) { if (reduced) { root.dataset.motion = 'reduced'; LS.set('nx7_motion', 'reduced'); } else { delete root.dataset.motion; LS.del('nx7_motion'); } }
+
+  // ---------------------------------------------------------------- PWA
+  let deferredInstall = null;
+  addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferredInstall = e; $$('[data-install]').forEach((b) => (b.hidden = false)); });
+  async function install() {
+    if (deferredInstall) { deferredInstall.prompt(); await deferredInstall.userChoice; deferredInstall = null; $$('[data-install]').forEach((b) => (b.hidden = true)); return; }
+    const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
+    modal({ title: t('install_title'), body: `<div class="install-card"><img src="/brand/icon-192.png" alt=""><p>${h(ios ? t('install_ios') : t('install_other'))}</p></div>` });
+  }
+  if ('serviceWorker' in navigator && location.protocol !== 'file:') addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
+  function offlineWatch() {
+    const show = () => { let b = $('.offbar'); if (!navigator.onLine) { if (!b) { b = document.createElement('div'); b.className = 'offbar'; b.setAttribute('role', 'status'); b.textContent = t('offline_bar'); document.body.appendChild(b); } } else if (b) b.remove(); };
+    addEventListener('online', show); addEventListener('offline', show); show();
+  }
+
+  // ---------------------------------------------------------------- shell
+  const NAV = [['/', 'nav_home', 'home'], ['/facilities.html', 'nav_facilities', 'grid'], ['/availability.html', 'nav_availability', 'cal'], ['/tournaments.html', 'nav_tournaments', 'trophy'], ['/shop.html', 'nav_shop', 'coffee'], ['/community.html', 'nav_community', 'users'], ['/about.html', 'nav_contact', 'pin']];
+  let me = null;
+  const whoami = () => api.get('/api/auth/me').then((d) => { me = d; return d; }).catch(() => ({ customer: null }));
+  async function shell({ active = location.pathname, bnav = true } = {}) {
+    const [inf, who] = await Promise.all([info().catch(() => null), whoami()]);
+    const s = inf ? inf.settings : {};
+    const cur = (p) => (p === active || (p !== '/' && active.startsWith(p.replace('.html', ''))) ? ' aria-current="page"' : '');
+    const cust = who.customer;
+    // test-mode banner
+    if (s && s.go_live === false) document.body.insertAdjacentHTML('afterbegin', `<div class="testbar" role="region" aria-label="${h(t('test_mode'))}"><div class="wrap">${svg('warn')}<span>${h(t('test_banner'))}</span></div></div>`);
+    document.body.insertAdjacentHTML('afterbegin', `<a class="skip" href="#main">${h(t('skip'))}</a>`);
+    const head = document.createElement('header'); head.className = 'site-head';
+    head.innerHTML = `<div class="wrap bar"><a class="brand" href="/" data-logo aria-label="${h(s.business_name || 'Nexus7')}"></a>
+      <nav class="mainnav" aria-label="${h(t('nav_main'))}"><span class="navpill" aria-hidden="true"></span>${NAV.map(([href, k]) => `<a href="${href}"${cur(href)}>${h(t(k))}</a>`).join('')}</nav>
+      <div class="head-actions">
+        <button class="icon-btn" type="button" data-install hidden aria-label="${h(t('install_title'))}">${svg('install')}</button>
+        <button class="icon-btn lang-btn" type="button" id="langBtn" aria-label="${h(t('switch_lang'))}">${lang === 'bn' ? 'EN' : 'বাং'}</button>
+        <button class="icon-btn" type="button" data-theme-ico id="themeBtn" aria-label="${h(t('switch_theme'))}">${svg(root.dataset.theme === 'dark' ? 'sun' : 'moon')}</button>
+        ${cust ? `<a class="icon-btn" href="/account/#/notifications" aria-label="${h(t('nav_notifications'))}" id="bellBtn">${svg('bell')}</a>` : ''}
+        <a class="btn btn-primary btn-sm btn-book" href="/book.html">${svg('plus')}<span>${h(t('book_now'))}</span></a>
+        <a class="icon-btn head-user" href="${cust ? '/account/' : '/login.html'}" aria-label="${h(cust ? t('nav_account') : t('login'))}">${cust && cust.photo ? `<img class="avatar" style="width:40px;height:40px" src="${h(cust.photo)}" alt="">` : svg('user')}</a>
+        <button class="icon-btn" type="button" id="menuBtn" aria-label="${h(t('menu'))}" aria-expanded="false" aria-controls="drawer">${svg('menu')}</button>
+      </div></div>`;
+    document.body.insertBefore(head, $('main'));
+    // drawer
+    const back = document.createElement('div'); back.className = 'drawer-back'; back.hidden = true;
+    const dr = document.createElement('nav'); dr.className = 'drawer'; dr.id = 'drawer'; dr.setAttribute('aria-label', t('menu'));
+    dr.innerHTML = `<div class="row between"><span data-logo></span><button class="icon-btn" type="button" data-close aria-label="${h(t('close'))}">${svg('x')}</button></div>
+      <div class="group">${h(t('explore'))}</div>${NAV.map(([href, k, ic]) => `<a class="navlink" href="${href}"${cur(href)}>${svg(ic)}${h(t(k))}</a>`).join('')}
+      <a class="navlink" href="/track.html">${svg('search')}${h(t('nav_track'))}</a>
+      <div class="group">${h(t('your_account'))}</div>
+      ${cust ? `<a class="navlink" href="/account/">${svg('user')}${h(t('nav_dashboard'))}</a><a class="navlink" href="/account/#/bookings">${svg('cal')}${h(t('nav_my_bookings'))}</a><a class="navlink" href="/account/#/vouchers">${svg('ticket')}${h(t('nav_vouchers'))}</a><a class="navlink" href="#" data-logout>${svg('logout')}${h(t('logout'))}</a>`
+        : `<a class="navlink" href="/login.html">${svg('login')}${h(t('login'))}</a><a class="navlink" href="/login.html#register">${svg('user')}${h(t('register'))}</a><a class="navlink" href="/login.html#guest">${svg('phone')}${h(t('guest_mode'))}</a>`}
+      <div class="group">${h(t('preferences'))}</div>
+      <label class="switch" style="padding:0 14px"><input type="checkbox" id="motionSw" ${root.dataset.motion === 'reduced' ? 'checked' : ''}><span class="track"></span>${h(t('reduce_motion'))}</label>
+      <button class="navlink btn-ghost" type="button" data-install hidden style="border:0;background:none;font:inherit;cursor:pointer;text-align:left">${svg('install')}${h(t('install_title'))}</button>`;
+    document.body.append(back, dr);
+    const open = (on) => { back.hidden = !on; requestAnimationFrame(() => { back.classList.toggle('on', on); dr.classList.toggle('on', on); }); $('#menuBtn').setAttribute('aria-expanded', String(on)); if (on) dr.querySelector('a,button').focus(); };
+    $('#menuBtn').addEventListener('click', () => open(true));
+    back.addEventListener('click', () => open(false)); dr.querySelector('[data-close]').addEventListener('click', () => open(false));
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && dr.classList.contains('on')) open(false); });
+    $('#motionSw').addEventListener('change', (e) => setMotion(e.target.checked));
+    $('#langBtn').addEventListener('click', () => setLang(lang === 'bn' ? 'en' : 'bn'));
+    $('#themeBtn').addEventListener('click', toggleTheme);
+    $$('[data-install]').forEach((b) => { b.hidden = !deferredInstall; b.addEventListener('click', install); });
+    $$('[data-logout]').forEach((a) => a.addEventListener('click', async (e) => { e.preventDefault(); await api.post('/api/auth/logout'); location.href = '/'; }));
+    // nav pill follows hover/current (desktop)
+    const mn = $('.mainnav'), pill = $('.navpill', mn);
+    const curA = $('a[aria-current="page"]', mn);
+    requestAnimationFrame(() => slideTo(mn, curA, pill));
+    $$('a', mn).forEach((a) => a.addEventListener('mouseenter', () => slideTo(mn, a, pill)));
+    mn.addEventListener('mouseleave', () => slideTo(mn, curA, pill));
+    // bottom nav
+    if (bnav) {
+      const items = [['/', 'nav_home', 'home'], ['/facilities.html', 'nav_facilities', 'grid'], ['/book.html', 'book_now', 'plus', 'book'], ['/availability.html', 'nav_slots', 'cal'], [cust ? '/account/' : '/login.html', cust ? 'nav_account' : 'login', 'user']];
+      const bn = document.createElement('nav'); bn.className = 'bnav'; bn.setAttribute('aria-label', t('nav_bottom'));
+      bn.innerHTML = `<span class="pill" aria-hidden="true"></span>` + items.map(([href, k, ic, cls]) => cls === 'book'
+        ? `<a href="${href}" class="book"${cur(href)}><span class="fab">${svg(ic)}</span><small>${h(t(k))}</small></a>`
+        : `<a href="${href}"${cur(href)}>${svg(ic)}<span>${h(t(k))}</span></a>`).join('');
+      document.body.appendChild(bn);
+      const idx = items.findIndex(([href]) => cur(href));
+      const pl = $('.pill', bn);
+      if (idx >= 0 && idx !== 2) pl.style.transform = `translateX(${idx * 100}%)`; else pl.style.opacity = '0';
+    }
+    footer(s);
+    paintLogos(); applyI18n(); reveal(); offlineWatch(); photoEditor();
+    if (cust) api.get('/api/me/notifications').then((d) => { const n = d.notifications.filter((x) => !x.read_at).length; if (n) $('#bellBtn')?.insertAdjacentHTML('beforeend', `<span class="dot">${h(digits(n))}</span>`); }).catch(() => {});
+    return { info: inf, me: who };
+  }
+
+  function footer(s) {
+    const f = document.createElement('footer'); f.className = 'site-foot';
+    const soc = [['social_facebook', 'fb', 'Facebook'], ['social_instagram', 'ig', 'Instagram'], ['social_youtube', 'yt', 'YouTube'], ['social_tiktok', 'tiktok', 'TikTok']].filter(([k]) => s[k]);
+    f.innerHTML = `<div class="wrap"><div class="cols">
+      <div class="stack-sm"><span data-logo></span><p class="muted">${h(pick(s, 'tagline'))}</p>
+        ${soc.length ? `<div class="socials">${soc.map(([k, ic, n]) => `<a href="${h(s[k])}" target="_blank" rel="noopener" aria-label="${n}">${svg(ic)}</a>`).join('')}</div>` : `<p class="small muted">${h(t('social_not_set'))}</p>`}</div>
+      <div><h2 class="foot-title">${h(t('explore'))}</h2><ul>${NAV.map(([href, k]) => `<li><a href="${href}">${h(t(k))}</a></li>`).join('')}<li><a href="/track.html">${h(t('nav_track'))}</a></li></ul></div>
+      <div><h2 class="foot-title">${h(t('contact'))}</h2><ul>
+        <li>${s.business_phone ? `<a href="tel:${h(s.business_phone)}">${svg('phone')}&nbsp;${h(s.business_phone)}</a>` : `<span class="muted small">${h(t('phone_not_set'))}</span>`}</li>
+        <li>${s.business_email ? `<a href="mailto:${h(s.business_email)}">${svg('mail')}&nbsp;${h(s.business_email)}</a>` : ''}</li>
+        <li><span class="muted small">${h(pick(s, 'business_address') || t('address_not_set'))}</span></li>
+        <li><span class="muted small">${h(t('hours_line'))}</span></li></ul></div>
+      <div class="stack-sm"><h2 class="foot-title">${h(t('preferences'))}</h2>
+        <label class="switch"><input type="checkbox" id="footMotion" ${root.dataset.motion === 'reduced' ? 'checked' : ''}><span class="track"></span>${h(t('reduce_motion'))}</label>
+        <button class="btn btn-glass btn-sm" type="button" data-install hidden>${svg('install')} ${h(t('install_title'))}</button>
+        <button class="linkbtn" type="button" id="replayIntro">${h(t('replay_intro'))}</button></div>
+    </div><div class="foot-base"><span>© ${digits(new Date().getFullYear())} ${h(s.business_name || 'Nexus7')} · ${h(t('rights'))}</span></div></div>`;
+    document.body.appendChild(f);
+    $('#footMotion', f).addEventListener('change', (e) => { setMotion(e.target.checked); const d = $('#motionSw'); if (d) d.checked = e.target.checked; });
+    $('#replayIntro', f).addEventListener('click', () => { LS.del('nx7_onboarded'); location.href = '/?intro=1'; });
+    $$('[data-install]', f).forEach((b) => { b.hidden = !deferredInstall; b.addEventListener('click', install); });
+  }
+
+  // ---------------------------------------------------------------- onboarding (first visit, remembered on this device)
+  function onboarding(force = false) {
+    if (!force && LS.get('nx7_onboarded')) return;
+    const slides = [['onboard-1', 'ob1_t', 'ob1_d', 'football'], ['onboard-2', 'ob2_t', 'ob2_d', 'mini_bar_football'], ['onboard-3', 'ob3_t', 'ob3_d', 'swimming']];
+    let i = 0;
+    const el = document.createElement('div'); el.className = 'onboard'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', t('ob_label'));
+    const paint = () => {
+      const [slot, tt, dd, fb] = slides[i];
+      el.innerHTML = `<div class="ob-slide">${picture(slot, { eager: true, fallback: fb, sizes: '100vw' })}</div><div class="ob-body">
+        <div class="ob-dots" aria-hidden="true">${slides.map((_, j) => `<i class="${j === i ? 'on' : ''}"></i>`).join('')}</div>
+        <div class="ob-text" key="${i}"><p class="eyebrow">${h(t('ob_step', { n: digits(i + 1), of: digits(3) }))}</p><h2>${h(t(tt))}</h2><p class="lead">${h(t(dd))}</p></div>
+        <div class="row between"><button class="btn btn-ghost" type="button" data-skip>${h(t('skip_intro'))}</button><button class="btn btn-primary btn-lg" type="button" data-next>${h(i < 2 ? t('next') : t('get_started'))} ${svg('arrow')}</button></div></div>`;
+      $('[data-next]', el).focus();
+    };
+    const close = () => { LS.set('nx7_onboarded', '1'); el.remove(); };
+    el.addEventListener('click', (e) => { if (e.target.closest('[data-skip]')) close(); if (e.target.closest('[data-next]')) { if (i < 2) { i++; paint(); } else close(); } });
+    el.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
+    let sx = null;
+    el.addEventListener('touchstart', (e) => { sx = e.touches[0].clientX; }, { passive: true });
+    el.addEventListener('touchend', (e) => { if (sx == null) return; const dx = e.changedTouches[0].clientX - sx; if (dx < -50 && i < 2) { i++; paint(); } if (dx > 50 && i > 0) { i--; paint(); } sx = null; });
+    document.body.appendChild(el); paint();
+  }
+
+  // ---------------------------------------------------------------- human check widget (built-in or Turnstile)
+  async function humanCheck(container) {
+    const d = await api.get('/api/auth/human-check');
+    if (d.mode === 'off') { container.innerHTML = ''; return () => ({}); }
+    if (d.mode === 'turnstile' && d.site_key) {
+      container.innerHTML = `<div class="cf-turnstile" data-sitekey="${h(d.site_key)}"></div>`;
+      if (!window.turnstile) { const sc = document.createElement('script'); sc.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js'; sc.async = true; document.head.appendChild(sc); }
+      return () => ({ turnstile: (container.querySelector('[name="cf-turnstile-response"]') || {}).value || '' });
+    }
+    container.innerHTML = `<div class="field"><label for="hcAns">${h(t('human_q', { q: digits(d.question) }))}</label><input id="hcAns" class="input" inputmode="numeric" autocomplete="off" required style="max-width:140px"><span class="hint">${h(t('human_hint'))}</span></div>`;
+    const token = d.token;
+    return () => ({ human_token: token, human_answer: $('#hcAns', container).value.trim().replace(/[০-৯]/g, (c) => String(c.charCodeAt(0) - 0x09e6)) });
+  }
+  function otpInputs(container, onFull) {
+    container.innerHTML = `<div class="otp" role="group" aria-label="${h(t('otp_code'))}">${Array.from({ length: 6 }, (_, i) => `<input class="input" inputmode="numeric" maxlength="1" aria-label="${h(t('otp_digit', { n: i + 1 }))}" autocomplete="${i === 0 ? 'one-time-code' : 'off'}">`).join('')}</div>`;
+    const ins = $$('input', container);
+    ins.forEach((inp, i) => {
+      inp.addEventListener('input', () => {
+        const v = inp.value.replace(/[০-৯]/g, (c) => String(c.charCodeAt(0) - 0x09e6)).replace(/\D/g, '');
+        if (v.length > 1) { v.split('').slice(0, 6 - i).forEach((d, j) => { ins[i + j].value = d; }); ins[Math.min(5, i + v.length - 1)].focus(); } else { inp.value = v; if (v && i < 5) ins[i + 1].focus(); }
+        const code = ins.map((x) => x.value).join(''); if (code.length === 6) onFull && onFull(code);
+      });
+      inp.addEventListener('keydown', (e) => { if (e.key === 'Backspace' && !inp.value && i > 0) ins[i - 1].focus(); });
+    });
+    return { value: () => ins.map((x) => x.value).join(''), clear: () => { ins.forEach((x) => (x.value = '')); ins[0].focus(); }, focus: () => ins[0].focus() };
+  }
+
+  window.NX7 = {
+    productArt, t, lang, h, $, $$, qs, api, info, me: () => me, whoami, money, num, digits, pick, fmtTime, fmtDate, fmtDay, fmtMinute, fmtDateTime, ago, toEpoch,
+    svg, actIcon, art, emptyArt, picture, hasPhoto, toast, modal, confirmBox, askReason, showErr, formData, bindForm, skeleton, emptyState, errorState, load,
+    badge, sampleTag, reveal, counters, confetti, slideTo, tabs, barChart, donut, logoHtml, paintLogos, setTheme, toggleTheme, setLang, setMotion, reducedMotion,
+    install, shell, onboarding, humanCheck, otpInputs, applyI18n, LS, settings: () => settings, media: () => media, ICON: P,
+  };
+})();

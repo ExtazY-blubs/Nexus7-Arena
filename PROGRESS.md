@@ -1,0 +1,149 @@
+# Nexus7 v2 — build progress
+
+Sources: `NEXUS 7 – Complete Website & Facility Management System Blueprint` (30 pages, incl. §32 enhancements) wins for
+features/layout; Build Instructions 1 & 2 win for rules (security, payments, one reservation system). Base: v1.3 code.
+
+Legend: [x] done · [~] in progress · [ ] next
+
+**STATUS: 100% — all checklist items done (session 5).** See STATUS.md for the page/menu table, assumptions and what the owner must provide.
+
+## 0. Foundations
+- [x] PROGRESS.md checklist (this file)
+- [x] Migration 005: facility model (Mini Bar 01/02, Badminton Court 01, Board 01/02, pool capacity), 6:00–03:00 business day
+- [x] Roles table + editable role permissions (Super Admin), roles: super_admin, admin, manager, accountant, booking_staff, sales_staff, viewer
+- [x] ID formats N7-CUS/BKG/VCH/PAY/INV/TUR-YYYYMMDD-XXXX (server-side, unique)
+- [x] 15-minute temporary hold; TrxID submit stops the timer (§32.1)
+- [x] Booking statuses incl. No Show; payment status separate
+- [x] Sample data seed (labelled SAMPLE) + one-command reset (`npm run sample:reset`, `npm run reset:clean`)
+
+## 1. Design system
+- [x] Tokens: forest #102D25, lime #B7F34A, midnight #101713, ivory #F4F6F2; dark + light; glass + solid fallback (lite)
+- [x] Brand in ONE place: /public/brand (logo-mark.svg, logo-lockup-dark.svg, logo-lockup-light.svg, favicon, icon-192/512, share image) + Logo component
+- [x] Motion: transform/opacity only, reduced-motion + "Reduce animations" switch, sliding nav pill, bouncy slots, confetti, counters
+- [x] Icons, illustrations, empty-state artwork, charts (SVG)
+- [x] /styleguide (hidden) with all components and states in both themes
+
+## 2. Public website (EN/BN, 360–1440+)
+- [x] Home: hero slideshow, logo, facility overview, sports, featured services, booking CTA, upcoming tournaments, shop & refreshments, player community, contact, location & map, social links, footer
+- [x] Facilities list + facility details (images, description, pricing, available time, rules, features, Book Now)
+- [x] Public availability board (available / booked / pending-hold, pricing, products, events; no personal data)
+- [x] Shop & Refreshments (products, availability: available / low stock / sold out / unavailable)
+- [x] Tournaments list + detail (fixtures, points table, teams, leaderboard, registration)
+- [x] Player community (requests public; create/join for customers)
+- [x] About / contact / location & directions
+- [x] Onboarding, PWA install, offline page, 404
+- [x] Customer login, register (name, mobile, email, password, confirm, photo), forgot/reset password, mobile OTP & email verification
+- [x] Guest mode: name + mobile → OTP → book → track with booking ID + verified mobile; claim to account later (§8)
+- [x] OTP rate limiting + human check (§32.4)
+
+## 3. Booking flow
+- [x] All activities: Football, Cricket, Mini Bar (01/02), Badminton, 8-Ball Pool (Board 01/02), Swimming (capacity)
+- [x] Shared-turf rules enforced in one reserve() (DB level, BEGIN IMMEDIATE)
+- [x] Steps: facility → date → slot → resource → details → summary → advance payment → verification → approval → voucher
+- [x] Coupons, automatic discounts, loyalty redemption in server quote
+- [x] Recurring booking: daily / weekly / every 15 days / monthly / custom; per-occurrence rows; min advance = 3 slots
+- [x] Success animation (confetti/check)
+
+## 4. Payments
+- [x] Manual TrxID flow (never auto-verified by TrxID alone), partial payments, due tracking
+- [x] SMS auto-match kept (exact TrxID+provider+amount)
+- [x] Refunds: 72-hour rule, admin approval, one refund per booking (DB), recurring per occurrence
+- [x] Vouchers: all §14 fields, PDF + print + QR; only after approval
+
+## 5. Customer panel
+- [x] Dashboard (welcome, info, upcoming, active, pending payment, history, vouchers, loyalty, tournaments, notifications, quick book)
+- [x] My Bookings · Recurring · My Payments · My Vouchers · Notifications · Player Profile · My Tournament · Loyalty · Settings · Logout
+- [x] Mobile bottom nav with central Book Now
+
+## 6. Admin panel (A–P)
+- [x] A Dashboard: overview KPIs + quick actions + charts
+- [x] B Booking mgmt: all, new, calendar, slot mgmt, approval, history, cancellation
+- [x] C Facility mgmt: per facility, resources, maintenance schedule, hours, closures, holidays/events
+- [x] D Customers: all, guests, details, history, verification, status (block/unblock), reset link
+- [x] E Payments: all, verification, pending, due, refunds, reports
+- [x] F Recurring: list, schedule mgmt, advance payment, reports
+- [x] G Vouchers: all, approval, search, print/download, QR check-in
+- [x] H Additional items: categories, products, POS, sales history, inventory, purchases, sales reports, P&L, shifts & cash drawer (§32.5)
+- [x] I Tournaments: create, teams, players, fixtures (generator, group + knockout), results, points table, winner
+- [x] J Player community: profiles, requests, moderation, rating & review (disabled by default)
+- [x] K Discount & loyalty: discounts, coupons, loyalty points, rewards
+- [x] L Financial: revenue, expenses, booking/product/tournament revenue, financial reports
+- [x] M Staff & roles: staff, roles, permissions matrix, staff activity, invites
+- [x] N Notifications: customer, payment, reminders, system; providers (honest "not connected")
+- [x] O Reports & analytics with CSV export
+- [x] P Security & settings: general, facility, pricing, payment, notification, security (2FA optional, sessions), audit logs, backup & recovery, Brand (logo/favicon/colors live preview)
+- [x] SMS Inbox (kept), Media manager (upload / crop / replace / restore; placeholders flagged)
+
+## 7. Images
+- [x] Unsplash (then Adobe/Canva) photos → /public/images, WebP, 3 sizes, width/height, lazy, EN/BN alt
+- [x] CREDITS.md
+
+## 8. Tests & QA
+- [x] Unit/API: overlap & concurrency, half-turf rules, pricing, permissions, isolation, guest tracking, payments, SMS, refunds, recurring, POS stock, tournaments
+- [x] Crawler: every route + menu at 360/768/1440, no console errors / broken links
+- [x] Clean-folder install test from README
+
+## 9. Packaging
+- [x] README (install, run, super admin, backup, Wi-Fi, Cloudflare Tunnel, swap logo)
+- [x] nexus7-v2.zip + standalone preview zip
+
+## Notes / decisions log
+- Backend modules written (session 1): migrations 005/006, permissions (DB roles), media, brand, messaging (honest outbox),
+  otp (+built-in human check, optional Turnstile), discounts/loyalty, bookings v2 (72h cancel, no-show, display status),
+  payments v2 (payables: booking | recurring | team; refunds one-live-per-booking), recurring, tournaments, shop/POS/shifts,
+  community, reports/finance/CSV, totp; routes: public, auth (customer+guest OTP+staff 2FA/invite), customer panel,
+  admin (+adminOps, adminShop, adminSystem). Server boots on a fresh DB. OLD TESTS NEED UPDATING (API changes).
+- Brand name: business_name default "Nexus7 Arena" (user's earlier rename); placeholder logo text "Nexus7" as instructed.
+- Guest tracking now requires mobile OTP (blueprint rule 18); the old 6-digit PIN is no longer issued.
+- POS sales require an open shift (cash drawer reconciliation, §32.5).
+- Session 2: images done (30 photos -> 32 slots, WebP 3 sizes, CREDITS.md; images.unsplash.com allowed in env). Design system written
+  (tokens.css, app.css, boot.js, app.js core). Public pages written: home, facilities, facility, availability, book, booking,
+  track, voucher, login, shop, tournaments, tournament, community, about, 404, offline (HTML generated from one template).
+- Session 3: account.js (customer panel) done; admin: login, core (router/nav A–P/forms/crop upload), admin-ops.js (A–G) done.
+- Session 4: admin-biz, admin-system, i18n, styleguide, sw.js done; create-admin uses DB roles; scripts/sample-data.js + reset.js (verified on fresh DB).
+- NEXT: crawler + fixes, tests rewrite, README, packaging.
+- DONE EARLIER: admin-biz.js (H–L), admin-system.js (M–P, SMS, media, brand), i18n.js (all keys EN/BN), styleguide.js, sw.js, server route cleanup
+  (/sport/:code), sample data + reset scripts, tests, crawler, README, packaging.
+- OLD NEXT: images (Unsplash) -> design system -> public pages -> booking -> customer panel -> admin SPA -> sample data -> tests -> crawler -> packaging.
+- Session 5: sample-data.js + reset.js (`sample:reset`, `reset:clean`); UI crawler tests/e2e/crawl.js (`npm run test:ui`);
+  fixes found by the crawl: shadowed `h` in art() (every page crashed), photos loaded before info() (now awaited), grid blowout on
+  /book at 360/768 (min-width:0), header overflow on phones (public + admin), "coming soon" strings, disabled slots as <span>,
+  styleguide frame-src, SQL ambiguity in financial report + media list, product placeholder art, hero padding/eyebrow contrast,
+  icon default size (testbar icon blew up). Tests rewritten for v2 (guest OTP, IDs, unit names, roles) + tests/v2.test.js (12 new).
+  Results: npm test 52/52; test:ui 381 page views, 0 problems. README rewritten; STATUS.md; offline preview regenerated from the
+  real pages (scripts/build-preview.js -> standalone/); SW cache v6; package 2.0.0.
+- Connector note: Canva/Adobe were used only for stock licensing (session 2); no extra graphics needed — illustrations are SVG.
+- Clean-folder install test (session 5): unzipped dist/nexus7-v2.zip into an empty folder, followed README only:
+  `npm install` (126 packages) → `.env` from example + secret → `npm run migrate` (6 migrations) → `npm run create-admin` →
+  `npm start`: /, /book.html, /admin/, /api/public/info, manifest, brand theme, stock images, /styleguide, /sw.js all 200;
+  Super Admin login 200; overview, media, brand and financial report APIs 200.
+
+## v2.1 (owner request: logo, one-click photo change, premium iOS-style glass)
+- [x] Owner's logo sheet traced to vector SVG (potrace, colour layers) in 4 styles: public/brand/variants/{shield,circle,hex,frame}-{mark,lockup-dark,lockup-light}.svg
+- [x] Shield applied as default; Admin → Brand "Logo style" picker (POST /api/admin/brand/variant/:name, brand.manage, audited); app icons on dark glass tiles; share image uses the wordmark
+- [x] Old N7 placeholder installs auto-upgrade to the owner's logo on start (uploaded logos are never touched)
+- [x] On-site "Edit photos" for staff with media.manage (info.photo_editor): per-photo Change button + page photo panel, upload -> auto-crop -> live
+- [x] Admin → Media "Upload & replace" one click (auto-crop) next to "Crop & replace"
+- [x] Liquid-glass layer: material tokens, specular sheen, pointer light, liquid press, floating capsule header over photo heroes, glass tab bar/drawer/sheets/toasts/inputs/tiles, ambient drift; fallbacks (.lite, no backdrop-filter, reduced transparency, reduced motion)
+- [x] Tests: 54/54 (2 new); UI crawl clean at 360/768/1440; e2e browser check of Edit photos (changed + persists after reload, 0 console errors)
+
+## v2.2 (owner request: check everything, start after restart, hide admin)
+- [x] Hidden admin: src/adminGate.js — secret entrance /manage-xxxxxxxxxxxx (or ADMIN_PATH), HttpOnly gate cookie (HMAC of the path), /admin + /api/admin = 404 otherwise; public footer "Staff login" link removed; robots.txt; invite/reset links use the secret path; Security page shows/copies it, Super Admin can rotate; reset keeps the address
+- [x] Autostart: scripts/autostart.js (Windows Startup + hidden restart loop, macOS LaunchAgent KeepAlive, Linux systemd Restart=always + linger), npm run autostart:on|off|status, double-click .bat files
+- [x] Fixed duplicate id="hc" in the human check (label now targets the input)
+- [x] Checks: npm test 55/55 · test:flow 11/11 real-browser journeys · test:ui 384 views + 208 links/assets, 0 problems
+
+## v2.3 (owner request: glass/animation quality, lag, colours; GitHub)
+- [x] tests/e2e/perf.js: before — up to 100 % dropped frames (Book, desktop), 22 hidden sections after a fast scroll; after — 0 % / 0
+- [x] Blur only on floating chrome; cards/tiles use translucent fill + sheen (same look, no per-frame blur); still ambient layer;
+      transform-only hover; reveal-on-scroll rewritten (rAF scroll check, nothing skipped by fast flicks, page-end rule)
+- [x] tests/e2e/contrast.js (pixel-accurate WCAG): fixed 20 combinations — muted/bad tokens (dark), badges on photo heroes,
+      header tint over bright photos; scoping bug (:root override leaking into light theme) caught and fixed
+- [x] Found & fixed: bottom tab bar pushed off-centre by a transform override (crawler now checks floating chrome position);
+      seam under the home hero (now dissolves into the page)
+- [x] git repository initialised (main); .gitignore excludes .env, data, backups, logs, uploads, dist, node_modules
+- [x] tests/e2e/a11y.js (axe-core): fixed 5 critical/serious + 5 moderate rules -> 0 findings on 30 pages
+- [x] Home hero seam fixed without a mask (mask on the moving slideshow cost 17 % frames); stock-photo tag readable again
+- [x] Nightly self-check at 02:05 Dhaka (src/nightly.js): integrity + FK check, verified backup, tidy-up, brand/photo/page self-test, disk space; results in Admin → Backup & recovery + staff notification; manual "Run check now"; never touches bookings
+- [x] Fixed: hidden table-header label widened the admin bookings page at 768px (sr-only escaped the scroll box)
+- [ ] Push to GitHub — waiting for the owner to connect GitHub (no repository access in this session)

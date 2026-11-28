@@ -1,0 +1,271 @@
+/* Customer panel (Blueprint §6): Home, Book Now, My Bookings, Recurring Booking, My Payments, My Vouchers,
+   My Notifications, Player Profile, Community, My Tournament, Loyalty Points, Settings, Logout.
+   Every call goes to /api/me (server-scoped to the logged-in customer). No admin revenue, staff or reports here. */
+(async function () {
+  'use strict';
+  const { t, h, $, $$, api, svg, money, pick, actIcon, fmtDay, fmtDateTime, fmtMinute, digits, badge, toast, emptyState, sampleTag, ago } = NX7;
+  const main = $('#main');
+  main.innerHTML = `<div class="app"><aside class="side" id="side" aria-label="${h(t('nav_account'))}"></aside><div class="app-main"><div class="row" id="quick" style="margin-bottom:16px;overflow-x:auto;flex-wrap:nowrap"></div><div id="view"></div></div></div>`;
+  const r = await NX7.shell({ active: '/account/' });
+  if (!r.me.customer) { location.replace('/login.html?next=' + encodeURIComponent('/account/' + location.hash)); return; }
+  const me = r.me.customer, S = r.info ? r.info.settings : {}, acts = r.info ? r.info.activities : [];
+  const actName = (c) => pick(acts.find((a) => a.code === c) || { name_en: c }, 'name');
+  const NAV = [['', 'home', 'nav_dashboard'], ['book', 'plus', 'book_now'], ['bookings', 'cal', 'nav_my_bookings'], ['recurring', 'repeat', 'nav_recurring'], ['payments', 'wallet', 'nav_payments'], ['vouchers', 'ticket', 'nav_vouchers'],
+    ['notifications', 'bell', 'nav_notifications'], ['player', 'user', 'nav_player'], ['community', 'users', 'nav_community'], ['tournaments', 'trophy', 'nav_my_tournaments'], ['loyalty', 'gift', 'nav_loyalty'], ['settings', 'settings', 'nav_settings'], ['logout', 'logout', 'logout']];
+  $('#side').innerHTML = `<div class="row nowrap" style="padding:6px 8px 14px"><span class="avatar">${me.photo ? `<img src="${h(me.photo)}" alt="">` : h(me.full_name[0])}</span><div><b>${h(me.full_name)}</b><div class="small muted num">${h(me.customer_code)}</div></div></div>` +
+    NAV.map(([k, ic, l]) => `<a href="${k === 'book' ? '/book.html' : '#/' + k}" data-k="${k}">${svg(ic)} ${h(t(l))}${k === 'notifications' ? '<span class="count" id="nCount" hidden></span>' : ''}</a>`).join('');
+  $('#quick').innerHTML = NAV.filter(([k]) => !['logout'].includes(k)).map(([k, ic, l]) => `<a class="chip" style="flex:none" href="${k === 'book' ? '/book.html' : '#/' + k}" data-k="${k}">${svg(ic)} ${h(t(l))}</a>`).join('');
+  if (matchMedia('(min-width: 1024px)').matches) $('#quick').hidden = true;
+  const view = $('#view');
+  const head = (title, sub = '', actions = '') => `<div class="view-head"><div><p class="eyebrow">${h(t('nav_account'))}</p><h1>${h(title)}</h1>${sub ? `<p class="muted" style="margin:0">${h(sub)}</p>` : ''}</div><div class="row">${actions}</div></div>`;
+  const bookingRow = (b) => `<a class="card pad-sm card-hover card-link" href="/booking.html?ref=${encodeURIComponent(b.reference)}"><div class="row between"><span class="row nowrap"><span class="ico-circle">${actIcon(b.activity)}</span><span><b>${h(pick(b, 'activity_name'))}</b> ${sampleTag(b.is_sample)}<br><small class="muted num">${h(b.date_label)} · ${h(b.time_label)}</small></span></span>
+    <span class="row">${badge(b.display_status)}${b.due > 0 && b.payment_status !== 'covered_by_series' ? `<span class="chip">${h(t('due'))} ${money(b.due)}</span>` : ''}</span></div></a>`;
+
+  const V = {};
+  // ------------------------------------------------ dashboard (§6.2)
+  V[''] = async () => {
+    const d = await api.get('/api/me/overview');
+    const kpi = (ic, val, lbl, href, isMoney) => `<a class="card kpi card-hover" href="${href}"><span class="k-icon">${svg(ic)}</span><span class="k-val" data-count="${val}" ${isMoney ? 'data-money="1"' : ''}>0</span><span class="k-lbl">${h(lbl)}</span></a>`;
+    view.innerHTML = head(t('welcome_name', { n: me.full_name.split(' ')[0] }), t('dash_sub'), `<a class="btn btn-primary" href="/book.html">${svg('plus')} ${h(t('quick_book'))}</a>`) +
+      `${!me.mobile_verified ? `<p class="note warn" style="margin-bottom:16px">${svg('info')} ${h(t('verify_mobile_prompt'))} <a href="#/settings">${h(t('verify_now'))}</a></p>` : ''}
+      <div class="grid g-kpi">${kpi('cal', d.upcoming.length, t('upcoming'), '#/bookings')}${kpi('clock', d.pending.length, t('pending'), '#/bookings?tab=pending')}${kpi('wallet', d.due_total, t('total_due'), '#/payments', true)}
+        ${d.loyalty.enabled ? kpi('gift', d.loyalty.balance, t('loyalty_points'), '#/loyalty') : ''}${kpi('repeat', d.recurring, t('recurring_active'), '#/recurring')}${kpi('bell', d.unread, t('unread'), '#/notifications')}</div>
+      <div class="split" style="margin-top:20px"><div class="stack">
+        ${d.active.length ? `<div class="card"><h2 style="font-size:var(--fs-h3)"><span class="live-dot"></span> ${h(t('active_now'))}</h2><div class="stack-sm">${d.active.map(bookingRow).join('')}</div></div>` : ''}
+        <div class="card"><div class="row between"><h2 style="font-size:var(--fs-h3);margin:0">${h(t('upcoming_bookings'))}</h2><a href="#/bookings">${h(t('view_all'))}</a></div><div class="stack-sm" style="margin-top:12px">${d.upcoming.length ? d.upcoming.map(bookingRow).join('') : emptyState({ icon: 'cal', title: t('no_upcoming'), text: t('no_upcoming_d'), action: `<a class="btn btn-primary" href="/book.html">${h(t('book_now'))}</a>` })}</div></div>
+        ${d.pending_payment.length ? `<div class="card"><h2 style="font-size:var(--fs-h3)">${h(t('pending_payment'))}</h2><div class="stack-sm">${d.pending_payment.map(bookingRow).join('')}</div></div>` : ''}
+        <div class="card"><div class="row between"><h2 style="font-size:var(--fs-h3);margin:0">${h(t('booking_history'))}</h2><a href="#/bookings?tab=history">${h(t('view_all'))}</a></div><div class="stack-sm" style="margin-top:12px">${d.history.length ? d.history.map(bookingRow).join('') : `<p class="muted">${h(t('no_history'))}</p>`}</div></div>
+      </div><div class="stack">
+        <div class="card"><div class="row nowrap"><span class="avatar lg">${me.photo ? `<img src="${h(me.photo)}" alt="">` : h(me.full_name[0])}</span><div><b>${h(me.full_name)}</b><div class="small muted num">${h(me.customer_code)}</div><div class="small muted">${h(me.mobile)} ${me.mobile_verified ? badge('verified') : ''}</div></div></div>
+          <div class="stat-strip" style="margin-top:16px"><div class="s"><b>${h(digits(d.stats.total))}</b><span>${h(t('bookings'))}</span></div><div class="s"><b>${h(digits(d.stats.completed || 0))}</b><span>${h(t('played'))}</span></div><div class="s"><b>${h(money(d.stats.spent))}</b><span>${h(t('spent'))}</span></div></div></div>
+        <div class="card"><div class="row between"><h3 style="margin:0">${h(t('recent_vouchers'))}</h3><a href="#/vouchers">${h(t('view_all'))}</a></div>${d.vouchers.length ? `<ul class="list">${d.vouchers.map((v) => `<li><span class="ico-circle">${svg('ticket')}</span><a href="/voucher.html?ref=${encodeURIComponent(v.booking.reference)}" style="flex:1"><b class="num">${h(v.voucher_no)}</b><br><small class="muted">${h(v.booking.date_label)}</small></a>${badge(v.status)}</li>`).join('')}</ul>` : `<p class="muted">${h(t('no_vouchers'))}</p>`}</div>
+        ${d.tournaments.length ? `<div class="card"><h3>${h(t('nav_my_tournaments'))}</h3><ul class="list">${d.tournaments.map((x) => `<li><span class="ico-circle">${svg('trophy')}</span><a href="/tournament.html?code=${h(x.code)}" style="flex:1"><b>${h(x.name_en)}</b><br><small class="muted">${h(x.team)}</small></a>${badge(x.status)}</li>`).join('')}</ul></div>` : ''}
+        <div class="card"><div class="row between"><h3 style="margin:0">${h(t('nav_notifications'))}</h3><a href="#/notifications">${h(t('view_all'))}</a></div>${d.notifications.length ? `<ul class="list">${d.notifications.map((n) => `<li><span class="ico-circle">${svg('bell')}</span><div><b>${h(pick(n, 'title'))}</b><div class="small muted">${h(pick(n, 'body'))}</div></div></li>`).join('')}</ul>` : `<p class="muted">${h(t('no_notifications'))}</p>`}</div>
+      </div></div>`;
+    NX7.counters(view);
+  };
+
+  // ------------------------------------------------ bookings
+  V.bookings = async (q) => {
+    const tab = q.get('tab') || 'upcoming';
+    view.innerHTML = head(t('nav_my_bookings'), '', `<a class="btn btn-primary" href="/book.html">${svg('plus')} ${h(t('book_now'))}</a>`) + `<div class="tabs" role="tablist" id="bt">${['upcoming', 'pending', 'history', 'all'].map((k) => `<button role="tab" data-tab="${k}" aria-selected="${k === tab}">${h(t('tab_' + k))}</button>`).join('')}</div><div id="bl"></div>`;
+    const loadTab = (k, page = 1) => NX7.load($('#bl'), async () => {
+      const d = await api.get(`/api/me/bookings?tab=${k}&page=${page}`);
+      $('#bl').innerHTML = d.bookings.length ? `<div class="stack-sm">${d.bookings.map((b) => `${bookingRow(b)}${b.can_review ? `<div class="row end"><button class="btn btn-sm btn-glass" type="button" data-review="${h(b.reference)}">${svg('star')} ${h(t('write_review'))}</button></div>` : b.review ? `<p class="small muted" style="text-align:right">${'★'.repeat(b.review.rating)} ${h(t('reviewed'))}</p>` : ''}`).join('')}</div>
+        <div class="row between" style="margin-top:12px">${page > 1 ? `<button class="btn btn-glass btn-sm" type="button" data-pg="${page - 1}">${h(t('previous'))}</button>` : '<span></span>'}${d.has_more ? `<button class="btn btn-glass btn-sm" type="button" data-pg="${page + 1}">${h(t('next'))}</button>` : ''}</div>`
+        : emptyState({ icon: 'cal', title: t('no_bookings_' + k), text: t('no_bookings_d'), action: `<a class="btn btn-primary" href="/book.html">${h(t('book_now'))}</a>` });
+      $$('[data-pg]', $('#bl')).forEach((b) => b.addEventListener('click', () => loadTab(k, +b.dataset.pg)));
+      $$('[data-review]', $('#bl')).forEach((b) => b.addEventListener('click', () => review(b.dataset.review, () => loadTab(k, page))));
+    });
+    NX7.tabs($('#bt'), (k) => { history.replaceState(null, '', '#/bookings?tab=' + k); loadTab(k); });
+    loadTab(tab);
+  };
+  async function review(ref, done) {
+    let rating = 5;
+    await NX7.modal({ title: t('write_review'), body: `<div class="row" id="stars" role="radiogroup" aria-label="${h(t('rating'))}">${[1, 2, 3, 4, 5].map((n) => `<button type="button" class="chip on" data-s="${n}" aria-label="${n}">★</button>`).join('')}</div><div class="field" style="margin-top:12px"><label for="rc">${h(t('comment_optional'))}</label><textarea id="rc" class="input" maxlength="600"></textarea></div>`,
+      onOpen: (m) => $('#stars', m).addEventListener('click', (e) => { const b = e.target.closest('[data-s]'); if (!b) return; rating = +b.dataset.s; $$('[data-s]', m).forEach((x) => x.classList.toggle('on', +x.dataset.s <= rating)); }),
+      actions: [{ label: t('cancel'), value: null }, { label: t('submit'), cls: 'btn-primary', handler: async (m) => { await api.post('/api/me/reviews', { reference: ref, rating, comment: $('#rc', m).value }); toast(t('thanks_review')); done(); } }] });
+  }
+
+  // ------------------------------------------------ recurring (§10)
+  V.recurring = async (q, rest) => {
+    if (rest === 'new') return recurringNew();
+    if (rest) return recurringDetail(rest);
+    const d = await api.get('/api/me/recurring');
+    view.innerHTML = head(t('nav_recurring'), t('recurring_sub', { n: digits(d.min_advance_slots) }), d.enabled ? `<a class="btn btn-primary" href="#/recurring/new">${svg('plus')} ${h(t('new_recurring'))}</a>` : '') +
+      (d.series.length ? `<div class="grid g2">${d.series.map((s) => `<a class="card card-hover card-link stack-sm" href="#/recurring/${h(s.code)}"><div class="row between"><span class="row nowrap"><span class="ico-circle">${actIcon(s.activity)}</span><b>${h(actName(s.activity))}</b></span>${badge(s.status)}</div>
+        <div class="row"><span class="chip">${svg('repeat')} ${h(t('pat_' + s.pattern))}</span><span class="chip">${svg('clock')} ${h(s.time_label)}</span><span class="chip">${h(digits(s.occurrences))} ${h(t('sessions'))}</span></div>
+        <div class="row between small"><span class="muted num">${h(s.code)}</span><span>${h(t('paid'))} <b>${money(s.paid)}</b> / ${money(s.total)}</span></div><div class="meter"><i style="width:${Math.min(100, Math.round((s.paid / Math.max(1, s.total)) * 100))}%"></i></div></a>`).join('')}</div>`
+        : emptyState({ icon: 'repeat', title: t('no_recurring'), text: t('no_recurring_d'), action: d.enabled ? `<a class="btn btn-primary" href="#/recurring/new">${h(t('new_recurring'))}</a>` : '' }));
+  };
+  async function recurringNew() {
+    view.innerHTML = head(t('new_recurring'), t('recurring_steps')) + `<form class="card stack" id="rf" novalidate><div class="form-grid">
+      <div class="field"><label for="ra">${h(t('facility'))}</label><select id="ra" name="activity" class="input">${acts.filter((a) => a.active).map((a) => `<option value="${a.code}">${h(pick(a, 'name'))}</option>`).join('')}</select></div>
+      <div class="field"><label for="rp">${h(t('repeat'))}</label><select id="rp" name="pattern" class="input">${['weekly', 'daily', 'every_15_days', 'monthly', 'custom'].map((p) => `<option value="${p}">${h(t('pat_' + p))}</option>`).join('')}</select></div>
+      <div class="field"><label for="rs">${h(t('start_date'))}</label><input id="rs" name="start_date" type="date" value="${r.info.today}"></div><div class="field" id="endF"><label for="re">${h(t('end_date'))}</label><input id="re" name="end_date" type="date"></div>
+      <div class="field"><label for="rt">${h(t('start_time'))}</label><select id="rt" name="start_minute" class="input"></select></div><div class="field"><label for="rd">${h(t('duration'))}</label><select id="rd" name="duration_minutes" class="input"></select></div>
+      <div class="field" id="unitF"><label for="ru">${h(t('resource'))}</label><select id="ru" name="unit_code" class="input"></select></div>
+      <div class="field full" id="wdF"><span class="label">${h(t('weekdays'))}</span><div class="row" id="wd">${[0, 1, 2, 3, 4, 5, 6].map((d) => `<button type="button" class="chip" data-wd="${d}" aria-pressed="false">${h(t('dow_' + d))}</button>`).join('')}</div></div>
+      <div class="field full" id="cdF" hidden><label for="cd">${h(t('custom_dates'))}</label><input id="cd" class="input" placeholder="2026-12-01, 2026-12-08"><span class="hint">${h(t('custom_dates_hint'))}</span></div>
+      <div class="field full"><label for="rn">${h(t('note_optional'))}</label><input id="rn" name="note" class="input" maxlength="300"></div></div>
+      <div class="row"><button class="btn btn-glass" type="button" id="prev">${svg('eye')} ${h(t('preview_schedule'))}</button></div><div id="pv"></div><p class="form-err" hidden></p></form>`;
+    const sel = () => acts.find((a) => a.code === $('#ra').value);
+    const fill = () => {
+      const a = sel();
+      const opts = []; for (let m = a.open_minute; m + a.min_minutes <= a.close_minute; m += a.slot_minutes) opts.push(`<option value="${m}">${h(fmtMinute(m))}</option>`);
+      $('#rt').innerHTML = opts.join('');
+      $('#rd').innerHTML = Array.from({ length: (a.max_minutes - a.min_minutes) / a.slot_minutes + 1 }, (_, i) => a.min_minutes + i * a.slot_minutes).map((d) => `<option value="${d}">${h(digits(d / 60))} ${h(t(d === 60 ? 'hour' : 'hours'))}</option>`).join('');
+      $('#unitF').hidden = a.unit_mode !== 'one_unit' || a.units.length < 2;
+      $('#ru').innerHTML = `<option value="">${h(t('any_free'))}</option>` + a.units.map((u) => `<option value="${u.code}">${h(pick(u, 'name'))}</option>`).join('');
+      if (!$('#re').value) { const d = new Date(Date.parse(r.info.today) + 27 * 86400000); $('#re').value = d.toISOString().slice(0, 10); }
+    };
+    const pat = () => { const p = $('#rp').value; $('#wdF').hidden = p !== 'weekly'; $('#cdF').hidden = p !== 'custom'; $('#endF').hidden = p === 'custom'; };
+    $('#ra').addEventListener('change', fill); $('#rp').addEventListener('change', pat); fill(); pat();
+    $('#wd').addEventListener('click', (e) => { const b = e.target.closest('[data-wd]'); if (b) { const on = b.getAttribute('aria-pressed') !== 'true'; b.setAttribute('aria-pressed', String(on)); b.classList.toggle('on', on); } });
+    const body = () => {
+      const f = NX7.formData($('#rf'));
+      f.weekdays_mask = $$('#wd [data-wd]').filter((b) => b.getAttribute('aria-pressed') === 'true').reduce((m, b) => m | (1 << +b.dataset.wd), 0);
+      if (f.pattern === 'custom') f.custom_dates = $('#cd').value.split(/[,\s]+/).filter(Boolean);
+      f.start_minute = +f.start_minute; f.duration_minutes = +f.duration_minutes;
+      return f;
+    };
+    $('#prev').addEventListener('click', async () => {
+      try {
+        const p = await api.post('/api/recurring/preview', body());
+        $('#pv').innerHTML = `<div class="card solid stack-sm"><div class="row"><span class="chip accent">${h(digits(p.occurrences))} ${h(t('sessions'))}</span>${p.skipped ? `<span class="chip">${h(digits(p.skipped))} ${h(t('skipped'))}</span>` : ''}<span class="chip">${h(t('total'))} ${money(p.total)}</span><span class="chip">${h(t('min_advance'))} ${money(p.min_advance)}</span></div>
+          <div class="table-wrap" style="max-height:280px;overflow:auto"><table class="table"><tbody>${p.rows.map((x) => `<tr><td>${h(fmtDay(x.date))}</td><td>${x.ok ? `${h(x.time_label)}` : `<span class="muted">${h(x.reason)}</span>`}</td><td class="num">${x.ok ? money(x.price) : ''}</td><td>${x.ok ? badge('available', t('free')) : badge('unavailable', t('skipped'))}</td></tr>`).join('')}</tbody></table></div>
+          <p class="note">${svg('info')} ${h(t('recurring_advance_note', { n: digits(p.min_advance_slots) }))}</p><button class="btn btn-primary btn-lg" type="button" id="mk" ${p.occurrences ? '' : 'disabled'}>${svg('check')} ${h(t('request_recurring'))}</button></div>`;
+        $('#mk')?.addEventListener('click', async () => { try { const out = await api.post('/api/me/recurring', body()); NX7.confetti(); toast(t('recurring_requested')); location.hash = '#/recurring/' + out.series.code; } catch (e) { toast(e.message, 'err'); } });
+      } catch (e) { NX7.showErr($('#rf'), e); }
+    });
+  }
+  async function recurringDetail(code) {
+    const d = await api.get('/api/me/recurring/' + encodeURIComponent(code));
+    const s = d.series;
+    const methods = d.payment_methods.filter((m) => m.available && m.code !== 'cash');
+    view.innerHTML = head(`${actName(s.activity)} · ${t('pat_' + s.pattern)}`, s.code, `${['pending', 'approved'].includes(s.status) ? `<button class="btn btn-glass" type="button" id="chg">${svg('edit')} ${h(t('request_change'))}</button><button class="btn btn-danger" type="button" id="cnl">${svg('ban')} ${h(t('cancel_series'))}</button>` : ''}`) +
+      `<div class="grid g-kpi"><div class="card kpi"><span class="k-lbl">${h(t('status'))}</span>${badge(s.status)}</div><div class="card kpi"><span class="k-lbl">${h(t('total'))}</span><span class="k-val">${money(s.total)}</span></div><div class="card kpi"><span class="k-lbl">${h(t('advance_required'))}</span><span class="k-val">${money(s.advance)}</span></div><div class="card kpi"><span class="k-lbl">${h(t('paid_verified'))}</span><span class="k-val">${money(s.paid)}</span></div><div class="card kpi"><span class="k-lbl">${h(t('payment_status'))}</span>${badge(s.payment_status)}</div></div>
+      ${s.change_request ? `<p class="note warn" style="margin-top:12px">${svg('clock')} ${h(t('change_pending'))}: ${h(s.change_request)}</p>` : ''}${s.status_reason ? `<p class="note bad">${h(s.status_reason)}</p>` : ''}
+      ${s.status === 'pending' && s.paid < s.advance && methods.length ? `<form class="card stack" id="pf" style="margin-top:16px" novalidate><h2 style="font-size:var(--fs-h3)">${svg('wallet')} ${h(t('pay_advance'))}</h2><div class="form-grid"><div class="field"><label for="pm">${h(t('method'))}</label><select id="pm" name="method" class="input">${methods.map((m) => `<option value="${m.code}">${h(pick(m, 'name'))} — ${h(m.receiving_number)}</option>`).join('')}</select></div>
+        <div class="field"><label for="pa">${h(t('amount_sent'))}</label><input id="pa" name="amount" type="number" value="${s.advance - s.paid}"></div><div class="field"><label for="pt">${h(t('trx_id'))}</label><input id="pt" name="trx_id" class="input" required></div><div class="field"><label for="ps">${h(t('sender_number'))}</label><input id="ps" name="sender_number" class="input"></div></div>
+        <p class="note">${svg('shield')} ${h(t('trx_note'))}</p><button class="btn btn-primary" type="submit">${h(t('submit_payment'))}</button><p class="form-err" hidden></p></form>` : ''}
+      <div class="card" style="margin-top:16px"><h2 style="font-size:var(--fs-h3)">${h(t('sessions'))} (${h(digits(s.sessions.length))})</h2><div class="stack-sm">${s.sessions.map(bookingRow).join('')}</div>${s.skipped.length ? `<p class="small muted" style="margin-top:12px">${h(t('skipped_dates'))}: ${s.skipped.map((x) => h(fmtDay(x.date, { noDow: true })) + ' (' + h(x.reason) + ')').join(', ')}</p>` : ''}</div>
+      ${d.payments.length ? `<div class="card" style="margin-top:16px"><h3>${h(t('payments'))}</h3>${d.payments.map((p) => `<div class="sum-row"><span>${h(p.method)} · <span class="num">${h(p.trx_id || '')}</span> ${badge(p.status)}</span><b class="num">${money(p.amount)}</b></div>`).join('')}</div>` : ''}`;
+    if ($('#pf')) NX7.bindForm($('#pf'), async (f) => { await api.post(`/api/me/recurring/${encodeURIComponent(code)}/payments`, { ...f, amount: +f.amount }); toast(t('payment_submitted')); route(); });
+    $('#chg')?.addEventListener('click', async () => { const v = await NX7.askReason(t('request_change'), { label: t('what_change'), okLabel: t('send') }); if (v) { await api.post(`/api/me/recurring/${encodeURIComponent(code)}/change`, { request: v }); toast(t('request_sent')); route(); } });
+    $('#cnl')?.addEventListener('click', async () => {
+      const v = await NX7.askReason(t('cancel_series'), { text: t('cancel_series_note', { h: digits(S.refund_window_hours || 72) }), okLabel: t('cancel_series'), cls: 'btn-danger', optional: true });
+      if (v == null) return;
+      const out = await api.post(`/api/me/recurring/${encodeURIComponent(code)}/cancel`, { reason: v });
+      toast(t('series_cancel_done', { n: digits(out.results.filter((x) => !x.error).length) })); route();
+    });
+  }
+
+  // ------------------------------------------------ payments
+  V.payments = async () => {
+    const d = await api.get('/api/me/payments');
+    view.innerHTML = head(t('nav_payments')) + `${d.due.length ? `<div class="card"><h2 style="font-size:var(--fs-h3)">${h(t('pending_payment'))}</h2><div class="stack-sm">${d.due.map(bookingRow).join('')}</div></div>` : ''}
+      <div class="card" style="margin-top:16px"><h2 style="font-size:var(--fs-h3)">${h(t('payment_history'))}</h2>${d.payments.length ? `<div class="table-wrap"><table class="table cards"><thead><tr><th>${h(t('for'))}</th><th>${h(t('method'))}</th><th>${h(t('amount'))}</th><th>TrxID</th><th>${h(t('status'))}</th><th>${h(t('date'))}</th><th>${h(t('receipt'))}</th></tr></thead><tbody>
+        ${d.payments.map((p) => `<tr><td data-label="${h(t('for'))}" class="num">${h(p.reference)}</td><td data-label="${h(t('method'))}">${h(p.method)}</td><td data-label="${h(t('amount'))}" class="num">${money(p.amount)}</td><td data-label="TrxID" class="num">${h(p.trx_id || '—')}</td><td data-label="${h(t('status'))}">${badge(p.status)}${p.reason ? `<div class="small muted">${h(p.reason)}</div>` : ''}</td><td data-label="${h(t('date'))}">${h(fmtDateTime(p.submitted_at))}</td><td data-label="${h(t('receipt'))}" class="num">${h(p.receipt_no || '—')}</td></tr>`).join('')}</tbody></table></div>`
+        : emptyState({ icon: 'wallet', title: t('no_payments'), text: t('no_payments_d') })}</div>
+      ${d.refunds.length ? `<div class="card" style="margin-top:16px"><h2 style="font-size:var(--fs-h3)">${h(t('refunds'))}</h2>${d.refunds.map((x) => `<div class="sum-row"><span class="num">${h(x.reference)} ${badge(x.status)}</span><b class="num">${money(x.amount)}</b></div>`).join('')}</div>` : ''}`;
+  };
+
+  V.vouchers = async () => {
+    const d = await api.get('/api/me/vouchers');
+    view.innerHTML = head(t('nav_vouchers'), t('vouchers_sub')) + (d.vouchers.length ? `<div class="grid g2">${d.vouchers.map((v) => `<a class="ticket card-hover card-link" href="/voucher.html?ref=${encodeURIComponent(v.booking.reference)}"><div class="t-head"><span class="row nowrap">${actIcon(v.booking.activity)} <b>${h(pick(v.booking, 'activity_name'))}</b></span>${badge(v.status)}</div><div class="t-body" style="display:block"><b class="num">${h(v.voucher_no)}</b><div class="small muted">${h(v.booking.date_label)} · ${h(v.booking.time_label)}</div></div></a>`).join('')}</div>`
+      : emptyState({ icon: 'ticket', title: t('no_vouchers'), text: t('no_vouchers_d') }));
+  };
+
+  V.notifications = async () => {
+    const d = await api.get('/api/me/notifications');
+    view.innerHTML = head(t('nav_notifications'), '', d.notifications.some((n) => !n.read_at) ? `<button class="btn btn-glass" type="button" id="readAll">${svg('check')} ${h(t('mark_all_read'))}</button>` : '') +
+      (d.notifications.length ? `<div class="card"><ul class="list">${d.notifications.map((n) => `<li style="${n.read_at ? 'opacity:.7' : ''}"><span class="ico-circle">${svg(n.event.startsWith('payment') ? 'wallet' : n.event.startsWith('tournament') ? 'trophy' : n.event.startsWith('loyalty') ? 'gift' : 'bell')}</span><div style="flex:1"><b>${h(pick(n, 'title'))}</b> ${n.read_at ? '' : '<span class="live-dot"></span>'}<div class="small muted">${h(pick(n, 'body'))}</div><div class="small muted">${h(ago(n.created_at))}</div></div>${n.link ? `<a class="btn btn-sm btn-glass" href="${h(n.link.replace('/booking.html?ref=', '/booking.html?ref='))}">${h(t('open'))}</a>` : ''}</li>`).join('')}</ul></div>`
+        : emptyState({ icon: 'bell', title: t('no_notifications'), text: t('no_notifications_d') }));
+    $('#readAll')?.addEventListener('click', async () => { await api.post('/api/me/notifications/read'); $('#nCount').hidden = true; route(); });
+  };
+
+  V.player = async () => {
+    const d = await api.get('/api/me/player');
+    const p = d.profile || {};
+    view.innerHTML = head(t('nav_player'), t('player_sub')) + `<form class="card stack" id="pf" novalidate><div class="form-grid">
+      <div class="field"><label for="dn">${h(t('player_name'))}</label><input id="dn" name="display_name" class="input" value="${h(p.display_name || me.full_name)}"></div>
+      <div class="field"><label for="ps">${h(t('preferred_sport'))}</label><select id="ps" name="preferred_sport" class="input"><option value="">—</option>${acts.map((a) => `<option value="${a.code}" ${p.preferred_sport === a.code ? 'selected' : ''}>${h(pick(a, 'name'))}</option>`).join('')}</select></div>
+      <div class="field"><label for="po">${h(t('position'))}</label><input id="po" name="position" class="input" value="${h(p.position || '')}" placeholder="${h(t('position_ph'))}"></div>
+      <div class="field"><label for="ex">${h(t('experience'))}</label><select id="ex" name="experience" class="input">${d.levels.map((l) => `<option value="${l}" ${p.experience === l ? 'selected' : ''}>${h(t('lvl_' + l))}</option>`).join('')}</select></div>
+      <div class="field"><label for="at">${h(t('available_time'))}</label><input id="at" name="available_time" class="input" value="${h(p.available_time || '')}" placeholder="${h(t('available_ph'))}"></div>
+      <div class="field"><label for="lo">${h(t('location'))}</label><input id="lo" name="location" class="input" value="${h(p.location || '')}"></div>
+      <div class="field"><label for="cp">${h(t('contact_pref'))}</label><select id="cp" name="contact_pref" class="input">${['in_app', 'phone', 'whatsapp'].map((c) => `<option value="${c}" ${p.contact_pref === c ? 'selected' : ''}>${h(t('cp_' + c))}</option>`).join('')}</select></div>
+      <div class="field full"><label for="bio">${h(t('bio'))}</label><textarea id="bio" name="bio" class="input" maxlength="300">${h(p.bio || '')}</textarea></div></div>
+      <label class="switch"><input type="checkbox" name="visible" ${p.visible === 0 ? '' : 'checked'}><span class="track"></span>${h(t('show_in_community'))}</label>
+      ${p.hidden_by_staff ? `<p class="note bad">${svg('eye')} ${h(t('profile_hidden_staff'))}</p>` : ''}<p class="small muted">${h(t('photo_from_settings'))}</p>
+      <button class="btn btn-primary" type="submit">${h(t('save'))}</button><p class="form-err" hidden></p></form>`;
+    NX7.bindForm($('#pf'), async (f) => { await api.put('/api/me/player', f); toast(t('saved')); });
+  };
+
+  V.community = async () => {
+    const d = await api.get('/api/me/community');
+    const card = (q) => `<div class="card pad-sm"><div class="row between"><span class="row nowrap">${actIcon(q.sport)} <b>${h(actName(q.sport))}</b> · ${h(fmtDay(q.play_date))} ${h(q.play_time)}</span>${badge(q.status)}</div><p class="small muted" style="margin:6px 0">${h(t('joined_n', { n: digits(q.joined_count), m: digits(q.players_needed) }))}${q.members.length ? ': ' + q.members.map((m) => h(m.name)).join(', ') : ''}</p>
+      ${q.mine && ['open', 'full'].includes(q.status) ? `<button class="btn btn-sm btn-glass" type="button" data-close="${q.id}">${h(t('close_request'))}</button>` : ''}${q.contact && !q.mine ? `<p class="small">${svg('phone')} ${h(q.contact)}</p>` : ''}</div>`;
+    view.innerHTML = head(t('nav_community'), '', `<a class="btn btn-primary" href="/community.html">${svg('users')} ${h(t('find_players'))}</a>`) +
+      `<div class="split even"><div class="stack-sm"><h2 style="font-size:var(--fs-h3)">${h(t('my_requests'))}</h2>${d.mine.length ? d.mine.map(card).join('') : `<p class="muted">${h(t('no_my_requests'))}</p>`}</div><div class="stack-sm"><h2 style="font-size:var(--fs-h3)">${h(t('games_joined'))}</h2>${d.joined.length ? d.joined.map(card).join('') : `<p class="muted">${h(t('no_joined'))}</p>`}</div></div>`;
+    $$('[data-close]').forEach((b) => b.addEventListener('click', async () => { await api.post(`/api/me/community/${b.dataset.close}/close`); route(); }));
+  };
+
+  V.tournaments = async () => {
+    const d = await api.get('/api/me/tournaments');
+    view.innerHTML = head(t('nav_my_tournaments')) + (d.teams.length ? `<div class="grid g2">${d.teams.map((x) => `<a class="card card-hover card-link stack-sm" href="/tournament.html?code=${h(x.code)}&tab=register"><div class="row between"><span class="row nowrap">${actIcon(x.sport)} <b>${h(x.name_en)}</b></span>${badge(x.tournament_status)}</div><div class="row"><span class="chip">${svg('users')} ${h(x.name)} · ${h(digits(x.players))}</span>${badge(x.status)}${badge(x.payment_status)}</div>${x.fee_amount > x.paid_amount && ['pending', 'approved'].includes(x.status) ? `<span class="chip">${h(t('fee_due'))} ${money(x.fee_amount - x.paid_amount)}</span>` : ''}</a>`).join('')}</div>`
+      : emptyState({ icon: 'trophy', title: t('no_teams_yet'), text: t('no_teams_yet_d') })) +
+      `<h2 style="font-size:var(--fs-h3);margin-top:24px">${h(t('open_registration'))}</h2>${d.open.length ? `<div class="grid g2">${d.open.map((x) => `<a class="card pad-sm card-hover card-link row between" href="/tournament.html?code=${h(x.code)}&tab=register"><span class="row nowrap">${actIcon(x.sport)} <b>${h(pick(x, 'name'))}</b></span><span class="btn btn-sm btn-primary">${h(t('register_team'))}</span></a>`).join('')}</div>` : `<p class="muted">${h(t('no_open_tournaments'))}</p>`}`;
+  };
+
+  V.loyalty = async () => {
+    const d = await api.get('/api/me/loyalty');
+    if (!d.enabled) { view.innerHTML = head(t('nav_loyalty')) + emptyState({ icon: 'gift', title: t('loyalty_off'), text: t('loyalty_off_d') }); return; }
+    view.innerHTML = head(t('nav_loyalty'), t('loyalty_sub')) + `<div class="grid g-kpi"><div class="card kpi"><span class="k-icon">${svg('gift')}</span><span class="k-val" data-count="${d.balance}">0</span><span class="k-lbl">${h(t('points_balance_lbl'))}</span><span class="k-sub">≈ ${money(d.balance * d.policy.point_value)}</span></div>
+      <div class="card kpi"><span class="k-icon">${svg('star')}</span><span class="k-val">${h(digits(d.policy.per_100))}</span><span class="k-lbl">${h(t('points_per_100'))}</span></div><div class="card kpi"><span class="k-icon">${svg('clock')}</span><span class="k-val">${h(digits(d.policy.expiry_days))}</span><span class="k-lbl">${h(t('expiry_days'))}</span></div></div>
+      <div class="split" style="margin-top:16px"><div class="card"><h2 style="font-size:var(--fs-h3)">${h(t('points_history'))}</h2>${d.history.length ? `<ul class="list">${d.history.map((x) => `<li><span class="ico-circle">${svg(x.points > 0 ? 'plus' : 'minus')}</span><div style="flex:1"><b>${h(t('lt_' + x.kind))}</b><div class="small muted">${h(x.note || '')} · ${h(fmtDateTime(x.created_at))}</div></div><b class="num" style="color:${x.points > 0 ? 'var(--ok)' : 'var(--bad)'}">${x.points > 0 ? '+' : ''}${h(digits(x.points))}</b></li>`).join('')}</ul>` : `<p class="muted">${h(t('no_points_yet'))}</p>`}</div>
+      <div class="stack"><div class="card"><h3>${h(t('how_to_redeem'))}</h3><p class="muted">${h(t('redeem_rules', { min: digits(d.policy.min_redeem), pct: digits(d.policy.max_percent), v: money(d.policy.point_value) }))}</p><a class="btn btn-primary" href="/book.html">${h(t('book_and_redeem'))}</a></div>
+      ${d.rewards.length ? `<div class="card"><h3>${h(t('rewards'))}</h3><ul class="list">${d.rewards.map((w) => `<li><span class="ico-circle">${svg('gift')}</span><b style="flex:1">${h(pick(w, 'name'))}</b><span class="chip accent">${h(digits(w.points_cost))} ${h(t('pts'))}</span></li>`).join('')}</ul><p class="small muted">${h(t('rewards_at_counter'))}</p></div>` : ''}</div></div>`;
+    NX7.counters(view);
+  };
+
+  V.settings = async () => {
+    const who = (await api.get('/api/auth/me')).customer;
+    view.innerHTML = head(t('nav_settings')) + `<div class="split even"><form class="card stack" id="prof" novalidate><h2 style="font-size:var(--fs-h3)">${h(t('profile'))}</h2>
+      <div class="row"><span class="avatar lg" id="av">${who.photo ? `<img src="${h(who.photo)}" alt="">` : h(who.full_name[0])}</span><div class="stack-sm"><label class="btn btn-sm btn-glass" for="ph">${svg('image')} ${h(t('change_photo'))}</label><input id="ph" type="file" accept="image/*" hidden>${who.photo ? `<button class="linkbtn" type="button" id="rmPh">${h(t('remove_photo'))}</button>` : ''}</div></div>
+      <div class="field"><label for="fn">${h(t('full_name'))}</label><input id="fn" name="full_name" class="input" value="${h(who.full_name)}"></div>
+      <div class="field"><label for="em">${h(t('email_optional'))}</label><input id="em" name="email" type="email" class="input" value="${h(who.email || '')}"></div>
+      <div class="field"><label for="setMobile">${h(t('mobile'))}</label><input class="input" id="setMobile" value="${h(who.mobile)}" disabled><span class="hint">${h(t('mobile_change_note'))}</span></div>
+      <div class="field"><label for="lg">${h(t('language'))}</label><select id="lg" name="language" class="input"><option value="en" ${who.language === 'en' ? 'selected' : ''}>English</option><option value="bn" ${who.language === 'bn' ? 'selected' : ''}>বাংলা</option></select></div>
+      <button class="btn btn-primary" type="submit">${h(t('save'))}</button><p class="form-err" hidden></p></form>
+      <div class="stack"><div class="card stack"><h2 style="font-size:var(--fs-h3)">${h(t('verification'))}</h2>
+        <div class="row between"><span>${svg('phone')} ${h(t('mobile'))}</span>${who.mobile_verified ? badge('verified') : `<button class="btn btn-sm btn-primary" type="button" data-verify="mobile">${h(t('verify_now'))}</button>`}</div>
+        <div class="row between"><span>${svg('mail')} ${h(t('email'))}</span>${!who.email ? `<span class="muted small">${h(t('no_email'))}</span>` : who.email_verified ? badge('verified') : `<button class="btn btn-sm btn-glass" type="button" data-verify="email">${h(t('verify_now'))}</button>`}</div>
+        <div id="vbox"></div><button class="btn btn-glass" type="button" id="linkG">${svg('repeat')} ${h(t('link_guest'))}</button><p class="small muted">${h(t('link_guest_d'))}</p></div>
+        <form class="card stack" id="pw" novalidate><h2 style="font-size:var(--fs-h3)">${h(t('change_password'))}</h2><div class="field"><label for="c0">${h(t('current_password'))}</label><input id="c0" name="current_password" type="password" class="input" autocomplete="current-password"></div>
+          <div class="field"><label for="c1">${h(t('new_password'))}</label><input id="c1" name="new_password" type="password" class="input" autocomplete="new-password"></div><div class="field"><label for="c2">${h(t('confirm_password'))}</label><input id="c2" name="confirm_password" type="password" class="input" autocomplete="new-password"></div>
+          <button class="btn btn-primary" type="submit">${h(t('save_password'))}</button><p class="form-err" hidden></p></form>
+        <div class="card stack"><h2 style="font-size:var(--fs-h3)">${h(t('preferences'))}</h2><label class="switch"><input type="checkbox" id="thm" ${document.documentElement.dataset.theme === 'light' ? 'checked' : ''}><span class="track"></span>${h(t('light_theme'))}</label>
+          <label class="switch"><input type="checkbox" id="mot" ${document.documentElement.dataset.motion === 'reduced' ? 'checked' : ''}><span class="track"></span>${h(t('reduce_motion'))}</label><button class="btn btn-glass" type="button" id="langSw">${h(t('switch_lang'))}: ${NX7.lang === 'bn' ? 'English' : 'বাংলা'}</button></div></div></div>`;
+    NX7.bindForm($('#prof'), async (f) => { await api.patch('/api/me/profile', f); toast(t('saved')); if (f.language !== NX7.lang) NX7.setLang(f.language); });
+    NX7.bindForm($('#pw'), async (f) => { await api.post('/api/auth/password', f); toast(t('password_saved')); $('#pw').reset(); });
+    $('#ph').addEventListener('change', async (e) => { const file = e.target.files[0]; if (!file) return; try { const out = await api.upload('/api/me/profile/photo', file); $('#av').innerHTML = `<img src="${h(out.photo)}" alt="">`; toast(t('saved')); } catch (err) { toast(err.message, 'err'); } });
+    $('#rmPh')?.addEventListener('click', async () => { await api.del('/api/me/profile/photo'); route(); });
+    $('#thm').addEventListener('change', (e) => NX7.setTheme(e.target.checked ? 'light' : 'dark'));
+    $('#mot').addEventListener('change', (e) => NX7.setMotion(e.target.checked));
+    $('#langSw').addEventListener('click', () => NX7.setLang(NX7.lang === 'bn' ? 'en' : 'bn'));
+    $('#linkG').addEventListener('click', async () => { try { const out = await api.post('/api/auth/link-guest-bookings'); toast(out.linked ? t('guest_linked', { n: digits(out.linked) }) : t('nothing_to_link')); } catch (e) { toast(e.message, 'err'); } });
+    $$('[data-verify]').forEach((b) => b.addEventListener('click', async () => {
+      const what = b.dataset.verify;
+      $('#vbox').innerHTML = `<div class="card solid pad-sm stack-sm"><div id="hc"></div><button class="btn btn-sm btn-primary" type="button" id="snd">${h(t('send_code'))}</button><p class="form-err" hidden></p></div>`;
+      const human = await NX7.humanCheck($('#hc'));
+      $('#snd').addEventListener('click', async () => {
+        try {
+          const out = await api.post('/api/auth/verify/start', { what, ...human() });
+          $('#vbox').innerHTML = `<div class="card solid pad-sm stack-sm">${out.test_code ? `<div class="testcode">${h(t('test_code_label'))} <b>${h(out.test_code)}</b><br><small>${h(t('test_code_note'))}</small></div>` : ''}<div id="otp"></div><p class="form-err" hidden></p></div>`;
+          const otp = NX7.otpInputs($('#otp'), async (code) => { try { await api.post('/api/auth/verify/confirm', { what, code }); toast(t('verified_ok')); route(); } catch (e) { NX7.showErr($('#vbox'), e); otp.clear(); } });
+          otp.focus();
+        } catch (e) { NX7.showErr($('#vbox'), e); }
+      });
+    }));
+  };
+
+  V.logout = async () => { await api.post('/api/auth/logout'); location.href = '/'; };
+
+  async function route() {
+    const raw = location.hash.replace(/^#\/?/, '');
+    const [path, query] = raw.split('?');
+    const [k, ...rest] = path.split('/');
+    const key = V[k] ? k : '';
+    $$('[data-k]').forEach((a) => a.setAttribute('aria-current', a.dataset.k === key ? 'page' : 'false'));
+    $(`#quick [data-k="${key}"]`)?.scrollIntoView({ block: 'nearest', inline: 'center' });
+    view.className = 'view'; void view.offsetWidth;
+    await NX7.load(view, () => V[key](new URLSearchParams(query || ''), rest.join('/')), { skel: NX7.skeleton(3) });
+    NX7.reveal(view);
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  }
+  addEventListener('hashchange', route);
+  route();
+  api.get('/api/me/notifications').then((d) => { const n = d.notifications.filter((x) => !x.read_at).length; if (n) { $('#nCount').hidden = false; $('#nCount').textContent = digits(n); } }).catch(() => {});
+})();

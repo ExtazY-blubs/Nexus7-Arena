@@ -1,0 +1,554 @@
+{
+ "note": "Stock placeholders, not photos of the venue. Replace in Admin > Media.",
+ "images": [
+  {
+   "slot": "hero-1",
+   "base": "/images/stock/hero-1",
+   "width": 1600,
+   "height": 900,
+   "sizes": [
+    480,
+    960,
+    1600
+   ],
+   "alt_en": "Aerial view of a floodlit football turf at night",
+   "alt_bn": "রাতে ফ্লাডলাইটে আলোকিত ফুটবল টার্ফের উপর থেকে দৃশ্য",
+   "source": "Unsplash",
+   "license": "Unsplash License (free for commercial use, no attribution required)",
+   "author": "Tahamie Farooqui",
+   "link": "https://unsplash.com/photos/BTmakFfGSAw"
+  },
+  {
+   "slot": "hero-2",
+   "base": "/images/stock/hero-2",
+   "width": 1600,
+   "height": 900,
+   "sizes": [
+    480,
+    960,
+    1600
+   ],
+   "alt_en": "Football pitch under floodlights at night",
+   "alt_bn": "রাতে ফ্লাডলাইটের নিচে ফুটবল মাঠ",
+   "source": "Adobe Stock (free collection)",
+   "license": "Adobe Stock Standard License, licensed 2026-11-28 on the owner’s Adobe account",
+   "author": "Adobe Stock #126763991",
+   "link": "https://stock.adobe.com/images/126763991",
+   "title": "Soccer stadium pitch at night under floodlights"
+  },
+  {
+   "slot": "hero-3",
+   "base": "/images/stock/hero-3",
+   "width": 1600,
+   "height": 900,
+   "sizes": [
+    480,
+    960,
+    1600
+   ],
+   "alt_en": "Cricket ball hitting the stumps under lights",
+   "alt_bn": "আলোর নিচে স্টাম্পে আঘাত করা ক্রিকেট বল",
+   "source": "Adobe Stock (free collection)",
+   "license": "Adobe Stock Standard License, licensed 2026-11-28 on the owner’s Adobe account",
+   "author": "Adobe Stock #618285870",
+   "link": "https://stock.adobe.com/images/618285870",
+   "title": "Ball striking illuminated cricket wickets"
+  },
+  {
+   "slot": "hero-4",
+   "base": "/images/stock/hero-4",
+   "width": 1600,
+   "height": 900,
+   "sizes": [
+    480,
+    960,
+    1600
+   ],
+   "alt_en": "Player lining up a shot on a pool table",
+   "alt_bn": "পুল টেবিলে শট নিচ্ছেন একজন খেলোয়াড়",
+   "source": "Unsplash",
+   "license": "Unsplash License (free for commercial use, no attribution required)",
+   "author": "Klara Kulikova",
+   "link": "https://unsplash.com/photos/DUcVepObkXk"
+  },
+  {
+   "slot": "hero-5",
+   "base": "/images/stock/hero-5",
+   "width": 1600,
+   "height": 900,
+   "sizes": [
+    480,
+    960,
+    1600
+   ],
+   "alt_en": "Badminton player jumping for a smash on an indoor court",
+   "alt_bn": "ইনডোর কোর্টে স্ম্যাশের জন্য লাফানো ব্যাডমিন্টন খেলোয়াড়",
+   "source": "Unsplash",
+   "license": "Unsplash License (free for commercial use, no attribution required)",
+   "author": "Muktasim Azlan",
+   "link": "https://unsplash.com/photos/rjWfNR_AC5g"
+  },
+  {
+   "slot": "activity-football",
+   "base": "/images/stock/activity-football",
+   "width": 1600,
+   "height": 1200,
+   "sizes": [
+    480,
+    960,
+    1600
+   ],
+   "alt_en": "Goalkeeper diving during a football match",
+   "alt_bn": "ফুটবল ম্যাচে গোলরক্ষকের ঝাঁপ",
+   "source": "Unsplash",
+   "license": "Unsplash License (free for commercial use, no attribution required)",
+   "author": "Kyle Hinkson",
+   "link": "https://unsplash.com/photos/bSo_oX742nw"
+  },
+  {
+   "slot": "activity-cricket",
+   "base": "/images/stock/activity-cricket",
+   "width": 1600,
+   "height": 1200,
+   "sizes": [
+    480,
+    960,
+    1600
+   ],
+   "alt_en": "Cricket practice pitch with net",
+   "alt_bn": "নেটসহ ক্রিকেট অনুশীলন পিচ",
+   "source": "Adobe Stock (free collection)",
+   "license": "Adobe Stock Standard License, licensed 2026-11-28 on the owner’s Adobe account",
+   "author": "Adobe Stock #233111659",
+   "link": "https://stock.adobe.com/images/233111659",
+   "title": "Practice cricket pitch with wire netting"
+  },
+  {
+   "slot": "activity-mini_bar_football",
+   "base": "/images/stock/activity-mini_bar_football",
+   "width": 1600,
+   "height": 1200,
+   "sizes": [
+    480,
+    960,
+    1600
+   ],
+   "alt_en": "Small-goal football turf at night seen through the net",
+   "alt_bn": "নেটের ভেতর দিয়ে রাতে ছোট গোলবারের ফুটবল টার্ফ",
+   "source": "Adobe Stock (free collection)",
+   "license": "Adobe Stock Standard License, licensed 2026-11-28 on the owner’s Adobe account",
+   "author": "Adobe Stock #305748394",
+   "link": "https://stock.adobe.com/images/305748394",
+   "title": "Indoor soccer field at night, seen through the net"
+  },
+  {
+   "slot": "activity-badminton",
+   "base": "/images/stock/activity-badminton",
+   "width": 1600,
+   "height": 1200,
+   "sizes": [
+    480,
+    960,
+    1600
+   ],
+   "alt_en": "Shuttlecock resting on a badminton net",
+   "alt_bn": "ব্যাডমিন্টন নেটের উপর শাটলকক",
+   "source": "Unsplash",
+   "license": "Unsplash License (free for commercial use, no attribution required)",
+   "author": "Stephan Rothe",
+   "link": "https://unsplash.com/photos/VePgmkq3hHI"
+  },
+  {
+   "slot": "activity-pool_8ball",
+   "base": "/images/stock/activity-pool_8ball",
+   "width": 1600,
+   "height": 1200,
+   "sizes": [
+    480,
+    960,
+    1600
+   ],
+   "alt_en": "Pool table with racked balls and cues",
+   "alt_bn": "বল ও কিউসহ পুল টেবিল",
+   "source": "Unsplash",
+   "license": "Unsplash License (free for commercial use, no attribution required)",
+   "author": "Stephen Collins",
+   "link": "https://unsplash.com/photos/cRhNdY9-2Sc"
+  },
+  {
+   "slot": "activity-swimming",
+   "base": "/images/stock/activity-swimming",
+   "width": 1600,
+   "height": 1200,
+   "sizes": [
+    480,
+    960,
+    1600
+   ],
+   "alt_en": "Indoor swimming pool with lane ropes",
+   "alt_bn": "লেন রোপসহ ইনডোর সুইমিং পুল",
+   "source": "Unsplash",
+   "license": "Unsplash License (free for commercial use, no attribution required)",
+   "author": "Mariusz Smenzyk",
+   "link": "https://unsplash.com/photos/xs9r8fPUats"
+  },
+  {
+   "slot": "gallery-football-1",
+   "base": "/images/stock/gallery-football-1",
+   "width": 1600,
+   "height": 900,
+   "sizes": [
+    480,
+    960,
+    1600
+   ],
+   "alt_en": "Player with a football on a dark pitch",
+   "alt_bn": "অন্ধকার মাঠে ফুটবল হাতে খেলোয়াড়",
+   "source": "Unsplash",
+   "license": "Unsplash License (free for commercial use, no attribution required)",
+   "author": "Bennett",
+   "link": "https://unsplash.com/photos/KsWv8fKj1Vk"
+  },
+  {
+   "slot": "gallery-football-2",
+   "base": "/images/stock/gallery-football-2",
+   "width": 1600,
+   "height": 900,
+   "sizes": [
+    480,
+    960,
+    1600
+   ],
+   "alt_en": "Goalkeeper catching the ball in silhouette",
+   "alt_bn": "ছায়ামূর্তিতে বল ধরছেন গোলরক্ষক",
+   "source": "Unsplash",
+   "license": "Unsplash License (free for commercial use, no attribution required)",
+   "author": "David Clarke",
+   "link": "https://unsplash.com/photos/DRtKiuN9_Mk"
+  },
+  {
+   "slot": "gallery-cricket-1",
+   "base": "/images/stock/gallery-cricket-1",
+   "width": 1600,
+   "height": 900,
+   "sizes": [
+    480,
+    960,
+    1600
+   ],
+   "alt_en": "Cricket ball striking the wickets",
+   "alt_bn": "উইকেটে আঘাত করা ক্রিকেট বল",
+   "source": "Adobe Stock (free collection)",
+   "license": "Adobe Stock Standard License, licensed 2026-11-28 on the owner’s Adobe account",
+   "author": "Adobe Stock #618285870",
+   "link": "https://stock.adobe.com/images/618285870",
+   "title": "Ball striking illuminated cricket wickets"
+  },
+  {
+   "slot": "gallery-cricket-2",
+   "base": "/images/stock/gallery-cricket-2",
+   "width": 1600,
+   "height": 900,
+   "sizes": [
+    480,
+    960,
+    1600
+   ],
+   "alt_en": "Green cricket ground",
+   "alt_bn": "সবুজ ক্রিকেট মাঠ",
+   "source": "Unsplash",
+   "license": "Unsplash License (free for commercial use, no attribution required)",
+   "author": "T (tanyabarrow)",
+   "link": "https://unsplash.com/photos/RRK_TxF5L1s"
+  },
+  {
+   "slot": "gallery-mini_bar_football-1",
+   "base": "/images/stock/gallery-mini_bar_football-1",
+   "width": 1600,
+   "height": 900,
+   "sizes": [
+    480,
+    960,
+    1600
+   ],
+   "alt_en": "Player kicking a football on turf",
+   "alt_bn": "টার্ফে বলে কিক করছেন খেলোয়াড়",
+   "source": "Unsplash",
+   "license": "Unsplash License (free for commercial use, no attribution required)",
+   "author": "Max Titov",
+   "link": "https://unsplash.com/photos/xtRWIviknsw"
+  },
+  {
+   "slot": "gallery-mini_bar_football-2",
+   "base": "/images/stock/gallery-mini_bar_football-2",
+   "width": 1600,
+   "height": 900,
+   "sizes": [
+    480,
+    960,
+    1600
+   ],
+   "alt_en": "Small goal on artificial turf",
+   "alt_bn": "কৃত্রিম টার্ফে ছোট গোলবার",
+   "source": "Unsplash",
+   "license": "Unsplash License (free for commercial use, no attribution required)",
+   "author": "Janosch Jost",
+   "link": "https://unsplash.com/photos/Kv1UY1RQcio"
+  },
+  {
+   "slot": "gallery-badminton-1",
+   "base": "/images/stock/gallery-badminton-1",
+   "width": 1600,
+   "height": 900,
+   "sizes": [
+    480,
+    960,
+    1600
+   ],
+   "alt_en": "Indoor badminton court",
+   "alt_bn": "ইনডোর ব্যাডমিন্টন কোর্ট",
+   "source": "Unsplash",
+   "license": "Unsplash License (free for commercial use, no attribution required)",
+   "author": "Palak Pitroda",
+   "link": "https://unsplash.com/photos/R3S6YdeHA6A"
+  },
+  {
+   "slot": "gallery-badminton-2",
+   "base": "/images/stock/gallery-badminton-2",
+   "width": 1600,
+   "height": 900,
+   "sizes": [
+    480,
+    960,
+    1600
+   ],
+   "alt_en": "Badminton racket and shuttlecocks",
+   "alt_bn": "ব্যাডমিন্টন র‍্যাকেট ও শাটলকক",
+   "source": "Unsplash",
+   "license": "Unsplash License (free for commercial use, no attribution required)",
+   "author": "Allison Saeng",
+   "link": "https://unsplash.com/photos/VRqmHMYMq1c"
+  },
+  {
+   "slot": "gallery-pool_8ball-1",
+   "base": "/images/stock/gallery-pool_8ball-1",
+   "width": 1600,
+   "height": 900,
+   "sizes": [
+    480,
+    960,
+    1600
+   ],
+   "alt_en": "Billiard balls on the table",
+   "alt_bn": "টেবিলে বিলিয়ার্ড বল",
+   "source": "Unsplash",
+   "license": "Unsplash License (free for commercial use, no attribution required)",
+   "author": "Joey Genovese",
+   "link": "https://unsplash.com/photos/w8BoQ2oZIgA"
+  },
+  {
+   "slot": "gallery-pool_8ball-2",
+   "base": "/images/stock/gallery-pool_8ball-2",
+   "width": 1600,
+   "height": 900,
+   "sizes": [
+    480,
+    960,
+    1600
+   ],
+   "alt_en": "Person playing pool",
+   "alt_bn": "পুল খেলছেন একজন",
+   "source": "Unsplash",
+   "license": "Unsplash License (free for commercial use, no attribution required)",
+   "author": "cal gao",
+   "link": "https://unsplash.com/photos/yV5awvq2hiI"
+  },
+  {
+   "slot": "gallery-swimming-1",
+   "base": "/images/stock/gallery-swimming-1",
+   "width": 1600,
+   "height": 900,
+   "sizes": [
+    480,
+    960,
+    1600
+   ],
+   "alt_en": "Swimmers in pool lanes",
+   "alt_bn": "পুলের লেনে সাঁতারুরা",
+   "source": "Unsplash",
+   "license": "Unsplash License (free for commercial use, no attribution required)",
+   "author": "Kasia Derenda",
+   "link": "https://unsplash.com/photos/W2oKzevjPwA"
+  },
+  {
+   "slot": "gallery-swimming-2",
+   "base": "/images/stock/gallery-swimming-2",
+   "width": 1600,
+   "height": 900,
+   "sizes": [
+    480,
+    960,
+    1600
+   ],
+   "alt_en": "Large indoor swimming pool",
+   "alt_bn": "বড় ইনডোর সুইমিং পুল",
+   "source": "Unsplash",
+   "license": "Unsplash License (free for commercial use, no attribution required)",
+   "author": "Eunkwang Choi",
+   "link": "https://unsplash.com/photos/TXE59cnJyJU"
+  },
+  {
+   "slot": "onboard-1",
+   "base": "/images/stock/onboard-1",
+   "width": 960,
+   "height": 1200,
+   "sizes": [
+    480,
+    960
+   ],
+   "alt_en": "Football turf lit by a spotlight at night",
+   "alt_bn": "রাতে স্পটলাইটে আলোকিত ফুটবল টার্ফ",
+   "source": "Adobe Stock (free collection)",
+   "license": "Adobe Stock Standard License, licensed 2026-11-28 on the owner’s Adobe account",
+   "author": "Adobe Stock #528494497",
+   "link": "https://stock.adobe.com/images/528494497",
+   "title": "Soccer field at night with spotlight"
+  },
+  {
+   "slot": "onboard-2",
+   "base": "/images/stock/onboard-2",
+   "width": 960,
+   "height": 1200,
+   "sizes": [
+    480,
+    960
+   ],
+   "alt_en": "Football on turf under string lights",
+   "alt_bn": "আলোর মালার নিচে টার্ফে ফুটবল",
+   "source": "Unsplash",
+   "license": "Unsplash License (free for commercial use, no attribution required)",
+   "author": "Braden Wagner",
+   "link": "https://unsplash.com/photos/J-8olGqdRSA"
+  },
+  {
+   "slot": "onboard-3",
+   "base": "/images/stock/onboard-3",
+   "width": 960,
+   "height": 1200,
+   "sizes": [
+    480,
+    960
+   ],
+   "alt_en": "Lone player on a dark football pitch",
+   "alt_bn": "অন্ধকার ফুটবল মাঠে একজন",
+   "source": "Unsplash",
+   "license": "Unsplash License (free for commercial use, no attribution required)",
+   "author": "Lalla Omhani Arezki",
+   "link": "https://unsplash.com/photos/ADipi6MRQXc"
+  },
+  {
+   "slot": "section-booking",
+   "base": "/images/stock/section-booking",
+   "width": 1600,
+   "height": 686,
+   "sizes": [
+    480,
+    960,
+    1600
+   ],
+   "alt_en": "Green artificial turf ready for play",
+   "alt_bn": "খেলার জন্য প্রস্তুত সবুজ কৃত্রিম টার্ফ",
+   "source": "Adobe Stock (free collection)",
+   "license": "Adobe Stock Standard License, licensed 2026-11-28 on the owner’s Adobe account",
+   "author": "Adobe Stock #373449500",
+   "link": "https://stock.adobe.com/images/373449500",
+   "title": "Futsal field, green artificial turf"
+  },
+  {
+   "slot": "section-shop",
+   "base": "/images/stock/section-shop",
+   "width": 1600,
+   "height": 686,
+   "sizes": [
+    480,
+    960,
+    1600
+   ],
+   "alt_en": "Coffee station with espresso machines",
+   "alt_bn": "এসপ্রেসো মেশিনসহ কফি স্টেশন",
+   "source": "Unsplash",
+   "license": "Unsplash License (free for commercial use, no attribution required)",
+   "author": "Matt Hoffman",
+   "link": "https://unsplash.com/photos/AYdJM-HiSUM"
+  },
+  {
+   "slot": "section-community",
+   "base": "/images/stock/section-community",
+   "width": 1600,
+   "height": 686,
+   "sizes": [
+    480,
+    960,
+    1600
+   ],
+   "alt_en": "Players training together on the pitch",
+   "alt_bn": "মাঠে একসাথে অনুশীলন করছেন খেলোয়াড়রা",
+   "source": "Unsplash",
+   "license": "Unsplash License (free for commercial use, no attribution required)",
+   "author": "Frames For Your Heart",
+   "link": "https://unsplash.com/photos/8zfn0AinNrU"
+  },
+  {
+   "slot": "section-tournaments",
+   "base": "/images/stock/section-tournaments",
+   "width": 1600,
+   "height": 686,
+   "sizes": [
+    480,
+    960,
+    1600
+   ],
+   "alt_en": "Team celebrating a trophy win",
+   "alt_bn": "ট্রফি জয় উদযাপন করছে একটি দল",
+   "source": "Unsplash",
+   "license": "Unsplash License (free for commercial use, no attribution required)",
+   "author": "sammy swae",
+   "link": "https://unsplash.com/photos/D8fSm2TyM8A"
+  },
+  {
+   "slot": "section-location",
+   "base": "/images/stock/section-location",
+   "width": 1600,
+   "height": 686,
+   "sizes": [
+    480,
+    960,
+    1600
+   ],
+   "alt_en": "Swimming pool lanes from above",
+   "alt_bn": "উপর থেকে সুইমিং পুলের লেন",
+   "source": "Adobe Stock (free collection)",
+   "license": "Adobe Stock Standard License, licensed 2026-11-28 on the owner’s Adobe account",
+   "author": "Adobe Stock #554743205",
+   "link": "https://stock.adobe.com/images/554743205",
+   "title": "Swimming pool with lane ropes (aerial)"
+  },
+  {
+   "slot": "auth-bg",
+   "base": "/images/stock/auth-bg",
+   "width": 960,
+   "height": 1200,
+   "sizes": [
+    480,
+    960
+   ],
+   "alt_en": "Floodlit football pitch at night",
+   "alt_bn": "রাতে ফ্লাডলাইটে আলোকিত ফুটবল মাঠ",
+   "source": "Adobe Stock (free collection)",
+   "license": "Adobe Stock Standard License, licensed 2026-11-28 on the owner’s Adobe account",
+   "author": "Adobe Stock #528494497",
+   "link": "https://stock.adobe.com/images/528494497",
+   "title": "Soccer field at night with spotlight"
+  }
+ ]
+}

@@ -1,0 +1,211 @@
+/* Booking flow (Blueprint §9.1): facility → date → time slot → resource → details → summary → confirm.
+   Prices always come from the server quote; the slot is re-checked by the server when the booking is created
+   (one reservation mechanism). Guests verify their mobile with a one-time code first (§8). */
+(async function () {
+  'use strict';
+  const { t, h, $, $$, api, svg, money, pick, actIcon, fmtDay, fmtTime, fmtMinute, digits, qs, picture, toast } = NX7;
+  await NX7.info().catch(() => {}); // media slots + brand before the first picture()
+  const main = $('#main');
+  main.innerHTML = `<header class="page-hero has-photo"><div class="bg">${picture('section-booking', { sizes: '100vw', fallback: 'football' })}</div><div class="wrap"><nav class="crumbs"><a href="/">${h(t('nav_home'))}</a> / <span>${h(t('book_now'))}</span></nav>
+    <h1>${h(t('book_title'))}</h1><p class="lead">${h(t('book_lead'))}</p></div></header>
+    <section class="band tight"><div class="wrap split"><div class="stack">
+      <ol class="steps" id="steps"><li>${h(t('step_facility'))}</li><li>${h(t('step_date'))}</li><li>${h(t('step_time'))}</li><li>${h(t('step_details'))}</li><li>${h(t('step_confirm'))}</li></ol>
+      <div class="card"><h2 class="h3" style="font-size:var(--fs-h3)">1 · ${h(t('choose_facility'))}</h2><div class="grid g3" id="acts" role="radiogroup" aria-label="${h(t('choose_facility'))}" style="margin-top:12px"></div></div>
+      <div class="card" id="dateCard" hidden><h2 style="font-size:var(--fs-h3)">2 · ${h(t('choose_date'))}</h2><div class="days" id="days" role="group" aria-label="${h(t('choose_date'))}"></div><p class="small muted" id="dayNote"></p></div>
+      <div class="card" id="timeCard" hidden><div class="row between"><h2 style="font-size:var(--fs-h3);margin:0">3 · ${h(t('choose_time'))}</h2><div class="legend"><span><i class="l-open"></i>${h(t('slot_open'))}</span><span><i class="l-sel"></i>${h(t('selected'))}</span><span><i class="l-booked"></i>${h(t('slot_booked'))}</span><span>● ${h(t('peak'))}</span></div></div>
+        <div id="slots" style="margin-top:12px"></div>
+        <div class="row between" style="margin-top:16px" id="durRow" hidden><span class="label">${h(t('duration'))}</span><div class="stepper"><button type="button" id="dMinus" aria-label="${h(t('shorter'))}">−</button><output id="dOut" aria-live="polite"></output><button type="button" id="dPlus" aria-label="${h(t('longer'))}">+</button></div></div>
+        <div id="unitBox" style="margin-top:16px"></div></div>
+      <div class="card" id="detailCard" hidden><h2 style="font-size:var(--fs-h3)">4 · ${h(t('your_details'))}</h2><div id="who"></div>
+        <form id="extra" class="form-grid" style="margin-top:12px" novalidate>
+          <div class="field" id="playersField"><label for="players">${h(t('players_optional'))}</label><input id="players" name="players" type="number" min="1" max="100" inputmode="numeric"></div>
+          <div class="field"><label for="coupon">${h(t('coupon_code'))}</label><div class="row nowrap"><input id="coupon" name="coupon_code" class="input" autocomplete="off" style="text-transform:uppercase"><button class="btn btn-glass" type="button" id="applyCoupon">${h(t('apply'))}</button></div><span class="hint" id="couponMsg"></span></div>
+          <div class="field" id="pointsField" hidden><label for="points">${h(t('use_points'))}</label><input id="points" name="points" type="number" min="0" inputmode="numeric"><span class="hint" id="pointsHint"></span></div>
+          <div class="field full"><label for="note">${h(t('note_optional'))}</label><textarea id="note" name="note" maxlength="500" class="input" placeholder="${h(t('note_ph'))}"></textarea></div>
+        </form></div>
+    </div><div class="side-col"><div class="card summary" id="summary"><h2 style="font-size:var(--fs-h3)">${h(t('booking_summary'))}</h2><div id="sumBody"><p class="muted">${h(t('summary_empty'))}</p></div>
+      <button class="btn btn-primary btn-lg btn-block" type="button" id="confirm" disabled style="margin-top:12px">${svg('check')} ${h(t('confirm_booking'))}</button><p class="small muted" style="margin-top:10px" id="holdNote"></p>
+      <a class="btn btn-ghost btn-block" href="/account/#/recurring/new">${svg('repeat')} ${h(t('need_recurring'))}</a></div></div></div></section>
+    <div class="bookbar" id="bookbar"><div><b id="bbTotal"></b><div class="small muted" id="bbSub"></div></div><button class="btn btn-primary" type="button" id="bbGo">${h(t('confirm'))} ${svg('arrow')}</button></div>`;
+
+  const r = await NX7.shell();
+  if (!r.info) return;
+  const inf = r.info, s = inf.settings, me = r.me.customer;
+  const st = { act: null, date: null, minute: null, dur: 60, unit: null, qty: 1, av: null, quote: null, coupon: '' };
+  $('#holdNote').textContent = t('hold_note', { n: digits(s.pending_hold_minutes) });
+
+  // ------------------------------------------------ step 1: facility
+  $('#acts').innerHTML = inf.activities.map((a) => `<button type="button" class="unit card-hover" aria-pressed="false" data-a="${a.code}" ${a.active ? '' : 'disabled'} style="display:flex;gap:12px;align-items:center">
+    <span class="ico-circle">${actIcon(a.code)}</span><span><b>${h(pick(a, 'name'))}</b><br><small class="muted">${a.active ? (a.rates.price_set ? `${h(t('from'))} ${money(a.rates.from)}/${h(t('hr'))}` : h(t('price_not_set'))) : h(t('temporarily_closed'))}</small></span></button>`).join('');
+  $('#acts').addEventListener('click', (e) => { const b = e.target.closest('[data-a]'); if (b && !b.disabled) pickAct(b.dataset.a); });
+
+  async function pickAct(code, keep = {}) {
+    st.act = inf.activities.find((a) => a.code === code);
+    $$('#acts [data-a]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.a === code)));
+    st.minute = keep.minute ?? null; st.unit = null; st.dur = st.act.min_minutes; st.quote = null;
+    $('#dateCard').hidden = false; steps(2);
+    $('#playersField').hidden = st.act.unit_mode === 'capacity';
+    const d = await api.get('/api/public/days?activity=' + code);
+    st.days = d.days;
+    st.date = keep.date && d.days.some((x) => x.date === keep.date) ? keep.date : (d.days.find((x) => !x.closed) || d.days[0]).date;
+    paintDays(); await loadSlots();
+    if (!keep.date) $('#dateCard').scrollIntoView({ behavior: NX7.reducedMotion() ? 'auto' : 'smooth', block: 'start' });
+  }
+  function paintDays() {
+    $('#days').innerHTML = st.days.map((d) => `<button class="day" type="button" aria-pressed="${d.date === st.date}" data-d="${d.date}" ${d.closed ? 'disabled' : ''}>
+      ${d.special || d.holiday ? '<span class="dot" aria-hidden="true"></span>' : ''}<small>${h(d.date === inf.today ? t('today') : fmtDay(d.date).split(',')[0])}</small><b>${h(digits(+d.date.slice(8)))}</b></button>`).join('');
+    const cur = st.days.find((d) => d.date === st.date);
+    $('#dayNote').textContent = cur && cur.holiday ? `${pick(cur.holiday, 'name')} · ${t('special_day_pricing_short')}` : cur && cur.special ? t('special_day_pricing_short') : '';
+  }
+  $('#days').addEventListener('click', async (e) => { const b = e.target.closest('[data-d]'); if (!b || b.disabled) return; st.date = b.dataset.d; st.minute = null; st.quote = null; paintDays(); await loadSlots(); });
+
+  // ------------------------------------------------ step 3: slots + duration + unit
+  async function loadSlots() {
+    $('#timeCard').hidden = false;
+    await NX7.load($('#slots'), async () => {
+      st.av = await api.get(`/api/public/availability?activity=${st.act.code}&date=${st.date}`);
+      paintSlots();
+    }, { skel: '<div class="skel" style="height:180px"></div>' });
+    summary();
+  }
+  const slotAt = (m) => st.av.slots.find((x) => x.minute === m);
+  function rangeOpen(m, dur) { for (let x = m; x < m + dur; x += st.act.slot_minutes) { const s = slotAt(x); if (!s || s.state !== 'open') return false; } return true; }
+  function paintSlots() {
+    if (st.av.closed) { $('#slots').innerHTML = NX7.emptyState({ icon: 'ban', title: t('closed_day'), text: st.av.closed }); return; }
+    if (!st.av.price_set) { $('#slots').innerHTML = `<p class="note warn">${svg('info')} ${h(t('price_not_set_long'))}</p>`; return; }
+    const groups = [['morning', 0, 12 * 60], ['afternoon', 12 * 60, 17 * 60], ['evening', 17 * 60, 24 * 60], ['late_night', 24 * 60, 30 * 60]];
+    const free = st.av.slots.filter((x) => x.state === 'open').length;
+    $('#slots').innerHTML = free ? groups.map(([k, a, b]) => {
+      const list = st.av.slots.filter((x) => x.minute >= a && x.minute < b);
+      if (!list.length) return '';
+      return `<div class="slot-group"><h3 class="group-title">${h(t('tod_' + k))}</h3><div class="slots" role="radiogroup" aria-label="${h(t('tod_' + k))}">${list.map((x) => {
+        const inR = st.minute != null && x.minute > st.minute && x.minute < st.minute + st.dur;
+        const cls = [x.state !== 'open' ? x.state : '', x.minute === st.minute ? 'sel' : '', inR ? 'in-range' : ''].join(' ');
+        const sub = x.state === 'open' ? (st.act.unit_mode === 'one_unit' && x.total_units > 1 ? t('n_of_m_free', { n: digits(x.free_units), m: digits(x.total_units) }) : st.act.unit_mode === 'capacity' ? t('spots_left', { n: digits(x.free_capacity) }) : money(x.price)) : t('slot_' + x.state);
+        return `<button type="button" class="slot ${cls}" role="radio" aria-checked="${x.minute === st.minute}" data-m="${x.minute}" ${x.state !== 'open' ? 'disabled' : ''}><b>${h(fmtTime(x.start_at))}</b><small>${h(sub)}</small>${x.peak ? '<span class="pk" aria-label="' + h(t('peak')) + '">●</span>' : ''}${x.floodlit ? '' : ''}</button>`;
+      }).join('')}</div></div>`;
+    }).join('') : NX7.emptyState({ icon: 'cal', title: t('no_slots_day'), text: t('no_slots_day_d') });
+    $('#durRow').hidden = st.minute == null;
+    $('#dOut').textContent = digits(st.dur / 60) + ' ' + t(st.dur === 60 ? 'hour' : 'hours');
+    paintUnits();
+  }
+  $('#slots').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-m]'); if (!b || b.disabled) return;
+    const m = +b.dataset.m;
+    st.minute = m;
+    while (st.dur > st.act.min_minutes && !rangeOpen(m, st.dur)) st.dur -= st.act.slot_minutes;
+    if (!rangeOpen(m, st.dur)) { toast(t('need_consecutive'), 'err'); st.minute = null; }
+    st.unit = null; paintSlots(); steps(3); requote();
+  });
+  $('#dMinus').addEventListener('click', () => { if (st.dur > st.act.min_minutes) { st.dur -= st.act.slot_minutes; paintSlots(); requote(); } });
+  $('#dPlus').addEventListener('click', () => { const n = st.dur + st.act.slot_minutes; if (n <= st.act.max_minutes && rangeOpen(st.minute, n)) { st.dur = n; paintSlots(); requote(); } else toast(n > st.act.max_minutes ? t('max_duration', { n: digits(st.act.max_minutes / 60) }) : t('next_slot_taken'), 'err'); });
+
+  function paintUnits() {
+    const box = $('#unitBox');
+    if (st.minute == null) { box.innerHTML = ''; return; }
+    if (st.act.unit_mode === 'one_unit' && st.act.units.length > 1) {
+      // Free in every slot of the range?
+      const free = (code) => { for (let x = st.minute; x < st.minute + st.dur; x += st.act.slot_minutes) { const u = (slotAt(x).units || []).find((y) => y.code === code); if (!u || !u.free) return false; } return true; };
+      box.innerHTML = `<p class="label">${h(t('choose_resource'))}</p><div class="units" role="radiogroup"><button type="button" class="unit" aria-pressed="${!st.unit}" data-u="">${svg('spark')} <b>${h(t('any_free'))}</b><br><small class="muted">${h(t('auto_assign'))}</small></button>${st.act.units.map((u) => `<button type="button" class="unit" aria-pressed="${st.unit === u.code}" data-u="${u.code}" ${free(u.code) ? '' : 'disabled'}><b>${h(pick(u, 'name'))}</b><br><small class="muted">${h(free(u.code) ? t('free') : t('taken'))}</small></button>`).join('')}</div>`;
+    } else if (st.act.unit_mode === 'capacity' && s.swimming_mode === 'per_person') {
+      const maxCap = Math.min(...Array.from({ length: st.dur / st.act.slot_minutes }, (_, i) => slotAt(st.minute + i * st.act.slot_minutes).free_capacity));
+      st.qty = Math.min(st.qty, maxCap) || 1;
+      box.innerHTML = `<div class="row between"><span class="label">${h(t('swimmers'))} <small class="muted">(${h(t('spots_left', { n: digits(maxCap) }))})</small></span><div class="stepper"><button type="button" data-q="-1" aria-label="${h(t('fewer'))}">−</button><output>${h(digits(st.qty))}</output><button type="button" data-q="1" aria-label="${h(t('more'))}">+</button></div></div><p class="small muted">${h(t(pick(st.act, 'booking_mode') === 'individual' ? 'individual_booking' : 'group_or_individual'))}</p>`;
+      box.dataset.max = maxCap;
+    } else if (st.act.unit_mode === 'full_turf') {
+      box.innerHTML = `<p class="note">${svg('info')} ${h(t('full_turf_note'))}</p>`;
+    } else box.innerHTML = '';
+  }
+  $('#unitBox').addEventListener('click', (e) => {
+    const u = e.target.closest('[data-u]'); if (u && !u.disabled) { st.unit = u.dataset.u || null; paintUnits(); requote(); return; }
+    const q = e.target.closest('[data-q]'); if (q) { const max = +$('#unitBox').dataset.max || 1; st.qty = Math.max(1, Math.min(max, st.qty + +q.dataset.q)); paintUnits(); requote(); }
+  });
+
+  // ------------------------------------------------ step 4: who is booking
+  async function paintWho() {
+    const g = r.me.guest_verified_mobile;
+    if (me) { $('#who').innerHTML = `<div class="row"><span class="avatar">${me.photo ? `<img src="${h(me.photo)}" alt="">` : h(me.full_name[0])}</span><div><b>${h(me.full_name)}</b><div class="muted small">${h(me.mobile)} · ${h(me.customer_code)}</div></div></div>`; $('#pointsField').hidden = !s.loyalty_enabled; return; }
+    if (g) { $('#who').innerHTML = `<div class="note ok">${svg('check')} ${h(t('guest_verified_as', { m: g }))}</div><div class="form-grid" style="margin-top:12px"><div class="field"><label for="gname">${h(t('full_name'))}</label><input id="gname" class="input" autocomplete="name" required></div><div class="field"><label for="gemail">${h(t('email_optional'))}</label><input id="gemail" class="input" type="email" autocomplete="email"></div></div>`; return; }
+    $('#who').innerHTML = `<div class="grid g2"><a class="card pad-sm card-hover card-link" href="/login.html?next=${encodeURIComponent(location.pathname + location.search + bookQuery())}"><span class="ico-circle">${svg('login')}</span><b style="display:block;margin-top:8px">${h(t('login_or_register'))}</b><span class="small muted">${h(t('login_benefits'))}</span></a>
+      ${s.guest_booking_enabled ? `<button class="card pad-sm card-hover" type="button" id="guestBtn" style="text-align:left;color:inherit;font:inherit;cursor:pointer;border:0"><span class="ico-circle">${svg('phone')}</span><b style="display:block;margin-top:8px">${h(t('continue_as_guest'))}</b><span class="small muted">${h(t('guest_benefits'))}</span></button>` : ''}</div><div id="guestBox"></div>`;
+    $('#guestBtn')?.addEventListener('click', guestFlow);
+  }
+  const bookQuery = () => st.act ? `${location.search ? '&' : '?'}activity=${st.act.code}&date=${st.date || ''}&minute=${st.minute ?? ''}` : '';
+  async function guestFlow() {
+    const box = $('#guestBox');
+    box.innerHTML = `<form class="card solid pad-sm stack" id="gForm" novalidate style="margin-top:12px"><div class="form-grid"><div class="field"><label for="gn">${h(t('full_name'))}</label><input id="gn" name="name" class="input" autocomplete="name" required></div>
+      <div class="field"><label for="gm">${h(t('mobile'))}</label><input id="gm" name="mobile" class="input" inputmode="tel" autocomplete="tel" placeholder="01XXXXXXXXX" required></div></div><div id="hc"></div>
+      <button class="btn btn-primary" type="submit">${svg('phone')} ${h(t('send_code'))}</button><p class="form-err" hidden></p></form>`;
+    const human = await NX7.humanCheck($('#hc', box));
+    NX7.bindForm($('#gForm'), async (d) => {
+      const out = await api.post('/api/auth/guest/start', { ...d, ...human() });
+      box.innerHTML = `<div class="card solid pad-sm stack" style="margin-top:12px"><p>${h(t('enter_code_sent', { m: d.mobile }))}</p>${out.test_code ? `<div class="testcode">${h(t('test_code_label'))} <b>${h(out.test_code)}</b><br><small>${h(t('test_code_note'))}</small></div>` : ''}<div id="otp"></div><p class="form-err" hidden></p><button class="btn btn-primary" type="button" id="vBtn">${h(t('verify'))}</button></div>`;
+      const otp = NX7.otpInputs($('#otp', box), () => verify());
+      async function verify() {
+        try { await api.post('/api/auth/guest/verify', { mobile: d.mobile, name: d.name, code: otp.value() }); r.me.guest_verified_mobile = d.mobile; await paintWho(); if ($('#gname')) $('#gname').value = d.name; toast(t('mobile_verified')); summary(); }
+        catch (e) { NX7.showErr(box, e); otp.clear(); }
+      }
+      $('#vBtn', box).addEventListener('click', verify); otp.focus();
+    });
+  }
+
+  // coupon / points
+  $('#applyCoupon').addEventListener('click', () => { st.coupon = $('#coupon').value.trim(); requote(); });
+  $('#points').addEventListener('change', requote);
+
+  // ------------------------------------------------ quote & summary
+  let qTimer = null;
+  function requote() {
+    clearTimeout(qTimer);
+    if (st.minute == null) { st.quote = null; summary(); return; }
+    qTimer = setTimeout(async () => {
+      try {
+        st.quote = await api.post('/api/public/quote', { activity: st.act.code, date: st.date, start_minute: st.minute, duration_minutes: st.dur, quantity: st.qty, unit_code: st.unit, coupon_code: st.coupon || undefined, points: +$('#points').value || 0 });
+        $('#couponMsg').textContent = st.coupon ? (st.quote.coupon_error || (st.quote.coupon ? t('coupon_applied') : '')) : '';
+        $('#couponMsg').style.color = st.quote.coupon_error ? 'var(--bad)' : 'var(--ok)';
+        if (st.quote.loyalty) $('#pointsHint').textContent = t('points_balance', { n: digits(st.quote.loyalty.balance), min: digits(s.loyalty_min_redeem) });
+      } catch (e) { st.quote = null; toast(e.message, 'err'); }
+      $('#detailCard').hidden = false; steps(4); summary();
+    }, 180);
+  }
+  function summary() {
+    const q = st.quote;
+    const ok = !!(q && q.price_set && (me || r.me.guest_verified_mobile));
+    $('#confirm').disabled = !ok;
+    if (!q || !q.price_set) { $('#sumBody').innerHTML = `<p class="muted">${h(st.minute == null ? t('summary_empty') : t('price_not_set'))}</p>`; $('#bookbar').classList.remove('on'); return; }
+    $('#sumBody').innerHTML = `<div class="row nowrap" style="margin-bottom:10px"><span class="ico-circle">${actIcon(st.act.code)}</span><div><b>${h(pick(st.act, 'name'))}</b><div class="small muted">${h(q.date_label)} · ${h(q.time_label)}</div></div></div>
+      ${(q.segments || []).map((g) => `<div class="sum-row"><span>${h(t('seg_' + g.label))} ${h(g.from)}–${h(g.to)}</span><span class="num">${money(g.amount)}</span></div>`).join('')}
+      ${(q.discount_lines || []).map((l) => `<div class="sum-row" style="color:var(--ok)"><span>${h(l.name)}</span><span class="num">−${money(l.amount)}</span></div>`).join('')}
+      <div class="sum-row total"><span>${h(t('total'))}</span><b class="num">${money(q.total)}</b></div>
+      <div class="sum-row"><span>${h(t('advance_now'))}</span><span class="num"><b>${money(q.advance)}</b></span></div><div class="sum-row"><span>${h(t('pay_at_venue'))}</span><span class="num">${money(q.due_after_advance)}</span></div>
+      ${!me && !r.me.guest_verified_mobile ? `<p class="note warn" style="margin-top:10px">${svg('info')} ${h(t('login_or_guest_first'))}</p>` : ''}`;
+    $('#bbTotal').textContent = money(q.total); $('#bbSub').textContent = `${q.date_label} · ${q.time_label}`;
+    $('#bookbar').classList.toggle('on', true); $('#bbGo').disabled = !ok;
+    if (ok) steps(5);
+  }
+  function steps(n) { $$('#steps li').forEach((li, i) => { li.classList.toggle('done', i < n - 1); li.classList.toggle('on', i === n - 1); }); }
+
+  async function confirm() {
+    const btn = $('#confirm'); btn.classList.add('is-loading'); btn.disabled = true;
+    try {
+      const body = { activity: st.act.code, date: st.date, start_minute: st.minute, duration_minutes: st.dur, unit_code: st.unit, quantity: st.qty, players: $('#players').value || null, note: $('#note').value, coupon_code: st.coupon || undefined, points: +$('#points').value || 0 };
+      if (!me) { body.name = $('#gname')?.value; body.email = $('#gemail')?.value; }
+      const out = await api.post('/api/bookings', body);
+      NX7.confetti();
+      location.href = `/booking.html?ref=${encodeURIComponent(out.booking.reference)}&new=1`;
+    } catch (e) {
+      toast(e.message, 'err');
+      if (e.code === 'slot_taken') { st.minute = null; await loadSlots(); }
+      if (e.data && e.data.fields) NX7.showErr($('#detailCard'), e);
+      btn.classList.remove('is-loading'); btn.disabled = false;
+    }
+  }
+  $('#confirm').addEventListener('click', confirm); $('#bbGo').addEventListener('click', confirm);
+
+  await paintWho();
+  const pre = qs('activity');
+  if (pre && inf.activities.some((a) => a.code === pre && a.active)) {
+    await pickAct(pre, { date: qs('date'), minute: qs('minute') != null && qs('minute') !== '' ? +qs('minute') : null });
+    if (st.minute != null) { const m = st.minute; st.minute = null; const b = $(`[data-m="${m}"]`); if (b && !b.disabled) b.click(); }
+  }
+})();

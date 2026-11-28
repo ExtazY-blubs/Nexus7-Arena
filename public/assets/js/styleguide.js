@@ -1,0 +1,43 @@
+/* Hidden design-system page (/styleguide): every component and state, shown in the dark and light themes side by side. */
+(async function () {
+  'use strict';
+  const { h, $, svg, badge, money } = NX7;
+  const inFrame = window.self !== window.top;
+  const theme = new URLSearchParams(location.search).get('theme');
+  if (theme === 'dark' || theme === 'light') document.documentElement.dataset.theme = theme;
+  const body = () => `<div class="stack-lg">
+    <section class="card stack"><h2>Colours & type</h2><div class="row">${['--brand-primary', '--brand-accent', '--brand-dark', '--brand-light', '--ok', '--warn', '--bad', '--info'].map((c) => `<div class="stack-sm" style="text-align:center"><span class="swatch" style="display:block;background:var(${c})"></span><code class="small">${c}</code></div>`).join('')}</div>
+      <h1>Heading one</h1><h2>Heading two</h2><h3>Heading three</h3><p class="lead">Lead paragraph text for introductions.</p><p>Body text with <a href="#">a link</a>, <span class="muted">muted text</span> and <span class="accent">accent text</span>.</p><p lang="bn">বাংলা লেখা: বুক করুন। খেলুন। জিতুন।</p></section>
+    <section class="card stack"><h2>Buttons</h2><div class="row"><button class="btn btn-primary">${svg('plus')} Primary</button><button class="btn btn-glass">Glass</button><button class="btn btn-forest">Forest</button><button class="btn btn-ghost">Ghost</button><button class="btn btn-danger">Danger</button><button class="btn btn-ok">OK</button></div>
+      <div class="row"><button class="btn btn-primary btn-sm">Small</button><button class="btn btn-primary btn-lg">Large</button><button class="btn btn-primary is-loading" disabled>Loading</button><button class="btn btn-glass" disabled>Disabled</button><button class="icon-btn" aria-label="Bell">${svg('bell')}<span class="dot">3</span></button><button class="linkbtn">Link button</button></div></section>
+    <section class="card stack"><h2>Badges & chips</h2><div class="row">${['temporary_hold', 'pending_verification', 'pending_approval', 'approved', 'rejected', 'cancelled', 'completed', 'no_show', 'unpaid', 'partially_paid', 'paid', 'refunded', 'available', 'low_stock', 'sold_out'].map((s) => badge(s)).join(' ')}</div>
+      <div class="row"><span class="chip">Chip</span><span class="chip accent">${svg('bolt')} Accent</span><button class="chip on">Selected</button><button class="chip">Toggle</button><span class="sample-tag">Sample</span></div></section>
+    <section class="card stack"><h2>Forms</h2><div class="form-grid"><div class="field"><label>Text</label><input class="input" placeholder="Placeholder"><span class="hint">Helper text</span></div><div class="field invalid"><label>Invalid</label><input class="input" value="bad"><p class="err">This field has an error.</p></div>
+      <div class="field"><label>Select</label><select class="input"><option>Option</option></select></div><div class="field"><label>Textarea</label><textarea class="input"></textarea></div></div>
+      <div class="row"><label class="switch"><input type="checkbox" checked><span class="track"></span>Switch on</label><label class="switch"><input type="checkbox"><span class="track"></span>Switch off</label><label class="check"><input type="checkbox" checked> Checkbox</label>
+      <div class="seg"><button aria-pressed="true">One</button><button>Two</button><button>Three</button></div><div class="stepper"><button>−</button><output>2 h</output><button>+</button></div></div>
+      <div class="testcode">Test mode code: <b>123456</b></div><div id="otpDemo"></div></section>
+    <section class="card stack"><h2>Booking</h2><div class="days"><button class="day"><small>Today</small><b>28</b></button><button class="day" aria-pressed="true"><small>Sun</small><b>29</b></button><button class="day"><span class="dot"></span><small>Mon</small><b>30</b></button><button class="day" disabled><small>Tue</small><b>1</b></button></div>
+      <div class="slots"><button class="slot"><b>6:00 PM</b><small>৳1,500</small></button><button class="slot sel"><b>7:00 PM</b><small>৳1,800</small><span class="pk">●</span></button><button class="slot in-range"><b>8:00 PM</b><small>৳1,800</small></button><span class="slot booked"><b>9:00 PM</b><small>Booked</small></span><span class="slot held"><b>10:00 PM</b><small>On hold</small></span><span class="slot past"><b>5:00 PM</b><small>Past</small></span></div>
+      <div class="units"><button class="unit" aria-pressed="true"><b>Mini Bar 01</b><br><small class="muted">Free</small></button><button class="unit" disabled><b>Mini Bar 02</b><br><small class="muted">Taken</small></button></div>
+      <div class="legend"><span><i class="l-open"></i>Free</span><span><i class="l-sel"></i>Selected</span><span><i class="l-held"></i>On hold</span><span><i class="l-booked"></i>Booked</span></div></section>
+    <section class="grid g-kpi">${[['cal', 128, 'Bookings'], ['cash', 48500, 'Revenue'], ['users', 342, 'Customers']].map(([i, v, l]) => `<div class="card kpi"><span class="k-icon">${svg(i)}</span><span class="k-val">${l === 'Revenue' ? money(v) : v}</span><span class="k-lbl">${l}</span></div>`).join('')}</section>
+    <section class="card stack"><h2>Charts</h2>${NX7.barChart(Array.from({ length: 10 }, (_, i) => ({ label: 'Day ' + (i + 1), short: String(i + 1), a: 2000 + ((i * 937) % 4000), b: 800 + ((i * 431) % 1500) })), { keys: ['a', 'b'], labels: ['Bookings', 'Sales'] })}${NX7.donut([{ label: 'Football', value: 42 }, { label: 'Cricket', value: 21 }, { label: 'Mini Bar', value: 17 }, { label: 'Pool', value: 9 }])}<div class="meter"><i style="width:64%"></i></div></section>
+    <section class="card stack"><h2>States</h2>${NX7.skeleton(3)}${NX7.emptyState({ icon: 'cal', title: 'Empty state', text: 'Illustrated empty state with an action.', action: '<button class="btn btn-primary">Action</button>' })}<div class="state-err">${svg('warn')} Error state <button class="btn btn-sm btn-glass">Try again</button></div>
+      <p class="note">${svg('info')} Info note</p><p class="note ok">${svg('check')} Success note</p><p class="note warn">${svg('warn')} Warning note</p><p class="note bad">${svg('ban')} Error note</p></section>
+    <section class="card stack"><h2>Cards & media</h2><div class="grid g3"><div class="card fac-card card-hover"><div class="media">${NX7.art('football')}<span class="fac-icon">${NX7.actIcon('football')}</span></div><div class="body"><h3>Facility card</h3><span class="price">৳1,500<small> / hour</small></span></div></div>
+      <div class="card fac-card"><div class="media">${NX7.art('pool_8ball')}</div><div class="body"><h3>Illustration fallback</h3></div></div><div class="ticket"><div class="t-head"><b>Voucher</b>${badge('approved')}</div><div class="t-body" style="display:block"><b class="num">N7-VCH-20261128-0001</b></div></div></div>
+      <div class="table-wrap"><table class="table cards"><thead><tr><th>Ref</th><th>Status</th><th>Total</th></tr></thead><tbody><tr><td data-label="Ref">N7-BKG-20261128-0001</td><td data-label="Status">${badge('approved')}</td><td data-label="Total">৳3,300</td></tr></tbody></table></div></section>
+    <section class="card stack"><h2>Motion</h2><div class="row"><button class="btn btn-primary" id="conf">${svg('spark')} Confetti</button><button class="btn btn-glass" id="toast">Toast</button><button class="btn btn-glass" id="modal">Modal</button></div><div class="success"><svg class="check-anim" viewBox="0 0 96 96"><circle cx="48" cy="48" r="40"/><path d="M30 50l12 12 24-26"/></svg></div></section></div>`;
+  if (inFrame) {
+    document.body.style.background = 'var(--bg)';
+    $('#main').innerHTML = `<div class="wrap" style="padding:20px">${body()}</div>`;
+    NX7.otpInputs($('#otpDemo'));
+    $('#conf').addEventListener('click', NX7.confetti); $('#toast').addEventListener('click', () => NX7.toast('Saved')); $('#modal').addEventListener('click', () => NX7.modal({ title: 'Modal', body: '<p>Modal body.</p>' }));
+    return;
+  }
+  await NX7.info().catch(() => {});
+  $('#main').innerHTML = `<section class="band tight"><div class="wrap"><p class="eyebrow">Design system</p><h1>Styleguide</h1><p class="lead">Every component in both themes. Tokens: /assets/css/tokens.css · brand colours: /brand/theme.css. ${h('Hidden page — not linked or indexed.')}</p>
+    <div class="split even"><div><h2>Dark</h2><iframe title="Dark theme" src="/styleguide?frame=1&theme=dark" style="width:100%;height:4200px;border:1px solid var(--line);border-radius:16px"></iframe></div><div><h2>Light</h2><iframe title="Light theme" src="/styleguide?frame=1&theme=light" style="width:100%;height:4200px;border:1px solid var(--line);border-radius:16px"></iframe></div></div></div></section>`;
+  NX7.paintLogos();
+})();

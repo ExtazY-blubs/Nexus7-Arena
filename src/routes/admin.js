@@ -1,0 +1,633 @@
+'use strict';
+// Admin & staff API (/api/admin). Every route checks a permission on the server.
+const express = require('express');
+const db = require('../db');
+const time = require('../time');
+const auth = require('../auth');
+const settings = require('../settings');
+const pricing = require('../pricing');
+const R = require('../reservations');
+const bookings = require('../bookings');
+const payments = require('../payments');
+const vouchers = require('../vouchers');
+const voucherView = require('../voucherView');
+const audit = require('../audit');
+const perms = require('../permissions');
+const { fail, str, int, normMobile, normEmail, makeId, asyncH } = require('../util');
+const { activityList } = require('./public');
+
+const router = express.Router();
+const P = auth.requirePerm;
+router.use(auth.requireStaff);
+
+const actor = (req) => ({ type: 'staff', id: req.staff.id });
+router.use('/', require('./adminSms'));
+router.use('/', require('./adminOps'));
+router.use('/', require('./adminShop'));
+router.use('/', require('./adminSystem'));
+
+function staffBookingView(b, req) {
+  const v = bookings.publicView(b);
+  let customer;
+  if (b.customer_id) {
+    const c = db.get().prepare('SELECT id, customer_code, full_name, mobile, email, status FROM customers WHERE id = ?').get(b.customer_id);
+    customer = { ...c, type: 'registered' };
+  } else customer = { type: 'guest', full_name: b.guest_name, mobile: b.guest_mobile, email: b.guest_email };
+  return {
+    ...v, id: b.id, customer, internal_note: b.internal_note, customer_note: b.customer_note, source: b.source,
+    created_by: b.created_by_staff ? db.get().prepare('SELECT full_name FROM staff WHERE id = ?').get(b.created_by_staff)?.full_name : null,
+    approved_by: b.approved_by ? db.get().prepare('SELECT full_name FROM staff WHERE id = ?').get(b.approved_by)?.full_name : null,
+    approved_at: b.approved_at, updated_at: b.updated_at, allowed_transitions: bookings.TRANSITIONS[b.booking_status], recurring_id: b.recurring_id,
+  };
+}
+
+// ---------------------------------------------------------------- overview
+router.get('/overview', P('overview.view'), (req, res) => {
+  bookings.expireStale();
+  const d = db.get();
+  const t = db.now();
+  const dash = require('../reports').dashboard();
+  const out = { today: dash.today, kpis: dash.kpis, sample_data: dash.sample_data, chart_facilities: dash.chart_facilities };
+  // Money figures only for roles that may see payments / finance.
+  if (!auth.can(req, 'payments.view') && !auth.can(req, 'finance.view')) for (const k of ['today_revenue', 'monthly_revenue', 'outstanding_due', 'today_expenses', 'items_sales_today']) delete out.kpis[k];
+  else out.chart_revenue = dash.chart_revenue;
+  if (auth.can(req, 'sms.view')) {
+    out.sms_to_check = d.prepare(`SELECT COUNT(*) c FROM received_payments WHERE status IN ('unmatched','needs_review')`).get().c;
+    out.payments_needs_review = d.prepare(`SELECT COUNT(*) c FROM payments WHERE status = 'pending_verification' AND review_status = 'needs_review'`).get().c;
+  }
+  out.upcoming = d.prepare(`SELECT * FROM bookings WHERE booking_status IN ('approved','pending') AND end_at > ? ORDER BY start_at LIMIT 6`).all(t).map((b) => staffBookingView(b, req));
+  // Live status per unit right now.
+  const units = d.prepare(`SELECT * FROM resources WHERE bookable = 1 AND active = 1 ORDER BY sort`).all();
+  out.live = units.map((u) => {
+    const r = d.prepare(`SELECT r.kind, r.booking_id, r.end_at, r.activity FROM reservation_units ru JOIN reservations r ON r.id = ru.reservation_id
+      WHERE ru.unit_id = ? AND ru.active = 1 AND ru.start_at <= ? AND ru.end_at > ? LIMIT 1`).get(u.id, t, t);
+    const b = r?.booking_id ? bookings.byId(r.booking_id) : null;
+    return { code: u.code, name_en: u.name_en, name_bn: u.name_bn, kind: u.kind,
+      state: !r ? 'free' : r.kind === 'maintenance' || r.kind === 'closure' ? 'maintenance' : 'in_use',
+      activity: r?.activity || null, until: r ? time.fmtTime(r.end_at) : null, reference: b?.reference || null };
+  });
+  res.json(out);
+});
+
+// ---------------------------------------------------------------- bookings
+router.get('/bookings', P('bookings.view'), (req, res) => {
+  bookings.expireStale();
+  const q = req.query;
+  const where = [], args = [];
+  if (q.status === 'active') where.push(`b.booking_status IN ('pending','on_hold','approved') AND b.end_at > ${db.now()}`);
+  else if (q.status === 'history') where.push(`(b.booking_status IN ('completed','cancelled','rejected','expired','no_show') OR b.end_at <= ${db.now()})`);
+  else if (q.status) { where.push('b.booking_status = ?'); args.push(String(q.status)); }
+  if (q.recurring === '1') where.push('b.recurring_id IS NOT NULL');
+  if (q.payment_status) { where.push('b.payment_status = ?'); args.push(String(q.payment_status)); }
+  if (q.activity) { where.push('b.activity = ?'); args.push(String(q.activity)); }
+  if (q.source) { where.push('b.source = ?'); args.push(String(q.source)); }
+  if (q.from && time.isValidDate(q.from)) { where.push('b.booking_date >= ?'); args.push(q.from); }
+  if (q.to && time.isValidDate(q.to)) { where.push('b.booking_date <= ?'); args.push(q.to); }
+  if (q.q) {
+    const s = `%${String(q.q).trim().slice(0, 60)}%`;
+    where.push('(b.reference LIKE ? OR b.guest_name LIKE ? OR b.guest_mobile LIKE ? OR c.full_name LIKE ? OR c.mobile LIKE ? OR c.customer_code LIKE ?)');
+    args.push(s, s, s, s, s, s);
+  }
+  const page = Math.max(1, int(q.page) || 1), size = Math.min(100, Math.max(5, int(q.size) || 25));
+  const w = where.length ? 'WHERE ' + where.join(' AND ') : '';
+  const sort = q.sort === 'created' ? 'b.created_at DESC' : 'b.start_at DESC';
+  const total = db.get().prepare(`SELECT COUNT(*) c FROM bookings b LEFT JOIN customers c ON c.id = b.customer_id ${w}`).get(...args).c;
+  const rows = db.get().prepare(`SELECT b.* FROM bookings b LEFT JOIN customers c ON c.id = b.customer_id ${w} ORDER BY ${sort} LIMIT ? OFFSET ?`).all(...args, size, (page - 1) * size);
+  res.json({ total, page, size, bookings: rows.map((b) => staffBookingView(b, req)) });
+});
+
+router.get('/bookings/:id', P('bookings.view'), (req, res) => {
+  const b = bookings.byId(int(req.params.id));
+  if (!b) fail(404, 'not_found', 'Booking not found.');
+  const out = staffBookingView(b, req);
+  out.payments = auth.can(req, 'payments.view') ? payments.forBooking(b.id) : null;
+  out.history = db.get().prepare(`SELECT a.action, a.old_values, a.new_values, a.reason, a.created_at, a.actor_type, s.full_name AS actor_name
+    FROM audit_logs a LEFT JOIN staff s ON a.actor_type = 'staff' AND s.id = a.actor_id
+    WHERE a.entity = 'booking' AND a.entity_id = ? ORDER BY a.id`).all(String(b.id));
+  const v = vouchers.byBooking(b.id);
+  out.voucher = v ? { voucher_no: v.voucher_no, status: vouchers.effectiveStatus(v, b), qr_url: voucherView.qrUrl(v) } : null;
+  const held = R.activeReservationForBooking(b.id);
+  out.reservation = held ? { id: held.id, units: R.unitsOfReservation(held.id) } : null;
+  res.json(out);
+});
+
+function findOrCreateCustomer(body, req) {
+  if (body.customer_id) {
+    const c = db.get().prepare('SELECT * FROM customers WHERE id = ?').get(int(body.customer_id));
+    if (!c) fail(400, 'bad_customer', 'Customer not found.');
+    if (c.status !== 'active') fail(409, 'blocked', 'This customer is blocked.');
+    return c;
+  }
+  const name = str(body.customer_name, 80);
+  const mobile = normMobile(body.customer_mobile);
+  if (name.length < 2 || !mobile) fail(400, 'validation', 'Enter the customer name and a valid mobile number.');
+  const existing = db.get().prepare('SELECT * FROM customers WHERE mobile = ?').get(mobile);
+  if (existing) return existing;
+  const email = normEmail(body.customer_email);
+  if (email === undefined) fail(400, 'validation', 'Invalid email.');
+  return db.immediate(() => {
+    const code = makeId('CUS', time.businessDate());
+    const id = db.get().prepare(`INSERT INTO customers(customer_code, full_name, mobile, email, password_hash, status, created_at, created_by_staff)
+      VALUES (?, ?, ?, ?, NULL, 'active', ?, ?)`).run(code, name, mobile, email, db.now(), req.staff.id).lastInsertRowid;
+    audit.log(actor(req), 'customer.create', 'customer', id, null, { customer_code: code, full_name: name, mobile }, 'Created with manual booking', req.ip);
+    return db.get().prepare('SELECT * FROM customers WHERE id = ?').get(id);
+  });
+}
+
+// Manual booking (walk-in / phone). Same engine, same conflict check.
+router.post('/bookings', P('bookings.create'), (req, res) => {
+  const b = req.body || {};
+  const source = ['admin', 'phone', 'walk_in'].includes(b.source) ? b.source : 'admin';
+  const approve = b.approve === true;
+  if (approve && !auth.can(req, 'bookings.approve')) fail(403, 'forbidden', 'You cannot approve bookings.');
+  const c = findOrCreateCustomer(b, req);
+  const booking = bookings.create({
+    activity: str(b.activity, 40), date: str(b.date, 10), start_minute: b.start_minute, duration_minutes: b.duration_minutes,
+    unit_code: b.unit_code ? str(b.unit_code, 40) : null, players: b.players, quantity: b.quantity, coupon_code: str(b.coupon_code, 40) || null,
+    internal_note: str(b.internal_note, 1000) || null,
+  }, { customerId: c.id, priceOverride: b.price_override != null && b.price_override !== '' && auth.can(req, 'pricing.edit') ? int(b.price_override) : null, source, isStaff: true, staffId: req.staff.id, actor: actor(req), ip: req.ip, initialStatus: approve ? 'approved' : 'pending' });
+  let out = booking;
+  if (b.payment && int(b.payment.amount) > 0) {
+    if (!auth.can(req, 'payments.record')) fail(403, 'forbidden', 'Booking saved, but you cannot record payments.');
+    payments.record(booking, b.payment, { staff: req.staff, ip: req.ip });
+    out = bookings.byId(booking.id);
+  }
+  res.status(201).json({ booking: staffBookingView(out, req) });
+});
+
+router.post('/bookings/:id/status', (req, res, next) => {
+  const to = String(req.body?.to || '');
+  const need = { approved: 'bookings.approve', rejected: 'bookings.approve', on_hold: 'bookings.approve', pending: 'bookings.approve', cancelled: 'bookings.cancel', completed: 'bookings.edit', no_show: 'bookings.edit' }[to];
+  if (!need) return next(new (require('../util').HttpError)(400, 'bad_status', 'Unknown status.'));
+  P(need)(req, res, (err) => {
+    if (err) return next(err);
+    try {
+      const nb = bookings.transition(int(req.params.id), to, { actor: actor(req), reason: str(req.body?.reason, 300) || null, ip: req.ip, staffId: req.staff.id });
+      res.json({ booking: staffBookingView(nb, req) });
+    } catch (e) { next(e); }
+  });
+});
+
+router.post('/bookings/:id/reschedule', P('bookings.reschedule'), (req, res) => {
+  const b = req.body || {};
+  const nb = bookings.reschedule(int(req.params.id), { date: str(b.date, 10), start_minute: b.start_minute, duration_minutes: b.duration_minutes, unit_code: b.unit_code || null },
+    { actor: actor(req), reason: str(b.reason, 300), ip: req.ip, staffId: req.staff.id, reprice: b.reprice !== false });
+  res.json({ booking: staffBookingView(nb, req) });
+});
+
+router.post('/bookings/:id/note', P('bookings.edit'), (req, res) => {
+  const bk = bookings.byId(int(req.params.id));
+  if (!bk) fail(404, 'not_found', 'Booking not found.');
+  const note = str(req.body?.internal_note, 1000);
+  db.get().prepare('UPDATE bookings SET internal_note = ?, updated_at = ? WHERE id = ?').run(note || null, db.now(), bk.id);
+  audit.log(actor(req), 'booking.note', 'booking', bk.id, { internal_note: bk.internal_note }, { internal_note: note }, null, req.ip);
+  res.json({ ok: true });
+});
+
+// ---------------------------------------------------------------- approval center
+router.get('/approvals', P('bookings.view'), (req, res) => {
+  bookings.expireStale();
+  const rows = db.get().prepare(`SELECT * FROM bookings WHERE booking_status IN ('pending','on_hold') AND recurring_id IS NULL ORDER BY start_at LIMIT 200`).all();
+  const series = db.get().prepare(`SELECT * FROM recurring_bookings WHERE status = 'pending' ORDER BY id`).all().map((x) => require('../recurring').view(x, { staff: true }));
+  const teams = db.get().prepare(`SELECT tt.*, t.name_en AS tournament, t.code AS tournament_code FROM tournament_teams tt JOIN tournaments t ON t.id = tt.tournament_id WHERE tt.status = 'pending' ORDER BY tt.id`).all();
+  const refunds = auth.can(req, 'refunds.approve') ? db.get().prepare(`SELECT rf.*, b.reference FROM refunds rf LEFT JOIN bookings b ON b.id = rf.booking_id WHERE rf.status = 'requested' ORDER BY rf.id`).all() : [];
+  res.json({ series, teams, refunds,
+    items: rows.map((b) => {
+      const v = staffBookingView(b, req);
+      const held = R.activeReservationForBooking(b.id);
+      let conflict = !held;
+      if (held) for (const u of R.unitsOfReservation(held.id)) if (R.freeCapacity(R.unitById(u.unit_id), b.start_at, b.end_at, held.id) < u.quantity) conflict = true;
+      v.checks = {
+        slot_held: !!held,
+        conflict_free: !conflict,
+        customer_ok: v.customer.type === 'guest' || v.customer.status === 'active',
+        payment: b.payment_status,
+        advance_covered: b.paid_amount >= b.advance_amount,
+        in_future: b.end_at > db.now(),
+      };
+      return v;
+    }),
+  });
+});
+
+// ---------------------------------------------------------------- calendar
+router.get('/calendar', P('calendar.view'), (req, res) => {
+  const from = time.isValidDate(req.query.from) ? req.query.from : time.businessDate();
+  const days = Math.min(42, Math.max(1, int(req.query.days) || 1));
+  // Business days: 06:00 to 06:00 next morning.
+  const s = time.toEpoch(from, time.BUSINESS_DAY_START_MIN), e = time.toEpoch(time.addDays(from, days), time.BUSINESS_DAY_START_MIN);
+  const units = db.get().prepare('SELECT id, code, name_en, name_bn, kind, capacity FROM resources WHERE bookable = 1 AND active = 1 ORDER BY sort').all();
+  const rows = db.get().prepare(`SELECT ru.unit_id, ru.start_at, ru.end_at, ru.quantity, r.id AS reservation_id, r.kind, r.note, r.activity, r.booking_id,
+      b.reference, b.booking_status, b.payment_status, b.unit_labels, COALESCE(c.full_name, b.guest_name) AS customer_name
+    FROM reservation_units ru JOIN reservations r ON r.id = ru.reservation_id
+    LEFT JOIN bookings b ON b.id = r.booking_id LEFT JOIN customers c ON c.id = b.customer_id
+    WHERE ru.active = 1 AND ru.start_at < ? AND ru.end_at > ? ORDER BY ru.start_at`).all(e, s);
+  const acts = Object.fromEntries(db.get().prepare('SELECT code, open_minute, close_minute, name_en, name_bn FROM activities').all().map((a) => [a.code, a]));
+  res.json({
+    from, days, units, activities: acts,
+    blocks: rows.map((r) => ({ ...r, label: `${time.fmtTime(r.start_at)} – ${time.fmtTime(r.end_at)}`, date: time.businessDate(r.start_at) })),
+  });
+});
+
+router.get('/availability', P('calendar.view'), (req, res) => {
+  const a = bookings.getActivity(String(req.query.activity || ''));
+  if (!a) fail(404, 'bad_activity', 'Unknown activity.');
+  const date = String(req.query.date || '');
+  if (!time.isValidDate(date)) fail(400, 'bad_date', 'Invalid date.');
+  const rules = pricing.loadRules(a.code);
+  const holidays = pricing.loadHolidays(date, time.addDays(date, 1));
+  res.json(R.availability(a, date, { quote: (s, e) => pricing.quote({ activity: a.code, startAt: s, endAt: e, rules, holidays, chargePerPerson: bookings.chargePerPerson(a) }) }));
+});
+
+router.post('/quote', P('bookings.create'), (req, res) => {
+  const a = bookings.getActivity(String(req.body?.activity || ''));
+  if (!a) fail(404, 'bad_activity', 'Unknown activity.');
+  const iv = bookings.resolveInterval(a, req.body, { isStaff: true });
+  const cust = req.body.customer_id ? int(req.body.customer_id) : null;
+  res.json(bookings.quoteFor(a, iv.startAt, iv.endAt, { quantity: Math.max(1, int(req.body.quantity) || 1), customerId: cust, couponCode: str(req.body.coupon_code, 40) || null }));
+});
+
+// ---------------------------------------------------------------- payments
+router.get('/payments', P('payments.view'), (req, res) => {
+  const status = String(req.query.status || 'pending_verification');
+  const page = Math.max(1, int(req.query.page) || 1);
+  const conds = [], args = [];
+  if (status === 'needs_review') conds.push(`p.status = 'pending_verification' AND p.review_status = 'needs_review'`);
+  else if (status !== 'all') { conds.push('p.status = ?'); args.push(status); }
+  if (req.query.method) { conds.push('p.method = ?'); args.push(String(req.query.method)); }
+  if (req.query.q) { const q = `%${str(req.query.q, 60)}%`; conds.push('(p.trx_id LIKE ? OR p.receipt_no LIKE ? OR b.reference LIKE ? OR r.code LIKE ? OR COALESCE(c.full_name, b.guest_name, tt.captain_name) LIKE ?)'); args.push(q, q, q, q, q); }
+  const where = conds.length ? 'WHERE ' + conds.join(' AND ') : '';
+  const rows = db.get().prepare(`SELECT p.*, COALESCE(b.reference, r.code, 'Team: ' || tt.name) AS reference,
+      COALESCE(b.total_amount, r.total_amount, tt.fee_amount) AS total_amount, COALESCE(b.advance_amount, r.advance_amount, tt.fee_amount) AS advance_amount,
+      COALESCE(b.paid_amount, r.paid_amount, tt.paid_amount) AS paid_amount, COALESCE(b.booking_status, r.status, tt.status) AS booking_status,
+      CASE WHEN p.booking_id IS NOT NULL THEN 'booking' WHEN p.recurring_id IS NOT NULL THEN 'recurring' ELSE 'tournament' END AS payable,
+      COALESCE(c.full_name, b.guest_name, tt.captain_name) AS customer_name, COALESCE(c.mobile, b.guest_mobile, tt.captain_mobile) AS customer_mobile, s.full_name AS decided_by_name
+    FROM payments p LEFT JOIN bookings b ON b.id = p.booking_id LEFT JOIN recurring_bookings r ON r.id = p.recurring_id LEFT JOIN tournament_teams tt ON tt.id = p.team_id
+    LEFT JOIN customers c ON c.id = COALESCE(b.customer_id, r.customer_id, tt.captain_customer_id) LEFT JOIN staff s ON s.id = p.decided_by
+    ${where} ORDER BY p.id DESC LIMIT 51 OFFSET ?`).all(...args, (page - 1) * 50);
+  // Has an SMS with this TrxID arrived? (status only; raw text stays in the SMS Inbox)
+  const rp = db.get().prepare('SELECT id, provider, amount, status FROM received_payments WHERE trx_id = ? ORDER BY id LIMIT 1');
+  const reviewCount = db.get().prepare(`SELECT COUNT(*) c FROM payments WHERE status = 'pending_verification' AND review_status = 'needs_review'`).get().c;
+  res.json({ page, has_more: rows.length > 50, needs_review: reviewCount, payments: rows.slice(0, 50).map((p) => ({ ...p, sms_match: p.trx_id ? rp.get(p.trx_id) || null : null })) });
+});
+
+router.post('/payments/:id/decide', P('payments.verify'), (req, res) => {
+  const p = payments.decide(int(req.params.id), String(req.body?.decision || ''), { staff: req.staff, reason: str(req.body?.reason, 300) || null, ip: req.ip });
+  res.json({ payment: p, booking: p.booking_id ? staffBookingView(bookings.byId(p.booking_id), req) : null });
+});
+
+router.post('/bookings/:id/payments', P('payments.record'), (req, res) => {
+  const b = bookings.byId(int(req.params.id));
+  if (!b) fail(404, 'not_found', 'Booking not found.');
+  const p = payments.record(b, req.body || {}, { staff: req.staff, ip: req.ip });
+  res.status(201).json({ payment: p, booking: staffBookingView(bookings.byId(b.id), req) });
+});
+
+router.post('/bookings/:id/refunds', P('refunds.request'), (req, res) => {
+  const b = bookings.byId(int(req.params.id));
+  if (!b) fail(404, 'not_found', 'Booking not found.');
+  const r = payments.createRefund(b, req.body || {}, { staff: req.staff, canApprove: auth.can(req, 'refunds.approve'), ip: req.ip });
+  res.status(201).json({ refund: r, refundable: payments.refundableFor(bookings.byId(b.id)) });
+});
+
+router.get('/payment-methods', P('payments.view'), (req, res) => res.json({ methods: payments.methods(), allow_pay_at_venue: settings.get('allow_pay_at_venue') }));
+
+router.patch('/payment-methods/:code', P('payment_methods.edit'), (req, res) => {
+  const m = payments.method(String(req.params.code));
+  if (!m) fail(404, 'not_found', 'Unknown method.');
+  const b = req.body || {};
+  const next = {
+    enabled: b.enabled === undefined ? m.enabled : (b.enabled ? 1 : 0),
+    receiving_number: b.receiving_number === undefined ? m.receiving_number : (str(b.receiving_number, 60) || null),
+    account_name: b.account_name === undefined ? m.account_name : (str(b.account_name, 100) || null),
+    min_amount: b.min_amount === undefined ? m.min_amount : Math.max(1, int(b.min_amount) || 1),
+    max_amount: b.max_amount === undefined ? m.max_amount : (int(b.max_amount) || null),
+    recommended: b.recommended === undefined ? m.recommended : (b.recommended ? 1 : 0),
+  };
+  if (m.code !== 'cash' && m.code !== 'bank' && next.receiving_number && !normMobile(next.receiving_number)) fail(400, 'validation', 'Enter a valid mobile wallet number.');
+  db.get().prepare('UPDATE payment_methods SET enabled = ?, receiving_number = ?, account_name = ?, min_amount = ?, max_amount = ?, recommended = ?, updated_at = ? WHERE code = ?')
+    .run(next.enabled, next.receiving_number, next.account_name, next.min_amount, next.max_amount, next.recommended, db.now(), m.code);
+  audit.log(actor(req), 'payment_method.update', 'payment_method', m.code,
+    { enabled: m.enabled, receiving_number: m.receiving_number, min_amount: m.min_amount, max_amount: m.max_amount }, next, null, req.ip);
+  res.json({ method: payments.method(m.code) });
+});
+
+// ---------------------------------------------------------------- customers (lookup for manual bookings)
+router.get('/customers', P('customers.view'), (req, res) => {
+  const s = `%${str(req.query.q, 60)}%`;
+  const rows = db.get().prepare(`SELECT id, customer_code, full_name, mobile, email, status, created_at FROM customers
+    WHERE full_name LIKE ? OR mobile LIKE ? OR customer_code LIKE ? OR email LIKE ? ORDER BY id DESC LIMIT 20`).all(s, s, s, s);
+  res.json({ customers: rows });
+});
+
+// ---------------------------------------------------------------- pricing (activity rate pages)
+router.get('/pricing/:activity', P('pricing.view'), (req, res) => {
+  const a = bookings.getActivity(String(req.params.activity));
+  if (!a) fail(404, 'not_found', 'Unknown activity.');
+  res.json({
+    activity: a,
+    rules: db.get().prepare('SELECT * FROM pricing_rules WHERE activity = ? ORDER BY active DESC, priority DESC, id').all(a.code),
+    holidays: db.get().prepare('SELECT * FROM holidays WHERE date >= ? ORDER BY date').all(time.businessDate()),
+    units: R.unitsByKind(a.unit_kind),
+  });
+});
+
+function ruleInput(b, old = {}) {
+  const r = {
+    label: b.label ?? old.label,
+    name: b.name !== undefined ? (str(b.name, 60) || null) : (old.name ?? null),
+    unit_id: b.unit_id !== undefined ? (int(b.unit_id) || null) : (old.unit_id ?? null),
+    rate_per_hour: b.rate_per_hour !== undefined ? int(b.rate_per_hour) : old.rate_per_hour,
+    start_minute: b.start_minute !== undefined ? int(b.start_minute) : (old.start_minute ?? 0),
+    end_minute: b.end_minute !== undefined ? int(b.end_minute) : (old.end_minute ?? 1440),
+    days_mask: b.days_mask !== undefined ? int(b.days_mask) : (old.days_mask ?? 127),
+    holiday_only: b.holiday_only !== undefined ? (b.holiday_only ? 1 : 0) : (old.holiday_only ?? 0),
+    valid_from: b.valid_from !== undefined ? (b.valid_from || null) : (old.valid_from ?? null),
+    valid_to: b.valid_to !== undefined ? (b.valid_to || null) : (old.valid_to ?? null),
+    active: b.active !== undefined ? (b.active ? 1 : 0) : (old.active ?? 1),
+  };
+  if (!['normal', 'peak', 'weekend', 'holiday', 'event', 'custom', 'offer'].includes(r.label)) fail(400, 'validation', 'Choose a pricing type.');
+  if (r.rate_per_hour == null || r.rate_per_hour < 0 || r.rate_per_hour > 1000000) fail(400, 'validation', 'Enter the hourly rate in whole taka.');
+  if (r.start_minute == null || r.end_minute == null || r.start_minute < 0 || r.start_minute > 1439 || r.end_minute < 1 || r.end_minute > 1440 || r.start_minute === r.end_minute) fail(400, 'validation', 'Invalid time window.');
+  if (r.days_mask == null || r.days_mask < 1 || r.days_mask > 127) fail(400, 'validation', 'Choose at least one day.');
+  for (const k of ['valid_from', 'valid_to']) if (r[k] && !time.isValidDate(r[k])) fail(400, 'validation', 'Invalid date.');
+  r.priority = { normal: 0, weekend: 6, peak: 10, offer: 15, custom: 16, holiday: 20, event: 25 }[r.label] + (r.days_mask !== 127 ? 3 : 0) + (r.unit_id ? 1 : 0) + (r.valid_from || r.valid_to ? 2 : 0);
+  return r;
+}
+
+router.post('/pricing/:activity/rules', P('pricing.edit'), (req, res) => {
+  const a = bookings.getActivity(String(req.params.activity));
+  if (!a) fail(404, 'not_found', 'Unknown activity.');
+  const r = ruleInput(req.body || {});
+  const t = db.now();
+  const id = db.get().prepare(`INSERT INTO pricing_rules(activity, unit_id, label, name, rate_per_hour, start_minute, end_minute, days_mask, holiday_only, valid_from, valid_to, priority, active, created_at, updated_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(a.code, r.unit_id, r.label, r.name, r.rate_per_hour, r.start_minute, r.end_minute, r.days_mask, r.holiday_only, r.valid_from, r.valid_to, r.priority, r.active, t, t).lastInsertRowid;
+  audit.log(actor(req), 'pricing.create', 'pricing_rule', id, null, { activity: a.code, ...r }, str(req.body?.reason, 300) || null, req.ip);
+  res.status(201).json({ id });
+});
+
+router.patch('/pricing/rules/:id', P('pricing.edit'), (req, res) => {
+  const old = db.get().prepare('SELECT * FROM pricing_rules WHERE id = ?').get(int(req.params.id));
+  if (!old) fail(404, 'not_found', 'Rule not found.');
+  const r = ruleInput(req.body || {}, old);
+  db.get().prepare(`UPDATE pricing_rules SET unit_id = ?, label = ?, name = ?, rate_per_hour = ?, start_minute = ?, end_minute = ?, days_mask = ?, holiday_only = ?, valid_from = ?, valid_to = ?, priority = ?, active = ?, is_sample = 0, updated_at = ? WHERE id = ?`)
+    .run(r.unit_id, r.label, r.name, r.rate_per_hour, r.start_minute, r.end_minute, r.days_mask, r.holiday_only, r.valid_from, r.valid_to, r.priority, r.active, db.now(), old.id);
+  audit.log(actor(req), 'pricing.update', 'pricing_rule', old.id, old, r, str(req.body?.reason, 300) || null, req.ip);
+  res.json({ ok: true });
+});
+
+router.get('/holidays', P('facilities.view'), (req, res) => res.json({ holidays: db.get().prepare('SELECT * FROM holidays WHERE date >= ? ORDER BY date').all(time.addDays(time.businessDate(), -30)) }));
+router.delete('/pricing/rules/:id', P('pricing.edit'), (req, res) => {
+  const old = db.get().prepare('SELECT * FROM pricing_rules WHERE id = ?').get(int(req.params.id));
+  if (!old) fail(404, 'not_found', 'Rule not found.');
+  db.get().prepare('UPDATE pricing_rules SET active = 0, updated_at = ? WHERE id = ?').run(db.now(), old.id);
+  audit.log(actor(req), 'pricing.disable', 'pricing_rule', old.id, { active: old.active }, { active: 0 }, null, req.ip);
+  res.json({ ok: true });
+});
+
+router.post('/holidays', P('pricing.edit'), (req, res) => {
+  const date = str(req.body?.date, 10), name = str(req.body?.name_en, 80);
+  const kind = ['holiday', 'event', 'closed'].includes(req.body?.kind) ? req.body.kind : 'holiday';
+  if (!time.isValidDate(date) || !name) fail(400, 'validation', 'Enter a date and a name.');
+  db.get().prepare('INSERT INTO holidays(date, name_en, name_bn, kind) VALUES (?, ?, ?, ?) ON CONFLICT(date) DO UPDATE SET name_en = excluded.name_en, name_bn = excluded.name_bn, kind = excluded.kind').run(date, name, str(req.body?.name_bn, 80) || null, kind);
+  audit.log(actor(req), 'holiday.set', 'holiday', date, null, { name }, null, req.ip);
+  res.json({ ok: true });
+});
+
+router.delete('/holidays/:date', P('pricing.edit'), (req, res) => {
+  const h = db.get().prepare('SELECT * FROM holidays WHERE date = ?').get(String(req.params.date));
+  if (!h) fail(404, 'not_found', 'Holiday not found.');
+  db.get().prepare('DELETE FROM holidays WHERE date = ?').run(h.date);
+  audit.log(actor(req), 'holiday.delete', 'holiday', h.date, h, null, null, req.ip);
+  res.json({ ok: true });
+});
+
+// ---------------------------------------------------------------- facilities & maintenance
+router.get('/facilities', P('facilities.view'), (req, res) => {
+  const t = db.now();
+  res.json({
+    resources: db.get().prepare('SELECT * FROM resources ORDER BY sort').all(),
+    activities: activityList(true),
+    maintenance: db.get().prepare(`SELECT r.id, r.start_at, r.end_at, r.note, r.kind, GROUP_CONCAT(res.name_en, ', ') AS units, s.full_name AS created_by_name
+      FROM reservations r JOIN reservation_units ru ON ru.reservation_id = r.id JOIN resources res ON res.id = ru.unit_id LEFT JOIN staff s ON s.id = r.created_by
+      WHERE r.kind IN ('maintenance','closure') AND r.status = 'active' AND r.end_at > ? GROUP BY r.id ORDER BY r.start_at`).all(t)
+      .map((m) => ({ ...m, label: `${time.fmtDate(m.start_at)} ${time.fmtTime(m.start_at)} – ${time.fmtTime(m.end_at)}` })),
+  });
+});
+
+// Maintenance uses the same reserve() as bookings: it cannot be placed over an existing booking.
+router.post('/maintenance', P('maintenance.manage'), (req, res) => {
+  const b = req.body || {};
+  const units = R.expandUnit(str(b.unit_code, 40));
+  const kind = b.kind === 'closure' ? 'closure' : 'maintenance';
+  if (!units.length) fail(400, 'validation', 'Choose an area.');
+  if (!time.isValidDate(b.date)) fail(400, 'validation', 'Choose a date.');
+  const sm = int(b.start_minute), em = int(b.end_minute);
+  if (sm == null || em == null || sm < 0 || em > 48 * 60 || em <= sm) fail(400, 'validation', 'Choose a valid time range.');
+  const note = str(b.note, 300);
+  if (!note) fail(400, 'validation', 'Add a short note (what maintenance).');
+  const startAt = time.toEpoch(b.date, sm), endAt = time.toEpoch(b.date, em);
+  const id = db.immediate(() => {
+    const rid = R.reserve({ kind, startAt, endAt, units: units.map((u) => ({ unit_id: u.id, quantity: u.capacity })), note, createdBy: req.staff.id });
+    audit.log(actor(req), 'maintenance.create', 'reservation', rid, null, { units: units.map((u) => u.code), start_at: startAt, end_at: endAt, note }, null, req.ip);
+    return rid;
+  });
+  res.status(201).json({ id });
+});
+
+router.delete('/maintenance/:id', P('maintenance.manage'), (req, res) => {
+  const r = db.get().prepare(`SELECT * FROM reservations WHERE id = ? AND kind IN ('maintenance','closure') AND status = 'active'`).get(int(req.params.id));
+  if (!r) fail(404, 'not_found', 'Maintenance block not found.');
+  db.immediate(() => { R.release(r.id); audit.log(actor(req), 'maintenance.release', 'reservation', r.id, { status: 'active' }, { status: 'released' }, str(req.body?.reason, 300) || null, req.ip); });
+  res.json({ ok: true });
+});
+
+router.patch('/resources/:code', P('facilities.edit'), (req, res) => {
+  const r = db.get().prepare('SELECT * FROM resources WHERE code = ?').get(String(req.params.code));
+  if (!r) fail(404, 'not_found', 'Unknown resource.');
+  const b = req.body || {};
+  const n = { name_en: b.name_en !== undefined ? str(b.name_en, 60) : r.name_en, name_bn: b.name_bn !== undefined ? str(b.name_bn, 60) : r.name_bn,
+    capacity: b.capacity !== undefined ? int(b.capacity) : r.capacity, active: b.active !== undefined ? (b.active ? 1 : 0) : r.active };
+  if (n.name_en.length < 2) fail(400, 'validation', 'Enter a name.');
+  if (!n.capacity || n.capacity < 1 || n.capacity > 1000 || (r.kind !== 'swimming_pool' && n.capacity !== 1)) fail(400, 'validation', r.kind === 'swimming_pool' ? 'Capacity must be 1–1000 swimmers.' : 'Exclusive resources have capacity 1.');
+  db.get().prepare('UPDATE resources SET name_en = ?, name_bn = ?, capacity = ?, active = ? WHERE id = ?').run(n.name_en, n.name_bn, n.capacity, n.active, r.id);
+  audit.log(actor(req), 'resource.update', 'resource', r.code, r, n, null, req.ip);
+  res.json({ ok: true });
+});
+
+router.patch('/activities/:code', P('facilities.edit'), (req, res) => {
+  const a = bookings.getActivity(String(req.params.code));
+  if (!a) fail(404, 'not_found', 'Unknown activity.');
+  const b = req.body || {};
+  const n = { ...a };
+  for (const k of ['open_minute', 'close_minute', 'min_minutes', 'max_minutes', 'players_min', 'players_max']) if (b[k] !== undefined) n[k] = b[k] === null || b[k] === '' ? null : int(b[k]);
+  for (const k of ['field_info_en', 'field_info_bn', 'description_en', 'description_bn', 'features_en', 'features_bn', 'rules_en', 'rules_bn', 'closed_reason']) if (b[k] !== undefined) n[k] = str(b[k], 600) || null;
+  if (b.name_en !== undefined) { n.name_en = str(b.name_en, 60); if (n.name_en.length < 2) fail(400, 'validation', 'Enter a name.'); }
+  if (b.name_bn !== undefined) n.name_bn = str(b.name_bn, 60) || n.name_bn;
+  if (b.booking_mode !== undefined && ['both', 'individual', 'group'].includes(b.booking_mode)) n.booking_mode = b.booking_mode;
+  if (b.active !== undefined) n.active = b.active ? 1 : 0;
+  if (n.open_minute == null || n.close_minute == null || n.open_minute < 0 || n.close_minute > 30 * 60 || n.close_minute <= n.open_minute) fail(400, 'validation', 'Invalid opening hours.');
+  if (!n.min_minutes || !n.max_minutes || n.min_minutes % a.slot_minutes || n.max_minutes % a.slot_minutes || n.max_minutes < n.min_minutes) fail(400, 'validation', 'Durations must be whole slots.');
+  if (!n.active && !n.closed_reason && a.active) n.closed_reason = 'Temporarily closed';
+  if (n.active) n.closed_reason = null;
+  db.get().prepare(`UPDATE activities SET name_en=?, name_bn=?, open_minute=?, close_minute=?, min_minutes=?, max_minutes=?, players_min=?, players_max=?, field_info_en=?, field_info_bn=?, description_en=?, description_bn=?,
+      features_en=?, features_bn=?, rules_en=?, rules_bn=?, closed_reason=?, booking_mode=?, active=? WHERE code=?`)
+    .run(n.name_en, n.name_bn, n.open_minute, n.close_minute, n.min_minutes, n.max_minutes, n.players_min, n.players_max, n.field_info_en, n.field_info_bn, n.description_en, n.description_bn,
+      n.features_en, n.features_bn, n.rules_en, n.rules_bn, n.closed_reason, n.booking_mode, n.active, a.code);
+  audit.log(actor(req), 'activity.update', 'activity', a.code, a, n, null, req.ip);
+  res.json({ ok: true });
+});
+
+// ---------------------------------------------------------------- vouchers
+router.get('/vouchers', P('vouchers.view'), (req, res) => {
+  const s = `%${str(req.query.q, 60)}%`;
+  const st = String(req.query.status || '');
+  const rows = db.get().prepare(`SELECT v.*, b.id AS bid, b.reference, b.activity, b.start_at, b.end_at, b.unit_labels, b.booking_status, b.payment_status, b.due_amount, b.is_sample,
+      COALESCE(c.full_name, b.guest_name) AS customer_name, COALESCE(c.mobile, b.guest_mobile) AS customer_mobile, s.full_name AS issued_by_name
+    FROM vouchers v JOIN bookings b ON b.id = v.booking_id LEFT JOIN customers c ON c.id = b.customer_id LEFT JOIN staff s ON s.id = v.issued_by
+    WHERE (v.voucher_no LIKE ? OR b.reference LIKE ? OR COALESCE(c.full_name, b.guest_name) LIKE ? OR COALESCE(c.mobile, b.guest_mobile) LIKE ?) ORDER BY v.id DESC LIMIT 300`).all(s, s, s, s);
+  const out = rows.map((v) => ({ ...v, qr_token: undefined, booking_id: v.bid, status: vouchers.effectiveStatus(v, v), when: `${time.fmtDate(v.start_at)} ${time.fmtTime(v.start_at)}` }));
+  res.json({ vouchers: st ? out.filter((v) => v.status === st) : out });
+});
+
+router.get('/vouchers/:bookingId', P('vouchers.view'), asyncH(async (req, res) => {
+  const b = bookings.byId(int(req.params.bookingId));
+  const v = b && vouchers.byBooking(b.id);
+  if (!v) fail(404, 'not_found', 'No voucher for this booking.');
+  res.json(await voucherView.dataWithQr(b, v));
+}));
+
+router.get('/vouchers/:bookingId/pdf', P('vouchers.view'), asyncH(async (req, res) => {
+  const b = bookings.byId(int(req.params.bookingId));
+  const v = b && vouchers.byBooking(b.id);
+  if (!v) fail(404, 'not_found', 'No voucher for this booking.');
+  await voucherView.pdf(res, b, v);
+}));
+
+router.post('/vouchers/checkin/:token', P('vouchers.checkin'), (req, res) => {
+  const info = voucherView.validation(req.params.token);
+  if (!info.voucher_status) fail(404, 'not_found', 'Voucher not found.');
+  if (info.voucher_status !== 'approved') fail(409, 'not_valid', `Voucher is ${info.voucher_status}.`);
+  db.get().prepare(`UPDATE vouchers SET status = 'used', used_at = ?, used_by = ?, updated_at = ? WHERE id = ?`).run(db.now(), req.staff.id, db.now(), info._voucher_id);
+  audit.log(actor(req), 'voucher.checkin', 'voucher', info._voucher_id, { status: 'approved' }, { status: 'used' }, null, req.ip);
+  res.json({ ok: true });
+});
+
+// ---------------------------------------------------------------- notifications (staff)
+router.get('/notifications', P('notifications.view'), (req, res) => {
+  const rows = db.get().prepare(`SELECT n.*, r.read_at AS my_read_at FROM notifications n
+    LEFT JOIN staff_notification_reads r ON r.notification_id = n.id AND r.staff_id = ?
+    WHERE n.recipient_type = 'staff_all' OR (n.recipient_type = 'staff' AND n.recipient_id = ?) ORDER BY n.id DESC LIMIT 100`).all(req.staff.id, req.staff.id);
+  res.json({ notifications: rows, unread: rows.filter((r) => !r.my_read_at).length });
+});
+
+router.post('/notifications/read', P('notifications.view'), (req, res) => {
+  db.get().prepare(`INSERT OR IGNORE INTO staff_notification_reads(notification_id, staff_id, read_at)
+    SELECT id, ?, ? FROM notifications WHERE recipient_type = 'staff_all' OR (recipient_type = 'staff' AND recipient_id = ?)`).run(req.staff.id, db.now(), req.staff.id);
+  res.json({ ok: true });
+});
+
+// ---------------------------------------------------------------- audit (read-only)
+router.get('/audit', P('audit.view'), (req, res) => {
+  const where = [], args = [];
+  if (req.query.entity) { where.push('a.entity = ?'); args.push(String(req.query.entity)); }
+  if (req.query.action) { where.push('a.action LIKE ?'); args.push(`%${str(req.query.action, 40)}%`); }
+  const page = Math.max(1, int(req.query.page) || 1);
+  const rows = db.get().prepare(`SELECT a.*, s.full_name AS actor_name FROM audit_logs a LEFT JOIN staff s ON a.actor_type = 'staff' AND s.id = a.actor_id
+    ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY a.id DESC LIMIT 51 OFFSET ?`).all(...args, (page - 1) * 50);
+  res.json({ page, has_more: rows.length > 50, logs: rows.slice(0, 50) });
+});
+
+// ---------------------------------------------------------------- settings
+router.get('/settings', P('settings.view'), (req, res) => res.json({ settings: settings.adminSettings(), editable: auth.can(req, 'settings.edit') }));
+
+router.patch('/settings', P('settings.edit'), (req, res) => {
+  const b = req.body || {};
+  const cur = settings.getAll();
+  const changed = {};
+  for (const k of Object.keys(b)) {
+    if (!(k in settings.DEFAULTS) || settings.SMS_KEYS.includes(k) || settings.SECRET_KEYS.includes(k)) continue; // SMS keys: /sms-settings only
+    if (settings.RESTRICTED_KEYS.includes(k) && !auth.can(req, 'security.manage')) fail(403, 'forbidden', `Only the Super Admin can change ${k.replace(/_/g, ' ')}.`);
+    let v = b[k];
+    const def = settings.DEFAULTS[k];
+    if (def !== null && typeof def === 'object') { if (typeof v !== 'object' || v === null) fail(400, 'validation', `Invalid value for ${k}.`); v = JSON.parse(JSON.stringify(v).slice(0, 4000)); }
+    else if (typeof def === 'boolean') v = !!v;
+    else if (typeof def === 'number') { v = int(v); if (v == null || v < 0) fail(400, 'validation', `Invalid value for ${k}.`); }
+    else if (def === null) v = v;
+    else v = str(v, 1000);
+    if (k.startsWith('social_') && v && !/^https:\/\/[^\s]+$/.test(v)) fail(400, 'validation', 'Social links must start with https://');
+    if (k === 'map_url' && v && !/^https:\/\/[^\s]+$/.test(v)) fail(400, 'validation', 'The map link must start with https://');
+    if (['sms_http_url', 'email_http_url'].includes(k) && v && !/^https:\/\/[^\s]+$/.test(v)) fail(400, 'validation', 'Provider URLs must start with https://');
+    if (k === 'pending_hold_minutes' && (v < 5 || v > 120)) fail(400, 'validation', 'Hold time must be 5–120 minutes.');
+    if (k === 'refund_window_hours' && (v < 0 || v > 720)) fail(400, 'validation', 'Refund window must be 0–720 hours.');
+    if (k === 'recurring_min_advance_slots' && (v < 1 || v > 20)) fail(400, 'validation', 'Minimum advance slots must be 1–20.');
+    if (k === 'advance_type' && !['percent', 'fixed'].includes(v)) fail(400, 'validation', 'Advance type must be percent or fixed.');
+    if (k === 'advance_value' && cur.advance_type === 'percent' && v > 100 && b.advance_type !== 'fixed') fail(400, 'validation', 'Percent must be 0–100.');
+    if (k === 'swimming_mode' && !['hire', 'per_person'].includes(v)) fail(400, 'validation', 'Invalid swimming mode.');
+    if (k === 'whatsapp_number' && v && !normMobile(v)) fail(400, 'validation', 'Enter a valid WhatsApp number.');
+    if (k === 'venue_lat' && v !== '' && !(Math.abs(Number(v)) <= 90 && /^-?\d{1,2}(\.\d+)?$/.test(v))) fail(400, 'validation', 'Latitude must be a decimal number such as 23.7808.');
+    if (k === 'venue_lng' && v !== '' && !(Math.abs(Number(v)) <= 180 && /^-?\d{1,3}(\.\d+)?$/.test(v))) fail(400, 'validation', 'Longitude must be a decimal number such as 90.4152.');
+    if (k === 'reviews_min_count' && (v < 1 || v > 1000)) fail(400, 'validation', 'Minimum reviews must be 1 to 1000.');
+    if (JSON.stringify(cur[k]) !== JSON.stringify(v)) { changed[k] = v; settings.set(k, v, req.staff.id); }
+  }
+  if (Object.keys(changed).length) audit.log(actor(req), 'settings.update', 'settings', null, Object.fromEntries(Object.keys(changed).map((k) => [k, cur[k]])), changed, null, req.ip);
+  res.json({ settings: settings.adminSettings() });
+});
+
+router.get('/refunds', P('payments.view'), (req, res) => {
+  const st = String(req.query.status || '');
+  const rows = db.get().prepare(`SELECT rf.*, b.reference, b.recurring_id, tt.name AS team_name, COALESCE(c.full_name, b.guest_name, tt.captain_name) AS customer_name,
+      rq.full_name AS requested_by_name, ap.full_name AS approved_by_name, bc.hours_before
+    FROM refunds rf LEFT JOIN bookings b ON b.id = rf.booking_id LEFT JOIN tournament_teams tt ON tt.id = rf.team_id LEFT JOIN customers c ON c.id = b.customer_id
+    LEFT JOIN staff rq ON rq.id = rf.requested_by LEFT JOIN staff ap ON ap.id = rf.approved_by LEFT JOIN booking_cancellations bc ON bc.refund_id = rf.id
+    ${st ? 'WHERE rf.status = ?' : ''} ORDER BY rf.id DESC LIMIT 300`).all(...(st ? [st] : []));
+  res.json({ refunds: rows, can_approve: auth.can(req, 'refunds.approve') });
+});
+router.post('/refunds/:id/:action', P('refunds.approve'), (req, res) => {
+  res.json({ refund: payments.decideRefund(int(req.params.id), String(req.params.action), { staff: req.staff, note: str(req.body?.note, 300) || null, ip: req.ip }) });
+});
+router.get('/cancellations', P('bookings.view'), (req, res) => {
+  res.json({ cancellations: db.get().prepare(`SELECT bc.*, b.reference, b.activity, b.start_at, b.total_amount, b.paid_amount, COALESCE(c.full_name, b.guest_name) AS customer_name, rf.status AS refund_status, rf.amount AS refund_amount
+    FROM booking_cancellations bc JOIN bookings b ON b.id = bc.booking_id LEFT JOIN customers c ON c.id = b.customer_id LEFT JOIN refunds rf ON rf.id = bc.refund_id ORDER BY bc.id DESC LIMIT 300`).all()
+    .map((x) => ({ ...x, when: `${time.fmtDate(x.start_at)} ${time.fmtTime(x.start_at)}` })) });
+});
+router.get('/dues', P('payments.view'), (req, res) => {
+  const t = db.now();
+  res.json({
+    bookings: db.get().prepare(`SELECT b.*, COALESCE(c.full_name, b.guest_name) AS customer_name, COALESCE(c.mobile, b.guest_mobile) AS customer_mobile FROM bookings b LEFT JOIN customers c ON c.id = b.customer_id
+      WHERE b.booking_status IN ('pending','on_hold','approved') AND b.due_amount > 0 AND b.recurring_id IS NULL ORDER BY b.start_at LIMIT 300`).all().map((b) => ({ ...staffBookingView(b, req), overdue: b.end_at < t })),
+    series: db.get().prepare(`SELECT r.*, c.full_name AS customer_name FROM recurring_bookings r JOIN customers c ON c.id = r.customer_id WHERE r.status IN ('pending','approved') AND r.total_amount > r.paid_amount ORDER BY r.id`).all(),
+    totals: require('../reports').outstandingDue(),
+  });
+});
+
+// ---------------------------------------------------------------- reviews (moderation)
+router.get('/reviews', P('customers.view'), (req, res) => {
+  const status = ['visible', 'hidden'].includes(req.query.status) ? req.query.status : null;
+  const page = Math.max(1, int(req.query.page) || 1);
+  const rows = db.get().prepare(`SELECT r.*, b.reference, c.full_name, c.customer_code, s.full_name AS moderated_by_name FROM reviews r
+    JOIN bookings b ON b.id = r.booking_id JOIN customers c ON c.id = r.customer_id LEFT JOIN staff s ON s.id = r.moderated_by
+    ${status ? 'WHERE r.status = ?' : ''} ORDER BY r.id DESC LIMIT 51 OFFSET ?`).all(...(status ? [status] : []), (page - 1) * 50);
+  const sum = db.get().prepare(`SELECT COUNT(*) c, AVG(rating) a FROM reviews WHERE status = 'visible'`).get();
+  res.json({ page, has_more: rows.length > 50, reviews: rows.slice(0, 50), visible_count: sum.c, average: sum.a ? Math.round(sum.a * 10) / 10 : null,
+    min_count: settings.get('reviews_min_count'), can_manage: auth.can(req, 'reviews.manage') });
+});
+
+router.post('/reviews/:id/status', P('reviews.manage'), (req, res) => {
+  const r = require('../reviews').setStatus(req.params.id, String(req.body?.status || ''), { staff: req.staff, reason: str(req.body?.reason, 300), ip: req.ip });
+  res.json({ review: r });
+});
+
+router.get('/meta', (req, res) => {
+  res.json({
+    activities: activityList(true),
+    units: db.get().prepare('SELECT code, name_en, name_bn, kind, bookable, capacity FROM resources WHERE active = 1 ORDER BY sort').all(),
+    roles: Object.fromEntries(perms.roles().map((r) => [r.code, r.name])),
+    payment_methods: payments.methods().map((m) => ({ code: m.code, name_en: m.name_en, enabled: !!m.enabled })),
+    settings: { business_name: settings.get('business_name'), go_live: settings.get('go_live'), brand_version: settings.get('brand_version'), loyalty_enabled: settings.get('loyalty_enabled'), player_ratings_enabled: settings.get('player_ratings_enabled') },
+    today: time.businessDate(),
+    now: db.now(),
+  });
+});
+
+module.exports = router;

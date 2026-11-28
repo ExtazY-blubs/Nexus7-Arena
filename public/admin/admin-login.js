@@ -1,0 +1,52 @@
+/* Staff login (separate from customer login): password, optional authenticator code (2FA), forgot password,
+   reset via link (#reset=), accept an invitation (#invite=). */
+(function () {
+  'use strict';
+  const { h, $, api, svg, picture, toast } = NX7;
+  const main = $('#main');
+  main.innerHTML = `<section class="band"><div class="wrap split even" style="align-items:center"><div class="media tall" id="art" style="display:none;max-height:620px">${picture('auth-bg', { fallback: 'football', sizes: '50vw' })}</div>
+    <div class="card stack" style="max-width:460px;width:100%;margin:0 auto"><a class="brand" href="/" data-logo></a><div id="pane"></div></div></div></section>`;
+  if (matchMedia('(min-width: 960px)').matches) $('#art').style.display = '';
+  NX7.info().then(NX7.paintLogos).catch(NX7.paintLogos);
+  const pane = $('#pane');
+  function login(twofa = false, creds = null) {
+    pane.innerHTML = `<form id="f" class="stack" novalidate><h1 style="font-size:var(--fs-h2);margin:0">Staff login</h1><p class="muted" style="margin:0">For Nexus7 staff only. Customers log in <a href="/login.html">here</a>.</p>
+      ${twofa ? `<p class="note">${svg('shield')} Enter the 6-digit code from your authenticator app.</p><div class="field"><label for="code">Authenticator code</label><input id="code" name="code" class="input" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required></div>`
+        : `<div class="field"><label for="u">Username or email</label><input id="u" name="username" class="input" autocomplete="username" required></div><div class="field"><label for="p">Password</label><input id="p" name="password" type="password" class="input" autocomplete="current-password" required></div>`}
+      <button class="btn btn-primary btn-lg btn-block" type="submit">${svg('login')} ${twofa ? 'Verify' : 'Log in'}</button><p class="form-err" hidden></p>
+      <div class="row between"><button class="linkbtn" type="button" id="forgot">Forgot password?</button><a href="/">Back to website</a></div></form>`;
+    NX7.bindForm($('#f'), async (d) => {
+      try { await api.post('/api/admin/auth/login', twofa ? { ...creds, code: d.code } : d); location.href = '/admin/' + (location.hash.startsWith('#/') ? location.hash : ''); }
+      catch (e) { if (e.data && e.data.two_factor && !twofa) return login(true, d); throw e; }
+    });
+    $('#forgot').addEventListener('click', forgot);
+  }
+  function forgot() {
+    pane.innerHTML = `<form id="f" class="stack" novalidate><h1 style="font-size:var(--fs-h2);margin:0">Forgot password</h1><div class="field"><label for="u">Username or email</label><input id="u" name="identifier" class="input" required></div>
+      <button class="btn btn-primary btn-block" type="submit">Request reset</button><p class="form-err" hidden></p><button class="linkbtn" type="button" id="back">Back to login</button></form>`;
+    $('#back').addEventListener('click', () => login());
+    NX7.bindForm($('#f'), async (d) => {
+      const out = await api.post('/api/admin/auth/forgot', d);
+      pane.innerHTML = `<div class="stack"><h1 style="font-size:var(--fs-h2);margin:0">Next step</h1>${out.email_configured ? `<p class="note ok">${svg('mail')} If the account has an email address, a reset link was sent to it. It is valid for one hour.</p>`
+        : `<p class="note warn">${svg('info')} Email is not connected yet, so no link can be emailed. Ask the Super Admin to open <b>Staff &amp; Roles → Staff</b> and create a reset link for you.</p>`}<button class="btn btn-glass" type="button" id="back">Back to login</button></div>`;
+      $('#back').addEventListener('click', () => login());
+    });
+  }
+  function reset(token) {
+    pane.innerHTML = `<form id="f" class="stack" novalidate><h1 style="font-size:var(--fs-h2);margin:0">Set a new password</h1><div class="field"><label for="n">New password</label><input id="n" name="new_password" type="password" class="input" autocomplete="new-password" required></div>
+      <div class="field"><label for="c">Confirm password</label><input id="c" name="confirm_password" type="password" class="input" autocomplete="new-password" required></div><button class="btn btn-primary btn-block" type="submit">Save password</button><p class="form-err" hidden></p></form>`;
+    NX7.bindForm($('#f'), async (d) => { await api.post('/api/admin/auth/reset', { ...d, token }); toast('Password saved. Please log in.'); history.replaceState(null, '', location.pathname); login(); });
+  }
+  async function invite(token) {
+    let inv;
+    try { inv = (await api.get('/api/admin/auth/invite/' + encodeURIComponent(token))).invite; } catch (e) { pane.innerHTML = `<div class="state-err">${h(e.message)}</div>`; return; }
+    pane.innerHTML = `<form id="f" class="stack" novalidate><h1 style="font-size:var(--fs-h2);margin:0">Join the team</h1><p class="muted">Welcome, ${h(inv.full_name)}. You were invited as <b>${h(inv.role_label)}</b>.</p>
+      <div class="field"><label for="u">Choose a username</label><input id="u" name="username" class="input" autocomplete="username" required></div><div class="field"><label for="p">Password</label><input id="p" name="password" type="password" class="input" autocomplete="new-password" required></div>
+      <div class="field"><label for="c">Confirm password</label><input id="c" name="confirm_password" type="password" class="input" autocomplete="new-password" required></div><button class="btn btn-primary btn-block" type="submit">Create my staff account</button><p class="form-err" hidden></p></form>`;
+    NX7.bindForm($('#f'), async (d) => { await api.post('/api/admin/auth/invite/' + encodeURIComponent(token), d); location.href = '/admin/'; });
+  }
+  const hs = location.hash.slice(1);
+  if (hs.startsWith('reset=')) reset(hs.slice(6));
+  else if (hs.startsWith('invite=')) invite(hs.slice(7));
+  else api.get('/api/admin/auth/me').then((d) => { if (d.staff) location.href = '/admin/'; else login(); }).catch(() => login());
+})();

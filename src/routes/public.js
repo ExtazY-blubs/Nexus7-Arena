@@ -1,0 +1,290 @@
+'use strict';
+const perms = require('../permissions');
+// Public website API (Blueprint §5, §8, §9, §16, §15, §19). Visitors see facilities, availability, pricing,
+// products and events without an account; never anyone's personal or payment details.
+const express = require('express');
+const db = require('../db');
+const time = require('../time');
+const settings = require('../settings');
+const pricing = require('../pricing');
+const R = require('../reservations');
+const bookings = require('../bookings');
+const payments = require('../payments');
+const vouchers = require('../vouchers');
+const auth = require('../auth');
+const rl = require('../ratelimit');
+const shop = require('../shop');
+const tournaments = require('../tournaments');
+const community = require('../community');
+const recurring = require('../recurring');
+const media = require('../media');
+const brand = require('../brand');
+const { fail, str, int, normMobile, normEmail, asyncH } = require('../util');
+
+const router = express.Router();
+
+function activityList(includeInactive = true) {
+  const rows = db.get().prepare(`SELECT * FROM activities ${includeInactive ? '' : 'WHERE active = 1'} ORDER BY sort`).all();
+  return rows.map((a) => ({
+    code: a.code, name_en: a.name_en, name_bn: a.name_bn, active: !!a.active, closed_reason: a.closed_reason, unit_mode: a.unit_mode, unit_kind: a.unit_kind, icon: a.icon,
+    players_min: a.players_min, players_max: a.players_max, open_minute: a.open_minute, close_minute: a.close_minute,
+    slot_minutes: a.slot_minutes, min_minutes: a.min_minutes, max_minutes: a.max_minutes, booking_mode: a.booking_mode,
+    field_info_en: a.field_info_en, field_info_bn: a.field_info_bn, description_en: a.description_en, description_bn: a.description_bn,
+    features_en: a.features_en, features_bn: a.features_bn, rules_en: a.rules_en, rules_bn: a.rules_bn,
+    units: R.unitsByKind(a.unit_kind).map((u) => ({ code: u.code, name_en: u.name_en, name_bn: u.name_bn, capacity: u.capacity })),
+    rates: pricing.rateCard(a.code),
+  }));
+}
+
+function activeActivity(code) {
+  const a = bookings.getActivity(String(code || ''));
+  if (!a) fail(404, 'bad_activity', 'Choose an available facility.');
+  if (!a.active) fail(409, 'inactive_activity', a.closed_reason ? `Temporarily closed: ${a.closed_reason}` : 'This facility is closed right now.');
+  return a;
+}
+
+router.get('/csrf', (req, res) => res.json({ token: auth.issueCsrf(req, res) }));
+
+// Real reviews only. Below the minimum count this returns { enough: false } and no numbers.
+router.get('/public/reviews', (req, res) => res.json(require('../reviews').publicSummary()));
+
+router.get('/public/info', (req, res) => {
+  res.json({
+    settings: settings.publicSettings(),
+    activities: activityList(true),
+    payment_methods: payments.publicMethods(),
+    images: media.publicList(),
+    brand: brand.status(),
+    today: time.businessDate(),
+    now: db.now(),
+    // Signed-in staff with media rights get an "Edit photos" switch on the live site (change any photo in place).
+    photo_editor: !!(req.staff && perms.has(req.staff.role, 'media.manage')),
+  });
+});
+
+/** Home page blocks in one request: featured products, upcoming tournaments, open player requests, events. */
+router.get('/public/home', (req, res) => {
+  const today = time.businessDate();
+  res.json({
+    products: shop.publicProducts().filter((p) => p.featured).slice(0, 8),
+    tournaments: tournaments.list().filter((t) => ['registration', 'ongoing'].includes(t.status)).slice(0, 4),
+    requests: community.listRequests({}).slice(0, 4),
+    events: db.get().prepare(`SELECT date, name_en, name_bn, kind FROM holidays WHERE date >= ? ORDER BY date LIMIT 6`).all(today),
+  });
+});
+
+// Next N days with a flag for special pricing (weekend/holiday/event rules) and closed days.
+router.get('/public/days', (req, res) => {
+  const a = activeActivity(req.query.activity);
+  const n = Math.min(settings.get('booking_window_days') + 1, 31);
+  const start = time.businessDate();
+  const end = time.addDays(start, n - 1);
+  const holidays = pricing.loadHolidays(start, end);
+  const hnames = Object.fromEntries(db.get().prepare('SELECT date, name_en, name_bn, kind FROM holidays WHERE date BETWEEN ? AND ?').all(start, end).map((h) => [h.date, h]));
+  const rules = pricing.loadRules(a.code);
+  const days = [];
+  for (let i = 0; i < n; i++) {
+    const d = time.addDays(start, i);
+    days.push({ date: d, dow: time.parts(time.toEpoch(d, 720)).dow, special: pricing.isSpecialDay(a.code, d, rules, holidays), holiday: hnames[d] || null, closed: hnames[d]?.kind === 'closed' });
+  }
+  res.json({ activity: a.code, days, rates: pricing.rateCard(a.code) });
+});
+
+function availabilityFor(a, date) {
+  const rules = pricing.loadRules(a.code);
+  const holidays = pricing.loadHolidays(date, time.addDays(date, 1));
+  const perPerson = bookings.chargePerPerson(a);
+  const out = R.availability(a, date, { quote: (s, e) => pricing.quote({ activity: a.code, startAt: s, endAt: e, rules, holidays, chargePerPerson: perPerson }) });
+  out.price_set = rules.length > 0;
+  out.swimming_mode = a.unit_mode === 'capacity' ? settings.get('swimming_mode') : undefined;
+  const closed = db.get().prepare(`SELECT name_en FROM holidays WHERE date = ? AND kind = 'closed'`).get(date);
+  if (closed) { out.closed = closed.name_en; for (const s of out.slots) if (s.state === 'open') s.state = 'closed'; }
+  return out;
+}
+
+router.get('/public/availability', (req, res) => {
+  const a = activeActivity(req.query.activity);
+  const date = String(req.query.date || '');
+  if (!time.isValidDate(date)) fail(400, 'bad_date', 'Choose a valid date.');
+  bookings.expireStale();
+  res.json(availabilityFor(a, date));
+});
+
+/**
+ * Public availability board (§5.3): every facility for one date with available / booked / held (pending) states.
+ * No names, phone numbers or payment details.
+ */
+router.get('/public/board', (req, res) => {
+  const date = time.isValidDate(req.query.date) ? req.query.date : time.businessDate();
+  bookings.expireStale();
+  const out = [];
+  for (const a of db.get().prepare('SELECT * FROM activities ORDER BY sort').all()) {
+    if (!a.active) { out.push({ code: a.code, name_en: a.name_en, name_bn: a.name_bn, active: false, closed_reason: a.closed_reason, slots: [] }); continue; }
+    const av = availabilityFor(a, date);
+    // Mark slots whose blocking reservation is only a temporary hold / pending booking.
+    const units = R.unitsByKind(a.unit_kind).map((u) => u.id);
+    const pend = units.length ? db.get().prepare(`SELECT ru.start_at, ru.end_at FROM reservation_units ru JOIN reservations r ON r.id = ru.reservation_id JOIN bookings b ON b.id = r.booking_id
+      WHERE ru.active = 1 AND ru.unit_id IN (${units.map(() => '?').join(',')}) AND b.booking_status IN ('pending','on_hold')`).all(...units) : [];
+    for (const s of av.slots) {
+      // "held" = taken by a temporary hold / booking still pending payment or approval (it may become free again).
+      if (s.state === 'booked' && pend.some((p) => p.start_at < s.end_at && p.end_at > s.start_at)) s.state = 'held';
+    }
+    out.push({ code: a.code, name_en: a.name_en, name_bn: a.name_bn, active: true, unit_mode: a.unit_mode, price_set: av.price_set, rates: pricing.rateCard(a.code),
+      slots: av.slots.map((s) => ({ minute: s.minute, start_at: s.start_at, label: s.label, state: s.state, price: s.price, peak: s.peak, free_units: s.free_units, total_units: s.total_units, free_capacity: s.free_capacity, floodlit: s.floodlit })) });
+  }
+  res.json({ date, date_label: time.fmtDate(time.toEpoch(date, 720)), facilities: out,
+    events: db.get().prepare('SELECT date, name_en, name_bn, kind FROM holidays WHERE date >= ? ORDER BY date LIMIT 10').all(time.businessDate()) });
+});
+
+// First open slot from now, for the facility cards.
+router.get('/public/next-free', (req, res) => {
+  const a = activeActivity(req.query.activity);
+  bookings.expireStale();
+  for (let i = 0; i < 7; i++) {
+    const d = time.addDays(time.businessDate(), i);
+    const av = R.availability(a, d);
+    const s = av.slots.find((x) => x.state === 'open');
+    if (s) return res.json({ date: d, start_at: s.start_at, label: s.label, date_label: time.fmtDate(s.start_at), minute: s.minute });
+  }
+  res.json(null);
+});
+
+router.post('/public/quote', (req, res) => {
+  const a = activeActivity(req.body.activity);
+  const iv = bookings.resolveInterval(a, req.body, { isStaff: false });
+  const q = bookings.quoteFor(a, iv.startAt, iv.endAt, {
+    quantity: Math.max(1, int(req.body.quantity) || 1), customerId: req.customer?.id || null,
+    guestMobile: req.guestSession?.data?.verified_mobile || null, couponCode: str(req.body.coupon_code, 40) || null, points: req.customer ? int(req.body.points) || 0 : 0,
+  });
+  if (!q.price_set) return res.json({ price_set: false });
+  const loyalty = req.customer ? { balance: require('../discounts').balance(req.customer.id) } : null;
+  res.json({ ...q, loyalty, time_label: `${time.fmtTime(iv.startAt)} – ${time.fmtTime(iv.endAt)}`, date_label: time.fmtDate(iv.startAt) });
+});
+
+// ---------------------------------------------------------------- booking access
+/** Owner check: the logged-in customer who owns it, or a guest session verified (OTP) for that mobile. */
+function loadOwnedBooking(req) {
+  const b = bookings.byRef(req.params.ref);
+  if (!b) fail(404, 'not_found', 'Booking not found.');
+  if (b.customer_id) {
+    if (!req.customer || req.customer.id !== b.customer_id) fail(404, 'not_found', 'Booking not found.');
+  } else {
+    const g = req.guestSession?.data || {};
+    if (!(g.verified_mobile && g.verified_mobile === b.guest_mobile) && !(g.bookings || []).includes(b.id)) fail(404, 'not_found', 'Booking not found.');
+  }
+  return b;
+}
+
+router.post('/bookings', rl.perIp('booking_create', 20, 3600), (req, res) => {
+  const body = req.body || {};
+  const ctx = { ip: req.ip, isStaff: false };
+  const input = {
+    activity: str(body.activity, 40), date: str(body.date, 10), start_minute: body.start_minute, duration_minutes: body.duration_minutes,
+    unit_code: body.unit_code ? str(body.unit_code, 40) : null, players: body.players, quantity: body.quantity,
+    customer_note: str(body.note, 500) || null, coupon_code: str(body.coupon_code, 40) || null, points: int(body.points) || 0,
+  };
+  if (req.customer) {
+    Object.assign(ctx, { customerId: req.customer.id, source: 'online', actor: { type: 'customer', id: req.customer.id } });
+  } else {
+    if (!settings.get('guest_booking_enabled')) fail(409, 'guest_off', 'Guest booking is turned off. Please register or log in.');
+    const g = req.guestSession?.data || {};
+    if (!g.verified_mobile) fail(401, 'guest_verify', 'Verify your mobile number first (we send a one-time code).');
+    const name = str(body.name || g.verified_name, 80);
+    const email = normEmail(body.email);
+    if (name.length < 2) fail(400, 'validation', 'Enter your name.', { fields: { name: 'Required.' } });
+    if (email === undefined) fail(400, 'validation', 'Enter a valid email or leave it empty.', { fields: { email: 'Invalid.' } });
+    Object.assign(input, { guest_name: name, guest_mobile: g.verified_mobile, guest_email: email });
+    Object.assign(ctx, { source: 'guest', guestVerified: true, actor: { type: 'guest', id: null } });
+  }
+  const booking = bookings.create(input, ctx);
+  if (!req.customer) {
+    const g = req.guestSession;
+    g.data.bookings = [...new Set([...(g.data.bookings || []), booking.id])].slice(-50);
+    auth.saveSessionData(g);
+  }
+  res.status(201).json({ booking: bookings.publicView(booking) });
+});
+
+router.get('/bookings/:ref', (req, res) => {
+  bookings.expireStale();
+  const b = loadOwnedBooking(req);
+  res.json({
+    booking: bookings.publicView(b),
+    payments: b.recurring_id ? [] : payments.forBooking(b.id).map(payments.customerView),
+    refunds: db.get().prepare('SELECT amount, status, reason, created_at, decided_at FROM refunds WHERE booking_id = ? ORDER BY id').all(b.id),
+    payment_methods: payments.publicMethods(),
+    cancellation_policy: { hours: settings.get('refund_window_hours'), en: settings.get('cancellation_policy_en'), bn: settings.get('cancellation_policy_bn') },
+  });
+});
+
+router.post('/bookings/:ref/payments', rl.perIp('payment_submit', 30, 3600), (req, res) => {
+  const b = loadOwnedBooking(req);
+  if (b.recurring_id) fail(409, 'series_payment', 'This session is part of a recurring booking. Pay on the recurring booking page.');
+  const actor = req.customer ? { type: 'customer', id: req.customer.id } : { type: 'guest', id: null };
+  const p = payments.submit(b, req.body || {}, { actor, source: req.customer ? 'customer' : 'guest', ip: req.ip });
+  res.status(201).json({ payment: payments.customerView(p), booking: bookings.publicView(bookings.byId(b.id)) });
+});
+
+router.post('/bookings/:ref/cancel', (req, res) => {
+  const b = loadOwnedBooking(req);
+  const actor = req.customer ? { type: 'customer', id: req.customer.id } : { type: 'guest', id: null };
+  const out = bookings.cancelByCustomer(b.id, { actor, reason: str(req.body?.reason, 200) || null, ip: req.ip });
+  res.json({ ...out, booking: bookings.publicView(out.booking) });
+});
+
+// ---------------------------------------------------------------- guest tracking (Booking ID + OTP-verified mobile, §8)
+router.post('/guest/track', rl.perIp('guest_track', 20, 900), (req, res) => {
+  const ref = str(req.body?.reference, 60).toUpperCase();
+  const g = req.guestSession?.data || {};
+  const generic = () => fail(404, 'not_found', 'We could not find a booking with those details for your verified number.');
+  if (!g.verified_mobile) fail(401, 'guest_verify', 'Verify your mobile number first.');
+  const b = bookings.byRef(ref);
+  if (!b || b.customer_id || b.guest_mobile !== g.verified_mobile) generic();
+  res.json({ booking: bookings.publicView(b) });
+});
+
+router.get('/guest/bookings', (req, res) => {
+  const g = req.guestSession?.data || {};
+  if (!g.verified_mobile) return res.json({ verified: false, bookings: [] });
+  const list = db.get().prepare('SELECT * FROM bookings WHERE customer_id IS NULL AND guest_mobile = ? ORDER BY start_at DESC LIMIT 50').all(g.verified_mobile).map((b) => bookings.publicView(b));
+  res.json({ verified: true, mobile: g.verified_mobile, bookings: list });
+});
+
+// ---------------------------------------------------------------- vouchers (owner)
+router.get('/vouchers/:ref', asyncH(async (req, res) => {
+  const b = loadOwnedBooking(req);
+  const v = vouchers.byBooking(b.id);
+  if (!v) fail(404, 'no_voucher', 'The voucher is issued once the booking is approved.');
+  res.json(await require('../voucherView').dataWithQr(b, v));
+}));
+
+router.get('/vouchers/:ref/pdf', asyncH(async (req, res) => {
+  const b = loadOwnedBooking(req);
+  const v = vouchers.byBooking(b.id);
+  if (!v) fail(404, 'no_voucher', 'The voucher is issued once the booking is approved.');
+  await require('../voucherView').pdf(res, b, v);
+}));
+
+// ---------------------------------------------------------------- shop & refreshments (§19)
+router.get('/public/products', (req, res) => res.json({ products: shop.publicProducts(), categories: shop.categories(), online_ordering: !!settings.get('online_ordering_enabled') }));
+
+// ---------------------------------------------------------------- tournaments (§16)
+router.get('/public/tournaments', (req, res) => res.json({ tournaments: tournaments.list() }));
+router.get('/public/tournaments/:code', (req, res) => {
+  const t = tournaments.byCode(req.params.code);
+  if (!t || t.status === 'draft') fail(404, 'not_found', 'Tournament not found.');
+  const v = tournaments.publicView(t);
+  if (req.customer) v.my_teams = db.get().prepare('SELECT id, name, status, payment_status, fee_amount, paid_amount FROM tournament_teams WHERE tournament_id = ? AND captain_customer_id = ?').all(t.id, req.customer.id);
+  res.json({ tournament: v });
+});
+
+// ---------------------------------------------------------------- player community (§15) — public read
+router.get('/public/community', (req, res) => res.json({
+  requests: community.listRequests({ viewerId: req.customer?.id || null, sport: str(req.query.sport, 40) }),
+  players: community.publicProfiles(), ratings_enabled: !!settings.get('player_ratings_enabled'),
+}));
+
+// ---------------------------------------------------------------- recurring preview (open to logged-in customers)
+router.post('/recurring/preview', auth.requireCustomer, (req, res) => res.json(recurring.preview(req.body || {})));
+
+module.exports = { router, activityList, loadOwnedBooking };

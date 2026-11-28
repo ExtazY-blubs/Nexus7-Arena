@@ -1,0 +1,47 @@
+{
+  "name": "nexus7",
+  "version": "2.3.0",
+  "description": "Nexus7 Arena turf & facility booking platform",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "migrate": "node scripts/migrate.js",
+    "create-admin": "node scripts/create-superadmin.js",
+    "backup": "node scripts/backup.js",
+    "restore": "node scripts/restore.js",
+    "test": "node --test --test-reporter=spec \"tests/*.test.js\"",
+    "sample:reset": "node scripts/reset.js --sample",
+    "sample:load": "node scripts/sample-data.js",
+    "reset:clean": "node scripts/reset.js",
+    "test:ui": "node tests/e2e/crawl.js",
+    "autostart:on": "node scripts/autostart.js on",
+    "autostart:off": "node scripts/autostart.js off",
+    "autostart:status": "node scripts/autostart.js status",
+    "test:flow": "node tests/e2e/flow.js",
+    "test:all": "npm test && npm run test:flow && npm run test:ui && npm run test:perf && npm run test:contrast && npm run test:a11y",
+    "test:perf": "node tests/e2e/perf.js",
+    "test:contrast": "node tests/e2e/contrast.js",
+    "test:a11y": "node tests/e2e/a11y.js"
+  },
+  "license": "UNLICENSED",
+  "dependencies": {
+    "@fontsource/barlow-condensed": "5.3.0",
+    "@fontsource/hind-siliguri": "5.3.0",
+    "@fontsource/manrope": "5.3.0",
+    "bcryptjs": "3.0.3",
+    "better-sqlite3": "13.2.0",
+    "dotenv": "18.0.10",
+    "express": "4.22.3",
+    "helmet": "8.3.0",
+    "pdfkit": "0.21.0",
+    "qrcode": "1.5.4",
+    "sharp": "^0.34.4"
+  },
+  "private": true,
+  "engines": {
+    "node": ">=22"
+  },
+  "devDependencies": {
+    "axe-core": "^4.10.2"
+  }
+}

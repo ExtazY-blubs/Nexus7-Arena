@@ -1,0 +1,370 @@
+'use strict';
+const db = require('./db');
+const time = require('./time');
+const settings = require('./settings');
+const pricing = require('./pricing');
+const discounts = require('./discounts');
+const R = require('./reservations');
+const audit = require('./audit');
+const notify = require('./notify');
+const vouchers = require('./vouchers');
+const { HttpError, fail, makeId, int } = require('./util');
+
+const getActivity = (code) => db.get().prepare('SELECT * FROM activities WHERE code = ?').get(code);
+const byId = (id) => db.get().prepare('SELECT * FROM bookings WHERE id = ?').get(id);
+const byRef = (ref) => db.get().prepare('SELECT * FROM bookings WHERE reference = ?').get(String(ref || '').trim().toUpperCase());
+
+// Allowed booking status transitions (Blueprint §9.2). Payment status is separate and never set here.
+const TRANSITIONS = {
+  pending: ['approved', 'rejected', 'on_hold', 'cancelled', 'expired'],
+  on_hold: ['approved', 'rejected', 'cancelled', 'pending'],
+  approved: ['completed', 'cancelled', 'on_hold', 'no_show'],
+  rejected: [], cancelled: [], completed: [], expired: [], no_show: [],
+};
+const RELEASING = new Set(['rejected', 'cancelled', 'expired']);
+
+/**
+ * Validate the requested interval and return epochs. start_minute counts from local midnight of the business
+ * date and may pass 24:00 (operating day 06:00 – 03:00 next morning, Blueprint §4 and §32.2).
+ */
+function resolveInterval(activity, { date, start_minute, duration_minutes }, { isStaff = false, nowSec = db.now() } = {}) {
+  if (!time.isValidDate(date)) fail(400, 'bad_date', 'Choose a valid date.');
+  const sm = int(start_minute), dur = int(duration_minutes);
+  if (sm == null || dur == null) fail(400, 'bad_time', 'Choose a start time and duration.');
+  if (sm < activity.open_minute || sm + dur > activity.close_minute) fail(400, 'outside_hours', 'That time is outside opening hours.');
+  if ((sm - activity.open_minute) % activity.slot_minutes !== 0 || dur % activity.slot_minutes !== 0) fail(400, 'bad_slot', 'Times must follow the slot grid.');
+  if (dur < activity.min_minutes) fail(400, 'too_short', `Minimum booking is ${activity.min_minutes / 60} hour(s).`);
+  if (dur > activity.max_minutes) fail(400, 'too_long', `Maximum booking is ${activity.max_minutes / 60} hour(s).`);
+  const closed = db.get().prepare(`SELECT name_en FROM holidays WHERE date = ? AND kind = 'closed'`).get(date);
+  if (closed) fail(409, 'closed_day', `The venue is closed on that day (${closed.name_en}).`);
+  const startAt = time.toEpoch(date, sm);
+  const endAt = startAt + dur * 60;
+  if (isStaff) {
+    if (endAt <= nowSec) fail(400, 'in_past', 'That time has already passed.');
+  } else {
+    if (startAt < nowSec) fail(400, 'in_past', 'That time has already passed.');
+    const windowDays = settings.get('booking_window_days');
+    if (date > time.addDays(time.businessDate(nowSec), windowDays)) fail(400, 'too_far', `Bookings open ${windowDays} days ahead.`);
+  }
+  return { startAt, endAt, date, startMinute: sm, duration: dur };
+}
+
+function chargePerPerson(activity) {
+  return activity.unit_mode === 'capacity' && settings.get('swimming_mode') === 'per_person';
+}
+
+/** Server quote: base price from pricing rules, then discounts / coupon / loyalty. */
+function quoteFor(activity, startAt, endAt, { quantity = 1, unitIds = [], customerId = null, guestMobile = null, couponCode = null, points = 0, strict = false } = {}) {
+  const q = pricing.quote({ activity: activity.code, startAt, endAt, unitIds, quantity, chargePerPerson: chargePerPerson(activity) });
+  if (!q.price_set) return q;
+  const adj = discounts.apply({ activity: activity.code, subtotal: q.subtotal, date: time.businessDate(startAt), customerId, guestMobile, couponCode, points, strict });
+  q.discount_lines = adj.lines;
+  q.discount = adj.discount;
+  q.total = adj.total;
+  q.coupon = adj.coupon ? adj.coupon.code : null;
+  q.coupon_id = adj.coupon ? adj.coupon.id : null;
+  q.coupon_error = adj.coupon_error;
+  q.points_used = adj.points;
+  q.points_amount = adj.points_amount;
+  q.advance = pricing.advanceFor(q.total);
+  q.due_after_advance = q.total - q.advance;
+  return q;
+}
+
+const unitLabelOf = (activity, units) => (activity.unit_mode === 'full_turf' ? 'Full turf' : units.map((u) => u.unit.name_en).join(', '));
+
+/**
+ * Create a booking. Every entry point (online, guest, admin, phone, walk-in, recurring, tournament)
+ * calls this, so the same validation, pricing and conflict check apply everywhere. Must not be nested in a
+ * caller's transaction unless that caller wants all-or-nothing behaviour (recurring does).
+ */
+function create(input, ctx) {
+  const activity = getActivity(input.activity);
+  if (!activity) fail(400, 'bad_activity', 'Choose an available activity.');
+  if (!activity.active) fail(400, 'inactive_activity', activity.closed_reason ? `This facility is temporarily closed: ${activity.closed_reason}` : 'This facility is not open for booking right now.');
+  const iv = resolveInterval(activity, input, { isStaff: ctx.isStaff });
+
+  const players = input.players == null || input.players === '' ? null : int(input.players);
+  if (players != null) {
+    if (players < 1 || players > 100) fail(400, 'bad_players', 'Enter a valid number of players.');
+    if (activity.players_min && players < activity.players_min) fail(400, 'bad_players', `At least ${activity.players_min} players.`);
+    if (activity.players_max && players > activity.players_max) fail(400, 'bad_players', `At most ${activity.players_max} players.`);
+  }
+  const quantity = activity.unit_mode === 'capacity' ? Math.max(1, Math.min(200, int(input.quantity) || 1)) : 1;
+  const unitCode = activity.unit_mode === 'one_unit' && input.unit_code ? String(input.unit_code) : null;
+
+  return db.immediate(() => {
+    const units = R.chooseUnits(activity, iv.startAt, iv.endAt, { unitCode, quantity });
+    const q = quoteFor(activity, iv.startAt, iv.endAt, {
+      quantity, unitIds: units.map((u) => u.unit_id), customerId: ctx.customerId || null, guestMobile: input.guest_mobile || null,
+      couponCode: input.coupon_code || null, points: ctx.customerId ? input.points : 0, strict: true,
+    });
+    if (!q.price_set) fail(409, 'price_not_set', 'The price for this facility has not been set yet.');
+    if (ctx.priceOverride != null) { q.total = Math.max(0, ctx.priceOverride); q.advance = pricing.advanceFor(q.total); q.override = true; }
+    const t = db.now();
+    const status = ctx.initialStatus === 'approved' ? 'approved' : 'pending';
+    const ref = makeId('BKG', iv.date);
+    const holdMin = settings.get('pending_hold_minutes');
+    const unitLabels = unitLabelOf(activity, units);
+    const snapshot = { ...q, units: units.map((u) => ({ code: u.unit.code, name_en: u.unit.name_en, name_bn: u.unit.name_bn, quantity: u.quantity })) };
+    const advance = ctx.advanceOverride != null ? ctx.advanceOverride : q.advance;
+    const res = db.get().prepare(`INSERT INTO bookings(reference, customer_id, guest_name, guest_mobile, guest_email, guest_verified, activity, booking_date,
+        start_at, end_at, players, quantity, unit_labels, price_snapshot, total_amount, discount_amount, coupon_code, loyalty_points_used,
+        advance_amount, paid_amount, due_amount, booking_status, payment_status, source, recurring_id, hold_expires_at, customer_note, internal_note,
+        created_by_staff, approved_by, approved_at, is_sample, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
+      ref, ctx.customerId || null,
+      ctx.customerId ? null : input.guest_name, ctx.customerId ? null : input.guest_mobile, ctx.customerId ? null : (input.guest_email || null),
+      ctx.guestVerified ? 1 : 0, activity.code, iv.date, iv.startAt, iv.endAt, players, quantity, unitLabels,
+      JSON.stringify(snapshot), q.total, q.discount || 0, q.coupon || null, q.points_used || 0, advance, q.total,
+      status, ctx.recurringId ? 'covered_by_series' : 'unpaid', ctx.source, ctx.recurringId || null,
+      ctx.isStaff || ctx.recurringId ? null : t + holdMin * 60,
+      input.customer_note ? String(input.customer_note).slice(0, 500) : null,
+      ctx.isStaff && input.internal_note ? String(input.internal_note).slice(0, 1000) : null,
+      ctx.staffId || null,
+      status === 'approved' ? ctx.staffId : null, status === 'approved' ? t : null, ctx.isSample ? 1 : 0, t, t,
+    );
+    const bookingId = Number(res.lastInsertRowid);
+    R.reserve({ kind: 'booking', bookingId, activity: activity.code, startAt: iv.startAt, endAt: iv.endAt, units: units.map(({ unit_id, quantity: qn }) => ({ unit_id, quantity: qn })), createdBy: ctx.staffId || null });
+    if (q.coupon_id) {
+      const couponAmt = (q.discount_lines || []).find((l) => l.kind === 'coupon')?.amount || 0;
+      db.get().prepare('INSERT INTO coupon_redemptions(coupon_id, booking_id, customer_id, guest_mobile, amount, created_at) VALUES (?, ?, ?, ?, ?, ?)')
+        .run(q.coupon_id, bookingId, ctx.customerId || null, ctx.customerId ? null : input.guest_mobile, couponAmt, t);
+    }
+    if (q.points_used > 0) discounts.addPoints(ctx.customerId, -q.points_used, 'redeem', { bookingId, note: `Used on ${ref}` });
+    const b = byId(bookingId);
+    audit.log(ctx.actor, 'booking.create', 'booking', bookingId, null,
+      { reference: ref, activity: activity.code, start_at: iv.startAt, end_at: iv.endAt, units: unitLabels, total: q.total, discount: q.discount, source: ctx.source, status }, null, ctx.ip);
+    if (status === 'approved') vouchers.issueForBooking(b, ctx.actor);
+    if (!ctx.recurringId) {
+      notify.customer(status === 'approved' ? 'booking_approved' : 'booking_received', b);
+      if (status === 'pending') notify.staff(ctx.source === 'guest' ? 'guest_booking_received' : 'booking_received', b);
+    }
+    return b;
+  });
+}
+
+/** Change booking status through the transition table. Releases or re-checks reservations as needed. */
+function transition(bookingId, to, { actor, reason = null, ip = null, staffId = null, silent = false } = {}) {
+  return db.immediate(() => {
+    const b = byId(bookingId);
+    if (!b) fail(404, 'not_found', 'Booking not found.');
+    if (b.booking_status === to) return b;
+    if (!TRANSITIONS[b.booking_status]?.includes(to)) fail(409, 'bad_transition', `A ${b.booking_status.replace('_', ' ')} booking cannot become ${to.replace('_', ' ')}.`);
+    if (['rejected', 'on_hold', 'cancelled', 'no_show'].includes(to) && actor.type === 'staff' && !reason) fail(400, 'reason_required', 'Please give a reason.');
+    if (['completed', 'no_show'].includes(to) && b.start_at > db.now()) fail(409, 'not_started', 'Only possible after the booking has started.');
+
+    if (to === 'approved') {
+      // Recheck at approval: the slot must still be held (or be re-acquired) without conflicts.
+      if (b.end_at <= db.now()) fail(409, 'in_past', 'This slot has already passed.');
+      const activity = getActivity(b.activity);
+      const held = R.activeReservationForBooking(b.id);
+      if (held) {
+        for (const u of R.unitsOfReservation(held.id)) {
+          const unit = R.unitById(u.unit_id);
+          if (R.freeCapacity(unit, b.start_at, b.end_at, held.id) < u.quantity) fail(409, 'slot_taken', `${unit.name_en} now conflicts with another reservation.`);
+        }
+      } else {
+        const snap = JSON.parse(b.price_snapshot);
+        const pref = activity.unit_mode === 'one_unit' && snap.units?.[0] ? snap.units[0].code : null;
+        const units = R.chooseUnits(activity, b.start_at, b.end_at, { unitCode: pref, quantity: b.quantity });
+        R.reserve({ kind: 'booking', bookingId: b.id, activity: b.activity, startAt: b.start_at, endAt: b.end_at, units, createdBy: staffId });
+      }
+    }
+    if (RELEASING.has(to)) { R.releaseForBooking(b.id); discounts.reverseForBooking(b); }
+
+    const t = db.now();
+    db.get().prepare(`UPDATE bookings SET booking_status = ?, status_reason = ?, updated_at = ?,
+        approved_by = CASE WHEN ? = 'approved' THEN ? ELSE approved_by END,
+        approved_at = CASE WHEN ? = 'approved' THEN ? ELSE approved_at END,
+        hold_expires_at = CASE WHEN ? IN ('approved','on_hold') THEN NULL ELSE hold_expires_at END
+      WHERE id = ?`).run(to, reason, t, to, staffId, to, t, to, b.id);
+    let nb = byId(b.id);
+    audit.log(actor, `booking.${to}`, 'booking', b.id, { booking_status: b.booking_status }, { booking_status: to }, reason, ip);
+    if (to === 'approved') vouchers.issueForBooking(nb, actor);
+    if (RELEASING.has(to)) vouchers.cancelForBooking(b.id, actor);
+    if (to === 'completed') { vouchers.markUsedIfApproved(b.id); discounts.earnForBooking(nb); nb = byId(b.id); }
+    const ev = { approved: 'booking_approved', rejected: 'booking_rejected', on_hold: 'booking_on_hold', cancelled: 'booking_cancelled', expired: 'booking_expired', no_show: 'booking_no_show' }[to];
+    if (ev && !silent) notify.customer(ev, nb);
+    return nb;
+  });
+}
+
+/** Move a booking to a new time atomically: the old units are only released if the new ones can be taken. */
+function reschedule(bookingId, input, { actor, reason, ip, staffId, reprice = true }) {
+  if (!reason) fail(400, 'reason_required', 'Please give a reason.');
+  return db.immediate(() => {
+    const b = byId(bookingId);
+    if (!b) fail(404, 'not_found', 'Booking not found.');
+    if (!['pending', 'on_hold', 'approved'].includes(b.booking_status)) fail(409, 'bad_state', 'Only active bookings can be rescheduled.');
+    const activity = getActivity(b.activity);
+    const iv = resolveInterval(activity, input, { isStaff: true });
+    const held = R.activeReservationForBooking(b.id);
+    const unitCode = activity.unit_mode === 'one_unit' ? (input.unit_code || null) : null;
+    const units = R.chooseUnits(activity, iv.startAt, iv.endAt, { unitCode, quantity: b.quantity, excludeReservationId: held ? held.id : 0 });
+    R.reserve({ kind: 'booking', bookingId: b.id, activity: b.activity, startAt: iv.startAt, endAt: iv.endAt, units, createdBy: staffId, excludeReservationId: held ? held.id : 0 });
+    if (held) R.release(held.id);
+    let snapshot = JSON.parse(b.price_snapshot), total = b.total_amount, advance = b.advance_amount;
+    const unitsSnap = units.map((u) => ({ code: u.unit.code, name_en: u.unit.name_en, name_bn: u.unit.name_bn, quantity: u.quantity }));
+    if (reprice && !b.recurring_id) {
+      const q = pricing.quote({ activity: activity.code, startAt: iv.startAt, endAt: iv.endAt, unitIds: units.map((u) => u.unit_id), quantity: b.quantity, chargePerPerson: chargePerPerson(activity) });
+      if (!q.price_set) fail(409, 'price_not_set', 'The price for this facility has not been set.');
+      // Keep the discount that was already granted; only the base price changes.
+      total = Math.max(0, q.subtotal - (b.discount_amount || 0));
+      advance = pricing.advanceFor(total);
+      snapshot = { ...snapshot, ...q, discount: b.discount_amount, total, advance, units: unitsSnap, repriced_from: b.total_amount };
+    } else snapshot.units = unitsSnap;
+    const unitLabels = unitLabelOf(activity, units);
+    db.get().prepare(`UPDATE bookings SET booking_date = ?, start_at = ?, end_at = ?, unit_labels = ?, price_snapshot = ?, total_amount = ?, advance_amount = ?, reminder_sent_at = NULL, updated_at = ? WHERE id = ?`)
+      .run(iv.date, iv.startAt, iv.endAt, unitLabels, JSON.stringify(snapshot), total, advance, db.now(), b.id);
+    recalcPayment(b.id);
+    const nb = byId(b.id);
+    audit.log(actor, 'booking.reschedule', 'booking', b.id,
+      { start_at: b.start_at, end_at: b.end_at, units: b.unit_labels, total: b.total_amount },
+      { start_at: iv.startAt, end_at: iv.endAt, units: unitLabels, total }, reason, ip);
+    notify.customer('booking_rescheduled', nb);
+    return nb;
+  });
+}
+
+/** Recompute paid / due / payment_status from the payment and refund ledgers. */
+function recalcPayment(bookingId) {
+  const d = db.get();
+  const b = byId(bookingId);
+  if (b.recurring_id) { require('./recurring').recalc(b.recurring_id); return byId(bookingId); }
+  const sums = d.prepare(`SELECT
+      COALESCE(SUM(CASE WHEN status = 'verified' THEN amount END), 0) AS verified,
+      COALESCE(SUM(CASE WHEN status = 'pending_verification' THEN amount END), 0) AS pending,
+      COUNT(CASE WHEN status = 'rejected' THEN 1 END) AS rejected
+    FROM payments WHERE booking_id = ?`).get(bookingId);
+  const refunded = d.prepare(`SELECT COALESCE(SUM(amount), 0) AS r FROM refunds WHERE booking_id = ? AND status IN ('approved','paid')`).get(bookingId).r;
+  const paid = sums.verified - refunded;
+  let status;
+  if (refunded > 0) status = paid <= 0 ? 'refunded' : 'partially_refunded';
+  else if (sums.pending > 0) status = 'pending_verification';
+  else if (paid >= b.total_amount && b.total_amount > 0) status = 'paid';
+  else if (paid > 0) status = 'partially_paid';
+  else if (sums.rejected > 0) status = 'rejected';
+  else status = 'unpaid';
+  d.prepare('UPDATE bookings SET paid_amount = ?, due_amount = ?, payment_status = ?, updated_at = ? WHERE id = ?')
+    .run(paid, Math.max(0, b.total_amount - paid), status, db.now(), bookingId);
+  return byId(bookingId);
+}
+
+/** Optional setting: approve a pending booking once verified payments cover the advance. OFF by default. */
+function maybeAutoApprove(bookingId) {
+  if (!settings.get('auto_approve_after_verified')) return null;
+  const b = byId(bookingId);
+  if (!b || !['pending', 'on_hold'].includes(b.booking_status) || b.paid_amount < b.advance_amount || b.recurring_id) return null;
+  try {
+    return transition(b.id, 'approved', { actor: { type: 'system', id: null }, reason: 'Auto-approved: verified payment covers the advance' });
+  } catch (e) {
+    audit.log({ type: 'system', id: null }, 'booking.auto_approve_failed', 'booking', b.id, null, null, e.message);
+    return null;
+  }
+}
+
+/**
+ * Expire unpaid online/guest bookings whose 15-minute hold has passed (Blueprint §9.3).
+ * Submitting a TrxID clears hold_expires_at, so a slot under verification is never released (§32.1).
+ */
+function expireStale(nowSec = db.now()) {
+  const stale = db.get().prepare(`SELECT id FROM bookings WHERE booking_status = 'pending' AND hold_expires_at IS NOT NULL
+      AND hold_expires_at < ? AND payment_status IN ('unpaid','rejected')`).all(nowSec);
+  for (const { id } of stale) {
+    try { transition(id, 'expired', { actor: { type: 'system', id: null }, reason: 'No payment submitted within the hold time' }); } catch { /* raced */ }
+  }
+  return stale.length;
+}
+
+/** Approved bookings become completed some time after they end (earns loyalty points). */
+function autoComplete(nowSec = db.now()) {
+  const hrs = settings.get('auto_complete_after_hours') ?? 2;
+  const rows = db.get().prepare(`SELECT id FROM bookings WHERE booking_status = 'approved' AND end_at < ?`).all(nowSec - hrs * 3600);
+  for (const { id } of rows) {
+    try { transition(id, 'completed', { actor: { type: 'system', id: null }, reason: 'Finished', silent: true }); } catch { /* ignore */ }
+  }
+  return rows.length;
+}
+
+/**
+ * Customer cancellation (Blueprint §13). 72 hours or more before the start: eligible for a refund of what was paid,
+ * which is requested automatically and must still be approved by staff. Less than 72 hours: cancelled, no refund.
+ */
+function cancelByCustomer(bookingId, { actor, reason, ip }) {
+  return db.immediate(() => {
+    const b = byId(bookingId);
+    if (!b) fail(404, 'not_found', 'Booking not found.');
+    if (!['pending', 'on_hold', 'approved'].includes(b.booking_status)) fail(409, 'cannot_cancel', 'This booking can no longer be cancelled.');
+    if (b.start_at <= db.now()) fail(409, 'cannot_cancel', 'This booking has already started.');
+    const pendingPay = db.get().prepare(`SELECT COUNT(*) c FROM payments WHERE booking_id = ? AND status = 'pending_verification'`).get(b.id).c;
+    if (pendingPay) fail(409, 'payment_pending', 'A payment is still being verified. Please wait for it to be checked, then cancel.');
+    const hours = (b.start_at - db.now()) / 3600;
+    const windowH = settings.get('refund_window_hours') || 72;
+    const payments = require('./payments');
+    const refundable = payments.refundableFor(b);
+    const eligible = hours >= windowH;
+    const nb = transition(b.id, 'cancelled', { actor, reason: reason || 'Cancelled by customer', ip });
+    let refundId = null;
+    if (eligible && refundable > 0) {
+      refundId = payments.requestCustomerRefund(nb, refundable, `Customer cancelled ${hours.toFixed(0)} hours before start (eligible: ${windowH}h rule)`);
+    }
+    db.get().prepare(`INSERT INTO booking_cancellations(booking_id, requested_by_type, requested_by_id, reason, hours_before, refund_eligible, refund_id, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)`).run(b.id, actor.type, actor.id, reason || null, Math.round(hours * 10) / 10, eligible ? 1 : 0, refundId, db.now());
+    notify.staff('cancellation_request', nb);
+    if (refundId) notify.staff('refund_request', nb);
+    return { booking: byId(b.id), refund_eligible: eligible, refund_requested: !!refundId, refundable, hours_before: hours };
+  });
+}
+
+/** Display status combining booking + payment (Blueprint §9.2 wording). The two stored statuses stay separate. */
+function displayStatus(b) {
+  if (b.booking_status === 'pending') {
+    if (b.payment_status === 'pending_verification') return 'pending_verification';
+    if (['paid', 'partially_paid', 'covered_by_series'].includes(b.payment_status)) return 'pending_approval';
+    return b.hold_expires_at ? 'temporary_hold' : 'pending_payment';
+  }
+  return b.booking_status;
+}
+
+/** Customer-facing view: no internal notes, no PIN hash. */
+function publicView(b, { lang } = {}) {
+  if (!b) return null;
+  const snap = JSON.parse(b.price_snapshot);
+  const act = getActivity(b.activity);
+  const v = vouchers.byBooking(b.id);
+  const rec = b.recurring_id ? db.get().prepare('SELECT code FROM recurring_bookings WHERE id = ?').get(b.recurring_id) : null;
+  const hoursBefore = (b.start_at - db.now()) / 3600;
+  return {
+    reference: b.reference,
+    activity: b.activity,
+    activity_name_en: act?.name_en, activity_name_bn: act?.name_bn,
+    booking_date: b.booking_date,
+    date_label: time.fmtDate(b.start_at),
+    start_at: b.start_at, end_at: b.end_at,
+    time_label: `${time.fmtTime(b.start_at)} – ${time.fmtTime(b.end_at)}`,
+    hours: (b.end_at - b.start_at) / 3600,
+    units: snap.units || [], unit_labels: b.unit_labels,
+    players: b.players, quantity: b.quantity,
+    segments: (snap.segments || []).map((s) => ({ label: s.label, from: s.from, to: s.to, minutes: s.minutes, rate_per_hour: s.rate_per_hour, amount: s.amount })),
+    subtotal: snap.subtotal, discount: b.discount_amount, discount_lines: snap.discount_lines || [], coupon_code: b.coupon_code,
+    points_used: b.loyalty_points_used, points_earned: b.loyalty_points_earned,
+    total: b.total_amount, advance: b.advance_amount, paid: b.paid_amount, due: b.due_amount,
+    booking_status: b.booking_status, payment_status: b.payment_status, display_status: displayStatus(b), status_reason: b.status_reason,
+    voucher: v ? { voucher_no: v.voucher_no, status: vouchers.effectiveStatus(v, b) } : null,
+    hold_expires_at: b.booking_status === 'pending' ? b.hold_expires_at : null,
+    recurring_code: rec ? rec.code : null,
+    can_cancel: ['pending', 'on_hold', 'approved'].includes(b.booking_status) && hoursBefore > 0,
+    refund_eligible_if_cancelled: hoursBefore >= (settings.get('refund_window_hours') || 72),
+    name: b.guest_name || null,
+    source: b.source,
+    is_sample: !!b.is_sample,
+    created_at: b.created_at,
+    lang,
+  };
+}
+
+module.exports = {
+  maybeAutoApprove, getActivity, byId, byRef, TRANSITIONS, resolveInterval, quoteFor, create, transition, reschedule, recalcPayment,
+  expireStale, autoComplete, cancelByCustomer, displayStatus, publicView, chargePerPerson, HttpError,
+};
