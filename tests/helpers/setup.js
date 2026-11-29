@@ -14,6 +14,8 @@ process.env.SMS_WEBHOOK_TOKEN = 'test-webhook-token-'.padEnd(48, 'z');
 
 const db = require('../../src/db');
 require('../../scripts/migrate')({ quiet: true });
+// Most tests assert exact weekday prices; weekend (Fri/Sat) rates are switched off here and tested on their own (v2.test.js).
+db.get().prepare(`UPDATE pricing_rules SET active = 0 WHERE label = 'weekend'`).run();
 const { createApp } = require('../../server');
 const auth = require('../../src/auth');
 const time = require('../../src/time');

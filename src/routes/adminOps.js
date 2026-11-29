@@ -31,7 +31,11 @@ router.get('/customers/all', P('customers.view'), (req, res) => {
       (SELECT COALESCE(SUM(points),0) FROM loyalty_transactions l WHERE l.customer_id = c.id) AS points
     FROM customers c WHERE (c.full_name LIKE ? OR c.mobile LIKE ? OR c.customer_code LIKE ? OR COALESCE(c.email,'') LIKE ?) ${st ? 'AND c.status = ?' : ''}
     ORDER BY c.id DESC LIMIT 300`).all(s, s, s, s, ...(st ? [st] : []));
-  res.json({ customers: rows });
+  const discounts = require('../discounts');
+  for (const r of rows) { const t = discounts.tierOf(r.points); r.tier = t.code; r.tier_name = t.name_en; }
+  const tierCounts = Object.fromEntries(discounts.tiers().map((t) => [t.code, rows.filter((r) => r.tier === t.code).length]));
+  const tier = String(req.query.tier || '');
+  res.json({ customers: tier ? rows.filter((r) => r.tier === tier) : rows, tiers: discounts.tiers(), tier_counts: tierCounts });
 });
 
 router.get('/customers/guests', P('customers.view'), (req, res) => {
@@ -222,14 +226,14 @@ router.patch('/discounts/:id', P('discounts.manage'), (req, res) => {
   if (!old) fail(404, 'not_found', 'Discount not found.');
   const v = discountInput({ ...old, ...req.body });
   db.get().prepare(`UPDATE discounts SET name=@name, kind=@kind, value_type=@value_type, value=@value, activity=@activity, customer_id=@customer_id, tournament_id=@tournament_id, min_amount=@min_amount,
-    max_discount=@max_discount, valid_from=@valid_from, valid_to=@valid_to, active=@active, is_sample=0, updated_at=@t WHERE id=@id`).run({ ...v, t: db.now(), id: old.id });
+    max_discount=@max_discount, valid_from=@valid_from, valid_to=@valid_to, active=@active, show_public=@show_public, is_sample=0, updated_at=@t WHERE id=@id`).run({ ...v, t: db.now(), id: old.id });
   audit.log(actor(req), 'discount.update', 'discount', old.id, old, v, null, req.ip);
   res.json({ ok: true });
 });
 function couponInput(b) {
   const v = { code: str(b.code, 30).toUpperCase().replace(/\s+/g, ''), description: str(b.description, 200) || null, value_type: b.value_type === 'fixed' ? 'fixed' : 'percent', value: int(b.value),
     activity: str(b.activity, 40) || null, min_amount: int(b.min_amount) || 0, max_discount: int(b.max_discount) || null, max_uses: int(b.max_uses) || null,
-    per_customer_limit: int(b.per_customer_limit) ?? 1, valid_from: str(b.valid_from, 10) || null, valid_to: str(b.valid_to, 10) || null, active: b.active === false ? 0 : 1 };
+    per_customer_limit: int(b.per_customer_limit) ?? 1, valid_from: str(b.valid_from, 10) || null, valid_to: str(b.valid_to, 10) || null, active: b.active === false ? 0 : 1, show_public: b.show_public === true || b.show_public === 1 || b.show_public === 'on' ? 1 : 0 };
   const e = {};
   if (!/^[A-Z0-9_-]{3,30}$/.test(v.code)) e.code = '3–30 letters or numbers.';
   if (!v.value || v.value < 1 || (v.value_type === 'percent' && v.value > 100)) e.value = 'Enter a valid value.';
@@ -239,8 +243,8 @@ function couponInput(b) {
 router.post('/coupons', P('discounts.manage'), (req, res) => {
   const v = couponInput(req.body || {}); const t = db.now();
   try {
-    const id = db.get().prepare(`INSERT INTO coupons(code, description, value_type, value, activity, min_amount, max_discount, max_uses, per_customer_limit, valid_from, valid_to, active, created_at, updated_at)
-      VALUES (@code, @description, @value_type, @value, @activity, @min_amount, @max_discount, @max_uses, @per_customer_limit, @valid_from, @valid_to, @active, @t, @t)`).run({ ...v, t }).lastInsertRowid;
+    const id = db.get().prepare(`INSERT INTO coupons(code, description, value_type, value, activity, min_amount, max_discount, max_uses, per_customer_limit, valid_from, valid_to, active, show_public, created_at, updated_at)
+      VALUES (@code, @description, @value_type, @value, @activity, @min_amount, @max_discount, @max_uses, @per_customer_limit, @valid_from, @valid_to, @active, @show_public, @t, @t)`).run({ ...v, t }).lastInsertRowid;
     audit.log(actor(req), 'coupon.create', 'coupon', id, null, v, null, req.ip);
     res.status(201).json({ id });
   } catch (e) { if (String(e.message).includes('UNIQUE')) fail(409, 'validation', 'That code exists.', { fields: { code: 'Already exists.' } }); throw e; }

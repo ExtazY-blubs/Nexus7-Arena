@@ -4,6 +4,13 @@
   'use strict';
   const R = [
     // ---- core / shell
+    ['offers_eyebrow', 'Offers & promo codes', 'অফার ও প্রোমো কোড'], ['offers_title', 'Active Arena Offers', 'সক্রিয় ডিসকাউন্ট ও প্রোমো কোড'],
+    ['offers_lead', 'Enter a code when you book — the server checks it and shows the discount before you pay.', 'বুকিংয়ের সময় কোড দিন — সার্ভার যাচাই করে পেমেন্টের আগেই ছাড় দেখাবে।'],
+    ['copy_code', 'Copy code', 'কোড কপি করুন'], ['code_copied', 'Code copied', 'কোড কপি হয়েছে'], ['valid_until', 'Valid until {d}', '{d} পর্যন্ত বৈধ'], ['off', 'off', 'ছাড়'], ['min_spend', 'Min. {a}', 'সর্বনিম্ন {a}'],
+    ['loyalty_eyebrow', 'Loyalty', 'লয়্যালটি'], ['loyalty_title', 'Earn Points on Every Session', 'প্রতিটি সেশনে পয়েন্ট অর্জন করুন'],
+    ['loyalty_lead', 'Every completed booking earns {n} points per ৳100. Climb the tiers for more perks.', 'প্রতিটি সম্পন্ন বুকিংয়ে প্রতি ৳১০০-তে {n} পয়েন্ট। টিয়ার বাড়লে সুবিধাও বাড়ে।'],
+    ['tier_from', '{n}+ points', '{n}+ পয়েন্ট'], ['your_tier', 'Your tier', 'আপনার টিয়ার'], ['next_tier', '{n} more points to {t}', '{t} হতে আর {n} পয়েন্ট'], ['top_tier', 'You are at the top tier', 'আপনি সর্বোচ্চ টিয়ারে আছেন'],
+    ['continue_google', 'Continue with Google', 'Google দিয়ে চালিয়ে যান'], ['or', 'or', 'অথবা'], ['google_need_mobile', 'One last step: add your mobile number so the venue can reach you about bookings.', 'শেষ ধাপ: বুকিং বিষয়ে যোগাযোগের জন্য আপনার মোবাইল নম্বর দিন।'],
     ['test_mode', 'Test mode notice', 'টেস্ট মোড নোটিশ'],
     ['edit_photos', 'Edit photos', 'ছবি বদলান'], ['photos_on_page', 'Photos on this page', 'এই পেজের ছবি'], ['all_photos', 'All photos', 'সব ছবি'],
     ['photo_edit_hint', 'Pick a photo and it replaces the current one at once. It is cropped to fit automatically.', 'একটি ছবি বেছে নিন, সঙ্গে সঙ্গে বদলে যাবে। মাপমতো নিজে থেকেই কাটা হবে।'],
@@ -36,7 +43,7 @@
     // ---- home
     ['hero_label', 'Highlights', 'হাইলাইটস'], ['live_booking', 'Live booking', 'লাইভ বুকিং'], ['see_availability', 'See availability', 'খালি সময় দেখুন'], ['pause_slides', 'Pause slideshow', 'স্লাইডশো থামান'], ['play_slides', 'Play slideshow', 'স্লাইডশো চালান'],
     ['slides', 'Slides', 'স্লাইড'], ['slide_n', 'Slide {n}', 'স্লাইড {n}'],
-    ['hero1_t', 'Book. Play. *Compete.*', 'বুক করুন। খেলুন। *জিতুন।*'], ['hero1_s', 'Football, cricket and mini bar on a floodlit turf — open until 3 AM.', 'ফ্লাডলাইট টার্ফে ফুটবল, ক্রিকেট ও মিনি বার — রাত ৩টা পর্যন্ত খোলা।'],
+    ['hero1_t', 'Six Sports. *One Championship Arena.*', 'ছয়টি স্পোর্টস। *একটি আধুনিক অ্যারেনা।*'], ['hero1_s', 'Reserve floodlit Football, Box Cricket, twin Mini Bar zones, Swimming Pool, indoor Badminton, and 8-Ball Pool with real-time slot locking and instant QR vouchers.', 'ফুটবল, বক্স ক্রিকেট, মিনি বার গেম, সুইমিং পুল, ব্যাডমিন্টন ও ৮-বল পুল—রিয়েল-টাইম স্লট লকিং ও তাৎক্ষণিক QR ভাউচারসহ বুক করুন।'],
     ['hero2_t', 'Night games *under the lights*', 'আলোর নিচে *রাতের খেলা*'], ['hero2_s', 'Peak hours fill fast. See live free slots and lock yours in minutes.', 'পিক আওয়ার দ্রুত ভরে যায়। খালি স্লট দেখে মিনিটেই নিশ্চিত করুন।'],
     ['hero3_t', 'Cricket on the *same turf*', 'একই টার্ফে *ক্রিকেট*'], ['hero3_s', 'Full-turf cricket with a proper pitch strip. Normal and peak rates, set by the venue.', 'পিচসহ পুরো টার্ফে ক্রিকেট। নরমাল ও পিক রেট।'],
     ['hero4_t', '8-ball pool, *two boards*', '৮-বল পুল, *দুটি বোর্ড*'], ['hero4_s', 'Book Board 01 or 02 — both can run at the same time.', 'বোর্ড ০১ বা ০২ বুক করুন — দুটি একসাথেই চলতে পারে।'],

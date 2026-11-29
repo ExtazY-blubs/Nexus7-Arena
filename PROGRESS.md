@@ -147,3 +147,15 @@ Legend: [x] done · [~] in progress · [ ] next
 - [x] Nightly self-check at 02:05 Dhaka (src/nightly.js): integrity + FK check, verified backup, tidy-up, brand/photo/page self-test, disk space; results in Admin → Backup & recovery + staff notification; manual "Run check now"; never touches bookings
 - [x] Fixed: hidden table-header label widened the admin bookings page at 768px (sr-only escaped the scroll box)
 - [ ] Push to GitHub — waiting for the owner to connect GitHub (no repository access in this session)
+
+## v3.0 — merge with the owner's Google AI Studio site
+- [x] Their full source archived unchanged in reference/ai-studio/ (30 files) + feature map README
+- [x] Migration 007: facility texts EN/BN, normal/peak/weekend (Fri+Sat) rates + peak hours for all 6, swimming cap 25,
+      contact/address/map, payment accounts, 8-item menu with stock, promo codes (public), loyalty tiers
+- [x] Loyalty tiers (Bronze Member / Silver Squad / Gold Captain, thresholds editable) in customer panel, home, admin filter
+- [x] Home: Offers & promo codes section + loyalty tiers band; hero copy from their site
+- [x] Continue with Google (GIS + server-side tokeninfo verification; hidden until a Client ID is set)
+- [x] Super Admin exports: database JSON (secrets removed), codebase Markdown
+- [x] Booking detail: one-click "Collect full due (cash)"
+- [x] Typography: Outfit + Plus Jakarta Sans (self-hosted), voucher PDF font updated
+- [x] Tests: weekend pricing isolated in test setup; 3 new tests (merge, Google, exports)

@@ -20,6 +20,8 @@
       <div class="hero-ctas"><a class="btn btn-primary btn-lg" href="/book.html">${h(t('book_now'))}</a><a class="btn btn-glass btn-lg" href="/account/#/recurring">${svg('repeat')} ${h(t('recurring_booking'))}</a></div></div></div></div></div></section>
     <section class="band" id="tours"><div class="wrap"><div class="sec-head"><div><p class="eyebrow">${h(t('upcoming_tournaments'))}</p><h2>${h(t('tournaments_title'))}</h2></div><a class="btn btn-glass" href="/tournaments.html">${h(t('view_all'))} ${svg('arrow')}</a></div><div class="grid g2" id="tourList">${NX7.skeleton(2)}</div></div></section>
     <section class="band" id="shop"><div class="wrap"><div class="sec-head"><div><p class="eyebrow">${h(t('shop_refreshments'))}</p><h2>${h(t('shop_title'))}</h2></div><a class="btn btn-glass" href="/shop.html">${h(t('view_menu'))} ${svg('arrow')}</a></div><div class="grid g4" id="prodList">${NX7.skeleton(4)}</div></div></section>
+    <section class="band" id="offers" hidden><div class="wrap"><div class="sec-head"><div><p class="eyebrow">${h(t('offers_eyebrow'))}</p><h2>${h(t('offers_title'))}</h2><p class="lead">${h(t('offers_lead'))}</p></div></div><div class="grid g3" id="offerList"></div>
+      <div class="card loyalty-band" id="loyaltyBand" hidden></div></div></section>
     <section class="band" id="community"><div class="wrap split"><div class="media wide reveal">${picture('section-community', { fallback: 'football' })}</div>
       <div class="stack reveal"><p class="eyebrow">${h(t('player_community'))}</p><h2>${h(t('community_title'))}</h2><p class="lead">${h(t('community_text'))}</p><div id="reqList" class="stack-sm"></div><a class="btn btn-primary" href="/community.html">${svg('users')} ${h(t('find_players'))}</a></div></div></section>
     <section class="band" id="reviews" hidden><div class="wrap"><div class="card" id="reviewBox"></div></div></section>
@@ -57,6 +59,25 @@
     <div class="stat-strip"><div class="s"><b data-count="${acts.filter((a) => a.active).length}">0</b><span>${h(t('sports'))}</span></div><div class="s"><b data-count="${units}">0</b><span>${h(t('bookable_areas'))}</span></div><div class="s"><b data-count="21">0</b><span>${h(t('hours_a_day'))}</span></div><div class="s"><b data-count="7">0</b><span>${h(t('days_a_week'))}</span></div></div></div>`;
   counters($('#overview'));
 
+  // ---------------------------------------------------------------- offers & loyalty tiers (from the owner's AI Studio site)
+  function paintOffers(d) {
+    const offers = d.offers || [];
+    const box = $('#offers');
+    if (!offers.length && !d.loyalty) return;
+    box.hidden = false;
+    $('#offerList').innerHTML = offers.map((o) => `<article class="card offer reveal"><div class="row between"><span class="offer-val">${o.value_type === 'percent' ? h(digits(o.value)) + '%' : h(money(o.value))} <small>${h(t('off'))}</small></span>${NX7.sampleTag(o.is_sample)}</div>
+      <p class="offer-desc">${h(o.description || '')}</p><div class="row between"><button class="code-pill" type="button" data-copy="${h(o.code)}" aria-label="${h(t('copy_code'))}: ${h(o.code)}">${svg('copy')}<b class="num">${h(o.code)}</b></button>
+      <span class="small muted">${o.valid_to ? h(t('valid_until', { d: fmtDay(o.valid_to, { noDow: true, year: true }) })) : ''}${o.min_amount ? ' · ' + h(t('min_spend', { a: money(o.min_amount) })) : ''}</span></div></article>`).join('');
+    $('#offerList').hidden = !offers.length;
+    if (d.loyalty) {
+      const lb = $('#loyaltyBand'); lb.hidden = false;
+      lb.innerHTML = `<div class="stack-sm"><p class="eyebrow">${h(t('loyalty_eyebrow'))}</p><h3 style="font-size:var(--fs-h3)">${h(t('loyalty_title'))}</h3><p class="muted" style="margin:0">${h(t('loyalty_lead', { n: digits(d.loyalty.per_100) }))}</p></div>
+        <div class="tiers">${d.loyalty.tiers.map((x) => `<div class="tier tier-${h(x.code)}"><span class="tier-badge">${svg('crown')}</span><b>${h(pick(x, 'name'))}</b><small class="muted">${h(t('tier_from', { n: digits(x.min) }))}</small><span class="small">${h(pick(x, 'perk') || '')}</span></div>`).join('')}</div>`;
+    }
+    $('#offerList').addEventListener('click', async (e) => { const b = e.target.closest('[data-copy]'); if (!b) return; try { await navigator.clipboard.writeText(b.dataset.copy); } catch { /* clipboard blocked */ } NX7.toast(t('code_copied') + ': ' + b.dataset.copy); });
+    reveal();
+  }
+
   // ---------------------------------------------------------------- facility cards (+ next free slot)
   $('#facCards').innerHTML = acts.map((a) => facCard(a)).join('');
   function facCard(a) {
@@ -85,6 +106,7 @@
 
   // ---------------------------------------------------------------- blocks from /public/home
   api.get('/api/public/home').then((d) => {
+    paintOffers(d);
     $('#tourList').innerHTML = d.tournaments.length ? d.tournaments.map((x) => `<a class="card card-hover card-link reveal" href="/tournament.html?code=${h(x.code)}"><div class="row between"><span class="ico-circle">${actIcon(x.sport)}</span>${badge(x.status)}</div>
       <h3 style="margin-top:12px">${h(pick(x, 'name'))} ${sampleTag(x.is_sample)}</h3><p class="muted small">${h(fmtDay(x.start_date, { noDow: true }))} – ${h(fmtDay(x.end_date, { noDow: true, year: true }))}</p>
       <div class="row"><span class="chip">${svg('users')} ${h(digits(x.teams))}/${h(digits(x.max_teams))} ${h(t('teams'))}</span><span class="chip">${svg('ticket')} ${h(x.registration_fee ? money(x.registration_fee) : t('free'))}</span>${x.prize_money ? `<span class="chip accent">${svg('trophy')} ${h(money(x.prize_money))}</span>` : ''}</div></a>`).join('')

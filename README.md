@@ -1,9 +1,14 @@
-# Nexus7 Arena — v2.3
+# Nexus7 Arena — v3.0 (merged with the AI Studio site)
 
 Bilingual (English / বাংলা), installable web app (PWA) for one sports venue in Bangladesh: online booking for Football, Cricket,
 Mini Bar Football, Badminton, 8-Ball Pool and Swimming, plus a complete admin panel (bookings, payments, recurring bookings,
 vouchers, shop/POS, tournaments, player community, discounts & loyalty, finance, staff & roles, notifications, reports, security,
 brand and media). Node.js + Express + SQLite. Runs on your own PC now and moves unchanged to a VPS later.
+
+> **v3.0 merges your Google AI Studio site into this platform**: its venue content (facility texts, normal/peak/weekend
+> rates, contact, payment accounts, menu, promo codes), loyalty tiers, Offers section, Continue with Google, code/database
+> export, one-click "collect due" and its fonts — on top of everything already here. The original AI Studio source is kept
+> unchanged in `reference/ai-studio/` (see its README for the feature map).
 
 > **The site starts in TEST MODE.** Every page shows a banner telling people not to send money. Switch it off only in
 > Admin → P. Security & Settings → General settings → "Online booking is live", after the go-live checklist (section 13).
@@ -281,3 +286,13 @@ The folder is already a git repository (branch `main`, history included; `.env`,
 2. In this folder: `git remote add origin https://github.com/<you>/nexus7-arena.git` then `git push -u origin main`.
    (GitHub Desktop: File → Add local repository → choose this folder → Publish.)
 Keep it **private**: the code is safe to share, but your venue settings live only in `.env` and `data/`, which are never committed.
+
+## 17. Continue with Google (optional)
+
+1. Go to https://console.cloud.google.com → APIs & Services → Credentials → **Create credentials → OAuth client ID** →
+   *Web application*.
+2. Under **Authorised JavaScript origins** add every address customers use, e.g. `https://book.yourdomain.com` and
+   `http://localhost:3000` (Google does not allow plain `http://192.168…` addresses — use the Cloudflare/HTTPS address).
+3. Copy the Client ID (`….apps.googleusercontent.com`) into Admin → P → General settings → **Sign-in**. Save.
+The **Continue with Google** button then appears on Log in and Register. First-time Google users add their mobile number once
+(bookings, payments and OTP use it). The server checks every Google token with Google before signing anyone in.

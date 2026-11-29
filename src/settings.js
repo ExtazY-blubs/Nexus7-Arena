@@ -12,6 +12,7 @@ const DEFAULTS = {
   business_address_en: '', business_address_bn: '',     // confirm
   business_city_en: '', business_city_bn: '',
   business_phone: '', business_email: '', whatsapp_number: '',
+  google_client_id: '',            // Google OAuth Client ID for "Continue with Google" (empty = off)
   map_url: '', venue_lat: '', venue_lng: '',
   social_facebook: '', social_instagram: '', social_youtube: '', social_tiktok: '',
   brand_primary: '#102D25',        // forest green
@@ -55,6 +56,8 @@ const DEFAULTS = {
   // ---- loyalty (confirm policy)
   loyalty_enabled: true,
   loyalty_points_per_100: 5,       // points earned per ৳100 paid on a completed booking
+  loyalty_tier_silver_min: 250,    // Bronze Member 0+ · Silver Squad · Gold Captain (owner's AI Studio tiers)
+  loyalty_tier_gold_min: 500,
   loyalty_point_value: 1,          // taka per point when redeemed
   loyalty_min_redeem: 50,
   loyalty_max_redeem_percent: 50,  // at most this % of a booking can be paid with points
@@ -94,14 +97,14 @@ const DEFAULTS = {
 // Keys safe to expose on public pages.
 const PUBLIC_KEYS = [
   'business_name', 'tagline_en', 'tagline_bn', 'business_area_en', 'business_area_bn',
-  'business_address_en', 'business_address_bn', 'business_phone', 'business_email', 'whatsapp_number', 'map_url',
+  'business_address_en', 'business_address_bn', 'business_phone', 'business_email', 'whatsapp_number', 'map_url', 'google_client_id',
   'social_facebook', 'social_instagram', 'social_youtube', 'social_tiktok',
   'brand_primary', 'brand_accent', 'brand_dark', 'brand_light', 'brand_version',
   'go_live', 'allow_pay_at_venue', 'advance_type', 'advance_value', 'pending_hold_minutes', 'booking_window_days',
   'guest_booking_enabled', 'recurring_enabled', 'recurring_min_advance_slots', 'refund_window_hours',
   'cancellation_policy_en', 'cancellation_policy_bn', 'floodlights_included', 'taxes_note_en', 'taxes_note_bn', 'swimming_mode',
   'business_city_en', 'business_city_bn', 'venue_lat', 'venue_lng', 'photos_are_stock',
-  'player_ratings_enabled', 'loyalty_enabled', 'loyalty_point_value', 'loyalty_min_redeem', 'loyalty_max_redeem_percent', 'loyalty_points_per_100',
+  'player_ratings_enabled', 'loyalty_enabled', 'loyalty_tier_silver_min', 'loyalty_tier_gold_min', 'loyalty_point_value', 'loyalty_min_redeem', 'loyalty_max_redeem_percent', 'loyalty_points_per_100',
   'shop_public', 'online_ordering_enabled', 'otp_test_mode', 'human_check', 'turnstile_site_key',
 ];
 

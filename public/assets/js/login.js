@@ -24,6 +24,7 @@
         <button class="btn btn-primary btn-lg btn-block" type="submit">${svg('login')} ${h(t('login'))}</button><p class="form-err" hidden></p>
         <div class="row between"><button class="linkbtn" type="button" data-go="forgot">${h(t('forgot_password'))}</button><button class="linkbtn" type="button" data-go="register">${h(t('create_account'))}</button></div></form>`;
       NX7.bindForm($('#f'), async (d) => { await api.post('/api/auth/login', d); toast(t('logged_in')); location.href = next; });
+      googleButton($('#f'));
     },
     register() {
       $('#pane').innerHTML = `<form id="f" class="stack" novalidate><h1 style="font-size:var(--fs-h2)">${h(t('create_account'))}</h1>
@@ -36,6 +37,7 @@
         <label class="check"><input type="checkbox" name="terms"> <span>${h(t('accept_terms'))}</span></label>
         <input type="hidden" name="language" value="${NX7.lang}">
         <button class="btn btn-primary btn-lg btn-block" type="submit">${svg('user')} ${h(t('create_account'))}</button><p class="form-err" hidden></p><p class="small muted">${h(t('register_note'))}</p></form>`;
+      googleButton($('#f'));
       let file = null;
       $('#photo').addEventListener('change', (e) => { file = e.target.files[0] || null; if (file) $('#ph').innerHTML = `<img src="${URL.createObjectURL(file)}" alt="" style="width:100%;height:100%;object-fit:cover">`; });
       NX7.bindForm($('#f'), async (d) => {
@@ -71,6 +73,33 @@
       });
     },
   };
+  // "Continue with Google" — shown only when the venue has set a Google Client ID (Admin > General settings).
+  async function googleButton(form) {
+    const cid = (NX7.settings() || {}).google_client_id;
+    if (!cid || !/\.apps\.googleusercontent\.com$/.test(cid)) return;
+    const box = document.createElement('div'); box.className = 'stack-sm google-box';
+    box.innerHTML = `<div id="gBtn" class="g-btn"></div><div class="or-line"><span>${h(t('or'))}</span></div>`;
+    form.prepend(box);
+    const onCredential = async (resp, mobile) => {
+      try {
+        const out = await api.post('/api/auth/google', { credential: resp.credential, mobile, language: NX7.lang });
+        if (out.need_mobile) {
+          const m = await NX7.modal({ title: t('continue_google'), body: `<p class="muted">${h(t('google_need_mobile'))}</p><div class="field"><label for="gMob">${h(t('mobile'))}</label><input id="gMob" class="input" inputmode="tel" placeholder="01XXXXXXXXX" autocomplete="tel"></div>`, actions: [{ label: t('continue_google'), cls: 'btn-primary', handler: (el) => el.querySelector('#gMob').value.trim() || false }], onOpen: (el) => el.querySelector('#gMob').focus() });
+          if (m) return onCredential(resp, m);
+          return;
+        }
+        toast(t('logged_in')); location.href = next;
+      } catch (e) { toast(e.message, 'err'); }
+    };
+    const draw = () => {
+      window.google.accounts.id.initialize({ client_id: cid, callback: (r) => onCredential(r), ux_mode: 'popup' });
+      window.google.accounts.id.renderButton(box.querySelector('#gBtn'), { theme: document.documentElement.dataset.theme === 'light' ? 'outline' : 'filled_black', size: 'large', shape: 'pill', text: 'continue_with', width: Math.min(360, form.clientWidth || 320) });
+    };
+    if (window.google && window.google.accounts) return draw();
+    const sc = document.createElement('script'); sc.src = 'https://accounts.google.com/gsi/client'; sc.async = true; sc.onload = draw;
+    sc.onerror = () => box.remove(); // offline or blocked: just hide the option
+    document.head.appendChild(sc);
+  }
   function codeStep(msg, out, onCode) {
     $('#pane').innerHTML = `<div class="stack"><p>${h(msg)}</p>${out.test_code ? `<div class="testcode">${h(t('test_code_label'))} <b>${h(out.test_code)}</b><br><small>${h(t('test_code_note'))}</small></div>` : out.delivery === 'queued' ? '' : `<p class="note warn">${svg('info')} ${h(t('sms_not_connected'))}</p>`}<div id="otp"></div><p class="form-err" hidden></p><button class="btn btn-primary btn-block" type="button" id="vb">${h(t('verify'))}</button></div>`;
     const otp = NX7.otpInputs($('#otp'), () => go());

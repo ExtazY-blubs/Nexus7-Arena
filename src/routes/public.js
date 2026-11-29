@@ -70,6 +70,10 @@ router.get('/public/home', (req, res) => {
     tournaments: tournaments.list().filter((t) => ['registration', 'ongoing'].includes(t.status)).slice(0, 4),
     requests: community.listRequests({}).slice(0, 4),
     events: db.get().prepare(`SELECT date, name_en, name_bn, kind FROM holidays WHERE date >= ? ORDER BY date LIMIT 6`).all(today),
+    // Active promo codes the owner chose to show publicly (Offers section) and the loyalty tiers.
+    offers: db.get().prepare(`SELECT code, description, value_type, value, activity, min_amount, valid_to, is_sample FROM coupons
+      WHERE active = 1 AND show_public = 1 AND (valid_from IS NULL OR valid_from <= ?) AND (valid_to IS NULL OR valid_to >= ?) ORDER BY id LIMIT 6`).all(today, today),
+    loyalty: settings.get('loyalty_enabled') ? { per_100: settings.get('loyalty_points_per_100'), tiers: require('../discounts').tiers() } : null,
   });
 });
 

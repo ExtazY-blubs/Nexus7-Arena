@@ -38,7 +38,7 @@ router.get('/overview', (req, res) => {
     vouchers: d.prepare(`SELECT v.voucher_no, b.* FROM vouchers v JOIN bookings b ON b.id = v.booking_id WHERE b.customer_id = ? ORDER BY v.id DESC LIMIT 3`).all(id)
       .map((b) => ({ voucher_no: b.voucher_no, status: vouchers.effectiveStatus(vouchers.byBooking(b.id), b), booking: v(b) })),
     due_total: d.prepare(`SELECT COALESCE(SUM(due_amount),0) s FROM bookings WHERE customer_id = ? AND booking_status IN ('pending','on_hold','approved') AND recurring_id IS NULL`).get(id).s,
-    loyalty: { enabled: !!settings.get('loyalty_enabled'), balance: discounts.balance(id) },
+    loyalty: { enabled: !!settings.get('loyalty_enabled'), balance: discounts.balance(id), tier: discounts.tierOf(discounts.balance(id)) },
     tournaments: d.prepare(`SELECT tt.id, tt.name AS team, tt.status, tt.payment_status, t.name_en, t.code, t.start_date, t.status AS tournament_status FROM tournament_teams tt JOIN tournaments t ON t.id = tt.tournament_id
       WHERE tt.captain_customer_id = ? ORDER BY t.start_date DESC LIMIT 3`).all(id),
     unread: d.prepare(`SELECT COUNT(*) c FROM notifications WHERE recipient_type = 'customer' AND recipient_id = ? AND read_at IS NULL`).get(id).c,
@@ -206,7 +206,8 @@ router.post('/tournaments/teams/:id/payments', (req, res) => {
 // ---------------------------------------------------------------- loyalty (§17)
 router.get('/loyalty', (req, res) => {
   const s = settings.getAll();
-  res.json({ enabled: !!s.loyalty_enabled, balance: discounts.balance(req.customer.id), history: discounts.loyaltyHistory(req.customer.id),
+  const bal = discounts.balance(req.customer.id);
+  res.json({ enabled: !!s.loyalty_enabled, balance: bal, tier: discounts.tierOf(bal), tiers: discounts.tiers(), history: discounts.loyaltyHistory(req.customer.id),
     policy: { per_100: s.loyalty_points_per_100, point_value: s.loyalty_point_value, min_redeem: s.loyalty_min_redeem, max_percent: s.loyalty_max_redeem_percent, expiry_days: s.loyalty_expiry_days },
     rewards: db.get().prepare('SELECT id, name_en, name_bn, points_cost, reward_type, value FROM loyalty_rewards WHERE active = 1 ORDER BY points_cost').all() });
 });

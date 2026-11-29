@@ -83,6 +83,34 @@ customer.post('/login', rl.perIp('login', 20, 900), asyncH(async (req, res) => {
   res.json({ customer: customerPublic(c) });
 }));
 
+// ---- Continue with Google (customers). First sign-in also asks for a mobile number (bookings, OTP and payments use it).
+customer.post('/google', rl.perIp('google_login', 20, 900), asyncH(async (req, res) => {
+  const g = await require('../googleAuth').verify(req.body?.credential);
+  let c = db.get().prepare('SELECT * FROM customers WHERE email = ?').get(g.email);
+  if (!c) {
+    const mobile = normMobile(req.body?.mobile);
+    if (!mobile) return res.json({ need_mobile: true, name: g.name, email: g.email });
+    const byMobile = db.get().prepare('SELECT * FROM customers WHERE mobile = ?').get(mobile);
+    if (byMobile && (byMobile.email || byMobile.password_hash)) fail(409, 'mobile_taken', 'That mobile number already has an account. Log in with it and your password instead.', { fields: { mobile: 'Already registered.' } });
+    if (byMobile) {
+      db.get().prepare('UPDATE customers SET email = ?, email_verified_at = ?, full_name = COALESCE(NULLIF(full_name, \'\'), ?) WHERE id = ?').run(g.email, db.now(), g.name, byMobile.id);
+      c = db.get().prepare('SELECT * FROM customers WHERE id = ?').get(byMobile.id);
+      audit.log({ type: 'customer', id: c.id }, 'customer.google_link_walkin', 'customer', c.id, null, { email: g.email }, null, req.ip);
+    } else {
+      const id = db.get().prepare(`INSERT INTO customers(customer_code, full_name, mobile, email, password_hash, status, language, created_at, email_verified_at)
+        VALUES (?, ?, ?, ?, NULL, 'active', ?, ?, ?)`).run(makeId('CUS', time.businessDate()), g.name, mobile, g.email, req.body?.language === 'bn' ? 'bn' : 'en', db.now(), db.now()).lastInsertRowid;
+      c = db.get().prepare('SELECT * FROM customers WHERE id = ?').get(id);
+      audit.log({ type: 'customer', id: c.id }, 'customer.register_google', 'customer', c.id, null, { customer_code: c.customer_code }, null, req.ip);
+    }
+  } else if (!c.email_verified_at) db.get().prepare('UPDATE customers SET email_verified_at = ? WHERE id = ?').run(db.now(), c.id);
+  if (c.status !== 'active') fail(403, 'blocked', 'This account is blocked. Please contact the venue.');
+  db.get().prepare('INSERT INTO login_events(subject_type, identifier, success, ip, created_at) VALUES (?, ?, 1, ?, ?)').run('customer', 'google:' + g.email.slice(0, 100), req.ip, db.now());
+  auth.destroySession(req, res, 'customer');
+  auth.createSession(res, req, 'customer', c.id);
+  db.get().prepare('UPDATE customers SET last_login_at = ? WHERE id = ?').run(db.now(), c.id);
+  res.json({ customer: customerPublic(db.get().prepare('SELECT * FROM customers WHERE id = ?').get(c.id)) });
+}));
+
 customer.post('/logout', (req, res) => { auth.destroySession(req, res, 'customer'); res.json({ ok: true }); });
 
 customer.get('/me', (req, res) => {

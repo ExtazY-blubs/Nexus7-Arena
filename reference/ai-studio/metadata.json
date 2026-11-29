@@ -1,0 +1,6 @@
+{
+  "name": "NEXUS 7",
+  "description": "Play More. Connect More. Enjoy More. Multi-Sport Facility, Booking, Customer Management, POS & Business Management System.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

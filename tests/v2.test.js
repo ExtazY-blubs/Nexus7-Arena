@@ -268,7 +268,7 @@ test('sample:reset loads labelled SAMPLE data and reset:clean empties the databa
   assert.match(out, /SAMPLE data loaded/);
   const Database = require('better-sqlite3');
   let d = new Database(env.DB_PATH, { readonly: true });
-  const notSample = d.prepare('SELECT (SELECT COUNT(*) FROM bookings WHERE is_sample = 0) + (SELECT COUNT(*) FROM customers WHERE is_sample = 0) + (SELECT COUNT(*) FROM staff WHERE is_sample = 0) + (SELECT COUNT(*) FROM products WHERE is_sample = 0) n').get().n;
+  const notSample = d.prepare('SELECT (SELECT COUNT(*) FROM bookings WHERE is_sample = 0) + (SELECT COUNT(*) FROM customers WHERE is_sample = 0) + (SELECT COUNT(*) FROM staff WHERE is_sample = 0) + (SELECT COUNT(*) FROM products WHERE is_sample = 0 AND IFNULL(source, ?) <> ?) n').get('', 'ai_studio').n;
   const counts = d.prepare('SELECT (SELECT COUNT(*) FROM bookings) b, (SELECT COUNT(*) FROM sales) s, (SELECT COUNT(*) FROM tournaments) t').get();
   d.close();
   assert.equal(notSample, 0, 'every sample row is flagged');
@@ -370,4 +370,78 @@ test('nightly self-check: integrity, verified backup, tidy-up and file self-test
   const b = await owner.get('/api/admin/backups');
   assert.equal(b.data.nightly.reason, 'manual'); assert.equal(b.data.nightly_at, '02:05');
   assert.equal((await owner.get('/api/admin/settings')).data.settings?.nightly_last, undefined, 'not exposed through the generic settings API');
+});
+
+// ------------------------------------------------------------------ merged from the owner's AI Studio site
+test('AI Studio merge: venue rates incl. Fri/Sat weekend pricing, swimming capacity 25, menu, public offers, loyalty tiers', async () => {
+  // Use only the owner's rates here (this file's setup added SAMPLE rates for other tests).
+  const sampleIds = db.get().prepare(`SELECT id FROM pricing_rules WHERE is_sample = 1 AND active = 1`).all().map((r) => r.id);
+  db.get().prepare(`UPDATE pricing_rules SET active = 0 WHERE is_sample = 1`).run();
+  db.get().prepare(`UPDATE pricing_rules SET active = 1 WHERE label = 'weekend'`).run();
+  try {
+    const pricing = require('../src/pricing');
+    const q = (date, hour, act = 'football') => { const s = time.toEpoch(date, H(hour)); return pricing.quote({ activity: act, startAt: s, endAt: s + 3600 }).total; };
+    // 2026-12-03 is a Thursday, 2026-12-04 a Friday (Bangladesh weekend Fri + Sat).
+    assert.equal(q('2026-12-03', 10), 1500); assert.equal(q('2026-12-04', 10), 1800); assert.equal(q('2026-12-04', 20), 1800);
+    assert.equal(q('2026-12-03', 25), 1500, 'after midnight belongs to the Thursday business day');
+    assert.equal(q('2026-12-04', 25), 1800, 'after midnight on a Friday business day is still weekend');
+    assert.equal(q('2026-12-03', 10, 'mini_bar_football'), 800); assert.equal(q('2026-12-03', 20, 'badminton'), 800); assert.equal(q('2026-12-03', 21, 'pool_8ball'), 600);
+  } finally {
+    db.get().prepare(`UPDATE pricing_rules SET active = 0 WHERE label = 'weekend'`).run();
+    for (const id of sampleIds) db.get().prepare('UPDATE pricing_rules SET active = 1 WHERE id = ?').run(id);
+  }
+  assert.equal(db.get().prepare(`SELECT capacity FROM resources WHERE code = 'swimming_pool'`).get().capacity, 25);
+  assert.equal(db.get().prepare(`SELECT name_en FROM activities WHERE code = 'cricket'`).get().name_en, 'Box Cricket Turf');
+  assert.ok(db.get().prepare(`SELECT COUNT(*) n FROM products WHERE source = 'ai_studio'`).get().n >= 8);
+  const home = (await new Client().get('/api/public/home')).data;
+  assert.deepEqual(home.offers.map((o) => o.code).sort(), ['NEXUS10', 'NIGHT200', 'TOURNEY15']);
+  assert.deepEqual(home.loyalty.tiers.map((t) => [t.code, t.min]), [['bronze', 0], ['silver', 250], ['gold', 500]]);
+  const discounts = require('../src/discounts');
+  assert.equal(discounts.tierOf(0).code, 'bronze'); assert.equal(discounts.tierOf(260).code, 'silver'); assert.equal(discounts.tierOf(260).next.needed, 240); assert.equal(discounts.tierOf(900).code, 'gold');
+  const c = await newCustomer();
+  assert.equal((await c.get('/api/me/loyalty')).data.tier.code, 'bronze');
+  const adm = await owner.get('/api/admin/customers/all?tier=bronze');
+  assert.ok(adm.data.customers.every((x) => x.tier === 'bronze')); assert.ok('gold' in adm.data.tier_counts);
+});
+
+test('Continue with Google: hidden until configured; verified token signs in, first time asks for a mobile', async () => {
+  const g = require('../src/googleAuth');
+  const settings = require('../src/settings');
+  assert.equal((await new Client().post('/api/auth/google', { credential: 'a.b.c' })).status, 409);
+  settings.set('google_client_id', 'test-client.apps.googleusercontent.com');
+  const fake = (claims) => async () => ({ ok: true, json: async () => ({ iss: 'https://accounts.google.com', aud: 'test-client.apps.googleusercontent.com', exp: String(Math.floor(Date.now() / 1000) + 600), email_verified: 'true', sub: '1', email: 'player@example.com', name: 'Google Player', ...claims }) });
+  await assert.rejects(g.verify('x.y.z', { fetchImpl: fake({ aud: 'other.apps.googleusercontent.com' }) }), /Google sign-in failed/);
+  await assert.rejects(g.verify('x.y.z', { fetchImpl: fake({ email_verified: 'false' }) }), /Google sign-in failed/);
+  await assert.rejects(g.verify('x.y.z', { fetchImpl: fake({ exp: '1' }) }), /Google sign-in failed/);
+  const ok = await g.verify('x.y.z', { fetchImpl: fake({}) });
+  assert.equal(ok.email, 'player@example.com');
+  // Route with the verifier stubbed: first sign-in needs a mobile, then creates the account and a session.
+  const real = g.verify; g.verify = async () => ok;
+  try {
+    const c = new Client();
+    const r1 = await c.post('/api/auth/google', { credential: 'x.y.z' });
+    assert.equal(r1.status, 200); assert.equal(r1.data.need_mobile, true);
+    const r2 = await c.post('/api/auth/google', { credential: 'x.y.z', mobile: '01855556666' });
+    assert.equal(r2.status, 200); assert.equal(r2.data.customer.email, 'player@example.com');
+    assert.equal((await c.get('/api/me/overview')).status, 200);
+    const again = await new Client().post('/api/auth/google', { credential: 'x.y.z' });
+    assert.ok(again.data.customer, 'second sign-in goes straight in');
+  } finally { g.verify = real; settings.set('google_client_id', ''); }
+});
+
+test('exports: Super Admin gets the database (secrets removed) and the codebase as Markdown; others cannot', async () => {
+  assert.equal((await manager.get('/api/admin/export/database')).status, 403);
+  const r = await owner.get('/api/admin/export/database');
+  assert.equal(r.status, 200);
+  const txt = typeof r.data === 'string' ? r.data : JSON.stringify(r.data);
+  const j = JSON.parse(txt);
+  assert.ok(j.totalTables > 20 && j.tables.bookings);
+  assert.ok(!('sessions' in j.tables) && !('otp_codes' in j.tables));
+  assert.ok(j.tables.staff.every((s) => s.password_hash === '[removed]' && (s.totp_secret == null || s.totp_secret === '[removed]')));
+  assert.ok(!j.tables.settings.some((s) => s.key === 'admin_path'));
+  const md = await owner.get('/api/admin/export/codebase');
+  assert.equal(md.status, 200);
+  assert.match(md.data, /^# NEXUS 7 Arena — Complete Source Codebase/);
+  assert.ok(md.data.includes('## `server.js`') && md.data.includes('## `src/bookings.js`'));
+  assert.ok(!md.data.includes('SESSION_SECRET=' + process.env.SESSION_SECRET), 'never includes the real secret');
 });

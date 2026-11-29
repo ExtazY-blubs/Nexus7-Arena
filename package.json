@@ -1,6 +1,6 @@
 {
   "name": "nexus7",
-  "version": "2.3.2",
+  "version": "3.0.1",
   "description": "Nexus7 Arena turf & facility booking platform",
   "main": "server.js",
   "scripts": {
@@ -28,6 +28,8 @@
     "@fontsource/barlow-condensed": "5.3.0",
     "@fontsource/hind-siliguri": "5.3.0",
     "@fontsource/manrope": "5.3.0",
+    "@fontsource/outfit": "^5.2.8",
+    "@fontsource/plus-jakarta-sans": "^5.2.8",
     "bcryptjs": "3.0.3",
     "better-sqlite3": "13.2.0",
     "dotenv": "18.0.10",

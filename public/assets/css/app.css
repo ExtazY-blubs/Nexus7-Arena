@@ -735,3 +735,47 @@ body:not(.admin):has(#main > .hero:first-child, #main > .page-hero.has-photo:fir
 /* Language button: readable Bangla glyphs. */
 .lang-btn { font: 700 14px/1 'Hind Siliguri', var(--font-body); letter-spacing: 0; }
 :lang(bn) .lang-btn { font: 800 12px/1 var(--font-body); }
+
+/* ---------------------------------------------------------------- Offers & loyalty tiers (merged from the AI Studio site) */
+.offer { display: grid; gap: 10px; }
+.offer-val { font: 800 clamp(1.6rem, 1.2rem + 1.4vw, 2.2rem)/1 var(--font-display); color: var(--accent-text); }
+.offer-val small { font: 700 var(--fs-sm) var(--font-body); color: var(--muted); }
+.offer-desc { margin: 0; font-weight: 700; }
+.code-pill { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 6px 14px; border-radius: var(--r-pill); border: 1px dashed rgba(var(--brand-accent-rgb) / .6); background: var(--accent-soft); color: var(--ink); font: 800 var(--fs-sm)/1 var(--font-body); letter-spacing: .06em; cursor: pointer; }
+.code-pill svg { width: 16px; height: 16px; }
+.code-pill:active { transform: scale(.95); }
+.loyalty-band { margin-top: var(--s5); display: grid; gap: var(--s5); align-items: center; }
+@media (min-width: 900px) { .loyalty-band { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); } }
+.tiers { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
+.tier { display: grid; gap: 4px; padding: 14px; border-radius: var(--r-md); background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--line); }
+.tier-badge { width: 36px; height: 36px; border-radius: 12px; display: grid; place-items: center; margin-bottom: 4px; }
+.tier-badge svg { width: 20px; height: 20px; }
+.tier-bronze .tier-badge { background: rgba(205, 127, 50, .18); color: #E2A06A; }
+.tier-silver .tier-badge { background: rgba(170, 190, 205, .2); color: #B9CAD6; }
+.tier-gold .tier-badge { background: rgba(245, 196, 66, .2); color: #F2C443; }
+[data-theme="light"] .tier-bronze .tier-badge { color: #8A4B14; } [data-theme="light"] .tier-silver .tier-badge { color: #4A5B68; } [data-theme="light"] .tier-gold .tier-badge { color: #7A5800; }
+.tier.on { box-shadow: inset 0 0 0 2px var(--accent); }
+.tier-chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: var(--r-pill); font-size: var(--fs-xs); font-weight: 800; }
+.tier-chip svg { width: 13px; height: 13px; }
+.tier-chip.bronze { background: rgba(205, 127, 50, .16); color: #E2A06A; } .tier-chip.silver { background: rgba(170, 190, 205, .18); color: #C3D2DD; } .tier-chip.gold { background: rgba(245, 196, 66, .18); color: #F2C443; }
+[data-theme="light"] .tier-chip.bronze { color: #7A3F0E; } [data-theme="light"] .tier-chip.silver { color: #3E4E5A; } [data-theme="light"] .tier-chip.gold { color: #6B4D00; }
+.tier-badge.tier-bronze { background: rgba(205, 127, 50, .18); color: #E2A06A; } .tier-badge.tier-silver { background: rgba(170, 190, 205, .2); color: #B9CAD6; } .tier-badge.tier-gold { background: rgba(245, 196, 66, .2); color: #F2C443; }
+[data-theme="light"] .tier-badge.tier-bronze { color: #8A4B14; } [data-theme="light"] .tier-badge.tier-silver { color: #4A5B68; } [data-theme="light"] .tier-badge.tier-gold { color: #7A5800; }
+
+/* Typography (owner's AI Studio site): Outfit headings in sentence case with tight tracking. */
+h1, h2, .display { text-transform: none; font-weight: 800; letter-spacing: -.02em; line-height: 1.06; }
+h3 { font-family: var(--font-display); font-weight: 700; letter-spacing: -.01em; }
+.hero h1, .page-hero h1 { letter-spacing: -.025em; }
+.k-val, .price-big, .offer-val { font-family: var(--font-display); letter-spacing: -.01em; }
+
+/* Continue with Google */
+.google-box { margin-bottom: var(--s2); }
+.g-btn { min-height: 44px; display: flex; justify-content: center; }
+.or-line { display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: var(--fs-xs); font-weight: 800; text-transform: uppercase; letter-spacing: .1em; }
+.or-line::before, .or-line::after { content: ''; flex: 1; height: 1px; background: var(--line-2); }
+/* Performance (v3.0): the hero's light orb stays still — a moving element under the frosted header forced a re-blur
+   every frame — and the header over photos uses a lighter blur (it already carries a dark tint). Measured: 11–20 % → 0 %. */
+.hero .floaty { animation: none !important; }
+body:not(.admin):has(#main > .hero:first-child, #main > .page-hero.has-photo:first-child) .site-head { -webkit-backdrop-filter: blur(12px) saturate(150%); backdrop-filter: blur(12px) saturate(150%); }
+/* "Sample" tag on dark glass: solid dark-amber backing so it stays readable on any card (was 4.3:1). */
+:root:not([data-theme="light"]) .sample-tag { background: #3A2E0C; color: #FFD166; }

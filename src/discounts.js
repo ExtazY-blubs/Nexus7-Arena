@@ -130,4 +130,22 @@ function expirePoints() {
 
 const todayStr = () => time.businessDate();
 
-module.exports = { apply, couponState, balance, loyaltyHistory, addPoints, earnForBooking, reverseForBooking, expirePoints, amountOf, todayStr };
+// Loyalty tiers (from the owner's AI Studio site): Bronze Member 0+, Silver Squad 250+, Gold Captain 500+ points.
+const DEFAULT_TIERS = [{ code: 'bronze', name_en: 'Bronze Member', name_bn: 'ব্রোঞ্জ মেম্বার', min: 0 }, { code: 'silver', name_en: 'Silver Squad', name_bn: 'সিলভার স্কোয়াড', min: 250 }, { code: 'gold', name_en: 'Gold Captain', name_bn: 'গোল্ড ক্যাপ্টেন', min: 500 }];
+function tiers() {
+  const st = require('./settings');
+  const t = st.get('loyalty_tiers');
+  const list = (Array.isArray(t) && t.length ? t : DEFAULT_TIERS).map((x) => ({ ...x }));
+  const silver = Number(st.get('loyalty_tier_silver_min')), gold = Number(st.get('loyalty_tier_gold_min'));
+  for (const x of list) { if (x.code === 'silver' && silver > 0) x.min = silver; if (x.code === 'gold' && gold > 0) x.min = gold; }
+  return list.sort((a, b) => a.min - b.min);
+}
+/** Tier for a points balance, with the next tier and how many points are still needed. */
+function tierOf(points) {
+  const list = tiers();
+  let cur = list[0], next = null;
+  for (let i = 0; i < list.length; i++) if (points >= list[i].min) { cur = list[i]; next = list[i + 1] || null; }
+  return { ...cur, points, next: next ? { code: next.code, name_en: next.name_en, name_bn: next.name_bn, min: next.min, needed: Math.max(0, next.min - points) } : null,
+    progress: next ? Math.min(100, Math.round(((points - cur.min) / Math.max(1, next.min - cur.min)) * 100)) : 100 };
+}
+module.exports = { tiers, tierOf, apply, couponState, balance, loyaltyHistory, addPoints, earnForBooking, reverseForBooking, expirePoints, amountOf, todayStr };

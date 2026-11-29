@@ -44,10 +44,10 @@ function data(b, v) {
 const money = (n) => 'Tk ' + Number(n || 0).toLocaleString('en-IN');
 
 function fonts(doc) {
-  const fontDir = path.join(config.root, 'node_modules', '@fontsource', 'manrope', 'files');
+  const fontDir = path.join(config.root, 'node_modules', '@fontsource', 'plus-jakarta-sans', 'files');
   try {
-    doc.registerFont('M', path.join(fontDir, 'manrope-latin-500-normal.woff'));
-    doc.registerFont('MB', path.join(fontDir, 'manrope-latin-800-normal.woff'));
+    doc.registerFont('M', path.join(fontDir, 'plus-jakarta-sans-latin-500-normal.woff'));
+    doc.registerFont('MB', path.join(fontDir, 'plus-jakarta-sans-latin-800-normal.woff'));
   } catch { doc.registerFont('M', 'Helvetica'); doc.registerFont('MB', 'Helvetica-Bold'); }
 }
 

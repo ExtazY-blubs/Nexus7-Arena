@@ -389,6 +389,22 @@ router.post('/backups', P('backup.manage'), (req, res) => {
   audit.log(actor(req), 'backup.create', 'backup', path.basename(f), null, null, null, req.ip);
   res.status(201).json({ file: path.basename(f), backups: backupFiles() });
 });
+// Exports (Super Admin): database as JSON (secrets removed) and the full source code as one Markdown file.
+const superOnly = (req) => { if (req.staff.role !== 'super_admin') fail(403, 'forbidden', 'Only the Super Admin can export.'); };
+router.get('/export/database', P('backup.manage'), (req, res) => {
+  superOnly(req);
+  const data = require('../exporter').databaseJson();
+  audit.log(actor(req), 'export.database', 'system', 'database', null, { tables: data.totalTables, records: data.totalRecords }, null, req.ip);
+  res.setHeader('Content-Disposition', `attachment; filename="nexus7-database-${new Date().toISOString().slice(0, 10)}.json"`);
+  res.type('application/json').send(JSON.stringify(data, null, 2));
+});
+router.get('/export/codebase', P('backup.manage'), (req, res) => {
+  superOnly(req);
+  const out = require('../exporter').codeMarkdown();
+  audit.log(actor(req), 'export.codebase', 'system', 'codebase', null, { files: out.files }, null, req.ip);
+  res.setHeader('Content-Disposition', `attachment; filename="${out.filename}"`);
+  res.type('text/markdown; charset=utf-8').send(out.content);
+});
 router.get('/backups/:file', P('backup.manage'), (req, res) => {
   const f = String(req.params.file);
   if (!/^nexus7-\d{8}-\d{6}\.db$/.test(f) || !fs.existsSync(path.join(config.backupDir, f))) fail(404, 'not_found', 'Backup not found.');
