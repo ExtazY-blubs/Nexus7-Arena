@@ -14,3 +14,6 @@ dist/
 .DS_Store
 Thumbs.db
 *.log
+
+# release downloads (built from the repo)
+*.zip
