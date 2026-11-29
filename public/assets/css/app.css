@@ -1163,3 +1163,58 @@ body:not(.admin) .site-head .mainnav, body:not(.admin):has(#main > .hero:first-c
 body:not(.admin):has(#main > .hero:first-child, #main > .page-hero.has-photo:first-child) .site-head .navpill { background: rgb(var(--brand-accent-rgb)) !important; box-shadow: none !important; }
 /* Big hero words keep the vivid brand orange (large text). */
 .hero h1 em { color: rgb(var(--brand-accent-rgb)); }
+
+/* =====================================================================================================================
+   BIGGER (v4.2) — everything scales up: base text size per screen, wider content, larger header, logo, buttons and dock.
+   ===================================================================================================================== */
+html { font-size: 106.25%; }                                   /* phones: 17px base */
+@media (min-width: 1100px) { html { font-size: 112.5%; } :root { --wrap: 1440px; --gutter: 32px; } }   /* laptops: 18px */
+@media (min-width: 1600px) { html { font-size: 118.75%; } :root { --wrap: 1600px; --gutter: 36px; } }  /* large: 19px */
+@media (min-width: 1920px) { html { font-size: 125%; } :root { --wrap: 1760px; } }                     /* full HD: 20px */
+body:not(.admin) .site-head .bar { height: 84px; }
+body:not(.admin):has(#main > .hero:first-child, #main > .page-hero.has-photo:first-child) .site-head { margin-bottom: -84px; }
+body:not(.admin) .site-head .brand img[data-lockup] { height: 46px; }
+body:not(.admin) .mainnav a { font-size: .8rem; padding: 12px 14px; }
+body:not(.admin) .site-head .icon-btn { width: 46px; height: 46px; }
+body:not(.admin) .site-head .icon-btn svg { width: 22px; height: 22px; }
+body:not(.admin) .site-head .btn-book { height: 50px; padding: 0 24px; font-size: .82rem; }
+.btn { min-height: 48px; padding-inline: 22px; font-size: 1rem; }
+.btn-sm { min-height: 40px; padding-inline: 16px; font-size: .9rem; }
+.btn-lg { min-height: 60px; padding-inline: 30px; }
+.hero-ctas .btn-lg { font-size: .9rem; }
+.chip { min-height: 38px; padding-inline: 14px; font-size: .92rem; }
+.input, .field input, .field select, .field textarea { min-height: 52px; font-size: 1rem; }
+.sport-strip { grid-auto-columns: minmax(180px, 1fr); }
+.sport-tile .st-name { font-size: 1.7rem; bottom: 36px; }
+.sport-tile .st-from { font-size: .82rem; }
+.fac-card .fac-rates { font-size: .95rem; }
+.fac-card .fac-meta { font-size: .88rem; }
+.fac-card .fac-desc { font-size: 1.05rem; }
+.fac-card .fac-over .fac-icon { width: 52px; height: 52px; }
+@media (max-width: 560px) {
+  body:not(.admin) .site-head .bar { height: 70px; }
+  body:not(.admin):has(#main > .hero:first-child, #main > .page-hero.has-photo:first-child) .site-head { margin-bottom: -70px; }
+  body:not(.admin) .site-head .brand img[data-lockup] { height: 34px; }
+  body:not(.admin) .site-head .icon-btn { width: 42px; height: 42px; }
+  .sport-strip { grid-auto-columns: minmax(160px, 1fr); }
+}
+.bnav.dock { height: 74px; width: min(500px, calc(100% - 20px)); }
+.bnav.dock a svg { width: 25px; height: 25px; }
+.bnav.dock a span, .bnav.dock a small { font-size: .66rem; }
+.bnav.dock a.book span.fab { width: 60px; height: 60px; margin-top: -30px; }
+.bnav.dock a span, .bnav.dock a small { font-size: .6rem; letter-spacing: .03em; white-space: nowrap; } .bnav.dock { padding: 0 4px; }
+@media (max-width: 1599px) {
+  body:not(.admin) .mainnav a { padding: 12px 9px; letter-spacing: .06em; font-size: .74rem; }
+  body:not(.admin) .site-head .bar { gap: 12px; }
+  body:not(.admin) .site-head .head-actions { gap: 2px; }
+  body:not(.admin) .site-head .btn-book { padding: 0 16px; }
+  body:not(.admin) .site-head .brand img[data-lockup] { height: 40px; }
+}
+@media (max-width: 420px) {
+  body:not(.admin) .site-head .bar { gap: 6px; padding: 0 10px; }
+  body:not(.admin) .site-head .head-actions { gap: 0; }
+  body:not(.admin) .site-head .icon-btn { width: 36px; height: 36px; }
+  body:not(.admin) .site-head .icon-btn svg { width: 20px; height: 20px; }
+  body:not(.admin) .site-head .lang-btn { padding: 0 6px; }
+  body:not(.admin) .site-head .brand img[data-lockup] { height: 28px; }
+}

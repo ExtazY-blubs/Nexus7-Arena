@@ -222,3 +222,6 @@ Legend: [x] done · [~] in progress · [ ] next
       "Logo uses the brand accent colour" (off = original lime); recolours again whenever brand colours change
 - [x] New banner photos (5 home slides + booking, tournaments, community, location) — floodlit night scenes, Unsplash licence,
       warm grade; registered as v4 stock (owner uploads untouched)
+- [x] v4.2 bigger: base text 17 / 18 / 19 / 20 px (phone / laptop / large / full HD), content up to 1440 / 1600 / 1760 px wide,
+      larger header (84 px), logo, buttons, inputs, chips, sport tiles, facility cards and phone dock; compact header variants so a
+      signed-in customer's extra icons still fit at 360 px and 1440 px
