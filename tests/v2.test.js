@@ -491,3 +491,11 @@ test('merged admin: quick facility rates, POS member points + cash change, void 
   assert.equal(row.balance, 50);
   assert.equal((await viewer.get('/api/admin/reports/loyalty?format=json')).status === 200 ? 'leak' : 'ok', 'ok');
 });
+
+test('page backgrounds: blurred venue photo per slot, only for known slots', async () => {
+  const r = await fetch(base + '/bg/hero-1.webp');
+  assert.equal(r.status, 200); assert.equal(r.headers.get('content-type'), 'image/webp');
+  assert.ok((await r.arrayBuffer()).byteLength > 1000);
+  assert.equal((await fetch(base + '/bg/not-a-slot.webp')).status, 404);
+  assert.equal((await fetch(base + '/bg/..%2F..%2Fserver.webp')).status, 404);
+});

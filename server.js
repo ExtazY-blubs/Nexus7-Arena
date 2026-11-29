@@ -98,6 +98,8 @@ function createApp() {
   // Old v1 links.
   app.get('/sport/:code', (req, res) => res.redirect(301, '/facility.html?code=' + encodeURIComponent(req.params.code)));
   app.get('/pricing.html', (req, res) => res.redirect(301, '/facilities.html'));
+  // Blurred page backgrounds made from the current venue photos.
+  require('./src/pageBackground').route(app);
   // PWA: the service worker must always be fresh, and is limited to this site.
   app.get('/sw.js', (req, res) => { res.setHeader('Cache-Control', 'no-cache'); res.setHeader('Service-Worker-Allowed', '/'); res.sendFile(path.join(pub, 'sw.js')); });
   // Brand: manifest and theme colours are generated from Admin > Settings > Brand (files in /public/brand).

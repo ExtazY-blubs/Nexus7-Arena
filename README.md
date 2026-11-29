@@ -342,3 +342,6 @@ and the "pitch" mark (a halfway line and centre spot) on section labels.
 - **Add menu item:** name (English/Bangla), category, prices, stock and description. After saving, you're asked for a photo (you can skip it).
 - **Edit description** under any item changes the English and Bangla text shown on the website Shop page.
 - The image button replaces the photo, the eye button hides or shows the item, and **Edit** changes everything else.
+
+**Page backgrounds (v3.4).** Each page shows a softly blurred venue photo behind the content (turf, café, tournaments…).
+They're made automatically from the photos in Admin → Media, so when you upload real venue photos, the backgrounds change too.

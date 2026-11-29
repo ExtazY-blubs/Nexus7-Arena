@@ -191,3 +191,11 @@ Legend: [x] done · [~] in progress · [ ] next
 - [x] Installed app uses the same design as the website (only safe-area spacing differs); install screenshots regenerated
 - [x] Menu photos replaced with a dark, classic set (16 items, one shared colour grade, Unsplash licence, credited)
 - [x] Admin "Menu & products": Add menu item (asks for a photo right after), description shown per item with quick "Edit description" (EN + BN)
+
+## v3.4 — photo backgrounds, wider desktop
+- [x] Every public page sits on a ~50 % blurred venue photo (sports-brand look) under a theme tint; made on the server from the
+      current photo in that slot (/bg/<slot>.webp, cached), so Admin → Media changes carry through. Page → photo: turf, booking, café,
+      tournaments, community, location
+- [x] Desktop: content up to 1360 / 1520 / 1680 px wide (1280 / 1600 / 1920 screens) and slightly larger type on big screens;
+      facilities always 3 + 3
+- [x] Tabs, switches and the test-mode bar get solid backing over photos; all text still WCAG AA in both themes
