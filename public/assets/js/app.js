@@ -430,15 +430,60 @@
   function setLang(l) { LS.set('nx7_lang', l); location.reload(); }
   function setMotion(reduced) { if (reduced) { root.dataset.motion = 'reduced'; LS.set('nx7_motion', 'reduced'); } else { delete root.dataset.motion; LS.del('nx7_motion'); } }
 
-  // ---------------------------------------------------------------- PWA
+  // ---------------------------------------------------------------- PWA: install sheet, iOS guide, update prompt
   let deferredInstall = null;
-  addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferredInstall = e; $$('[data-install]').forEach((b) => (b.hidden = false)); });
+  const isApp = () => root.classList.contains('app-mode');
+  const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferredInstall = e; $$('[data-install]').forEach((b) => (b.hidden = false)); maybeOfferInstall(); });
+  addEventListener('appinstalled', () => { deferredInstall = null; LS.set('nx7_installed', '1'); $$('[data-install]').forEach((b) => (b.hidden = true)); $('.install-sheet')?.remove(); toast(t('install_done')); });
+  // Offer the app once the visitor has seen a few pages (never on the first page view, never again for 14 days after "Not now").
+  function maybeOfferInstall() {
+    if (isApp() || LS.get('nx7_installed') || location.pathname.startsWith('/admin')) return;
+    const snooze = +(LS.get('nx7_install_snooze') || 0);
+    if (snooze && Date.now() < snooze) return;
+    const views = +(LS.get('nx7_views') || 0);
+    if (views < 2) return;
+    if (!deferredInstall && !(isIOS() && /safari/i.test(navigator.userAgent) && !/crios|fxios|edgios/i.test(navigator.userAgent))) return;
+    setTimeout(() => installSheet(), 1800);
+  }
+  function installSheet() {
+    if ($('.install-sheet') || isApp()) return;
+    const ios = !deferredInstall && isIOS();
+    const el = document.createElement('div');
+    el.className = 'install-sheet';
+    el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', t('install_title'));
+    el.innerHTML = `<div class="is-glow" aria-hidden="true"></div><div class="is-head"><img src="/brand/icon-192.png?v=${(brand && brand.version) || 1}" alt="" width="56" height="56"><div><b>${h(t('install_title'))}</b><span>${h(t('install_pitch'))}</span></div>
+      <button class="icon-btn" type="button" data-x aria-label="${h(t('close'))}">${svg('x')}</button></div>
+      <ul class="is-perks"><li>${svg('bolt')}${h(t('install_perk_fast'))}</li><li>${svg('ticket')}${h(t('install_perk_voucher'))}</li><li>${svg('bell')}${h(t('install_perk_offline'))}</li></ul>
+      ${ios ? `<ol class="is-steps"><li>${h(t('ios_step1'))} <span class="ios-share" aria-hidden="true">${svg('share')}</span></li><li>${h(t('ios_step2'))} <b>${h(t('ios_add_home'))}</b></li><li>${h(t('ios_step3'))}</li></ol>`
+        : `<div class="row"><button class="btn btn-primary btn-lg" type="button" data-go>${svg('install')} ${h(t('install_now'))}</button><button class="btn btn-ghost" type="button" data-later>${h(t('not_now'))}</button></div>`}`;
+    document.body.appendChild(el);
+    requestAnimationFrame(() => el.classList.add('on'));
+    const close = (snoozeDays) => { if (snoozeDays) LS.set('nx7_install_snooze', String(Date.now() + snoozeDays * 864e5)); el.classList.remove('on'); setTimeout(() => el.remove(), 320); };
+    el.addEventListener('click', async (e) => {
+      if (e.target.closest('[data-x], [data-later]')) return close(14);
+      if (e.target.closest('[data-go]') && deferredInstall) { deferredInstall.prompt(); const r = await deferredInstall.userChoice; deferredInstall = null; close(r.outcome === 'accepted' ? 0 : 14); }
+    });
+  }
   async function install() {
     if (deferredInstall) { deferredInstall.prompt(); await deferredInstall.userChoice; deferredInstall = null; $$('[data-install]').forEach((b) => (b.hidden = true)); return; }
-    const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
-    modal({ title: t('install_title'), body: `<div class="install-card"><img src="/brand/icon-192.png" alt=""><p>${h(ios ? t('install_ios') : t('install_other'))}</p></div>` });
+    if (isIOS()) return installSheet();
+    modal({ title: t('install_title'), body: `<div class="install-card"><img src="/brand/icon-192.png" alt=""><p>${h(t('install_other'))}</p></div>` });
   }
-  if ('serviceWorker' in navigator && location.protocol !== 'file:') addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
+  try { LS.set('nx7_views', String(+(LS.get('nx7_views') || 0) + 1)); } catch { /* storage blocked */ }
+  if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+    addEventListener('load', () => navigator.serviceWorker.register('/sw.js').then((reg) => {
+      // A new version was downloaded in the background: offer a one-tap refresh (like an app update).
+      const offer = (w) => { if (!w || !navigator.serviceWorker.controller) return; const tb = document.createElement('div'); tb.className = 'update-bar'; tb.setAttribute('role', 'status');
+        tb.innerHTML = `${svg('refresh')}<span>${h(t('update_ready'))}</span><button class="btn btn-sm btn-primary" type="button">${h(t('update_now'))}</button>`;
+        tb.querySelector('button').addEventListener('click', () => { w.postMessage('skipWaiting'); }); document.body.appendChild(tb); };
+      if (reg.waiting) offer(reg.waiting);
+      reg.addEventListener('updatefound', () => { const w = reg.installing; w && w.addEventListener('statechange', () => { if (w.state === 'installed') offer(w); }); });
+      let reloaded = false;
+      navigator.serviceWorker.addEventListener('controllerchange', () => { if (!reloaded) { reloaded = true; location.reload(); } });
+      maybeOfferInstall(); // iPhone has no install event: the sheet shows the Share → Add to Home Screen steps instead
+    }).catch(() => {}));
+  }
   function offlineWatch() {
     const show = () => { let b = $('.offbar'); if (!navigator.onLine) { if (!b) { b = document.createElement('div'); b.className = 'offbar'; b.setAttribute('role', 'status'); b.textContent = t('offline_bar'); document.body.appendChild(b); } } else if (b) b.remove(); };
     addEventListener('online', show); addEventListener('offline', show); show();

@@ -159,3 +159,12 @@ Legend: [x] done · [~] in progress · [ ] next
 - [x] Booking detail: one-click "Collect full due (cash)"
 - [x] Typography: Outfit + Plus Jakarta Sans (self-hosted), voucher PDF font updated
 - [x] Tests: weekend pricing isolated in test setup; 3 new tests (merge, Google, exports)
+
+## v3.1 — installable mobile app (PWA), gradient glass
+- [x] Full manifest: id, display_override, categories, launch_handler, 4 shortcuts, screenshots (3 narrow @2x + 1 wide)
+- [x] iOS/Android head tags on all pages (standalone, black-translucent status bar, per-theme theme-color)
+- [x] App mode (display-mode standalone / iOS navigator.standalone): safe-area aware gradient-glass app bar + tab bar,
+      no overscroll bounce, website-only parts hidden; page-to-page view transitions (reduced-motion aware)
+- [x] Gradient-glass install sheet (Android one-tap, iPhone Share → Add to Home Screen steps), 14-day snooze, appinstalled toast
+- [x] Service worker waits for "Update" instead of silently swapping; update bar in the app
+- [x] scripts/pwa-screenshots.js; tests/e2e/pwa.js — 19/19 (Chrome reports installable, assets sized correctly, offline, app mode)

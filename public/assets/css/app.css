@@ -779,3 +779,61 @@ h3 { font-family: var(--font-display); font-weight: 700; letter-spacing: -.01em;
 body:not(.admin):has(#main > .hero:first-child, #main > .page-hero.has-photo:first-child) .site-head { -webkit-backdrop-filter: blur(12px) saturate(150%); backdrop-filter: blur(12px) saturate(150%); }
 /* "Sample" tag on dark glass: solid dark-amber backing so it stays readable on any card (was 4.3:1). */
 :root:not([data-theme="light"]) .sample-tag { background: #3A2E0C; color: #FFD166; }
+
+/* =====================================================================================================================
+   INSTALLABLE APP (PWA) — gradient glass (v3.1)
+   ===================================================================================================================== */
+:root { --grad-glass: linear-gradient(135deg, rgba(var(--brand-accent-rgb) / .20) 0%, rgba(var(--brand-primary-rgb) / .72) 38%, rgba(16, 23, 19, .78) 70%, rgba(64, 160, 190, .16) 100%);
+  --grad-glass-edge: linear-gradient(135deg, rgba(var(--brand-accent-rgb) / .75), rgba(255, 255, 255, .10) 40%, rgba(120, 210, 235, .45)); }
+[data-theme="light"] { --grad-glass: linear-gradient(135deg, rgba(var(--brand-accent-rgb) / .40) 0%, rgba(255, 255, 255, .86) 40%, rgba(244, 246, 242, .9) 70%, rgba(120, 200, 230, .22) 100%); }
+
+/* Smooth page-to-page transitions (Chrome / Edge / Android): the app feels like one screen, not page loads. */
+@view-transition { navigation: auto; }
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: 220ms; animation-timing-function: var(--ease-out); }
+@media (prefers-reduced-motion: reduce) { ::view-transition-old(root), ::view-transition-new(root) { animation: none; } }
+[data-motion="reduced"]::view-transition-old(root), [data-motion="reduced"]::view-transition-new(root) { animation: none; }
+.site-head { view-transition-name: app-header; }
+.bnav { view-transition-name: app-tabbar; }
+
+/* App mode (opened from the home-screen icon): full-bleed under the status bar, gradient-glass app bar and tab bar,
+   no website-only parts, no rubber-band bounce, no text-selection on chrome. */
+.app-mode body { overscroll-behavior-y: none; -webkit-tap-highlight-color: transparent; }
+.app-mode .site-head, .app-mode .bnav, .app-mode .btn, .app-mode .chip { -webkit-user-select: none; user-select: none; }
+.app-mode body:not(.admin) .site-head { top: calc(env(safe-area-inset-top) + 6px); margin-top: calc(env(safe-area-inset-top) + 6px);
+  background: var(--grad-glass); box-shadow: var(--lg-edge), 0 14px 34px rgba(0, 0, 0, .35); }
+.app-mode body:not(.admin) .site-head::before { content: ''; position: absolute; inset: 0; border-radius: inherit; padding: 1px; background: var(--grad-glass-edge); pointer-events: none;
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; }
+.app-mode body::after { content: ''; position: fixed; left: 0; right: 0; top: 0; height: env(safe-area-inset-top); background: var(--bg); z-index: 49; pointer-events: none; }
+.app-mode .bnav { background: var(--grad-glass); bottom: max(10px, calc(env(safe-area-inset-bottom) + 4px)); }
+.app-mode .bnav::before { content: ''; position: absolute; inset: 0; border-radius: inherit; padding: 1px; background: var(--grad-glass-edge); pointer-events: none;
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; }
+.app-mode [data-install], .app-mode .install-sheet { display: none !important; }
+.app-mode .testbar { font-size: var(--fs-xs); padding: calc(env(safe-area-inset-top) + 4px) 0 4px; }
+.app-mode .site-foot .cols > :not(:first-child) { display: none; }  /* the tab bar and drawer already hold the links */
+@media (max-width: 899px) { .app-mode main { padding-bottom: calc(var(--bottomnav-h) + env(safe-area-inset-bottom) + 16px); } }
+
+/* Install sheet — gradient glass bottom sheet (Android one-tap install, iPhone step-by-step). */
+.install-sheet { position: fixed; z-index: 120; left: 50%; bottom: max(12px, env(safe-area-inset-bottom)); width: min(440px, calc(100% - 20px)); padding: 18px; border-radius: 28px;
+  transform: translate(-50%, 130%); opacity: 0; transition: transform var(--t-slow) var(--ease-out), opacity var(--t-med) var(--ease); overflow: hidden; isolation: isolate;
+  background: var(--grad-glass); color: var(--ink); box-shadow: var(--lg-edge), 0 24px 60px rgba(0, 0, 0, .45);
+  -webkit-backdrop-filter: blur(26px) saturate(180%); backdrop-filter: blur(26px) saturate(180%); }
+.install-sheet.on { transform: translate(-50%, 0); opacity: 1; }
+.install-sheet::before { content: ''; position: absolute; inset: 0; border-radius: inherit; padding: 1px; background: var(--grad-glass-edge); pointer-events: none; z-index: 1;
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; }
+.install-sheet .is-glow { position: absolute; z-index: -1; width: 220px; height: 220px; right: -60px; top: -90px; border-radius: 50%; background: radial-gradient(circle, rgba(var(--brand-accent-rgb) / .45), transparent 70%); }
+.install-sheet .is-head { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; gap: 12px; align-items: center; }
+.install-sheet .is-head img { border-radius: 16px; box-shadow: 0 8px 22px rgba(0, 0, 0, .35); }
+.install-sheet .is-head b { display: block; font: 800 var(--fs-lg)/1.2 var(--font-display); }
+.install-sheet .is-head span { font-size: var(--fs-sm); color: var(--ink-2); }
+.install-sheet .is-perks { list-style: none; margin: 14px 0; padding: 0; display: grid; gap: 8px; font-size: var(--fs-sm); font-weight: 700; }
+.install-sheet .is-perks li { display: flex; align-items: center; gap: 10px; }
+.install-sheet .is-perks svg { width: 18px; height: 18px; color: var(--accent-text); flex: none; }
+.install-sheet .is-steps { margin: 0; padding-left: 20px; display: grid; gap: 8px; font-size: var(--fs-sm); }
+.install-sheet .ios-share { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 8px; background: var(--surface-2); vertical-align: middle; }
+.install-sheet .ios-share svg { width: 16px; height: 16px; color: #0A84FF; }
+.install-sheet .btn-primary { flex: 1; }
+.update-bar { position: fixed; z-index: 130; left: 50%; top: calc(env(safe-area-inset-top) + 12px); transform: translateX(-50%); display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 14px; border-radius: var(--r-pill);
+  background: var(--grad-glass); box-shadow: var(--lg-edge), var(--shadow-2); font-weight: 800; font-size: var(--fs-sm); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); }
+.update-bar svg { width: 18px; height: 18px; color: var(--accent-text); }
+.lite .install-sheet, .lite .update-bar { background: var(--surface-solid); -webkit-backdrop-filter: none; backdrop-filter: none; }
+@media (max-width: 899px) { .install-sheet { bottom: calc(var(--bottomnav-h) + max(18px, env(safe-area-inset-bottom) + 10px)); } }

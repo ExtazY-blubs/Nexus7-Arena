@@ -1,6 +1,6 @@
 {
   "name": "nexus7",
-  "version": "3.0.1",
+  "version": "3.1.0",
   "description": "Nexus7 Arena turf & facility booking platform",
   "main": "server.js",
   "scripts": {
@@ -18,10 +18,12 @@
     "autostart:off": "node scripts/autostart.js off",
     "autostart:status": "node scripts/autostart.js status",
     "test:flow": "node tests/e2e/flow.js",
-    "test:all": "npm test && npm run test:flow && npm run test:ui && npm run test:perf && npm run test:contrast && npm run test:a11y",
+    "test:all": "npm test && npm run test:flow && npm run test:ui && npm run test:perf && npm run test:contrast && npm run test:a11y && npm run test:pwa",
     "test:perf": "node tests/e2e/perf.js",
     "test:contrast": "node tests/e2e/contrast.js",
-    "test:a11y": "node tests/e2e/a11y.js"
+    "test:a11y": "node tests/e2e/a11y.js",
+    "test:pwa": "node tests/e2e/pwa.js",
+    "pwa:screenshots": "node scripts/pwa-screenshots.js"
   },
   "license": "UNLICENSED",
   "dependencies": {

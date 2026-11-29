@@ -3,16 +3,19 @@
    - Static assets (CSS, JS, fonts, icons): cache, refreshed in the background.
    - Pages: network first; if offline, the cached copy of public pages or /offline.html. */
 'use strict';
-const VERSION = 'nx7-shell-v11';
+const VERSION = 'nx7-shell-v12';
 const SHELL = [
   '/offline.html', '/assets/css/tokens.css', '/assets/css/app.css', '/assets/js/boot.js', '/assets/js/i18n.js', '/assets/js/app.js', '/assets/js/offline.js',
-  '/brand/logo-mark.svg', '/brand/icon-192.png', '/brand/favicon.svg',
+  '/brand/logo-mark.svg', '/brand/icon-192.png', '/brand/favicon.svg', '/brand/logo-lockup-dark.svg', '/brand/logo-lockup-light.svg',
 ];
 const PUBLIC_PAGES = ['/', '/index.html', '/facilities.html', '/facility.html', '/availability.html', '/book.html', '/shop.html', '/tournaments.html', '/tournament.html', '/community.html', '/about.html', '/track.html', '/login.html'];
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
+  // First install activates at once; later versions wait until the page says "update now" (no surprise reloads).
+  e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL)).then(() => (self.registration.active ? null : self.skipWaiting())));
 });
+
+self.addEventListener('message', (e) => { if (e.data === 'skipWaiting') self.skipWaiting(); });
 
 self.addEventListener('activate', (e) => {
   e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== VERSION).map((k) => caches.delete(k)))).then(() => self.clients.claim()));

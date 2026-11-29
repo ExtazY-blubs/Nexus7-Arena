@@ -1,4 +1,4 @@
-# Nexus7 Arena — v3.0 (merged with the AI Studio site)
+# Nexus7 Arena — v3.1 (installable app, merged with the AI Studio site)
 
 Bilingual (English / বাংলা), installable web app (PWA) for one sports venue in Bangladesh: online booking for Football, Cricket,
 Mini Bar Football, Badminton, 8-Ball Pool and Swimming, plus a complete admin panel (bookings, payments, recurring bookings,
@@ -296,3 +296,19 @@ Keep it **private**: the code is safe to share, but your venue settings live onl
 3. Copy the Client ID (`….apps.googleusercontent.com`) into Admin → P → General settings → **Sign-in**. Save.
 The **Continue with Google** button then appears on Log in and Register. First-time Google users add their mobile number once
 (bookings, payments and OTP use it). The server checks every Google token with Google before signing anyone in.
+
+## 18. Install it as a mobile app (PWA)
+
+Nexus7 is an installable app — no app store needed. It opens full screen from the home-screen icon with a gradient-glass
+app bar and tab bar, keeps working on a weak signal (public pages open offline; personal pages are never stored), and updates
+itself: when a new version is ready a small **Update** bar appears.
+
+- **Android (Chrome):** after a couple of pages an **Install the app** sheet slides up → *Install app*. (Or menu ⋮ → *Install app*,
+  or the install icon in the header.) Long-press the icon for shortcuts: Book now · Live availability · My bookings · Track.
+- **iPhone / iPad (Safari):** the sheet shows the steps: Share → **Add to Home Screen** → Add.
+- **Desktop (Chrome / Edge):** the install icon in the address bar.
+
+Installing needs **HTTPS** (your Cloudflare Tunnel / domain address) or `localhost` on the PC itself — phones on plain
+`http://192.168…` Wi-Fi addresses can use the site but browsers will not offer to install it. "Not now" hides the sheet for 14 days.
+The install-screen screenshots are in `public/brand/screenshots/`; regenerate them after design changes with `npm run pwa:screenshots`.
+`npm run test:pwa` checks installability the way Chrome does (manifest, icons, screenshots, service worker, offline, app mode).

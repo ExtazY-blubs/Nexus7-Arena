@@ -10,6 +10,7 @@ Legend: **Working** = built, wired to the server and checked by the automated cr
 |---|---|---|
 | Look & feel (v2.1) — Liquid-glass material on every surface, floating glass header and tab bar, pointer light, ambient colour; solid fallback on low-end devices / reduced transparency | Working |
 | Nightly self-check at 02:05 (integrity, verified backup, tidy-up, logo/photo/page files) with results in Admin → Backup & recovery | Working |
+| Installable mobile app (PWA): gradient-glass app bar & tab bar, install sheet (Android/iPhone), shortcuts, offline, update prompt | Working (install needs HTTPS or localhost) |
 | Auto-start after PC restart + auto-restart if it stops (`npm run autostart:on`, or double-click `autostart-on-windows.bat`) | Working (Windows Startup / macOS LaunchAgent / Linux systemd) |
 | Your logo (4 styles, switch in Admin → Brand) on every page, voucher, email, app icon and share image | Working |
 | On-site **Edit photos** (staff with media rights): change any photo where it appears, auto-cropped, live at once | Working |

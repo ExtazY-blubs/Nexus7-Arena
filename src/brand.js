@@ -201,20 +201,28 @@ function themeCss() {
 function manifest() {
   const s = settings.getAll();
   const v = s.brand_version || 1;
+  const icon = (n, size, purpose = 'any') => ({ src: `/brand/${n}?v=${v}`, sizes: `${size}x${size}`, type: 'image/png', purpose });
+  const shots = path.join(DIR, 'screenshots');
+  const screenshots = [];
+  for (const [f, w, h, form, label] of [['home-narrow.webp', 780, 1688, 'narrow', 'Home — six sports, live booking'], ['book-narrow.webp', 780, 1688, 'narrow', 'Book a slot in seconds'],
+    ['availability-narrow.webp', 780, 1688, 'narrow', 'Live availability'], ['home-wide.webp', 1440, 900, 'wide', 'Nexus7 Arena on a big screen']]) {
+    if (fs.existsSync(path.join(shots, f))) screenshots.push({ src: `/brand/screenshots/${f}?v=${v}`, sizes: `${w}x${h}`, type: 'image/webp', form_factor: form, label });
+  }
   return {
+    id: '/',
     name: `${s.business_name || 'Nexus7'} – ${s.tagline_en || 'Book. Play.'}`.slice(0, 60),
     short_name: s.business_name || 'Nexus7',
-    description: 'Book football, cricket, mini bar, badminton, 8-ball pool and swimming sessions.',
-    start_url: '/?source=pwa', scope: '/', display: 'standalone', orientation: 'portrait',
-    background_color: s.brand_dark, theme_color: s.brand_primary, lang: 'en',
-    icons: [
-      { src: `/brand/icon-192.png?v=${v}`, sizes: '192x192', type: 'image/png', purpose: 'any' },
-      { src: `/brand/icon-512.png?v=${v}`, sizes: '512x512', type: 'image/png', purpose: 'any' },
-      { src: `/brand/maskable-512.png?v=${v}`, sizes: '512x512', type: 'image/png', purpose: 'maskable' },
-    ],
+    description: 'Book football, box cricket, mini bar, badminton, 8-ball pool and swimming. Live availability, instant QR vouchers, tournaments and loyalty points.',
+    start_url: '/?source=pwa', scope: '/', display: 'standalone', display_override: ['standalone', 'minimal-ui'], orientation: 'portrait',
+    background_color: s.brand_dark, theme_color: s.brand_dark, lang: 'en', dir: 'ltr', categories: ['sports', 'lifestyle', 'entertainment'],
+    launch_handler: { client_mode: ['navigate-existing', 'auto'] }, prefer_related_applications: false,
+    icons: [icon('icon-192.png', 192), icon('icon-512.png', 512), icon('maskable-512.png', 512, 'maskable')],
+    screenshots,
     shortcuts: [
-      { name: 'Book now', url: '/book.html', icons: [{ src: `/brand/icon-192.png?v=${v}`, sizes: '192x192' }] },
-      { name: 'My bookings', url: '/account/#/bookings', icons: [{ src: `/brand/icon-192.png?v=${v}`, sizes: '192x192' }] },
+      { name: 'Book now', short_name: 'Book', description: 'Pick a facility and a free slot', url: '/book.html?source=shortcut', icons: [icon('icon-192.png', 192)] },
+      { name: 'Live availability', short_name: 'Slots', url: '/availability.html?source=shortcut', icons: [icon('icon-192.png', 192)] },
+      { name: 'My bookings', short_name: 'Bookings', url: '/account/#/bookings', icons: [icon('icon-192.png', 192)] },
+      { name: 'Track a booking', short_name: 'Track', url: '/track.html?source=shortcut', icons: [icon('icon-192.png', 192)] },
     ],
   };
 }
