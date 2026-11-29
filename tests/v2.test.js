@@ -541,3 +541,16 @@ test('floodlight colours: old default brand colours move to the new palette, own
   assert.equal(v('brand_primary'), '#123456'); // owner's own colour untouched
   assert.equal(v('brand_version'), 4);
 });
+
+test('staff login link: /staff-login opens the admin login; /admin itself stays hidden; owner can switch the link off', async () => {
+  const r = await fetch(base + '/staff-login', { redirect: 'manual' });
+  assert.equal(r.status, 302); assert.equal(r.headers.get('location'), '/admin/');
+  const cookie = (r.headers.get('set-cookie') || '').split(';')[0];
+  assert.ok(cookie.startsWith('nx7_gate='));
+  assert.equal((await fetch(base + '/admin/', { headers: { cookie } })).status, 200);
+  assert.equal((await fetch(base + '/admin/', { redirect: 'manual' })).status, 404);
+  const settings = require('../src/settings');
+  settings.set('show_staff_login', false);
+  try { assert.equal((await fetch(base + '/staff-login', { redirect: 'manual' })).status, 404); }
+  finally { settings.set('show_staff_login', true); }
+});

@@ -351,3 +351,7 @@ They're made automatically from the photos in Admin → Media, so when you uploa
 Warm black and cream with a floodlight-orange accent, a golden spotlight on the home hero, condensed uppercase headlines and small
 monospace labels. Colours are still yours to change in Admin → Brand (primary, accent, dark, light). The whole site, the installed
 app and the blurred page backgrounds follow them.
+
+**Staff login link (v4.4).** Every public page has a small "Staff login" link at the bottom. It opens the admin login
+(username + password, and 2-step code if switched on). Turn the link off in Admin → Settings if you want the admin hidden again;
+the secret admin address keeps working either way.

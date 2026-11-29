@@ -228,3 +228,5 @@ Legend: [x] done · [~] in progress · [ ] next
 - [x] v4.3: owner's Gemini-made banners (10: 5 home slides + booking, tournaments, community, location, shop) installed as v5 defaults
       (WebP 480/960/1376, owner uploads untouched); no picture tags on the site (photos_are_stock off by default, migration 011;
       Admin → Settings can switch "Stock photo" / "AI image" tags back on); old v4 banner files removed
+- [x] v4.4: small "Staff login" link at the bottom of every public page → /staff-login → admin login (staff still sign in with
+      password/2FA; /admin alone still 404s); Admin → Settings switch "Show Staff login link" (on)

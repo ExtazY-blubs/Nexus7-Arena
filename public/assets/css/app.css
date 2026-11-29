@@ -1218,3 +1218,10 @@ body:not(.admin) .site-head .btn-book { height: 50px; padding: 0 24px; font-size
   body:not(.admin) .site-head .lang-btn { padding: 0 6px; }
   body:not(.admin) .site-head .brand img[data-lockup] { height: 28px; }
 }
+
+/* Small staff login link at the very bottom (v4.4). */
+.foot-base { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+.staff-link { display: inline-flex; align-items: center; gap: 6px; font: 500 .72rem/1 var(--font-mono); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); text-decoration: none; padding: 8px 0; }
+.staff-link svg { width: 13px; height: 13px; }
+.staff-link:hover { color: var(--accent-text); }
+:lang(bn) .staff-link { font-family: var(--font-body); text-transform: none; letter-spacing: 0; font-size: .82rem; }

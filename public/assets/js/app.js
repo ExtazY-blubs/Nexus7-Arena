@@ -606,7 +606,7 @@
         <label class="switch"><input type="checkbox" id="footMotion" ${root.dataset.motion === 'reduced' ? 'checked' : ''}><span class="track"></span>${h(t('reduce_motion'))}</label>
         <button class="btn btn-glass btn-sm" type="button" data-install hidden>${svg('install')} ${h(t('install_title'))}</button>
         <button class="linkbtn" type="button" id="replayIntro">${h(t('replay_intro'))}</button></div>
-    </div><div class="foot-base"><span>© ${digits(new Date().getFullYear())} ${h(s.business_name || 'Nexus7')} · ${h(t('rights'))}</span></div></div>`;
+    </div><div class="foot-base"><span>© ${digits(new Date().getFullYear())} ${h(s.business_name || 'Nexus7')} · ${h(t('rights'))}</span>${s.show_staff_login !== false ? `<a class="staff-link" href="/staff-login" rel="nofollow">${svg('lock')} ${h(t('staff_login'))}</a>` : ''}</div></div>`;
     document.body.appendChild(f);
     $('#footMotion', f).addEventListener('change', (e) => { setMotion(e.target.checked); const d = $('#motionSw'); if (d) d.checked = e.target.checked; });
     $('#replayIntro', f).addEventListener('click', () => { LS.del('nx7_onboarded'); location.href = '/?intro=1'; });

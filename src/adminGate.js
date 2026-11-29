@@ -68,6 +68,14 @@ function middleware(pub) {
       const rest = url.slice(p.length).replace(/^\/+/, '');
       return res.redirect(302, '/admin/' + (rest && /^[a-z0-9._-]+\.html$/i.test(rest) ? rest : ''));
     }
+    // Public "Staff login" link (footer): same as the secret entrance, unless the owner switched the link off.
+    if (url === '/staff-login') {
+      if (require('./settings').get('show_staff_login') === false) return next();
+      setGate(res);
+      res.setHeader('Cache-Control', 'no-store');
+      res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+      return res.redirect(302, '/admin/');
+    }
     const isAdminPage = url === '/admin' || url.startsWith('/admin/');
     const isAdminApi = url.startsWith('/api/admin/') || url === '/api/admin';
     if (!isAdminPage && !isAdminApi) return next();

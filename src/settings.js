@@ -51,6 +51,7 @@ const DEFAULTS = {
   sms_webhook_token_hash: '',
   // ---- reviews & community
   reviews_min_count: 5,
+  show_staff_login: true,         // small "Staff login" link at the bottom of every public page (/staff-login → admin login)
   photos_are_stock: false,        // true = show a small "Stock photo" / "AI image" tag on default pictures (owner's choice: off)
   player_ratings_enabled: false,   // Blueprint §15: disabled in the first version
   community_requires_approval: false,
@@ -104,7 +105,7 @@ const PUBLIC_KEYS = [
   'go_live', 'allow_pay_at_venue', 'advance_type', 'advance_value', 'pending_hold_minutes', 'booking_window_days',
   'guest_booking_enabled', 'recurring_enabled', 'recurring_min_advance_slots', 'refund_window_hours',
   'cancellation_policy_en', 'cancellation_policy_bn', 'floodlights_included', 'taxes_note_en', 'taxes_note_bn', 'swimming_mode',
-  'business_city_en', 'business_city_bn', 'venue_lat', 'venue_lng', 'photos_are_stock',
+  'business_city_en', 'business_city_bn', 'venue_lat', 'venue_lng', 'photos_are_stock', 'show_staff_login',
   'player_ratings_enabled', 'loyalty_enabled', 'loyalty_tier_silver_min', 'loyalty_tier_gold_min', 'loyalty_point_value', 'loyalty_min_redeem', 'loyalty_max_redeem_percent', 'loyalty_points_per_100',
   'shop_public', 'online_ordering_enabled', 'otp_test_mode', 'human_check', 'turnstile_site_key',
 ];
