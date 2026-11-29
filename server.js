@@ -153,14 +153,19 @@ if (require.main === module) {
   const app = createApp();
   startMaintenanceTimers();
   app.listen(config.port, config.host, () => {
-    const os = require('os');
     console.log(`${require('./src/settings').get('business_name') || 'Nexus7'} running.`);
     console.log(`  On this PC:        http://localhost:${config.port}`);
     if (config.host === '0.0.0.0') {
-      for (const list of Object.values(os.networkInterfaces())) for (const a of list || []) {
-        if (a.family === 'IPv4' && !a.internal) console.log(`  Phone on same Wi-Fi: http://${a.address}:${config.port}`);
-      }
-    } else console.log(`  Only reachable from this PC (HOST=${config.host}).`);
+      const lan = require('./src/lan');
+      const list = lan.addresses();
+      const best = list.find((a) => !a.virtual);
+      if (best) {
+        console.log(`  Phone on same Wi-Fi: http://${best.ip}:${config.port}   <- type this on the phone (or scan the QR code below)`);
+        for (const a of list.filter((x) => x !== best)) console.log(`  (other adapter "${a.name}"${a.virtual ? ', virtual — will not work from a phone' : ''}: http://${a.ip}:${config.port})`);
+        lan.qr(`http://${best.ip}:${config.port}`).then((q) => { if (q) console.log(q); });
+        if (process.platform === 'win32') console.log('  Phone cannot connect? Double-click "allow-phone-windows.bat" once (Windows firewall).');
+      } else console.log('  No Wi-Fi/network address found — connect this PC to the same Wi-Fi as the phone.');
+    } else console.log(`  Only reachable from this PC (HOST=${config.host}). Set HOST=0.0.0.0 in .env to allow phones on the Wi-Fi.`);
     // The admin address is secret: printed here (on the PC running the server) and shown in Admin > Security only.
     console.log(`  Admin (keep secret): http://localhost:${config.port}${require('./src/adminGate').adminPath()}/`);
     const tok = require('./src/sms/token').status();

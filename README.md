@@ -123,6 +123,17 @@ Uploaded photos and logos (`public/images/uploads`, `public/brand`) are kept.
 
 Plain `http` on Wi-Fi is fine for testing on your own private network only.
 
+**Phone can't open it? Check in this order:**
+1. **Firewall (most common, Windows):** double-click **`allow-phone-windows.bat`** once and click *Yes*. It allows only devices on your
+   own network to reach the app's port.
+2. **Right address:** use the first "Phone on same Wi-Fi" line in the server window (or scan its QR code). Addresses marked
+   *virtual* (WSL, Hyper-V, VirtualBox, VPN…) never work from a phone. Type `http://` — not `https://`.
+3. **Same network:** the phone must be on the same Wi-Fi as the PC — not mobile data, not a *guest* Wi-Fi, and turn off any VPN on the
+   phone. Some routers block devices from seeing each other ("AP/client isolation") — switch it off in the router or use the main Wi-Fi.
+4. **Quick test:** on the PC, open the same `http://192.168.x.x:3000` address. If it works on the PC but not the phone, it is the firewall
+   or the router (steps 1 and 3). If it fails on the PC too, the server window is closed or `HOST` in `.env` is not `0.0.0.0`.
+5. **Still stuck:** use the Cloudflare quick tunnel below — it works on any network, even mobile data.
+
 ## 6. Put it online with Cloudflare Tunnel (no router changes)
 
 1. Install `cloudflared`: https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/
