@@ -7,6 +7,7 @@
   const main = $('#main');
   main.innerHTML = `<section class="hero" id="hero" aria-roledescription="carousel" aria-label="${h(t('hero_label'))}"><div class="slides" id="slides"></div>
       <div class="spot" aria-hidden="true"></div>
+      <div class="hero-float" aria-hidden="true"><span class="live-dot"></span><b>${h(t('live_booking'))}</b><small>${h(t('hours_short'))}</small></div>
       <div class="wrap hero-body"><p class="eyebrow"><span class="live-dot" aria-hidden="true"></span> <span id="heroEyebrow"></span></p>
       <h1 id="heroTitle"></h1><p class="lead" id="heroSub"></p>
       <div class="hero-ctas"><a class="btn btn-primary btn-lg" href="/book.html">${svg('plus')} ${h(t('book_now'))}</a><a class="btn btn-glass btn-lg" href="/availability.html">${svg('cal')} ${h(t('see_availability'))}</a></div>
@@ -14,6 +15,7 @@
       <a class="scroll-cue" href="#quick">${h(t('scroll_explore'))}</a>
       <div class="hero-ctrl"><button class="icon-btn" type="button" id="heroPause" aria-label="${h(t('pause_slides'))}">${svg('clock')}</button><div class="hero-dots" id="heroDots" role="tablist" aria-label="${h(t('slides'))}"></div></div></div></section>
     <section class="band tight" id="quick"><div class="wrap"><div class="sec-head"><div><p class="eyebrow">${h(t('popular_sports'))}</p><h2>${h(t('book_by_sport'))}</h2></div></div><div class="sport-strip" id="sportStrip"></div></div></section>
+    <div class="marquee" aria-hidden="true"><div class="mq-track" id="mq"></div></div>
     <section class="band tight"><div class="wrap"><div class="card" id="overview"></div></div></section>
     <section class="band" id="sports"><div class="wrap"><div class="sec-head sec-head-lg"><div><p class="eyebrow">${h(t('available_sports'))}</p><h2>${h(t('home_sports_title'))}</h2></div><div class="sec-side"><p class="sec-lead">${h(t('fac_home_lead'))}</p><a class="btn btn-glass" href="/facilities.html">${h(t('all_facilities'))} ${svg('arrow')}</a></div></div><div class="fac-grid" id="facCards">${NX7.skeleton(6)}</div></div></section>
     <section class="cine-expand" id="arena" aria-label="${h(t('ce_label'))}"><div class="ce-sticky"><div class="ce-frame">${picture('section-community', { sizes: '100vw', fallback: 'football' })}</div>
@@ -86,6 +88,9 @@
   // Popular sports strip (tall photo tiles straight into booking).
   $('#sportStrip').innerHTML = acts.map((a) => `<a class="sport-tile" href="${a.active ? `/book.html?activity=${a.code}` : `/facility.html?code=${a.code}`}">${picture('activity-' + a.code, { fallback: a.code, sizes: '(max-width: 700px) 45vw, 16vw' })}
     <span class="st-name">${h(pick(a, 'name'))}</span><span class="st-from">${a.rates && a.rates.price_set ? `${h(t('from'))} ${h(money(a.rates.from))}` : h(t('price_not_set'))}</span></a>`).join('');
+  // Colourful sports band (slow marquee; speeds up and leans with scroll when motion is on).
+  const mqItems = acts.map((a, i) => `<span class="mq-item c${i % 6}">${h(pick(a, 'name'))}</span><span class="mq-dot">✦</span>`).join('');
+  $('#mq').innerHTML = `<div class="mq-run">${mqItems}</div><div class="mq-run">${mqItems}</div>`;
   const sizes = NX7.facSizes(acts.length);
   $('#facCards').innerHTML = acts.map((a, i) => NX7.facCard(a, { settings: s, size: sizes[i] })).join('');
   reveal();

@@ -136,6 +136,7 @@ try { ({ chromium } = require('playwright')); } catch { console.error('Playwrigh
       // Drawer / menu button toggles at mobile width.
       if (width < 900) {
         await page.goto(base + '/');
+        await page.waitForSelector('#menuBtn', { timeout: 5000 }).catch(() => {}); // header is built just after load
         const btn = page.locator('[data-drawer-open], #menuBtn, .menu-btn, button[aria-controls="drawer"]').first();
         if (await btn.count()) { await btn.click(); await page.waitForTimeout(300); const vis = await page.locator('#drawer, .drawer').first().isVisible().catch(() => false); if (!vis) problems.push(`[menu] drawer did not open @${width}`); }
         else problems.push(`[menu] no menu button found @${width}`);

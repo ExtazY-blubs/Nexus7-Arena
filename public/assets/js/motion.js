@@ -24,6 +24,36 @@
     locked ? lenis.stop() : lenis.start();
   }).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['class', 'hidden', 'open'] });
 
+  // ---------------------------------------------------------------- split headings into masked words (premium line reveal)
+  function split(el) {
+    if (!el || el.dataset.split) return [];
+    el.dataset.split = '1';
+    const out = [];
+    const walk = (node) => {
+      [...node.childNodes].forEach((n) => {
+        if (n.nodeType === 3) {
+          const parts = n.textContent.split(/(\s+)/);
+          const frag = document.createDocumentFragment();
+          parts.forEach((p) => {
+            if (!p) return;
+            if (/^\s+$/.test(p)) { frag.appendChild(document.createTextNode(' ')); return; }
+            const w = document.createElement('span'); w.className = 'sw';
+            const i = document.createElement('span'); i.className = 'swi'; i.textContent = p;
+            w.appendChild(i); frag.appendChild(w); out.push(i);
+          });
+          n.replaceWith(frag);
+        } else if (n.nodeType === 1 && !n.classList.contains('sw')) walk(n);
+      });
+    };
+    walk(el);
+    return out;
+  }
+  const wordsIn = (el, opts = {}) => {
+    const w = split(el);
+    if (!w.length) return;
+    gsap.from(w, Object.assign({ yPercent: 115, rotate: 3, duration: 1.4, ease: 'power4.out', stagger: 0.045 }, opts));
+  };
+
   // ---------------------------------------------------------------- fullscreen hero: intro + depth
   function hero() {
     const h = document.querySelector('.hero');
@@ -31,13 +61,20 @@
     h.dataset.motion = '1';
     h.classList.add('hero-full');
     const body = h.querySelector('.hero-body');
-    const parts = body ? [...body.children] : [];
-    gsap.from(parts, { y: 48, opacity: 0, duration: 1.6, ease: EASE, stagger: 0.12, delay: 0.15, clearProps: 'transform,opacity' });
+    const h1 = body && body.querySelector('h1');
+    // The slideshow swaps the headline text: split it once it is there, then reveal word by word.
+    const go = () => { if (h1 && h1.textContent.trim()) wordsIn(h1, { delay: 0.2 }); else setTimeout(go, 120); };
+    go();
+    const parts = body ? [...body.children].filter((c) => c !== h1) : [];
+    gsap.from(parts, { y: 40, opacity: 0, duration: 1.6, ease: EASE, stagger: 0.1, delay: 0.55, clearProps: 'transform,opacity' });
+    const fl = h.querySelector('.hero-float');
+    if (fl) gsap.from(fl, { y: 60, opacity: 0, duration: 1.8, ease: EASE, delay: 1.1 });
     // Layers move at different speeds as the hero leaves: photo slow, light faster, text fastest + fades.
     const tl = gsap.timeline({ scrollTrigger: { trigger: h, start: 'top top', end: 'bottom top', scrub: 1.2 } });
     tl.to(h.querySelectorAll('.slides'), { yPercent: 18, scale: 1.06, ease: 'none' }, 0)
       .to(h.querySelectorAll('.spot'), { yPercent: 30, opacity: 0.4, ease: 'none' }, 0)
-      .to(body, { yPercent: -22, opacity: 0, ease: 'none' }, 0);
+      .to(body, { yPercent: -22, opacity: 0, ease: 'none' }, 0)
+      .to(h.querySelectorAll('.hero-float'), { yPercent: -140, ease: 'none' }, 0);
   }
 
   // ---------------------------------------------------------------- page banners: slow parallax
@@ -46,7 +83,10 @@
       bg.dataset.motion = '1';
       gsap.fromTo(bg, { yPercent: -6, scale: 1.08 }, { yPercent: 10, scale: 1.02, ease: 'none', scrollTrigger: { trigger: bg.closest('.page-hero'), start: 'top top', end: 'bottom top', scrub: 1.2 } });
       const head = bg.closest('.page-hero').querySelector('.wrap');
-      if (head) gsap.from(head.children, { y: 36, opacity: 0, duration: 1.4, ease: EASE, stagger: 0.1, clearProps: 'transform,opacity' });
+      if (head) {
+        const t1 = head.querySelector('h1'); if (t1) wordsIn(t1, { delay: 0.1 });
+        gsap.from([...head.children].filter((c) => c.tagName !== 'H1'), { y: 32, opacity: 0, duration: 1.4, ease: EASE, stagger: 0.08, delay: 0.35, clearProps: 'transform,opacity' });
+      }
     });
   }
 
@@ -65,10 +105,21 @@
 
   // ---------------------------------------------------------------- headings & media: slow reveals
   function reveals(scope) {
-    const heads = [...(scope || document).querySelectorAll('.sec-head h2:not([data-motion]), .sec-lead:not([data-motion])')];
-    heads.forEach((el) => {
+    (scope || document).querySelectorAll('.sec-head h2:not([data-motion]), .ce-copy h2:not([data-motion])').forEach((el) => {
       el.dataset.motion = '1';
-      gsap.from(el, { y: 60, opacity: 0, duration: 1.5, ease: EASE, scrollTrigger: { trigger: el, start: 'top 90%', once: true }, clearProps: 'transform,opacity' });
+      const w = split(el);
+      if (w.length) gsap.from(w, { yPercent: 115, rotate: 3, duration: 1.4, ease: 'power4.out', stagger: 0.05, scrollTrigger: { trigger: el, start: 'top 88%', once: true } });
+    });
+    (scope || document).querySelectorAll('.sec-lead:not([data-motion]), .sec-head .eyebrow:not([data-motion])').forEach((el) => {
+      el.dataset.motion = '1';
+      gsap.from(el, { y: 30, opacity: 0, duration: 1.5, ease: EASE, scrollTrigger: { trigger: el, start: 'top 90%', once: true }, clearProps: 'transform,opacity' });
+    });
+    // Photos wipe in from the bottom (clip reveal) as their card arrives.
+    (scope || document).querySelectorAll('.fac-card .media:not([data-wipe]), .prod-card .media:not([data-wipe]), .split .media:not([data-wipe])').forEach((m) => {
+      m.dataset.wipe = '1';
+      if (m.getBoundingClientRect().top < innerHeight * 0.92) return; // already on screen: no wipe
+      const cover = document.createElement('i'); cover.className = 'wipe-cover'; m.appendChild(cover);
+      gsap.to(cover, { scaleY: 0, duration: 1.4, ease: 'power4.inOut', scrollTrigger: { trigger: m, start: 'top 92%', once: true }, onComplete: () => cover.remove() });
     });
     // Images inside cards ease from a slight zoom as they arrive (depth without movement on hover).
     (scope || document).querySelectorAll('.fac-card .media img:not([data-motion]), .sport-tile img:not([data-motion])').forEach((img) => {
@@ -88,7 +139,7 @@
     document.addEventListener('pointerleave', () => ring.classList.remove('on'));
     const label = ring.querySelector('span');
     document.addEventListener('pointerover', (e) => {
-      const view = e.target.closest('.fac-card .media, .sport-tile, .prod-card .media, .ce-frame');
+      const view = e.target.closest('.fac-card .media, .sport-tile, .prod-card .media, .ce-frame, .marquee');
       const link = e.target.closest('a, button, [role="button"], label.switch, .chip');
       ring.classList.toggle('view', !!view);
       ring.classList.toggle('link', !view && !!link);
@@ -105,7 +156,26 @@
     scanMag(); window.NX7Motion.scanMag = scanMag;
   }
 
-  function scan(scope) { hero(); banners(); expanders(); reveals(scope); if (window.NX7Motion.scanMag) window.NX7Motion.scanMag(); ScrollTrigger.refresh(); }
+  // ---------------------------------------------------------------- sports marquee: slow drift, faster + leaning with scroll
+  function marquee() {
+    const mq = document.querySelector('.marquee:not([data-motion])');
+    if (!mq || !mq.querySelector('.mq-run')) return;
+    if (!fine) return; // touch devices: the CSS-only marquee runs on the compositor (smoother on phones)
+    mq.dataset.motion = '1'; mq.classList.add('js');
+    const track = mq.querySelector('.mq-track');
+    let x = 0, speed = 0.35, skew = 0, W = 0;
+    const measure = () => { W = track.querySelector('.mq-run').offsetWidth; };
+    measure(); addEventListener('resize', measure, { passive: true });
+    const w = () => W;
+    lenis.on('scroll', (e) => { speed = 0.35 + Math.min(6, Math.abs(e.velocity) * 0.35); skew = Math.max(-8, Math.min(8, e.velocity * 0.6)); });
+    gsap.ticker.add(() => {
+      x -= speed; const W = w(); if (W && -x >= W) x += W;
+      speed += (0.35 - speed) * 0.04; skew += (0 - skew) * 0.08;
+      track.style.transform = `translate3d(${x}px,0,0) skewX(${skew.toFixed(2)}deg)`;
+    });
+  }
+
+  function scan(scope) { hero(); banners(); expanders(); reveals(scope); marquee(); if (window.NX7Motion.scanMag) window.NX7Motion.scanMag(); ScrollTrigger.refresh(); }
   window.NX7Motion = { lenis, scan };
   cursor();
   scan(document);

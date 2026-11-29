@@ -241,3 +241,7 @@ Legend: [x] done · [~] in progress · [ ] next
       big numbers, floating rail with black active pill, pill tabs, black pill buttons, greyscale charts; dark studio variant;
       admin remembers its own theme (light by default); admin keeps its data-dense text size
 - [x] Contrast test now also covers the admin's dark studio theme
+- [x] v5.1 colourful + richer motion: word-by-word masked headline reveals (hero, page banners, section titles), photo wipes
+      (composited cover, not clip-path), layered floating "Live booking" card in the hero, near-fullscreen page banners,
+      colourful outlined sports marquee (scroll-velocity speed + lean on desktop, CSS on touch); admin studio now colourful
+      (orange hero tile + active pill, multi-colour charts, colour dots on KPI tiles); perf 0–1% dropped frames

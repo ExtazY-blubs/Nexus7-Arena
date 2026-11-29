@@ -1263,3 +1263,44 @@ html.lenis-on, html.lenis-on body { height: auto; }
 /* Slow, premium hover on photos */
 .fac-card .media img, .sport-tile img, .prod-card .media img { transition: transform 1.4s cubic-bezier(.16, 1, .3, 1) !important; }
 @media (hover: hover) { .prod-card:hover .media img { transform: scale(1.04); } }
+
+/* =====================================================================================================================
+   CINEMATIC II (v5.1) — word-mask headline reveals, photo wipes, layered hero card, near-fullscreen page banners,
+   colourful sports marquee. Everything is fully visible and static without the motion layer.
+   ===================================================================================================================== */
+.sw { display: inline-block; overflow: hidden; vertical-align: top; padding-bottom: .06em; margin-bottom: -.06em; }
+.swi { display: inline-block; will-change: transform; }
+/* Near-fullscreen page banners */
+.page-hero.has-photo { min-height: 78svh; display: flex; align-items: flex-end; padding-bottom: clamp(40px, 7vw, 96px) !important; }
+.page-hero.has-photo .bg { will-change: transform; }
+@media (max-width: 700px) { .page-hero.has-photo { min-height: 62svh; } }
+/* Layered hero card (depth) */
+.hero-float { position: absolute; z-index: 3; right: clamp(24px, 6vw, 110px); bottom: clamp(90px, 14vh, 160px); display: grid; gap: 4px; padding: 16px 20px 16px 40px;
+  border-radius: 16px; background: rgba(15, 12, 10, .55); border: 1px solid rgba(243, 237, 228, .14); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); color: #F3EDE4; }
+.hero-float .live-dot { position: absolute; left: 18px; top: 22px; }
+.hero-float b { font: 600 .74rem/1 var(--font-mono); letter-spacing: .14em; text-transform: uppercase; color: var(--accent-hi); }
+.hero-float small { font-size: .92rem; color: rgba(243, 237, 228, .82); }
+@media (max-width: 900px) { .hero-float { display: none; } }
+/* Colourful sports marquee */
+.marquee { position: relative; overflow: hidden; padding: clamp(22px, 3vw, 40px) 0; border-block: 1px solid var(--line); }
+.mq-track { display: flex; width: max-content; will-change: transform; }
+.mq-run { display: flex; align-items: center; gap: clamp(18px, 2.4vw, 40px); padding-right: clamp(18px, 2.4vw, 40px); }
+.marquee:not(.js) .mq-track { animation: mq 60s linear infinite; }
+@keyframes mq { to { transform: translateX(-50%); } }
+@media (prefers-reduced-motion: reduce) { .marquee:not(.js) .mq-track { animation: none; } }
+[data-motion="reduced"] .marquee .mq-track { animation: none; }
+.mq-item { font: 800 clamp(2.4rem, 1.4rem + 4vw, 5.6rem)/1 var(--font-display); text-transform: uppercase; letter-spacing: -.01em; white-space: nowrap;
+  -webkit-text-stroke: 1.5px currentColor; color: transparent; transition: color .6s; }
+.mq-item:hover { color: currentColor; }
+.mq-item.c0 { color: #FF6A2B; } .mq-item.c1 { color: #F6C67A; } .mq-item.c2 { color: #4FD1C5; }
+.mq-item.c3 { color: #7DD3FC; } .mq-item.c4 { color: #C4B5FD; } .mq-item.c5 { color: #F9A8D4; }
+.mq-item { -webkit-text-fill-color: transparent; }
+.mq-item:hover { -webkit-text-fill-color: currentColor; }
+[data-theme="light"] .mq-item.c1 { color: #B7791F; } [data-theme="light"] .mq-item.c2 { color: #0F766E; } [data-theme="light"] .mq-item.c3 { color: #0369A1; }
+[data-theme="light"] .mq-item.c4 { color: #6D28D9; } [data-theme="light"] .mq-item.c5 { color: #BE185D; } [data-theme="light"] .mq-item.c0 { color: #C2410C; }
+.mq-dot { color: var(--muted); font-size: 1.4rem; }
+:lang(bn) .mq-item { font-family: 'Hind Siliguri', var(--font-body); text-transform: none; }
+
+/* Photo wipe cover (composited: transform only). */
+.wipe-cover { position: absolute; inset: 0; z-index: 4; background: var(--bg); transform-origin: top center; pointer-events: none; will-change: transform; }
+.card .wipe-cover { background: var(--surface-solid); }

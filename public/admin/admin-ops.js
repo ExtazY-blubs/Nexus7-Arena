@@ -36,7 +36,7 @@
     const y = (v) => P.t + (H - P.t - P.b) * (1 - v / top);
     return `<svg class="chart-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Revenue by facility">
       ${[0, 1, 2, 3, 4].map((i) => `<line class="gl" x1="${P.l}" x2="${W - P.r}" y1="${y(step * i)}" y2="${y(step * i)}"/><text x="${P.l - 6}" y="${y(step * i) + 4}" text-anchor="end">৳${step * i >= 1000 ? Math.round(step * i / 1000) + 'k' : step * i}</text>`).join('')}
-      ${rows.map((r, i) => `<rect x="${P.l + i * bw + bw * 0.18}" y="${y(r.v)}" width="${bw * 0.64}" height="${Math.max(0, y(0) - y(r.v))}" rx="3" style="fill:${i === 0 ? 'var(--c1)' : 'var(--c3)'}"><title>${h(r.label)}: ${money(r.v)}</title></rect><text x="${P.l + i * bw + bw / 2}" y="${H - 6}" text-anchor="middle">${h(r.short)}</text>`).join('')}</svg>`;
+      ${rows.map((r, i) => `<rect x="${P.l + i * bw + bw * 0.18}" y="${y(r.v)}" width="${bw * 0.64}" height="${Math.max(0, y(0) - y(r.v))}" rx="3" style="fill:var(--c${(i % 6) + 1})"><title>${h(r.label)}: ${money(r.v)}</title></rect><text x="${P.l + i * bw + bw / 2}" y="${H - 6}" text-anchor="middle">${h(r.short)}</text>`).join('')}</svg>`;
   }
   const SHORT = { football: 'Football', cricket: 'Cricket', mini_bar_football: 'Mini Bar', swimming: 'Swimming', badminton: 'Badminton', pool_8ball: '8-Ball' };
 

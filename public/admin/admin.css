@@ -313,3 +313,25 @@ body.admin { --c1: #F2F2EF; --c2: #7D7D78; --c3: #BEBEB9; --c4: #4A4A47; }
   .admin .kpi .k-val { font-size: 24px; }
 }
 @media (max-width: 1023px) { .admin .adm { grid-template-columns: minmax(0, 1fr); } }
+
+/* =====================================================================================================================
+   STUDIO COLOUR (v5.1) — same clean studio layout, now colourful: brand-orange hero card and active pill, multi-colour
+   charts (each facility its own colour), coloured dots on KPI tiles.
+   ===================================================================================================================== */
+[data-theme="light"] body.admin { --c1: #FF6A2B; --c2: #14B8A6; --c3: #8B5CF6; --c4: #F59E0B; --c5: #0EA5E9; --c6: #EC4899;
+  --adm-dark: #FF6A2B; --adm-dark-ink: #1A0D06; --adm-dark-muted: #3A1606; }
+body.admin { --c1: #FF7A3D; --c2: #2DD4BF; --c3: #A78BFA; --c4: #FBBF24; --c5: #38BDF8; --c6: #F472B6;
+  --adm-dark: #FF6A2B; --adm-dark-ink: #1A0D06; --adm-dark-muted: #3A1606; }
+.admin .grid.g-kpi > .kpi:first-child { background: linear-gradient(135deg, #FF7A3D 0%, #FF5A1F 100%); }
+.admin .kpi { position: relative; }
+.admin .kpi .k-lbl { display: flex; align-items: center; gap: 8px; }
+.admin .kpi .k-lbl::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--c2); flex: none; }
+.admin .grid.g-kpi > .kpi:nth-child(6n+2) .k-lbl::before { background: var(--c2); }
+.admin .grid.g-kpi > .kpi:nth-child(6n+3) .k-lbl::before { background: var(--c3); }
+.admin .grid.g-kpi > .kpi:nth-child(6n+4) .k-lbl::before { background: var(--c4); }
+.admin .grid.g-kpi > .kpi:nth-child(6n+5) .k-lbl::before { background: var(--c5); }
+.admin .grid.g-kpi > .kpi:nth-child(6n) .k-lbl::before { background: var(--c6); }
+.admin .grid.g-kpi > .kpi:nth-child(6n+1) .k-lbl::before { background: var(--c1); }
+.admin .grid.g-kpi > .kpi:first-child .k-lbl::before { background: #1A0D06; }
+.admin .chart-svg .area { fill: rgba(255, 106, 43, .10); }
+.admin .adm-nav a.on { box-shadow: 0 8px 20px rgba(255, 106, 43, .28); }
