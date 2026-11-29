@@ -121,6 +121,28 @@
     return `<svg class="${cls}" viewBox="0 0 800 600" width="${w}" height="${ht}" preserveAspectRatio="xMidYMid slice" role="img" aria-label="${h(t('illustration'))}"><defs><linearGradient id="ga${kind}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#14382D"/><stop offset=".6" stop-color="#0F2A22"/><stop offset="1" stop-color="#0B1510"/></linearGradient><radialGradient id="gb${kind}" cx=".8" cy=".1" r=".7"><stop offset="0" stop-color="#B7F34A" stop-opacity=".35"/><stop offset="1" stop-color="#B7F34A" stop-opacity="0"/></radialGradient></defs><rect width="800" height="600" fill="url(#ga${kind})"/><rect width="800" height="600" fill="url(#gb${kind})"/>${body}</svg>`;
   }
   /** Product tile when the venue has not uploaded a product photo: themed gradient + category icon. */
+  /**
+   * Facility card (home + facilities page): large photo with name and rates over it, description, hours/peak line,
+   * and a footer with "View rules & details" + "Book Now". size: 'lg' (half width) | 'md' (third) | 'sm' (quarter).
+   */
+  function facCard(a, { settings: st = {}, size = 'md', units = false } = {}) {
+    const r = a.rates || {};
+    const per = a.unit_mode === 'capacity' && st.swimming_mode === 'per_person' ? t('per_person_hr') : t('hr');
+    const rate = (v) => `${money(v)}/${per}`;
+    const rates = !r.price_set ? h(t('price_not_set'))
+      : [r.normal != null ? `<span>${h(t('fac_normal'))} ${h(rate(r.normal))}</span>` : `<span>${h(t('from'))} ${h(rate(r.from))}</span>`, r.peak != null && r.peak !== r.normal ? `<span><i aria-hidden="true">· </i>${h(t('peak'))} ${h(rate(r.peak))}</span>` : ''].filter(Boolean).join(' ');
+    const pk = (r.peak_windows || [])[0];
+    const href = `/facility.html?code=${a.code}`;
+    return `<article class="card fac-card fac-${size} reveal">
+      <a class="media" href="${href}" tabindex="-1" aria-hidden="true">${picture('activity-' + a.code, { fallback: a.code })}
+        <div class="fac-badges"><span class="badge ${a.active ? 'b-ok' : 'b-bad'}">${h(a.active ? t('open_for_booking') : t('temporarily_closed'))}</span>${units ? `<span class="badge">${h(a.units.length)} ${h(a.units.length === 1 ? t('area') : t('areas'))}</span>` : ''}</div>
+        <div class="fac-over"><span class="fac-icon">${actIcon(a.code)}</span><div><h3>${h(pick(a, 'name'))}</h3><p class="fac-rates">${rates}</p></div></div></a>
+      <div class="body"><p class="fac-desc">${h(pick(a, 'description'))}</p>
+        <p class="fac-meta">${svg('clock')}<span>${h(t('fac_hours'))} ${h(fmtMinute(a.open_minute))} – ${h(fmtMinute(a.close_minute))}</span>${pk ? `<span>· ${h(t('peak'))} ${h(pk.from)} – ${h(pk.to)}</span>` : ''}</p>
+        <div class="fac-foot"><a class="fac-link" href="${href}">${h(t('fac_rules_details'))}</a><span class="fac-next" data-next="${a.code}"></span>${a.active ? `<a class="btn btn-primary btn-sm" href="/book.html?activity=${a.code}">${h(t('book_now'))}</a>` : ''}</div></div></article>`;
+  }
+  /** Card sizes for n facilities: 6 → 2 large + 4; 3 → three; otherwise halves. */
+  const facSizes = (n) => (n === 6 ? ['lg', 'lg', 'sm', 'sm', 'sm', 'sm'] : n === 3 || n === 5 ? Array(n).fill('md') : Array(n).fill('lg'));
   function productArt(p = {}) {
     const c = String(p.category_en || '').toLowerCase();
     const ic = /coffee/.test(c) ? 'coffee' : /juice|drink/.test(c) ? 'drink' : /snack|food/.test(c) ? 'snack' : 'box';
@@ -637,7 +659,7 @@
   }
 
   window.NX7 = {
-    productArt, t, lang, h, $, $$, qs, api, info, me: () => me, whoami, money, num, digits, pick, fmtTime, fmtDate, fmtDay, fmtMinute, fmtDateTime, ago, toEpoch,
+    productArt, facCard, facSizes, t, lang, h, $, $$, qs, api, info, me: () => me, whoami, money, num, digits, pick, fmtTime, fmtDate, fmtDay, fmtMinute, fmtDateTime, ago, toEpoch,
     svg, actIcon, art, emptyArt, picture, hasPhoto, toast, modal, confirmBox, askReason, showErr, formData, bindForm, skeleton, emptyState, errorState, load,
     badge, sampleTag, reveal, counters, confetti, slideTo, tabs, barChart, donut, logoHtml, paintLogos, setTheme, toggleTheme, setLang, setMotion, reducedMotion,
     install, shell, onboarding, humanCheck, otpInputs, applyI18n, LS, settings: () => settings, media: () => media, ICON: P,

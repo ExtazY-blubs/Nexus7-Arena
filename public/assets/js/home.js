@@ -13,7 +13,7 @@
       <div class="hero-meta" id="heroMeta"></div>
       <div class="hero-ctrl"><button class="icon-btn" type="button" id="heroPause" aria-label="${h(t('pause_slides'))}">${svg('clock')}</button><div class="hero-dots" id="heroDots" role="tablist" aria-label="${h(t('slides'))}"></div></div></div></section>
     <section class="band tight"><div class="wrap"><div class="card" id="overview"></div></div></section>
-    <section class="band" id="sports"><div class="wrap"><div class="sec-head"><div><p class="eyebrow">${h(t('available_sports'))}</p><h2>${h(t('home_sports_title'))}</h2></div><a class="btn btn-glass" href="/facilities.html">${h(t('all_facilities'))} ${svg('arrow')}</a></div><div class="grid g3" id="facCards">${NX7.skeleton(6)}</div></div></section>
+    <section class="band" id="sports"><div class="wrap"><div class="sec-head sec-head-lg"><div><p class="eyebrow">${h(t('available_sports'))}</p><h2>${h(t('home_sports_title'))}</h2></div><div class="sec-side"><p class="sec-lead">${h(t('fac_home_lead'))}</p><a class="btn btn-glass" href="/facilities.html">${h(t('all_facilities'))} ${svg('arrow')}</a></div></div><div class="fac-grid" id="facCards">${NX7.skeleton(6)}</div></div></section>
     <section class="band" id="services"><div class="wrap"><div class="sec-head"><div><p class="eyebrow">${h(t('featured_services'))}</p><h2>${h(t('services_title'))}</h2></div></div><div class="grid g3" id="svc"></div></div></section>
     <section class="band" id="cta"><div class="wrap"><div class="card pad-0" style="overflow:hidden"><div class="page-hero has-photo" style="border:0;border-radius:var(--r-lg)"><div class="bg">${picture('section-booking', { sizes: '100vw', fallback: 'football' })}</div>
       <div class="wrap" style="padding:0 clamp(16px,4vw,48px)"><p class="eyebrow">${h(t('cta_eyebrow'))}</p><h2>${h(t('cta_title'))}</h2><p class="lead">${h(t('cta_text'))}</p>
@@ -79,15 +79,8 @@
   }
 
   // ---------------------------------------------------------------- facility cards (+ next free slot)
-  $('#facCards').innerHTML = acts.map((a) => facCard(a)).join('');
-  function facCard(a) {
-    const r = a.rates || {};
-    return `<a class="card fac-card card-hover card-link reveal" href="/facility.html?code=${a.code}"><div class="media">${picture('activity-' + a.code, { fallback: a.code })}
-      <div class="fac-badges"><span class="badge ${a.active ? 'b-ok' : 'b-bad'}">${h(a.active ? t('open_for_booking') : t('temporarily_closed'))}</span></div><span class="fac-icon">${actIcon(a.code)}</span></div>
-      <div class="body"><h3>${h(pick(a, 'name'))}</h3><p class="muted small" style="margin:0">${h(pick(a, 'description'))}</p>
-      <div class="row between"><span class="price">${r.price_set ? `${money(r.from)}<small> / ${h(a.unit_mode === 'capacity' && s.swimming_mode === 'per_person' ? t('per_person_hour') : t('per_hour'))}</small>` : `<small>${h(t('price_not_set'))}</small>`}</span>
-      <span class="chip" data-next="${a.code}">${svg('clock')} …</span></div></div></a>`;
-  }
+  const sizes = NX7.facSizes(acts.length);
+  $('#facCards').innerHTML = acts.map((a, i) => NX7.facCard(a, { settings: s, size: sizes[i] })).join('');
   reveal();
   for (const a of acts.filter((x) => x.active)) {
     api.get('/api/public/next-free?activity=' + a.code).then((n) => {

@@ -6,7 +6,7 @@
   const main = $('#main');
   main.innerHTML = `<header class="page-hero has-photo"><div class="bg">${picture('hero-2', { sizes: '100vw', fallback: 'football' })}</div><div class="wrap"><nav class="crumbs"><a href="/">${h(t('nav_home'))}</a> / <span>${h(t('nav_facilities'))}</span></nav>
     <p class="eyebrow">${h(t('nav_facilities'))}</p><h1>${h(t('facilities_title'))}</h1><p class="lead">${h(t('facilities_lead'))}</p></div></header>
-    <section class="band"><div class="wrap"><div class="row" id="filters" role="group" aria-label="${h(t('filter'))}"></div><h2 class="sr-only">${h(t('nav_facilities'))}</h2><div class="grid g3" id="list" style="margin-top:16px">${NX7.skeleton(6)}</div></div></section>
+    <section class="band"><div class="wrap"><div class="row" id="filters" role="group" aria-label="${h(t('filter'))}"></div><h2 class="sr-only">${h(t('nav_facilities'))}</h2><div class="fac-grid" id="list" style="margin-top:16px">${NX7.skeleton(6)}</div></div></section>
     <section class="band tight"><div class="wrap"><div class="card"><h2>${h(t('rates_title'))}</h2><p class="muted">${h(t('rates_lead'))}</p><div class="table-wrap"><table class="table cards" id="rates"></table></div><p class="small muted" id="taxNote"></p></div></div></section>`;
   const r = await NX7.shell();
   if (!r.info) return NX7.errorState($('#list'), { message: NX7.t('err_generic') }, () => location.reload());
@@ -16,11 +16,8 @@
   let g = 'all';
   const paint = () => {
     $('#filters').innerHTML = groups.map(([k, l]) => `<button class="chip ${g === k ? 'on' : ''}" type="button" aria-pressed="${g === k}" data-g="${k}">${h(t(l))}</button>`).join('');
-    $('#list').innerHTML = acts.filter((a) => inGroup(a, g)).map((a) => `<a class="card fac-card card-hover card-link reveal" href="/facility.html?code=${a.code}"><div class="media">${picture('activity-' + a.code, { fallback: a.code })}
-      <div class="fac-badges"><span class="badge ${a.active ? 'b-ok' : 'b-bad'}">${h(a.active ? t('open_for_booking') : t('temporarily_closed'))}</span><span class="badge">${h(a.units.length)} ${h(a.units.length === 1 ? t('area') : t('areas'))}</span></div><span class="fac-icon">${actIcon(a.code)}</span></div>
-      <div class="body"><h3>${h(pick(a, 'name'))}</h3><p class="muted small" style="margin:0">${h(pick(a, 'description'))}</p>
-      <p class="small" style="margin:0">${svg('clock')} ${h(fmtMinute(a.open_minute))} – ${h(fmtMinute(a.close_minute))}</p>
-      <div class="row between"><span class="price">${a.rates.price_set ? `${money(a.rates.from)}<small> / ${h(t('per_hour'))}</small>` : `<small>${h(t('price_not_set'))}</small>`}</span><span class="btn btn-sm btn-glass">${h(t('details'))} ${svg('arrow')}</span></div></div></a>`).join('');
+    const shown = acts.filter((a) => inGroup(a, g)); const sizes = NX7.facSizes(shown.length);
+    $('#list').innerHTML = shown.map((a, i) => NX7.facCard(a, { settings: s, size: sizes[i], units: true })).join('');
     reveal();
   };
   $('#filters').addEventListener('click', (e) => { const b = e.target.closest('[data-g]'); if (b) { g = b.dataset.g; paint(); } });

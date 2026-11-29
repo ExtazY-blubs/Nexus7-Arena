@@ -942,8 +942,6 @@ body:not(.admin)::before { display: block; content: ''; position: fixed; inset: 
 @media (min-width: 1600px) { :root { --wrap: 1520px; --gutter: 32px; } html { font-size: 106.25%; } }
 @media (min-width: 1920px) { :root { --wrap: 1680px; } html { font-size: 112.5%; } }
 body:not(.admin) .site-head { width: min(calc(var(--wrap) + 40px), calc(100% - 16px)); }
-/* Six facilities: always a tidy 3 + 3 on desktop (never 5 + 1 or 4 + 2). */
-@media (min-width: 1024px) { #facCards, body[data-page="facilities"] #list { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 /* Let the photo show a little more. */
 :root, [data-theme="dark"] { --page-tint: linear-gradient(180deg, rgba(10, 16, 13, .60) 0%, rgba(10, 16, 13, .74) 100%); }
 [data-theme="light"] { --page-tint: linear-gradient(180deg, rgba(246, 246, 240, .64) 0%, rgba(246, 246, 240, .76) 100%); }
@@ -954,3 +952,62 @@ body:not(.admin) .site-head { width: min(calc(var(--wrap) + 40px), calc(100% - 1
 [data-theme="light"] { --page-tint: linear-gradient(180deg, rgba(246, 246, 240, .72) 0%, rgba(246, 246, 240, .82) 100%); }
 .tabs { background: var(--surface-solid); border: 1px solid var(--line); border-radius: 12px; padding: 4px; }
 [data-theme="light"] body:not(.admin) { --muted: #3B4841; }
+
+@font-face { font-family: 'JetBrains Mono'; font-weight: 500; font-display: swap; src: url(/fonts/jetbrains-mono/files/jetbrains-mono-latin-500-normal.woff2) format('woff2'); }
+@font-face { font-family: 'JetBrains Mono'; font-weight: 600; font-display: swap; src: url(/fonts/jetbrains-mono/files/jetbrains-mono-latin-600-normal.woff2) format('woff2'); }
+:root { --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace; }
+/* =====================================================================================================================
+   FACILITY CARDS (v3.5) — big, professional: two wide feature cards, then four; name + rates over the photo,
+   description, hours/peak line, footer with "View rules & details" and "Book Now".
+   ===================================================================================================================== */
+.fac-grid { display: grid; gap: clamp(16px, 1.6vw, 28px); grid-template-columns: repeat(12, minmax(0, 1fr)); }
+.fac-grid > * { grid-column: span 12; }
+@media (min-width: 700px) { .fac-grid > .fac-lg, .fac-grid > .fac-md, .fac-grid > .fac-sm { grid-column: span 6; } }
+@media (min-width: 1100px) { .fac-grid > .fac-md { grid-column: span 4; } .fac-grid > .fac-sm { grid-column: span 3; } }
+.fac-card { padding: 0; overflow: hidden; display: flex; flex-direction: column; border-radius: 16px; }
+.fac-card .media { display: block; position: relative; aspect-ratio: 4 / 3; border-radius: 0; overflow: hidden; }
+.fac-card.fac-lg .media { aspect-ratio: 16 / 9.5; }
+.fac-card .media img, .fac-card .media svg { width: 100%; height: 100%; object-fit: cover; transition: transform var(--t-slow) var(--ease-out); }
+@media (hover: hover) { .fac-card:hover .media img { transform: scale(1.03); } }
+.fac-card .media::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(10, 16, 13, .15) 0%, transparent 35%, transparent 50%, rgba(10, 16, 13, .88) 100%); pointer-events: none; }
+.fac-card .fac-over { position: absolute; z-index: 2; left: 0; right: 0; bottom: 0; padding: clamp(14px, 1.4vw, 22px); display: flex; align-items: flex-end; gap: 14px; color: #F4F6F2; }
+.fac-card .fac-over h3 { margin: 0; font-family: var(--font-display); font-weight: 600; font-size: clamp(1.35rem, 1rem + 1vw, 2rem); letter-spacing: -.01em; color: #F4F6F2; line-height: 1.1; }
+.fac-card.fac-sm .fac-over h3 { font-size: clamp(1.2rem, 1rem + .5vw, 1.45rem); }
+.fac-card .fac-rates { margin: 6px 0 0; font: 600 .86rem/1.3 var(--font-mono, ui-monospace, 'JetBrains Mono', monospace); color: rgb(var(--brand-accent-rgb)); letter-spacing: .01em; }
+.fac-card .fac-over .fac-icon { position: static; flex: none; width: 44px; height: 44px; }
+.fac-card .fac-badges { position: absolute; z-index: 2; top: 14px; left: 14px; right: 14px; display: flex; justify-content: space-between; gap: 6px; }
+.fac-card .body { padding: clamp(16px, 1.4vw, 24px); display: flex; flex-direction: column; gap: 10px; flex: 1; }
+.fac-card .fac-desc { margin: 0; color: var(--ink-2); font-size: 1rem; line-height: 1.6; }
+.fac-card.fac-sm .fac-desc { font-size: .95rem; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.fac-card .fac-meta { margin: 0; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font: 500 .82rem/1.4 var(--font-mono, ui-monospace, monospace); color: var(--muted); }
+.fac-card .fac-meta svg { width: 15px; height: 15px; }
+.fac-card .fac-foot { margin-top: auto; padding-top: 14px; border-top: 1px solid var(--line); display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.fac-card .fac-link { font-weight: 700; font-size: .92rem; color: var(--ink); text-decoration: none; }
+.fac-card .fac-link:hover { text-decoration: underline; }
+.fac-card .fac-next { font-size: .82rem; font-weight: 700; color: var(--muted); display: inline-flex; align-items: center; gap: 5px; }
+.fac-card .fac-next.accent { color: var(--accent-text); }
+.fac-card .fac-next svg { width: 14px; height: 14px; }
+.fac-card .fac-foot .btn { margin-left: auto; }
+.fac-card.fac-sm .fac-next { order: 3; width: 100%; }
+
+/* Section header like a product page: title left, lead text + action right. */
+.sec-head-lg { display: grid; grid-template-columns: 1fr; gap: 16px; align-items: end; margin-bottom: clamp(20px, 2.2vw, 36px); }
+@media (min-width: 900px) { .sec-head-lg { grid-template-columns: minmax(0, 1.1fr) minmax(0, .9fr); gap: 48px; } }
+.sec-head-lg h2 { font-size: clamp(2rem, 1.3rem + 2.4vw, 3.4rem); line-height: 1.05; }
+.sec-side { display: grid; gap: 14px; justify-items: start; }
+.sec-lead { margin: 0; color: var(--ink-2); font-size: 1.02rem; line-height: 1.65; max-width: 60ch; }
+.fac-card .fac-rates span, .fac-card .fac-meta span { white-space: nowrap; }
+.fac-card .fac-rates i { font-style: normal; opacity: .7; }
+.fac-card .fac-meta { column-gap: 8px; row-gap: 2px; }
+/* Stock tag sits top-right under the badges, clear of the name and rates. */
+.fac-card .media .photo-tag { top: 46px; bottom: auto; right: 14px; left: auto; }
+/* Bigger, more confident layout on desktop (v3.5). */
+@media (min-width: 1100px) {
+  .sec-head h2 { font-size: clamp(2.2rem, 1.2rem + 2.2vw, 3.4rem); line-height: 1.05; }
+  .sec-head { margin-bottom: clamp(24px, 2.4vw, 40px); }
+  .g4 { grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 24px; }
+  .g3 { grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 24px; }
+  .band { padding-block: clamp(56px, 6vw, 104px); }
+  .prod-card h3 { font-size: 1.15rem; }
+  .prod-card .price-big { font-size: 1.7rem; }
+}

@@ -202,3 +202,8 @@ Legend: [x] done · [~] in progress · [ ] next
 - [x] v3.4.1 fix: "session security token expired" — a token left from an older install/secret is now replaced automatically
       (every page read refreshes it, a refusal carries a fresh one and the page retries once silently); COOKIE_SECURE cookies are
       only marked Secure on HTTPS visits, so the Wi-Fi/localhost address keeps working after go-live
+
+## v3.5 — bigger, professional facility layout
+- [x] One shared facility card (home + facilities page): large photo with name + rates (mono) over it, description, hours/peak line,
+      footer "View rules & details · Next free · Book Now"; layout 2 wide feature cards + 4 (or 3 across when filtered)
+- [x] Section headers: big title left, lead text + action right; larger headings, roomier bands, 4-across menu cards on desktop
