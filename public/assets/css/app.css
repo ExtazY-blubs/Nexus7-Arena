@@ -1101,3 +1101,65 @@ body:not(.admin) .hero h1 { font-size: clamp(2.8rem, 1.3rem + 5.2vw, 6.6rem); ma
 [data-theme="light"] { --accent-text: #8E2F0A; --accent-hi: #FFA67C; }
 .fac-card .fac-rates, .sport-tile .st-from, .hero .eyebrow, .page-hero.has-photo .eyebrow, .cta-band .eyebrow, .hero h1 em, .page-hero.has-photo h1 em { color: var(--accent-hi); }
 .fac-card .media::after { background: linear-gradient(180deg, rgba(15, 12, 10, .2) 0%, transparent 28%, rgba(15, 12, 10, .6) 62%, rgba(15, 12, 10, .95) 100%); }
+
+/* =====================================================================================================================
+   HEADER & DOCK (v4.1) — clean and powerful. Edge-to-edge bar: transparent over photo heroes, solid warm black once
+   scrolled; bigger logo; mono uppercase nav with a sliding orange underline; quiet icon buttons + one strong Book button.
+   Phone dock: floating, solid, crisp icons, tiny uppercase labels, orange active marker, bold square Book button.
+   ===================================================================================================================== */
+body:not(.admin) .site-head { position: sticky; top: 0; width: 100%; margin: 0; border: 0; border-bottom: 1px solid transparent; border-radius: 0; box-shadow: none;
+  background: rgba(var(--brand-dark-rgb) / .97); transition: background-color var(--t-med) var(--ease), border-color var(--t-med) var(--ease), box-shadow var(--t-med) var(--ease); }
+[data-theme="light"] body:not(.admin) .site-head { background: rgba(255, 253, 249, .97); border-bottom-color: var(--line); }
+body:not(.admin) .site-head.scrolled { border-bottom-color: rgba(243, 237, 228, .08); box-shadow: 0 10px 30px rgba(0, 0, 0, .28); }
+[data-theme="light"] body:not(.admin) .site-head.scrolled { box-shadow: 0 10px 30px rgba(40, 24, 12, .08); }
+/* Over a photo hero: see-through at the top (a soft dark fade keeps it readable), solid when scrolled. */
+body:not(.admin):has(#main > .hero:first-child, #main > .page-hero.has-photo:first-child) .site-head { margin-bottom: -72px; background: linear-gradient(180deg, rgba(15, 12, 10, .72) 0%, rgba(15, 12, 10, 0) 100%); border-bottom-color: transparent; }
+body:not(.admin):has(#main > .hero:first-child, #main > .page-hero.has-photo:first-child) .site-head.scrolled { background: rgba(var(--brand-dark-rgb) / .97); border-bottom-color: rgba(243, 237, 228, .08); }
+body:not(.admin) .site-head .bar { height: 72px; padding: 0 var(--gutter); max-width: calc(var(--wrap) + 80px); gap: 18px; }
+body:not(.admin) .site-head .brand img[data-lockup] { height: 38px; width: auto; }
+@media (max-width: 560px) { body:not(.admin) .site-head .bar { height: 64px; } body:not(.admin) .site-head .brand img[data-lockup] { height: 30px; } body:not(.admin):has(#main > .hero:first-child, #main > .page-hero.has-photo:first-child) .site-head { margin-bottom: -64px; } }
+
+/* Nav: centred, mono uppercase, sliding orange underline. */
+body:not(.admin) .mainnav { margin: 0 auto; padding: 0; background: none; box-shadow: none; border: 0; gap: 4px; }
+body:not(.admin) .mainnav a { padding: 10px 12px; border-radius: 0; font: 500 .76rem/1 var(--font-mono); letter-spacing: .1em; text-transform: uppercase; color: var(--ink-2); background: none !important; }
+body:not(.admin) .mainnav a::after { display: none; }
+body:not(.admin) .mainnav a[aria-current="page"], body:not(.admin) .mainnav a:hover { color: var(--ink); }
+body:not(.admin) .mainnav a[aria-current="page"] { color: var(--accent-text); }
+body:not(.admin) .navpill { top: auto !important; bottom: -2px; height: 2px !important; border: 0; border-radius: 2px; background: rgb(var(--brand-accent-rgb)) !important; box-shadow: none !important; }
+:lang(bn) body:not(.admin) .mainnav a { font-family: var(--font-body); text-transform: none; letter-spacing: 0; font-size: .92rem; font-weight: 600; }
+body:not(.admin):has(#main > .hero:first-child, #main > .page-hero.has-photo:first-child) .site-head .mainnav a { color: rgba(243, 237, 228, .82); }
+body:not(.admin):has(#main > .hero:first-child, #main > .page-hero.has-photo:first-child) .site-head .mainnav a[aria-current="page"] { color: var(--accent-hi); }
+
+/* Actions: quiet icons, one strong Book button. */
+body:not(.admin) .site-head .head-actions { gap: 6px; }
+body:not(.admin) .site-head .icon-btn { width: 40px; height: 40px; border: 0; border-radius: 10px; background: transparent; box-shadow: none; color: var(--ink-2); }
+@media (hover: hover) { body:not(.admin) .site-head .icon-btn:hover { background: rgba(243, 237, 228, .08); color: var(--ink); } [data-theme="light"] body:not(.admin) .site-head .icon-btn:hover { background: rgba(23, 18, 14, .06); } }
+body:not(.admin):has(#main > .hero:first-child, #main > .page-hero.has-photo:first-child) .site-head .icon-btn { background: transparent; color: #F3EDE4; }
+body:not(.admin) .site-head .lang-btn { font: 600 .8rem/1 var(--font-body); width: auto; padding: 0 10px; }
+body:not(.admin) .site-head .btn-book { height: 42px; padding: 0 18px; border-radius: 10px; font: 600 .78rem/1 var(--font-mono); letter-spacing: .1em; text-transform: uppercase; box-shadow: 0 8px 24px rgba(var(--brand-accent-rgb) / .28); }
+body:not(.admin) .site-head .btn-book svg { width: 16px; height: 16px; }
+:lang(bn) body:not(.admin) .site-head .btn-book { font-family: var(--font-body); text-transform: none; letter-spacing: 0; font-size: .9rem; }
+.site-head .head-actions .dot { background: rgb(var(--brand-accent-rgb)); color: var(--accent-ink); }
+
+/* Phone dock. */
+.bnav.dock { width: min(460px, calc(100% - 24px)); bottom: max(12px, env(safe-area-inset-bottom)); height: 66px; border-radius: 20px; padding: 0 6px;
+  background: rgba(22, 18, 15, .97); border: 1px solid rgba(243, 237, 228, .08); box-shadow: 0 18px 40px rgba(0, 0, 0, .45); }
+[data-theme="light"] .bnav.dock { background: rgba(255, 253, 249, .98); border-color: var(--line); box-shadow: 0 14px 34px rgba(40, 24, 12, .14); }
+.bnav.dock .pill { display: none; }
+.bnav.dock a { position: relative; gap: 5px; color: var(--muted); }
+.bnav.dock a svg { width: 22px; height: 22px; stroke-width: 1.8; }
+.bnav.dock a span, .bnav.dock a small { font: 500 .6rem/1 var(--font-mono); letter-spacing: .08em; text-transform: uppercase; }
+:lang(bn) .bnav.dock a span, :lang(bn) .bnav.dock a small { font-family: var(--font-body); text-transform: none; letter-spacing: 0; font-size: .68rem; }
+.bnav.dock a[aria-current="page"]:not(.book) { color: var(--accent-text); }
+.bnav.dock a[aria-current="page"]:not(.book)::before { content: ''; position: absolute; top: 6px; left: 50%; width: 18px; height: 2px; margin-left: -9px; border-radius: 2px; background: rgb(var(--brand-accent-rgb)); }
+.bnav.dock a.book span.fab { width: 54px; height: 54px; margin-top: -26px; border-radius: 16px; background: rgb(var(--brand-accent-rgb)); color: var(--accent-ink); box-shadow: 0 10px 24px rgba(var(--brand-accent-rgb) / .38), 0 0 0 5px rgba(15, 12, 10, .9); }
+[data-theme="light"] .bnav.dock a.book span.fab { box-shadow: 0 10px 24px rgba(var(--brand-accent-rgb) / .35), 0 0 0 5px #F4EFE7; }
+.bnav.dock a.book small { color: var(--ink); }
+.app-mode .bnav.dock { background: rgba(22, 18, 15, .97); }
+.app-mode body:not(.admin) .site-head { top: 0; margin-top: 0; padding-top: env(safe-area-inset-top); border-radius: 0; }
+
+/* No box around the menu (also over photo heroes). */
+body:not(.admin) .site-head .mainnav, body:not(.admin):has(#main > .hero:first-child, #main > .page-hero.has-photo:first-child) .site-head .mainnav { background: none !important; box-shadow: none !important; border: 0 !important; padding: 0; }
+body:not(.admin):has(#main > .hero:first-child, #main > .page-hero.has-photo:first-child) .site-head .navpill { background: rgb(var(--brand-accent-rgb)) !important; box-shadow: none !important; }
+/* Big hero words keep the vivid brand orange (large text). */
+.hero h1 em { color: rgb(var(--brand-accent-rgb)); }

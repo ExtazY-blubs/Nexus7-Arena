@@ -3,7 +3,7 @@
    - Static assets (CSS, JS, fonts, icons): cache, refreshed in the background.
    - Pages: network first; if offline, the cached copy of public pages or /offline.html. */
 'use strict';
-const VERSION = 'nx7-shell-v19';
+const VERSION = 'nx7-shell-v20';
 const SHELL = [
   '/offline.html', '/assets/css/tokens.css', '/assets/css/app.css', '/assets/js/boot.js', '/assets/js/i18n.js', '/assets/js/app.js', '/assets/js/offline.js',
   '/brand/logo-mark.svg', '/brand/icon-192.png', '/brand/favicon.svg', '/brand/logo-lockup-dark.svg', '/brand/logo-lockup-light.svg',

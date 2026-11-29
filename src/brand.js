@@ -83,17 +83,30 @@ async function renderRasters() {
   fs.writeFileSync(file('share.png'), await sharp(Buffer.from(bg)).composite([{ input: lock, left: 80, top: 230 }]).png().toBuffer());
 }
 
+/**
+ * Logo colours follow the brand (v4): the lime parts of the owner's logo become the brand accent, its darker shade a deeper
+ * accent and the deep greens the brand dark — so the logo always matches the site. Admin > Brand can keep the original colours.
+ */
+const shade = (hex, f) => '#' + [1, 3, 5].map((i) => Math.max(0, Math.min(255, Math.round(parseInt(hex.slice(i, i + 2), 16) * f))).toString(16).padStart(2, '0')).join('').toUpperCase();
+const tintKey = () => { const c = colors(); return settings.get('brand_logo_tint') === 'original' ? 'original' : `${c.accent}|${c.dark}`.toUpperCase(); };
+function tintLogo(buf) {
+  if (settings.get('brand_logo_tint') === 'original') return buf;
+  const c = colors();
+  return Buffer.from(String(buf).replace(/#B9F13E/gi, c.accent).replace(/#5C9410/gi, shade(c.accent, 0.58)).replace(/#0B1610|#101713/gi, c.dark));
+}
+
 /** Use one of the owner's logo styles (files in /public/brand/variants). */
 async function applyVariant(name) {
   if (!VARIANTS[name] || !hasVariants()) return false;
   fs.mkdirSync(DIR, { recursive: true });
-  const v = (k) => fs.readFileSync(path.join(VDIR, `${name}-${k}.svg`));
+  const v = (k) => tintLogo(fs.readFileSync(path.join(VDIR, `${name}-${k}.svg`)));
   fs.writeFileSync(file('logo-mark.svg'), v('mark'));
   fs.writeFileSync(file('favicon.svg'), v('mark'));
   fs.writeFileSync(file('logo-lockup-dark.svg'), v('lockup-dark'));
   fs.writeFileSync(file('logo-lockup-light.svg'), v('lockup-light'));
   if (fs.existsSync(file('.placeholder'))) fs.unlinkSync(file('.placeholder'));
   fs.writeFileSync(file('.variant'), name);
+  fs.writeFileSync(file('.tint'), tintKey());
   settings.set('brand_logo_variant', name);
   await renderRasters();
   return true;
@@ -128,7 +141,12 @@ async function ensure() {
   if (!fs.existsSync(file('logo-mark.svg')) || !fs.existsSync(file('icon-512.png')) || (fs.existsSync(file('.placeholder')) && hasVariants())) {
     await writePlaceholders();
     bump(null);
+    return;
   }
+  // Logo colours out of date with the brand colours (e.g. after the v4 palette change): recolour the current style once.
+  const cur = currentVariant();
+  const done = fs.existsSync(file('.tint')) ? fs.readFileSync(file('.tint'), 'utf8').trim() : '';
+  if (cur && hasVariants() && done !== tintKey()) { await applyVariant(cur); bump(null); }
 }
 
 const KINDS = { mark: 'logo-mark.svg', lockup_dark: 'logo-lockup-dark.svg', lockup_light: 'logo-lockup-light.svg', favicon: 'favicon.svg' };
@@ -162,7 +180,9 @@ async function setColors(b, staff, ip) {
   const old = colors();
   for (const [k, v] of Object.entries(next)) settings.set(k, v, staff.id);
   // The N7 placeholder follows the colours; the owner's logo styles and uploaded logos keep their own colours (icons re-render).
+  if (b.logo_tint !== undefined) settings.set('brand_logo_tint', b.logo_tint === 'original' ? 'original' : 'accent', staff.id);
   if (fs.existsSync(file('.placeholder')) && !hasVariants()) await writePlaceholders();
+  else if (currentVariant() && hasVariants()) await applyVariant(currentVariant()); // logo recolours with the brand
   else await renderRasters();
   bump(staff);
   audit.log({ type: 'staff', id: staff.id }, 'brand.colors', 'brand', 'colors', old, colors(), null, ip);
@@ -184,7 +204,7 @@ function status() {
   const url = (n) => `/brand/${n}?v=${v}`;
   return { placeholder: fs.existsSync(file('.placeholder')), variant: currentVariant(), uploaded: !fs.existsSync(file('.placeholder')) && !currentVariant(),
     variants: hasVariants() ? Object.entries(VARIANTS).map(([code, label]) => ({ code, label, mark: `/brand/variants/${code}-mark.svg`, lockup_dark: `/brand/variants/${code}-lockup-dark.svg`, lockup_light: `/brand/variants/${code}-lockup-light.svg` })) : [],
-    version: v, colors: colors(),
+    version: v, colors: colors(), logo_tint: settings.get('brand_logo_tint') === 'original' ? 'original' : 'accent',
     files: { mark: url('logo-mark.svg'), lockup_dark: url('logo-lockup-dark.svg'), lockup_light: url('logo-lockup-light.svg'), favicon: url('favicon.svg'),
       icon_192: url('icon-192.png'), icon_512: url('icon-512.png'), share: url('share.png'), apple: url('apple-touch-icon.png') } };
 }

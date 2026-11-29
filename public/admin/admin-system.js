@@ -144,6 +144,7 @@
     v.innerHTML = A.head('Brand: logo, favicon & colours', 'Everything reads from /public/brand — website header, footer, vouchers, invoices, PWA icons and the share image update together.') +
       `${b.placeholder ? `<p class="note warn" style="margin-bottom:16px">${svg('info')} The logo is a temporary placeholder ("N7" + "Nexus7"). Upload your final logo below.</p>` : ''}
       ${b.variants.length ? `<div class="card stack" style="margin-bottom:16px"><div class="row between"><h2 style="margin:0;font-size:var(--fs-h3)">Logo style</h2><span class="small muted">${b.uploaded ? 'An uploaded logo is in use — pick a style to switch back.' : 'One click switches the whole site, vouchers and app icons.'}</span></div>
+        <label class="switch"><input type="checkbox" id="logoTint" ${b.logo_tint !== 'original' ? 'checked' : ''} ${can ? '' : 'disabled'}><span class="track"></span><span>Logo uses the brand accent colour <span class="small muted">(off = original lime logo)</span></span></label>
         <div class="grid g4 logo-variants">${b.variants.map((x) => `<button type="button" class="card card-hover variant ${b.variant === x.code ? 'on' : ''}" data-variant="${x.code}" ${can ? '' : 'disabled'} aria-pressed="${b.variant === x.code}">
           <span class="vprev dark"><img src="${x.lockup_dark}?v=${b.version}" alt=""></span><span class="vprev light"><img src="${x.lockup_light}?v=${b.version}" alt=""></span>
           <span class="row between"><b>${h(x.label)}</b>${b.variant === x.code ? `<span class="chip accent">${svg('check')} In use</span>` : ''}</span></button>`).join('')}</div></div>` : ''}
@@ -163,6 +164,7 @@
     $('#saveC')?.addEventListener('click', () => A.act$(() => api.patch('/api/admin/brand/colors', c).then(() => location.reload()), 'Colours saved'));
     $('#defC')?.addEventListener('click', () => A.act$(() => api.patch('/api/admin/brand/colors', { primary: '#102D25', accent: '#B7F34A', dark: '#101713', light: '#F4F6F2' }).then(() => location.reload()), 'Palette reset'));
     $('#resetLogo')?.addEventListener('click', async () => { if (await A.confirm('Reset logo?', 'All brand files go back to the default Nexus7 logo (shield style). Uploaded logo files are replaced.', 'Reset', 'btn-danger')) A.act$(() => api.post('/api/admin/brand/reset').then(() => location.reload()), 'Default logo restored'); });
+    $('#logoTint')?.addEventListener('change', (e) => A.act$(() => api.patch('/api/admin/brand/colors', { logo_tint: e.target.checked ? 'accent' : 'original' }), e.target.checked ? 'Logo now follows the accent colour' : 'Original logo colours restored'));
     $$('[data-variant]', v).forEach((bt) => bt.addEventListener('click', () => { if (bt.classList.contains('on')) return; A.act$(() => api.post('/api/admin/brand/variant/' + bt.dataset.variant).then(() => setTimeout(() => location.reload(), 300)), 'Logo style changed'); }));
     $$('[data-up]', v).forEach((bt) => bt.addEventListener('click', () => {
       const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/png,image/jpeg,image/webp,image/svg+xml';

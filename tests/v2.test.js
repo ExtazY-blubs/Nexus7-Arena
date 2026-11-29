@@ -293,7 +293,15 @@ test('logo style switch: Super Admin only; changes the brand files and bumps the
     const r = await owner.post('/api/admin/brand/variant/hex');
     assert.equal(r.status, 200); assert.equal(r.data.brand.variant, 'hex');
     assert.ok(r.data.brand.version > before.version);
-    assert.equal(fsx.readFileSync(path.join(brandDir, 'logo-mark.svg'), 'utf8'), fsx.readFileSync(path.join(brandDir, 'variants', 'hex-mark.svg'), 'utf8'));
+    // The chosen style is written recoloured to the brand accent (lime parts → accent), same shapes as the original file.
+    const mark = fsx.readFileSync(path.join(brandDir, 'logo-mark.svg'), 'utf8'), orig = fsx.readFileSync(path.join(brandDir, 'variants', 'hex-mark.svg'), 'utf8');
+    const accent = (await owner.get('/api/admin/brand')).data.brand.colors.accent;
+    assert.equal(mark.replace(/#[0-9A-Fa-f]{6}/g, ''), orig.replace(/#[0-9A-Fa-f]{6}/g, ''));
+    assert.ok(!/#B9F13E/i.test(mark) && mark.toUpperCase().includes(accent.toUpperCase()));
+    // Owner can keep the original colours.
+    assert.equal((await owner.patch('/api/admin/brand/colors', { logo_tint: 'original' })).status, 200);
+    assert.equal(fsx.readFileSync(path.join(brandDir, 'logo-mark.svg'), 'utf8'), orig);
+    assert.equal((await owner.patch('/api/admin/brand/colors', { logo_tint: 'accent' })).status, 200);
     assert.ok(db.get().prepare(`SELECT 1 FROM audit_logs WHERE action = 'brand.variant'`).get());
   } finally {
     await owner.post('/api/admin/brand/variant/' + (before.variant || 'shield'));

@@ -443,7 +443,7 @@
     const name = (settings && settings.business_name) || 'Nexus7';
     if (mark) return `<img class="mark" src="/brand/logo-mark.svg?v=${v}" width="36" height="36" alt="${h(name)}">`;
     const theme = onDark || root.dataset.theme !== 'light' ? 'dark' : 'light';
-    return `<img src="/brand/logo-lockup-${theme}.svg?v=${v}" data-lockup height="34" width="160" alt="${h(name)}">`;
+    return `<img src="/brand/logo-lockup-${theme}.svg?v=${v}" data-lockup height="38" width="178" alt="${h(name)}">`;
   }
   // The header floats over photo heroes, where the light-on-dark logo is used in both themes.
   const overPhoto = () => !!document.querySelector('#main > .hero:first-child, #main > .page-hero.has-photo:first-child');
@@ -561,6 +561,10 @@
     $('#themeBtn').addEventListener('click', toggleTheme);
     $$('[data-install]').forEach((b) => { b.hidden = !deferredInstall; b.addEventListener('click', install); });
     $$('[data-logout]').forEach((a) => a.addEventListener('click', async (e) => { e.preventDefault(); await api.post('/api/auth/logout'); location.href = '/'; }));
+    // Header turns solid once the page scrolls (transparent over photo heroes at the top).
+    let ticking = false;
+    const onScroll = () => { if (ticking) return; ticking = true; requestAnimationFrame(() => { head.classList.toggle('scrolled', window.scrollY > 8); ticking = false; }); };
+    window.addEventListener('scroll', onScroll, { passive: true }); onScroll();
     // nav pill follows hover/current (desktop)
     const mn = $('.mainnav'), pill = $('.navpill', mn);
     const curA = $('a[aria-current="page"]', mn);
@@ -575,6 +579,7 @@
         ? `<a href="${href}" class="book"${cur(href)}><span class="fab">${svg(ic)}</span><small>${h(t(k))}</small></a>`
         : `<a href="${href}"${cur(href)}>${svg(ic)}<span>${h(t(k))}</span></a>`).join('');
       document.body.appendChild(bn);
+      bn.classList.add('dock');
       const idx = items.findIndex(([href]) => cur(href));
       const pl = $('.pill', bn);
       if (idx >= 0 && idx !== 2) pl.style.transform = `translateX(${idx * 100}%)`; else pl.style.opacity = '0';

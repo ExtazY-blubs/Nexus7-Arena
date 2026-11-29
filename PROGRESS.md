@@ -214,3 +214,11 @@ Legend: [x] done · [~] in progress · [ ] next
 - [x] Condensed uppercase headlines (Barlow Condensed), monospace HUD labels numbered 01 / 02 / … on the home page
 - [x] Hero: golden spotlight, warm cinematic grade, orange second line, mono CTAs, "Scroll to explore" cue
 - [x] Popular sports strip (tall photo tiles → booking), warm amber-graded blurred page backgrounds, orange-edged hover
+
+## v4.1 — header & dock, logo in brand colours, new banners
+- [x] Edge-to-edge header (transparent over photos, solid when scrolled), bigger logo, centred mono nav with sliding orange underline,
+      quiet icon buttons + one strong Book button; phone dock with orange active marker and square Book button
+- [x] Logo follows the brand colours (lime → accent, deep greens → brand dark); favicon/app icons re-rendered; Admin → Brand switch
+      "Logo uses the brand accent colour" (off = original lime); recolours again whenever brand colours change
+- [x] New banner photos (5 home slides + booking, tournaments, community, location) — floodlit night scenes, Unsplash licence,
+      warm grade; registered as v4 stock (owner uploads untouched)
