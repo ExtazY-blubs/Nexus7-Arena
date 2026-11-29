@@ -161,7 +161,7 @@
     const m = media[slot];
     if (!m) return art(fallback || (slot.split('-')[1] || 'football'), { cls }).replace('<svg ', `<svg data-slot="${slot}" `);
     const a = alt ?? (lang === 'bn' ? m.alt_bn : m.alt_en);
-    return `<img class="${cls}" data-slot="${slot}" src="${m.src}?v=${m.v}" srcset="${m.srcset.split(', ').map((x) => x.replace(' ', `?v=${m.v} `)).join(', ')}" sizes="${sizes}" width="${m.width}" height="${m.height}" alt="${h(a)}" ${eager ? 'fetchpriority="high"' : 'loading="lazy"'} decoding="async">${m.placeholder && settings.photos_are_stock !== false ? `<span class="photo-tag">${h(t('stock_photo'))}</span>` : ''}`;
+    return `<img class="${cls}" data-slot="${slot}" src="${m.src}?v=${m.v}" srcset="${m.srcset.split(', ').map((x) => x.replace(' ', `?v=${m.v} `)).join(', ')}" sizes="${sizes}" width="${m.width}" height="${m.height}" alt="${h(a)}" ${eager ? 'fetchpriority="high"' : 'loading="lazy"'} decoding="async">${m.placeholder && settings.photos_are_stock === true ? `<span class="photo-tag">${h(t(m.ai ? 'ai_image' : 'stock_photo'))}</span>` : ''}`;
   }
   const hasPhoto = (slot) => !!media[slot];
 
@@ -664,7 +664,7 @@
   }
 
   window.NX7 = {
-    productArt, facCard, facSizes, t, lang, h, $, $$, qs, api, info, me: () => me, whoami, money, num, digits, pick, fmtTime, fmtDate, fmtDay, fmtMinute, fmtDateTime, ago, toEpoch,
+    productArt, facCard, facSizes, settingsNow: () => settings || {}, t, lang, h, $, $$, qs, api, info, me: () => me, whoami, money, num, digits, pick, fmtTime, fmtDate, fmtDay, fmtMinute, fmtDateTime, ago, toEpoch,
     svg, actIcon, art, emptyArt, picture, hasPhoto, toast, modal, confirmBox, askReason, showErr, formData, bindForm, skeleton, emptyState, errorState, load,
     badge, sampleTag, reveal, counters, confetti, slideTo, tabs, barChart, donut, logoHtml, paintLogos, setTheme, toggleTheme, setLang, setMotion, reducedMotion,
     install, shell, onboarding, humanCheck, otpInputs, applyI18n, LS, settings: () => settings, media: () => media, ICON: P,

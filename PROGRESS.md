@@ -225,3 +225,6 @@ Legend: [x] done · [~] in progress · [ ] next
 - [x] v4.2 bigger: base text 17 / 18 / 19 / 20 px (phone / laptop / large / full HD), content up to 1440 / 1600 / 1760 px wide,
       larger header (84 px), logo, buttons, inputs, chips, sport tiles, facility cards and phone dock; compact header variants so a
       signed-in customer's extra icons still fit at 360 px and 1440 px
+- [x] v4.3: owner's Gemini-made banners (10: 5 home slides + booking, tournaments, community, location, shop) installed as v5 defaults
+      (WebP 480/960/1376, owner uploads untouched); no picture tags on the site (photos_are_stock off by default, migration 011;
+      Admin → Settings can switch "Stock photo" / "AI image" tags back on); old v4 banner files removed

@@ -51,7 +51,7 @@ const DEFAULTS = {
   sms_webhook_token_hash: '',
   // ---- reviews & community
   reviews_min_count: 5,
-  photos_are_stock: true,
+  photos_are_stock: false,        // true = show a small "Stock photo" / "AI image" tag on default pictures (owner's choice: off)
   player_ratings_enabled: false,   // Blueprint §15: disabled in the first version
   community_requires_approval: false,
   // ---- loyalty (confirm policy)

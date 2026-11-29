@@ -81,6 +81,8 @@ function shape(r) {
     srcset: sizes.map((w) => `${r.src}-${w}.webp ${w}w`).join(', '),
     width: r.width, height: r.height, alt_en: r.alt_en || '', alt_bn: r.alt_bn || r.alt_en || '',
     placeholder: !!r.is_placeholder, v: r.updated_at,
+    // Default pictures made with an AI image tool are labelled "AI image" on the site (real stock photos: "Stock photo").
+    ai: !!r.is_placeholder && /gemini|ai-generated/i.test(r.credit || ''),
   };
 }
 
