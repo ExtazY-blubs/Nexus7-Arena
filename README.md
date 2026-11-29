@@ -328,3 +328,7 @@ Features carried over from your AI Studio admin:
 - **Customers:** points pool and tier counts at the top, **Points** button per customer (award or redeem with a reason), **Loyalty CSV**.
 - **Reports:** All time / Today / 7D / 30D, CSV, JSON and **Print / PDF**.
 - **Backup DB** and **Download code** in the header (Super Admin and Admin only).
+
+**Menu photos.** 16 food & drink items come with free stock photos (Unsplash licence, credits in `public/assets/menu/CREDITS.md`),
+marked "Stock photo" on the website. To use your own, open Admin → Additional Items & POS → Products & menu → the image button on
+the item, then upload and crop. Your photo replaces the stock one at once and the tag disappears.

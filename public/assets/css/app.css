@@ -837,3 +837,4 @@ body:not(.admin):has(#main > .hero:first-child, #main > .page-hero.has-photo:fir
 .update-bar svg { width: 18px; height: 18px; color: var(--accent-text); }
 .lite .install-sheet, .lite .update-bar { background: var(--surface-solid); -webkit-backdrop-filter: none; backdrop-filter: none; }
 @media (max-width: 899px) { .install-sheet { bottom: calc(var(--bottomnav-h) + max(18px, env(safe-area-inset-bottom) + 10px)); } }
+.prod-card .media .photo-tag { left: 10px; right: auto; top: 10px; bottom: auto; }

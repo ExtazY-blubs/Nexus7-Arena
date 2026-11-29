@@ -182,3 +182,5 @@ Legend: [x] done · [~] in progress · [ ] next
 - [x] Fixes found while testing: closed mobile drawer was still keyboard-focusable; POS member lookup error; light-theme chip contrast;
       dashboard heading order
 - [x] Tests: new merged-admin test (60 unit tests); crawler follows the new flat menu
+- [x] Food & drink photos for 16 menu items (free Unsplash licence, credits in public/assets/menu/CREDITS.md), tagged "Stock photo";
+      migration 009 fills only items without a photo, so uploaded photos are never replaced

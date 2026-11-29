@@ -231,6 +231,7 @@ async function run({ quiet = false } = {}) {
   shop.openShift(counter, 1500, null);
   shop.sell({ items: [{ product_id: prods[1].id, qty: 3 }, { product_id: prods[7].id, qty: 3 }], method: 'cash', is_sample: true }, counter, null);
   d.prepare('UPDATE sales SET is_sample = 1').run();
+  require('../src/menuPhotos').apply(d);
   log('  shop: %d products, sales and shifts', prods.length);
 
   // ---------------------------------------------------------------- finance

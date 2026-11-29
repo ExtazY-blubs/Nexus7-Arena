@@ -117,7 +117,7 @@
     reveal();
   }).catch(() => { $('#tourList').innerHTML = ''; $('#prodList').innerHTML = ''; });
   function prodCard(p) {
-    return `<div class="card pad-sm prod-card reveal"><div class="media ${p.availability === 'sold_out' ? 'sold' : ''}" data-label="${h(t('s_sold_out'))}">${p.image ? `<img src="${h(p.image)}" alt="${h(pick(p, 'name'))}" loading="lazy" width="480" height="480">` : NX7.productArt(p)}</div>
+    return `<div class="card pad-sm prod-card reveal"><div class="media ${p.availability === 'sold_out' ? 'sold' : ''}" data-label="${h(t('s_sold_out'))}">${p.image ? `<img src="${h(p.image)}" alt="${h(pick(p, 'name'))}" loading="lazy" width="480" height="480">${p.image.startsWith('/assets/menu/') ? `<span class="photo-tag">${h(t('stock_photo'))}</span>` : ''}` : NX7.productArt(p)}</div>
       <div class="row between" style="margin-top:10px"><b>${h(pick(p, 'name'))}</b><span class="price-big">${h(money(p.selling_price))}</span></div><div class="row between"><span class="muted small">${h(pick(p, 'category'))}</span>${badge(p.availability)}</div></div>`;
   }
 
