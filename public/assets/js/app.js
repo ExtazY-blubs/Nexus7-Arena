@@ -356,6 +356,7 @@
   addEventListener('resize', queueReveal, { passive: true });
   function reveal(scope = document) {
     const els = $$('.reveal:not(.in)', scope);
+    if (window.NX7Motion) setTimeout(() => window.NX7Motion.scan(scope), 30);
     if (reducedMotion()) { els.forEach((e) => e.classList.add('in')); return; }
     els.forEach((e) => pendingReveal.add(e));
     queueReveal();
@@ -586,8 +587,17 @@
     }
     footer(s);
     paintLogos(); applyI18n(); reveal(); offlineWatch(); photoEditor();
+    loadMotion();
     if (cust) api.get('/api/me/notifications').then((d) => { const n = d.notifications.filter((x) => !x.read_at).length; if (n) $('#bellBtn')?.insertAdjacentHTML('beforeend', `<span class="dot">${h(digits(n))}</span>`); }).catch(() => {});
     return { info: inf, me: who };
+  }
+
+  /** Cinematic motion (GSAP + ScrollTrigger + Lenis): public site only, skipped for reduced motion and low-end ("lite") devices. */
+  function loadMotion() {
+    if (document.body.classList.contains('admin') || reducedMotion() || root.classList.contains('lite') || window.NX7Motion) return;
+    const add = (src) => new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = no; document.head.appendChild(s); });
+    add('/vendor/gsap/gsap.min.js').then(() => add('/vendor/gsap/ScrollTrigger.min.js')).then(() => add('/vendor/lenis/lenis.min.js')).then(() => add('/assets/js/motion.js?v=5'))
+      .catch(() => { /* motion is optional: the site works fully without it */ });
   }
 
   function footer(s) {

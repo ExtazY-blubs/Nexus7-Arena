@@ -355,3 +355,13 @@ app and the blurred page backgrounds follow them.
 **Staff login link (v4.4).** Every public page has a small "Staff login" link at the bottom. It opens the admin login
 (username + password, and 2-step code if switched on). Turn the link off in Admin → Settings if you want the admin hidden again;
 the secret admin address keeps working either way.
+
+## 22. Motion & admin studio look (v5)
+
+**Website motion** — smooth scrolling (Lenis), a fullscreen hero with depth, parallax banners, slow reveals, a photo that expands
+to full screen as you scroll, and a soft cursor ring on desktop. It is built with GSAP + ScrollTrigger + Lenis, served from your own
+server (no outside scripts). Visitors who turn on "Reduce motion" on their device — or the switch in the website footer — get the
+calm, static version, and so do very low-end phones.
+
+**Admin** — a light "studio" dashboard look by default (white cards, one dark highlight card, black pill buttons). The moon button
+switches to the dark studio look; the admin remembers its own choice separately from the website.

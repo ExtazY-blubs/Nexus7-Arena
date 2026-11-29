@@ -38,7 +38,7 @@ const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p);
       const list = pages.filter((p) => (kind === 'public' ? !p.includes(':') : p.startsWith(kind + ':')));
       if (!list.length) continue;
       const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, serviceWorkers: 'block', reducedMotion: 'reduce' });
-      await ctx.addInitScript((th) => { localStorage.setItem('nx7_onboarded', '1'); localStorage.setItem('nx7_theme', th); }, theme);
+      await ctx.addInitScript((th) => { localStorage.setItem('nx7_onboarded', '1'); localStorage.setItem('nx7_theme', th); localStorage.setItem('nx7_admin_theme', th); }, theme);
       if (kind !== 'public') {
         await ctx.request.get(base + '/api/csrf');
         if (kind === 'admin') await ctx.request.get(base + require('../../src/adminGate').adminPath() + '/', { maxRedirects: 0 });

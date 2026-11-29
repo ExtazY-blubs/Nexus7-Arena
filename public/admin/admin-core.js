@@ -3,6 +3,7 @@
    on the server; hiding a menu item is only convenience. */
 (function () {
   'use strict';
+  try { document.documentElement.dataset.theme = localStorage.getItem('nx7_admin_theme') || 'light'; } catch { document.documentElement.dataset.theme = 'light'; }
   const { h, $, $$, api, svg, money, num, toast, badge, emptyState } = NX7;
   const ADM = window.ADM = { pages: {}, me: null, meta: null };
   ADM.can = (p) => !!ADM.me && (ADM.me.role === 'super_admin' || ADM.me.permissions.includes(p));
@@ -230,7 +231,8 @@
       $('#exportBtns').innerHTML = `<a class="adm-btn" href="/api/admin/export/database" download title="Download all data as JSON (secrets removed)">${svg('download')}<span>Backup DB</span></a>`
         + (['super_admin', 'admin'].includes(me.role) ? `<a class="adm-btn" href="/api/admin/export/codebase" download title="Download the complete source code as one Markdown file">${svg('log')}<span>Download code</span></a>` : '');
     }
-    $('#themeBtn').addEventListener('click', NX7.toggleTheme);
+    // The admin keeps its own theme (light studio by default), separate from the public site's choice.
+    $('#themeBtn').addEventListener('click', () => { const th = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'; document.documentElement.dataset.theme = th; try { localStorage.setItem('nx7_admin_theme', th); } catch {} $('#themeBtn').innerHTML = svg(th === 'dark' ? 'sun' : 'moon'); });
     const closeNav = () => { $('#aside').classList.remove('on'); $('#asideBack').hidden = true; $('#navBtn').setAttribute('aria-expanded', 'false'); };
     $('#navBtn').addEventListener('click', () => { const on = !$('#aside').classList.contains('on'); $('#aside').classList.toggle('on', on); $('#asideBack').hidden = !on; $('#navBtn').setAttribute('aria-expanded', String(on)); });
     $('#asideBack').addEventListener('click', closeNav);

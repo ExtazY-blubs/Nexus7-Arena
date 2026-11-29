@@ -230,3 +230,86 @@ code.k { font-size: 12px; background: var(--surface-2); padding: 2px 6px; border
 .admin .link-btn { background: none; border: 0; padding: 0 0 0 4px; color: var(--adm-accent-text); font: 600 12px/1.4 var(--font-body); cursor: pointer; display: inline-flex; align-items: center; gap: 4px; }
 .admin .link-btn svg { width: 13px; height: 13px; }
 .admin .link-btn:hover { text-decoration: underline; }
+
+/* =====================================================================================================================
+   STUDIO (v5) — inspired by the owner's dashboard references: light warm-grey canvas, white rounded cards, one dark hero
+   card per KPI row, big confident numbers, pill navigation with a black active pill, black pill buttons, floating side rail.
+   Light is the admin default; the theme button switches to the dark studio variant.
+   ===================================================================================================================== */
+[data-theme="light"] body.admin {
+  --adm-bg: #ECECE9; --adm-panel: #FFFFFF; --adm-card: #FFFFFF; --adm-card-2: #F4F4F1; --adm-line: #E2E2DE; --adm-line-2: #D2D2CD;
+  --adm-ink: #111111; --adm-ink-2: #2B2B2B; --adm-muted: #5C5C58; --adm-accent: #111111; --adm-accent-strong: #000000; --adm-accent-text: #111111; --adm-accent-soft: rgba(17, 17, 17, .07);
+  --adm-dark: #141414; --adm-dark-ink: #F5F5F2; --adm-dark-muted: #A3A39E;
+  --accent-ink: #FFFFFF; --shadow-2: 0 18px 40px rgba(0, 0, 0, .10);
+}
+body.admin {
+  --adm-bg: #0E0E0E; --adm-panel: #161616; --adm-card: #171717; --adm-card-2: #1E1E1E; --adm-line: #262626; --adm-line-2: #333333;
+  --adm-ink: #F2F2EF; --adm-ink-2: #D2D2CE; --adm-muted: #9A9A95; --adm-accent: #F2F2EF; --adm-accent-strong: #FFFFFF; --adm-accent-text: #F2F2EF; --adm-accent-soft: rgba(242, 242, 239, .08);
+  --adm-dark: #F2F2EF; --adm-dark-ink: #111111; --adm-dark-muted: #55554F; --accent-ink: #111111;
+  --r-lg: 20px; --r-md: 14px; --r-xl: 24px;
+}
+/* Layout: floating rail + canvas */
+.admin .adm { grid-template-columns: 252px minmax(0, 1fr); gap: 0; }
+.admin .adm-side { margin: 12px 0 12px 12px; height: calc(100vh - 24px); top: 12px; border: 0; border-radius: 24px; background: var(--adm-panel); box-shadow: 0 1px 2px rgba(0, 0, 0, .04); padding: 16px 12px; }
+.admin .adm-nav a { min-height: 40px; border-radius: 999px; padding: 0 14px; font-weight: 600; }
+.admin .adm-nav a:hover { background: var(--adm-accent-soft); }
+.admin .adm-nav a.on { background: var(--adm-dark); color: var(--adm-dark-ink); }
+.admin .adm-nav a.on svg { color: var(--adm-dark-ink); }
+.admin .adm-nav a.on .adm-badge { background: rgba(255, 255, 255, .18); color: inherit; }
+[data-theme="light"] .admin .adm-nav a.on .adm-badge { background: rgba(255, 255, 255, .18); }
+.admin .adm-badge { border-radius: 999px; background: var(--adm-card-2); color: var(--adm-ink-2); }
+.admin .adm-top { background: var(--adm-bg); border-bottom: 0; height: 72px; padding: 0 28px; }
+.admin #admTitle { font: 600 28px/1.1 var(--font-body); letter-spacing: -.02em; }
+.admin .adm-role { border-radius: 999px; background: var(--adm-card); color: var(--adm-ink-2); border: 1px solid var(--adm-line); }
+.admin .adm-top .btn, .admin .adm-top .icon-btn { border-radius: 999px; background: var(--adm-card); border: 1px solid var(--adm-line); }
+.admin .adm-tabs { background: var(--adm-bg); border: 0; top: 72px; padding: 0 28px 10px; }
+.admin .adm-tabs > * { }
+.admin .adm-tabs a { border-radius: 999px; min-height: 36px; padding: 0 16px; background: transparent; font-weight: 600; color: var(--adm-ink-2); }
+.admin .adm-tabs a.on, .admin .adm-tabs a[aria-current="page"] { background: var(--adm-dark); color: var(--adm-dark-ink); }
+.admin #view { padding: 8px 28px 40px; }
+/* Cards */
+.admin .card { border-radius: 20px; border: 0; background: var(--adm-card); box-shadow: 0 1px 2px rgba(0, 0, 0, .04); }
+.admin .dash-card { border-radius: 22px; }
+/* KPI tiles: big numbers, the first of each row is the dark hero card */
+.admin .kpi { padding: 20px 22px; min-height: 112px; gap: 8px; }
+.admin .kpi .k-lbl { font: 600 13px var(--font-body); }
+.admin .kpi .k-val { font: 700 30px/1.05 var(--font-body); letter-spacing: -.03em; }
+.admin .kpi .k-sub { font-size: 12px; }
+.admin .grid.g-kpi > .kpi:first-child { background: var(--adm-dark); }
+.admin .grid.g-kpi > .kpi:first-child .k-val { color: var(--adm-dark-ink) !important; }
+.admin .grid.g-kpi > .kpi:first-child .k-lbl, .admin .grid.g-kpi > .kpi:first-child .k-sub { color: var(--adm-dark-muted); }
+.admin .k-val.accent { color: var(--adm-ink) !important; }
+/* Buttons & inputs: pills */
+.admin .btn { border-radius: 999px; }
+.admin .btn-primary, .admin .btn-primary:hover { background: var(--adm-dark); color: var(--adm-dark-ink); border-color: transparent; box-shadow: none; }
+.admin .btn-glass, .admin .btn:not(.btn-primary):not(.btn-danger):not(.btn-ok) { background: var(--adm-card); border: 1px solid var(--adm-line); color: var(--adm-ink); }
+.admin .input, .admin .field input, .admin .field select, .admin .field textarea { border-radius: 14px; background: var(--adm-card); border-color: var(--adm-line); }
+.admin .chip { border-radius: 999px; }
+.admin .chip.on, .admin .chip[aria-pressed="true"] { background: var(--adm-dark); color: var(--adm-dark-ink); border-color: transparent; }
+.admin .seg-mini button.on, .admin .seg-mini [aria-pressed="true"] { background: var(--adm-dark); color: var(--adm-dark-ink); }
+/* Tables: quiet header, hairline rows */
+.admin .table th { font: 600 11.5px var(--font-body); letter-spacing: .02em; text-transform: none; color: var(--adm-muted); }
+.admin .table td { border-color: var(--adm-line); }
+/* Charts: greyscale like the reference */
+.admin .chart-svg .area { fill: rgba(17, 17, 17, .06); }
+.admin .modal { border-radius: 24px; border: 0; }
+@media (max-width: 1023px) { .admin .adm-side { margin: 0; height: 100vh; top: 0; border-radius: 0 24px 24px 0; } .admin .adm-top { padding: 0 14px; } .admin #view { padding: 8px 14px 40px; } .admin .adm-tabs { padding: 0 14px 10px; } }
+/* Studio fixes: admin keeps its own data-dense text size; pills stay inside the rail; greyscale charts. */
+html:has(body.admin) { font-size: 100%; }
+.admin .adm-side { overflow-x: hidden; }
+.admin .adm-nav a { margin: 0; width: 100%; box-sizing: border-box; }
+.admin .adm-tabs a { display: inline-flex; align-items: center; line-height: 1; }
+[data-theme="light"] body.admin { --c1: #111111; --c2: #A3A39E; --c3: #5C5C58; --c4: #CFCFCA; }
+body.admin { --c1: #F2F2EF; --c2: #7D7D78; --c3: #BEBEB9; --c4: #4A4A47; }
+.admin .chart-svg .area, .admin #trendFill stop { }
+.admin .adm-nav { grid-template-columns: minmax(0, 1fr); } .admin .adm-nav a { min-width: 0; width: auto; }
+@media (max-width: 700px) {
+  .admin #admTitle { font-size: 19px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  .admin .adm-top { gap: 6px; height: 64px; }
+  .admin .adm-tabs { top: 64px; }
+  .admin #liveClock, .admin .adm-role { display: none; }
+  .admin .grid.g-kpi { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .admin .kpi { padding: 16px; min-height: 96px; }
+  .admin .kpi .k-val { font-size: 24px; }
+}
+@media (max-width: 1023px) { .admin .adm { grid-template-columns: minmax(0, 1fr); } }

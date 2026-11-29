@@ -2,6 +2,7 @@
    reset via link (#reset=), accept an invitation (#invite=). */
 (function () {
   'use strict';
+  try { document.documentElement.dataset.theme = localStorage.getItem('nx7_admin_theme') || 'light'; } catch { document.documentElement.dataset.theme = 'light'; }
   const { h, $, api, svg, picture, toast } = NX7;
   const main = $('#main');
   main.innerHTML = `<section class="band"><div class="wrap split even" style="align-items:center"><div class="media tall" id="art" style="display:none;max-height:620px">${picture('auth-bg', { fallback: 'football', sizes: '50vw' })}</div>

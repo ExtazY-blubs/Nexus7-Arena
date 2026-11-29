@@ -22,11 +22,11 @@
       return `C${cx},${y(rows[i - 1][k])} ${cx},${y(r[k])} ${x1},${y(r[k])}`;
     }).join('');
     const every = Math.max(1, Math.ceil(rows.length / 7));
-    return `<svg class="chart-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Daily bookings chart"><defs><linearGradient id="trendFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${colors[1]}" stop-opacity=".28"/><stop offset="1" stop-color="${colors[1]}" stop-opacity="0"/></linearGradient></defs>
+    return `<svg class="chart-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Daily bookings chart"><defs><linearGradient id="trendFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:${colors[1]}" stop-opacity=".28"/><stop offset="1" style="stop-color:${colors[1]}" stop-opacity="0"/></linearGradient></defs>
       ${[0, 1, 2, 3, 4].map((i) => `<line class="gl" x1="${P.l}" x2="${W - P.r}" y1="${y(step * i)}" y2="${y(step * i)}"/><text x="${P.l - 8}" y="${y(step * i) + 4}" text-anchor="end">${step * i}</text>`).join('')}
       ${rows.map((r, i) => (i % every === 0 || i === rows.length - 1 ? `<text x="${x(i)}" y="${H - 6}" text-anchor="middle">${fmtShort(r.date).slice(0, 5)}</text>` : '')).join('')}
       <path d="${path(keys[1])}L${x(rows.length - 1)},${y(0)}L${x(0)},${y(0)}Z" fill="url(#trendFill)"/>
-      <path d="${path(keys[0])}" fill="none" stroke="${colors[0]}" stroke-width="2.2"/><path d="${path(keys[1])}" fill="none" stroke="${colors[1]}" stroke-width="2.2"/></svg>`;
+      <path d="${path(keys[0])}" fill="none" style="stroke:${colors[0]}" stroke-width="2.2"/><path d="${path(keys[1])}" fill="none" style="stroke:${colors[1]}" stroke-width="2.2"/></svg>`;
   }
   function barChart(rows) {
     const W = 420, H = 190, P = { l: 44, r: 6, t: 8, b: 24 };
@@ -36,7 +36,7 @@
     const y = (v) => P.t + (H - P.t - P.b) * (1 - v / top);
     return `<svg class="chart-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Revenue by facility">
       ${[0, 1, 2, 3, 4].map((i) => `<line class="gl" x1="${P.l}" x2="${W - P.r}" y1="${y(step * i)}" y2="${y(step * i)}"/><text x="${P.l - 6}" y="${y(step * i) + 4}" text-anchor="end">৳${step * i >= 1000 ? Math.round(step * i / 1000) + 'k' : step * i}</text>`).join('')}
-      ${rows.map((r, i) => `<rect x="${P.l + i * bw + bw * 0.18}" y="${y(r.v)}" width="${bw * 0.64}" height="${Math.max(0, y(0) - y(r.v))}" rx="3" fill="${i === 0 ? '#10B981' : '#059669'}"><title>${h(r.label)}: ${money(r.v)}</title></rect><text x="${P.l + i * bw + bw / 2}" y="${H - 6}" text-anchor="middle">${h(r.short)}</text>`).join('')}</svg>`;
+      ${rows.map((r, i) => `<rect x="${P.l + i * bw + bw * 0.18}" y="${y(r.v)}" width="${bw * 0.64}" height="${Math.max(0, y(0) - y(r.v))}" rx="3" style="fill:${i === 0 ? 'var(--c1)' : 'var(--c3)'}"><title>${h(r.label)}: ${money(r.v)}</title></rect><text x="${P.l + i * bw + bw / 2}" y="${H - 6}" text-anchor="middle">${h(r.short)}</text>`).join('')}</svg>`;
   }
   const SHORT = { football: 'Football', cricket: 'Cricket', mini_bar_football: 'Mini Bar', swimming: 'Swimming', badminton: 'Badminton', pool_8ball: '8-Ball' };
 
@@ -60,7 +60,7 @@
         <div class="card dash-card"><div class="dc-head"><div><h2>${svg('chart')} Daily Booking Trends</h2><p class="dc-sub" id="trendSub"></p></div>
           <div class="seg-mini" role="group" aria-label="Range">${[7, 14, 30].map((n) => `<button type="button" data-range="${n}" aria-pressed="${n === range}">${n}D</button>`).join('')}</div></div>
           <div id="trendChart"></div>
-          <div class="dc-foot"><span class="chart-legend"><span><i style="background:#38BDF8"></i>Total bookings</span><span><i style="background:#10B981"></i><span id="apprPct">Approved</span></span></span>${showMoney ? `<span id="trendRev"></span>` : ''}</div></div>
+          <div class="dc-foot"><span class="chart-legend"><span><i style="background:var(--c2)"></i>Total bookings</span><span><i style="background:var(--c1)"></i><span id="apprPct">Approved</span></span></span>${showMoney ? `<span id="trendRev"></span>` : ''}</div></div>
         ${showMoney && d.month ? (() => {
           const m = d.month, byF = m.by_facility || {};
           const rows = ['football', 'cricket', 'mini_bar_football', 'swimming', 'badminton', 'pool_8ball'].map((c) => ({ code: c, label: A.act(c).name_en, short: SHORT[c], v: Math.max(0, byF[c] || 0) }));
@@ -72,10 +72,10 @@
           const m = d.month, r = m.revenue, tot = Math.max(1, r.booking + r.sales + r.tournament + (r.other || 0));
           const pct = (x) => Math.round((x / tot) * 1000) / 10;
           return `<div class="card dash-card"><div class="dc-head"><div><h2>${svg('cash')} Revenue Streams & Net Position</h2><p class="dc-sub">This month · Verified booking revenue ${h(money(r.booking))} · Outstanding due ${h(money(m.outstanding_due))}</p></div>${A.can('finance.view') ? `<a class="dc-link" href="#/finance">Ledger ↗</a>` : ''}</div>
-            <div class="stream-bar" role="img" aria-label="Revenue split"><i style="width:${pct(r.booking)}%;background:#10B981"></i><i style="width:${pct(r.sales)}%;background:#38BDF8"></i><i style="width:${pct(r.tournament)}%;background:#F59E0B"></i><i style="width:${pct(r.other || 0)}%;background:#A78BFA"></i></div>
-            <div class="streams"><div><span class="s-lbl"><i style="background:#10B981"></i>Booking revenue</span><div class="s-val">${h(money(r.booking))}</div><span class="s-sub">${pct(r.booking)}% share</span></div>
-              <div><span class="s-lbl"><i style="background:#38BDF8"></i>POS sales</span><div class="s-val">${h(money(r.sales))}</div><span class="s-sub">Profit ${h(money(m.sales_profit))}</span></div>
-              <div><span class="s-lbl"><i style="background:#F59E0B"></i>Tournaments</span><div class="s-val">${h(money(r.tournament))}</div><span class="s-sub">${pct(r.tournament)}% share</span></div>
+            <div class="stream-bar" role="img" aria-label="Revenue split"><i style="width:${pct(r.booking)}%;background:var(--c1)"></i><i style="width:${pct(r.sales)}%;background:var(--c2)"></i><i style="width:${pct(r.tournament)}%;background:var(--c3)"></i><i style="width:${pct(r.other || 0)}%;background:var(--c4)"></i></div>
+            <div class="streams"><div><span class="s-lbl"><i style="background:var(--c1)"></i>Booking revenue</span><div class="s-val">${h(money(r.booking))}</div><span class="s-sub">${pct(r.booking)}% share</span></div>
+              <div><span class="s-lbl"><i style="background:var(--c2)"></i>POS sales</span><div class="s-val">${h(money(r.sales))}</div><span class="s-sub">Profit ${h(money(m.sales_profit))}</span></div>
+              <div><span class="s-lbl"><i style="background:var(--c3)"></i>Tournaments</span><div class="s-val">${h(money(r.tournament))}</div><span class="s-sub">${pct(r.tournament)}% share</span></div>
               <div><span class="s-lbl">Net profit</span><div class="s-val" style="color:${m.net_profit < 0 ? 'var(--bad)' : 'var(--adm-accent-text)'}">${m.net_profit < 0 ? '−' : ''}${h(money(Math.abs(m.net_profit)))}</div><span class="s-sub">Expenses ${h(money(m.expenses))}</span></div></div>
             <div class="fin-sum" style="margin-top:14px">${[['Total revenue', r.total], ['Cost of goods (COGS)', m.cogs], ['Product gross profit', m.sales_profit], ['Total expenses', m.expenses], ['Refunds', m.refunds], ['Outstanding due', m.outstanding_due]].map(([l, x]) => `<div><small>${h(l)}</small><b>${h(money(x))}</b></div>`).join('')}</div></div>`;
         })() : ''}
@@ -92,7 +92,7 @@
       const rows = d.trend.slice(-n);
       const tot = rows.reduce((a, r) => a + r.total, 0), appr = rows.reduce((a, r) => a + r.approved, 0);
       const peak = rows.reduce((p, r) => (r.total > p.total ? r : p), rows[0] || { total: 0, date: d.today });
-      $('#trendChart').innerHTML = areaChart(rows, ['total', 'approved'], ['#38BDF8', '#10B981']);
+      $('#trendChart').innerHTML = areaChart(rows, ['total', 'approved'], ['var(--c2)', 'var(--c1)']);
       $('#trendSub').textContent = `${tot} bookings · ${(tot / Math.max(1, n)).toFixed(1)}/day avg · Peak ${peak.total} (${fmtShort(peak.date)})`;
       $('#apprPct').textContent = `Approved (${tot ? Math.round((appr / tot) * 100) : 0}%)`;
       if ($('#trendRev')) $('#trendRev').innerHTML = `${n}D revenue: <b>${h(money(rows.reduce((a, r) => a + (r.revenue || 0), 0)))}</b>`;

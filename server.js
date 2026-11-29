@@ -44,6 +44,9 @@ function createApp() {
   // Self-hosted fonts (no third-party requests).
   const fontRoot = path.join(__dirname, 'node_modules', '@fontsource');
   app.use('/fonts', express.static(fontRoot, { maxAge: '30d', immutable: true, fallthrough: false, index: false }));
+  // Motion libraries (GSAP + ScrollTrigger, Lenis), self-hosted — no third-party script requests.
+  app.use('/vendor/gsap', express.static(path.join(__dirname, 'node_modules', 'gsap', 'dist'), { maxAge: '30d', fallthrough: false, index: false }));
+  app.use('/vendor/lenis', express.static(path.join(__dirname, 'node_modules', 'lenis', 'dist'), { maxAge: '30d', fallthrough: false, index: false }));
 
   // ------------------------------------------------------------ hidden admin panel
   // /admin and /api/admin answer 404 unless the visitor came through the secret admin address or is signed-in staff.

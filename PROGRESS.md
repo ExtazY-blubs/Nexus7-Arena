@@ -230,3 +230,14 @@ Legend: [x] done · [~] in progress · [ ] next
       Admin → Settings can switch "Stock photo" / "AI image" tags back on); old v4 banner files removed
 - [x] v4.4: small "Staff login" link at the bottom of every public page → /staff-login → admin login (staff still sign in with
       password/2FA; /admin alone still 404s); Admin → Settings switch "Show Staff login link" (on)
+
+## v5.0 — cinematic website + studio admin (owner's references)
+- [x] Motion layer (assets/js/motion.js): GSAP + ScrollTrigger + Lenis self-hosted under /vendor (CSP-safe); loaded only on the
+      public site and only when motion is allowed (not for reduced motion / lite devices)
+- [x] Lenis smooth scroll (slow, weighted; paused while menus/dialogs are open), fullscreen hero with intro and parallax depth
+      layers, page-banner parallax, slow heading/photo reveals, "Under the lights" image-expansion section (framed → full screen),
+      cursor follower (VIEW/BOOK on photos) and magnetic primary buttons on desktop
+- [x] Admin "studio" look from the owner's dashboard references: light warm-grey canvas, white rounded cards, dark hero KPI card,
+      big numbers, floating rail with black active pill, pill tabs, black pill buttons, greyscale charts; dark studio variant;
+      admin remembers its own theme (light by default); admin keeps its data-dense text size
+- [x] Contrast test now also covers the admin's dark studio theme

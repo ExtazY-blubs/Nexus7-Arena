@@ -1225,3 +1225,41 @@ body:not(.admin) .site-head .btn-book { height: 50px; padding: 0 24px; font-size
 .staff-link svg { width: 13px; height: 13px; }
 .staff-link:hover { color: var(--accent-text); }
 :lang(bn) .staff-link { font-family: var(--font-body); text-transform: none; letter-spacing: 0; font-size: .82rem; }
+
+/* =====================================================================================================================
+   CINEMATIC (v5) — fullscreen hero, image expansion section, slower reveals, cursor follower.
+   Motion itself is GSAP + ScrollTrigger + Lenis (assets/js/motion.js); without it everything is fully visible and static.
+   ===================================================================================================================== */
+html.lenis-on, html.lenis-on body { height: auto; }
+.lenis.lenis-smooth { scroll-behavior: auto !important; }
+.lenis.lenis-stopped { overflow: hidden; }
+/* Fullscreen hero */
+.hero { min-height: 100svh; display: flex; align-items: center; overflow: hidden; }
+.hero .slides { will-change: transform; }
+/* Slower, softer reveals for everything that fades in */
+.reveal { transition-duration: 1.1s !important; transition-timing-function: cubic-bezier(.16, 1, .3, 1) !important; }
+/* Image expansion: a framed photo opens to full screen while the section scrolls past */
+.cine-expand { position: relative; margin: clamp(24px, 4vw, 64px) 0; }
+.cine-expand .ce-sticky { position: relative; height: 100svh; min-height: 560px; display: grid; place-items: center; overflow: hidden; }
+.cine-expand .ce-frame { position: absolute; inset: 0; overflow: hidden; background: #0F0C0A; }
+.cine-expand .ce-frame img, .cine-expand .ce-frame svg { width: 100%; height: 100%; object-fit: cover; will-change: transform; filter: sepia(.12) saturate(.95); }
+.cine-expand .ce-frame::after { content: ''; position: absolute; inset: 0; background: radial-gradient(70% 70% at 50% 60%, rgba(15, 12, 10, .1), rgba(15, 12, 10, .78)), linear-gradient(180deg, rgba(15, 12, 10, .35), rgba(15, 12, 10, .55)); }
+.cine-expand .ce-copy { position: relative; z-index: 2; text-align: center; color: #F3EDE4; display: grid; justify-items: center; gap: 14px; }
+.cine-expand .ce-copy h2 { font-size: clamp(2.8rem, 1.4rem + 5vw, 7rem); line-height: .9; max-width: 14ch; margin: 0; color: #F3EDE4; }
+.cine-expand .ce-copy .lead { max-width: 52ch; color: rgba(243, 237, 228, .86); margin: 0 0 10px; }
+.cine-expand .ce-copy .eyebrow { color: var(--accent-hi); }
+/* With motion: the section is taller and the frame sticks while it expands */
+.cine-expand.is-scrub { height: 220svh; margin: 0; }
+.cine-expand.is-scrub .ce-sticky { position: sticky; top: 0; }
+/* Cursor follower (desktop, motion on) */
+.cursor-ring { position: fixed; left: 0; top: 0; z-index: 9999; width: 38px; height: 38px; margin: -19px 0 0 -19px; border-radius: 50%; border: 1px solid rgba(243, 237, 228, .55);
+  pointer-events: none; opacity: 0; display: grid; place-items: center; transition: width .5s var(--ease-out), height .5s var(--ease-out), margin .5s var(--ease-out), background-color .5s, border-color .5s, opacity .4s; mix-blend-mode: normal; }
+[data-theme="light"] .cursor-ring { border-color: rgba(23, 18, 14, .45); }
+.cursor-ring.on { opacity: 1; }
+.cursor-ring.link { width: 58px; height: 58px; margin: -29px 0 0 -29px; border-color: rgba(var(--brand-accent-rgb) / .8); }
+.cursor-ring.view { width: 92px; height: 92px; margin: -46px 0 0 -46px; background: rgba(var(--brand-accent-rgb) / .92); border-color: transparent; }
+.cursor-ring span { font: 600 .68rem/1 var(--font-mono); letter-spacing: .14em; color: #1A0D06; }
+@media (hover: none), (pointer: coarse) { .cursor-ring { display: none; } }
+/* Slow, premium hover on photos */
+.fac-card .media img, .sport-tile img, .prod-card .media img { transition: transform 1.4s cubic-bezier(.16, 1, .3, 1) !important; }
+@media (hover: hover) { .prod-card:hover .media img { transform: scale(1.04); } }
