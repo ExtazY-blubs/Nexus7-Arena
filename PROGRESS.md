@@ -199,3 +199,6 @@ Legend: [x] done · [~] in progress · [ ] next
 - [x] Desktop: content up to 1360 / 1520 / 1680 px wide (1280 / 1600 / 1920 screens) and slightly larger type on big screens;
       facilities always 3 + 3
 - [x] Tabs, switches and the test-mode bar get solid backing over photos; all text still WCAG AA in both themes
+- [x] v3.4.1 fix: "session security token expired" — a token left from an older install/secret is now replaced automatically
+      (every page read refreshes it, a refusal carries a fresh one and the page retries once silently); COOKIE_SECURE cookies are
+      only marked Secure on HTTPS visits, so the Wi-Fi/localhost address keeps working after go-live

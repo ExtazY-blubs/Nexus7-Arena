@@ -45,7 +45,8 @@ const allowed = (req) => !!req.staff || hasGate(req);
 
 function setGate(res) {
   const parts = [`${COOKIE}=${sig(adminPath())}`, 'Path=/', 'HttpOnly', 'SameSite=Lax', `Max-Age=${MAX_AGE}`];
-  if (config.cookieSecure) parts.push('Secure');
+  const https = res.req && (res.req.secure || String(res.req.headers['x-forwarded-proto'] || '').split(',')[0].trim() === 'https');
+  if (config.cookieSecure && https) parts.push('Secure');
   const prev = res.getHeader('Set-Cookie');
   res.setHeader('Set-Cookie', prev ? [].concat(prev, parts.join('; ')) : parts.join('; '));
 }

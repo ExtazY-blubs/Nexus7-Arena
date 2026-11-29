@@ -46,8 +46,8 @@
   // ---------------------------------------------------------------- API (CSRF double-submit)
   const csrf = () => { const m = document.cookie.match(/(?:^|;\s*)nx7_csrf=([^;]+)/); return m ? decodeURIComponent(m[1]) : null; };
   let csrfP = null;
-  async function ensureCsrf() { if (csrf()) return; csrfP ||= fetch('/api/csrf', { credentials: 'same-origin' }); await csrfP; }
-  async function api(method, url, body, extra = {}) {
+  async function ensureCsrf(force) { if (csrf() && !force) return; if (force) csrfP = null; csrfP ||= fetch('/api/csrf', { credentials: 'same-origin', cache: 'no-store' }); await csrfP; }
+  async function api(method, url, body, extra = {}, retried = false) {
     if (method !== 'GET') await ensureCsrf();
     const isBlob = body instanceof Blob;
     let res;
@@ -60,6 +60,8 @@
     } catch { const e = new Error(t('err_network')); e.network = true; throw e; }
     let data = null;
     try { data = await res.json(); } catch { /* not json */ }
+    // Stale security token (older install, new secret, long-open tab): the server just sent a fresh one — retry once, silently.
+    if (res.status === 403 && data && data.error === 'csrf' && !retried) { await ensureCsrf(true); return api(method, url, body, extra, true); }
     if (!res.ok) { const e = new Error((data && data.message) || t('err_generic')); e.status = res.status; e.code = data && data.error; e.data = data; throw e; }
     return data;
   }

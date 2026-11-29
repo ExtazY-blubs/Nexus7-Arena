@@ -499,3 +499,23 @@ test('page backgrounds: blurred venue photo per slot, only for known slots', asy
   assert.equal((await fetch(base + '/bg/not-a-slot.webp')).status, 404);
   assert.equal((await fetch(base + '/bg/..%2F..%2Fserver.webp')).status, 404);
 });
+
+test('stale security token: refused once with a fresh token, page retries without a reload', async () => {
+  const c = await newCustomer();
+  // Simulate a token from an older install (different secret): browser still holds it.
+  const stale = 'abcdefghijklmnopqrstuvwx.' + 'A'.repeat(43);
+  const r = await fetch(base + '/api/auth/logout', { method: 'POST', headers: { 'x-csrf-token': stale, cookie: 'nx7_csrf=' + stale } });
+  assert.equal(r.status, 403);
+  const set = r.headers.get('set-cookie') || '';
+  const m = set.match(/nx7_csrf=([^;]+)/);
+  assert.ok(m, 'refusal carries a fresh token');
+  const fresh = decodeURIComponent(m[1]);
+  assert.notEqual(fresh, stale);
+  // Retrying with the fresh token works.
+  const r2 = await fetch(base + '/api/auth/logout', { method: 'POST', headers: { 'x-csrf-token': fresh, cookie: 'nx7_csrf=' + encodeURIComponent(fresh) } });
+  assert.notEqual(r2.status, 403);
+  // A normal GET also replaces a stale token.
+  const g = await fetch(base + '/api/public/info', { headers: { cookie: 'nx7_csrf=' + stale } });
+  assert.match(g.headers.get('set-cookie') || '', /nx7_csrf=/);
+  void c;
+});

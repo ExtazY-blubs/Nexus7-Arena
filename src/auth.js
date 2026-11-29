@@ -34,6 +34,10 @@ function cookieStr(name, value, { maxAge, httpOnly = true, sameSite = 'Lax' } = 
 }
 
 function appendCookie(res, c) {
+  // COOKIE_SECURE applies to HTTPS visits only: on a plain-http address (PC Wi-Fi IP, localhost) a Secure cookie would be
+  // dropped by the browser and every form would fail with an expired-token error.
+  const req = res.req;
+  if (req && !req.secure && String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim() !== 'https') c = c.replace('; Secure', '');
   const prev = res.getHeader('Set-Cookie');
   res.setHeader('Set-Cookie', prev ? [].concat(prev, c) : c);
 }
@@ -129,7 +133,7 @@ function validCsrf(tok) {
 }
 
 function csrfProtect(req, res, next) {
-  if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return next();
+  if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) { if (req.method === 'GET') issueCsrf(req, res); return next(); }
   // Origin check when the browser sends one.
   const origin = req.headers.origin;
   if (origin) {
@@ -141,6 +145,8 @@ function csrfProtect(req, res, next) {
   const header = req.headers['x-csrf-token'];
   const cookie = req.cookies[CSRF_COOKIE];
   if (!header || !cookie || header !== cookie || !validCsrf(header)) {
+    // Hand the browser a fresh valid token with the refusal, so the page can retry at once (no reload needed).
+    issueCsrf(req, res);
     return next(new HttpError(403, 'csrf', 'Your session security token expired. Reload the page and try again.'));
   }
   next();
