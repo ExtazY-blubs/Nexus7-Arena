@@ -93,7 +93,7 @@
   } });
 
   // =============================================================== O. Reports & analytics
-  const REPORTS = [['bookings', 'Booking report', 'cal'], ['revenue', 'Revenue (daily)', 'cash'], ['financial', 'Financial (P&L)', 'chart'], ['customers', 'Customer report', 'users'], ['facilities', 'Facility utilisation', 'grid'],
+  const REPORTS = [['loyalty', 'Customer loyalty points', 'gift'], ['bookings', 'Booking report', 'cal'], ['revenue', 'Revenue (daily)', 'cash'], ['financial', 'Financial (P&L)', 'chart'], ['customers', 'Customer report', 'users'], ['facilities', 'Facility utilisation', 'grid'],
     ['payments', 'Payments', 'wallet'], ['refunds', 'Refunds', 'refresh'], ['expenses', 'Expenses', 'receipt'], ['recurring', 'Recurring', 'repeat'], ['tournaments', 'Tournaments', 'trophy'], ['stock', 'Current stock', 'box'],
     ['sales_daily', 'Daily sales', 'coffee'], ['sales_weekly', 'Weekly sales', 'coffee'], ['sales_monthly', 'Monthly sales', 'coffee'], ['sales_yearly', 'Yearly sales', 'coffee'], ['sales_products', 'Product-wise / best sellers', 'star'], ['sales_categories', 'Category-wise sales', 'grid'], ['sales_staff', 'Staff-wise sales', 'user'], ['sales_methods', 'Sales by payment method', 'wallet'], ['sales_discounts', 'Discount report', 'percent']];
   A.page('reports', { title: 'Reports', perm: 'reports.view', async render(v) {
@@ -104,11 +104,14 @@
     const numCols = r.columns.filter((c) => r.rows.length && typeof r.rows[0][c] === 'number' && !['id', 'bookings', 'qty', 'invoices', 'teams', 'sessions', 'stock', 'low_level', 'cancelled', 'no_show'].includes(c));
     const key = numCols.find((c) => ['revenue', 'amount', 'booking', 'collected', 'spent', 'total', 'hours_booked'].includes(c)) || numCols[0];
     const label = r.columns[0];
-    v.innerHTML = A.head(r.title, `${A.d(r.from)} → ${A.d(r.to)} · ${r.rows.length} row(s)`, `${A.csv(type, r.from, r.to)}<a class="btn btn-glass btn-sm" href="#/reports">${svg('back')} All reports</a>`) +
+    const td0 = A.today(), pre = [['All time', '2020-01-01', td0], ['Today', td0, td0], ['Last 7D', A.addDays(td0, -6), td0], ['Last 30D', A.addDays(td0, -29), td0]];
+    v.innerHTML = A.head(r.title, `${r.from ? A.d(r.from) + ' → ' + A.d(r.to) + ' · ' : ''}${r.rows.length} row(s)`, `${A.csv(type, r.from, r.to)}${A.can('reports.export') ? `<a class="btn btn-sm" href="/api/admin/reports/${type}?format=json${r.from ? `&from=${r.from}&to=${r.to}` : ''}">${svg('download')} JSON</a>` : ''}<button class="btn btn-sm" type="button" id="prt">${svg('print')} Print / PDF</button><a class="btn btn-glass btn-sm" href="#/reports">${svg('back')} All reports</a>`) +
+      `<div class="row" style="margin-bottom:10px">${pre.map(([l, f, t]) => `<a class="chip ${r.from === f && r.to === t ? 'on' : ''}" href="#/reports/${type}?from=${f}&to=${t}">${h(l)}</a>`).join('')}</div>` +
       `<form class="toolbar" id="flt"><input class="input" type="date" name="from" value="${r.from}" aria-label="From"><input class="input" type="date" name="to" value="${r.to}" aria-label="To"><button class="btn btn-glass" type="submit">${svg('filter')} Apply</button></form>
       ${key && r.rows.length > 1 ? `<div class="card" style="margin-bottom:16px">${NX7.barChart(r.rows.slice(0, 60).map((x) => ({ label: String(x[label]), short: String(x[label]).slice(-5), v: Math.max(0, x[key] || 0) })), { fmt: (n) => (/hours|pct/.test(key) ? NX7.num(n) : '৳' + NX7.num(n)) })}<p class="small muted">Chart: ${A.label(key)}</p></div>` : ''}
       <div class="card pad-sm">${A.table(r.columns.map((c) => [A.label(c), (x) => (typeof x[c] === 'number' && /amount|revenue|cost|profit|total|paid|due|spent|collected|price|value|fee|prize|discount|advance|booking|sales|expenses/.test(c) ? money(x[c]) : h(x[c] ?? ''))]), r.rows, { empty: A.empty('chart', 'No data in this period') })}</div>`;
     $('#flt').addEventListener('submit', (e) => { e.preventDefault(); A.go(`#/reports/${type}?` + new URLSearchParams(new FormData(e.target))); });
+    $('#prt').addEventListener('click', () => window.print());
   } });
 
   // =============================================================== P. Settings (general)
@@ -253,7 +256,7 @@
       `<div class="split"><div class="card pad-sm">${A.table([['File', (b) => `<code class="k">${h(b.file)}</code>`], ['Created', (b) => A.dt(b.created_at)], ['Size', (b) => `${(b.size / 1024 / 1024).toFixed(2)} MB`], ['', (b) => `<a class="btn btn-sm btn-glass" href="/api/admin/backups/${h(b.file)}">${svg('download')} Download</a>`, { cls: 'actions' }]], d.backups, { empty: A.empty('download', 'No backups yet') })}</div>
       <div class="card stack"><h3>How to restore</h3><p class="muted">Restoring replaces all data, so it is done on the computer running the server, not from the browser:</p><ol class="small"><li>Stop the server (close the window or press Ctrl+C).</li><li>Run <code class="k">npm run restore -- backups/&lt;file&gt;.db</code> (the current database is kept as a copy).</li><li>Start the server again (<code class="k">npm start</code>).</li></ol><p class="small muted">Folder: <code class="k">${h(d.dir)}</code>. Copy backups to another drive or cloud storage regularly.</p></div></div>`;
     $('#mk').addEventListener('click', () => A.act$(() => api.post('/api/admin/backups'), 'Backup written'));
-    if (A.me.role === 'super_admin') {
+    if (['super_admin', 'admin'].includes(A.me.role)) {
       $('#runCheck').insertAdjacentHTML('afterend', ` <a class="btn btn-glass btn-sm" href="/api/admin/export/database" download>${svg('download')} Export database (JSON)</a> <a class="btn btn-glass btn-sm" href="/api/admin/export/codebase" download>${svg('log')} Export codebase (.md)</a>`);
     }
     $('#runCheck').addEventListener('click', (e) => { e.currentTarget.classList.add('is-loading'); A.act$(() => api.post('/api/admin/system/nightly-check'), 'Check finished'); });

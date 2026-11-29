@@ -2,7 +2,7 @@
    Tournaments, Player Community, Discount & Loyalty, Financial Management. */
 (function () {
   'use strict';
-  const { h, $, $$, api, svg, money, toast, actIcon } = NX7;
+  const { h, $, $$, api, svg, money, num, toast, actIcon } = NX7;
   const A = window.ADM;
   const ICON = { coffee: 'coffee', juice: 'juice', drink: 'drink', snack: 'snack', food: 'food', box: 'box' };
 
@@ -10,6 +10,7 @@
   A.page('pos', { title: 'POS', perm: 'pos.sell', async render(v) {
     const d = await api.get('/api/admin/pos');
     const cart = new Map();
+    const posState = { member: null, mobile: '' };
     let cat = 0, q = '';
     if (!d.shift) {
       v.innerHTML = A.head('POS · sales entry', 'Open your shift first: count the cash in the drawer.') + `<form class="card stack" id="os" style="max-width:480px" novalidate><div class="ico-circle" style="width:60px;height:60px">${svg('cash')}</div><h2 style="font-size:var(--fs-h3);margin:0">Open shift</h2>
@@ -30,20 +31,34 @@
     const paintCart = () => {
       const lines = [...cart.values()];
       const sub = lines.reduce((a, l) => a + l.p.selling_price * l.qty, 0);
-      $('#cart').innerHTML = `<h2 style="font-size:var(--fs-h3)">${svg('receipt')} Cart</h2>${lines.length ? lines.map((l) => `<div class="cart-line"><div><b>${h(l.p.name_en)}</b><div class="small muted">${money(l.p.selling_price)} × ${l.qty}</div></div><div class="stepper"><button type="button" data-m="${l.p.id}">−</button><output>${l.qty}</output><button type="button" data-pl="${l.p.id}">+</button></div><b class="num">${money(l.p.selling_price * l.qty)}</b></div>`).join('') : '<p class="muted">Tap products to add them.</p>'}
+      $('#cart').innerHTML = `<h2 class="cart-h">${svg('receipt')} Cart</h2>${lines.length ? lines.map((l) => `<div class="cart-line"><div><b>${h(l.p.name_en)}</b><div class="small muted">${money(l.p.selling_price)} × ${l.qty}</div></div><div class="stepper"><button type="button" data-m="${l.p.id}">−</button><output>${l.qty}</output><button type="button" data-pl="${l.p.id}">+</button></div><b class="num">${money(l.p.selling_price * l.qty)}</b></div>`).join('') : '<p class="muted">Tap products to add them.</p>'}
         <div class="sum-row"><span>Subtotal</span><span class="num">${money(sub)}</span></div><div class="field"><label for="dc">Discount (৳)</label><input id="dc" type="number" min="0" value="0"></div>
         <div class="field"><label for="pm">Payment method</label><select id="pm" class="input">${d.methods.map((m) => `<option value="${m.code}">${h(m.name_en)}</option>`).join('')}</select></div><div class="field" id="trxF" hidden><label for="tx">TrxID</label><input id="tx" class="input"></div>
-        <details><summary class="small"><b>Customer (optional)</b></summary><div class="field"><label for="cn">Name</label><input id="cn" class="input"></div><div class="field"><label for="cmb">Mobile</label><input id="cmb" class="input"></div></details>
-        <div class="sum-row total"><span>Total</span><b id="tot" class="num">${money(sub)}</b></div><button class="btn btn-primary btn-lg btn-block" type="button" id="sell" ${lines.length ? '' : 'disabled'}>${svg('check')} Complete sale</button>${lines.length ? '<button class="btn btn-ghost btn-block" type="button" id="clr">Clear</button>' : ''}`;
-      const upd = () => { $('#tot').textContent = money(Math.max(0, sub - (+$('#dc').value || 0))); $('#trxF').hidden = $('#pm').value === 'cash'; };
-      $('#dc').addEventListener('input', upd); $('#pm').addEventListener('change', upd); upd();
+        <div class="field"><label for="cmb">Member mobile (optional — earns / redeems points)</label><div class="row nowrap"><input id="cmb" class="input" inputmode="tel" placeholder="01XXXXXXXXX" value="${h(posState.mobile || '')}"><button class="btn btn-sm" type="button" id="findM">Find</button></div><div class="small muted" id="mInfo">${posState.member ? `${h(posState.member.full_name)} · ${h(posState.member.tier)} · <b class="num">${num(posState.member.points)}</b> pts` : ''}</div></div>
+        <div class="field" id="rdF" ${posState.member && posState.member.points > 0 ? '' : 'hidden'}><label for="rdp">Redeem points (1 pt = ৳${posState.member ? posState.member.point_value : 1})</label><input id="rdp" type="number" min="0" max="${posState.member ? posState.member.points : 0}" value="0" class="input"></div>
+        <div class="field"><label for="cn">Walk-in name (optional)</label><input id="cn" class="input" value="${h(posState.member ? posState.member.full_name : '')}"></div>
+        <div class="sum-row total"><span>Total</span><b id="tot" class="num">${money(sub)}</b></div>
+        <div class="field" id="tdF"><label for="td">Cash tendered (৳)</label><input id="td" type="number" min="0" class="input" placeholder="Optional"><div class="small" id="chg"></div></div><button class="btn btn-primary btn-lg btn-block" type="button" id="sell" ${lines.length ? '' : 'disabled'}>${svg('check')} Complete sale</button>${lines.length ? '<button class="btn btn-ghost btn-block" type="button" id="clr">Clear</button>' : ''}`;
+      const pv = () => (posState.member ? posState.member.point_value : 1);
+      const totalNow = () => { const afterDisc = Math.max(0, sub - (+$('#dc').value || 0)); const rd = Math.min(+($('#rdp') || {}).value || 0, posState.member ? posState.member.points : 0, Math.floor(afterDisc / pv())); return afterDisc - rd * pv(); };
+      const upd = () => {
+        const t = totalNow(); $('#tot').textContent = money(t); $('#trxF').hidden = $('#pm').value === 'cash'; $('#tdF').hidden = $('#pm').value !== 'cash';
+        const td = +$('#td').value || 0; $('#chg').innerHTML = td ? (td >= t ? `Change: <b class="num">${money(td - t)}</b>` : `<span style="color:var(--bad)">Short by ${money(t - td)}</span>`) : '';
+      };
+      ['#dc', '#td', '#rdp'].forEach((sel) => $(sel)?.addEventListener('input', upd)); $('#pm').addEventListener('change', upd); upd();
+      $('#findM').addEventListener('click', async () => {
+        posState.mobile = $('#cmb').value.trim();
+        try { const r = await api.get('/api/admin/pos/member?mobile=' + encodeURIComponent(posState.mobile)); posState.member = r.member; if (!r.member) toast('No registered member with that mobile', 'err'); paintCart(); } catch (err) { toast(err.message, 'err'); }
+      });
       $('#clr')?.addEventListener('click', () => { cart.clear(); paintCart(); });
       $('#sell')?.addEventListener('click', async (e) => {
         const b = e.currentTarget; b.classList.add('is-loading'); b.disabled = true;
         try {
-          const out = await api.post('/api/admin/pos/sell', { items: lines.map((l) => ({ product_id: l.p.id, qty: l.qty })), discount: +$('#dc').value || 0, method: $('#pm').value, trx_id: $('#tx').value, customer_name: $('#cn').value, customer_mobile: $('#cmb').value });
+          const out = await api.post('/api/admin/pos/sell', { items: lines.map((l) => ({ product_id: l.p.id, qty: l.qty })), discount: +$('#dc').value || 0, method: $('#pm').value, trx_id: $('#tx').value, customer_name: $('#cn').value, customer_mobile: $('#cmb').value, redeem_points: +($('#rdp') || {}).value || 0, cash_tendered: $('#pm').value === 'cash' && $('#td').value ? +$('#td').value : undefined });
+          const change = out.sale.cash_tendered != null ? out.sale.cash_tendered - out.sale.total : null;
+          posState.member = null; posState.mobile = '';
           NX7.confetti(); toast(`Sale ${out.sale.invoice_no} saved`);
-          NX7.modal({ title: 'Sale complete', body: `<p>Invoice <b class="num">${h(out.sale.invoice_no)}</b> · ${money(out.sale.total)}</p>`, actions: [{ label: 'Close', value: null }, { label: 'Print invoice', cls: 'btn-primary', handler: () => { window.open(`/api/admin/items/sales/${out.sale.id}/invoice`, '_blank'); } }] });
+          NX7.modal({ title: 'Sale complete', body: `<p>Invoice <b class="num">${h(out.sale.invoice_no)}</b> · ${money(out.sale.total)}</p>${change != null ? `<p>Change to give: <b class="num">${money(change)}</b></p>` : ''}${out.sale.loyalty_points_earned ? `<p class="small muted">Member earned ${out.sale.loyalty_points_earned} pts${out.sale.loyalty_points_used ? ` and used ${out.sale.loyalty_points_used} pts` : ''}.</p>` : ''}`, actions: [{ label: 'Close', value: null }, { label: 'Print invoice', cls: 'btn-primary', handler: () => { window.open(`/api/admin/items/sales/${out.sale.id}/invoice`, '_blank'); } }] });
           A.reload();
         } catch (err) { toast(err.message, 'err'); b.classList.remove('is-loading'); b.disabled = false; }
       });
@@ -66,7 +81,8 @@
       `<form class="toolbar" id="flt"><input class="input" name="q" value="${h(q.get('q') || '')}" placeholder="Search" aria-label="Search"><select class="input" name="category_id" aria-label="Category"><option value="">All categories</option>${c.categories.map((x) => `<option value="${x.id}" ${+q.get('category_id') === x.id ? 'selected' : ''}>${h(x.name_en)}</option>`).join('')}</select><select class="input" name="status" aria-label="Status"><option value="">Any</option>${['available', 'unavailable', 'hidden', 'low'].map((s) => `<option value="${s}" ${q.get('status') === s ? 'selected' : ''}>${A.label(s === 'low' ? 'low / sold out' : s)}</option>`).join('')}</select><button class="btn btn-glass" type="submit">${svg('filter')}</button></form>
       <div class="card pad-sm">${A.table([['Product', (x) => `<div class="row nowrap">${x.image ? `<img src="${h(x.image)}" alt="" width="44" height="44" style="border-radius:10px;object-fit:cover">` : `<span class="ico-circle">${svg('box')}</span>`}<div><b>${h(x.name_en)}</b> ${A.sample(x.is_sample)}<div class="small muted">${h(x.name_bn || '')} ${x.sku ? '· ' + h(x.sku) : ''}</div></div></div>`], ['Category', (x) => h(x.category_en || '—')], ['Buy / sell', (x) => `${money(x.purchase_price)} / <b>${money(x.selling_price)}</b><div class="small muted">margin ${money(x.margin)}</div>`],
         ['Stock', (x) => (x.track_stock ? `<b>${x.stock_qty}</b> ${h(x.unit)}` : 'Not tracked')], ['Website', (x) => `${A.badge(x.availability)} ${x.status !== 'available' ? A.badge(x.status) : ''} ${x.featured ? A.badge('active', 'Featured') : ''}`],
-        ['', (x) => can ? `<button class="btn btn-sm btn-glass" type="button" data-e="${x.id}">Edit</button> <button class="btn btn-sm btn-glass" type="button" data-img="${x.id}">${svg('image')}</button> <button class="btn btn-sm btn-danger" type="button" data-del="${x.id}">${svg('trash')}</button>` : '', { cls: 'actions' }]], d.products, { empty: A.empty('box', 'No products', 'Add coffee, juice, drinks, snacks…') })}</div>`;
+        ['', (x) => (A.can('inventory.manage') && x.track_stock ? `<button class="btn btn-sm" type="button" data-stk="${x.id}" data-q="10" title="Restock +10">+10</button> <button class="btn btn-sm" type="button" data-stk="${x.id}" data-q="-1" title="Write off 1 damaged">−1</button> ` : '')
+          + (can ? `<button class="btn btn-sm" type="button" data-vis="${x.id}" title="${x.status === 'hidden' ? 'Show on website' : 'Hide from website'}">${svg(x.status === 'hidden' ? 'eye' : 'eyeoff')}</button> ` : '') + (can ? `<button class="btn btn-sm btn-glass" type="button" data-e="${x.id}">Edit</button> <button class="btn btn-sm btn-glass" type="button" data-img="${x.id}">${svg('image')}</button> <button class="btn btn-sm btn-danger" type="button" data-del="${x.id}">${svg('trash')}</button>` : ''), { cls: 'actions' }]], d.products, { empty: A.empty('box', 'No products', 'Add coffee, juice, drinks, snacks…') })}</div>`;
     const fields = (x = {}) => [{ name: 'name_en', label: 'Product name (English)', value: x.name_en, required: true }, { name: 'name_bn', label: 'Name (Bangla)', value: x.name_bn }, { name: 'sku', label: 'SKU (optional)', value: x.sku },
       { name: 'category_id', label: 'Category', type: 'select', options: [['', '—'], ...c.categories.map((k) => [k.id, k.name_en])], value: x.category_id || '' }, { name: 'purchase_price', label: 'Purchase price (৳)', type: 'money', value: x.purchase_price ?? 0 }, { name: 'selling_price', label: 'Selling price (৳)', type: 'money', value: x.selling_price ?? '', required: true },
       { name: 'unit', label: 'Unit', value: x.unit || 'pcs' }, { name: 'low_stock_level', label: 'Low stock alert at', type: 'number', value: x.low_stock_level ?? 5 }, ...(x.id ? [] : [{ name: 'opening_stock', label: 'Opening stock', type: 'number', value: 0 }]),
@@ -79,6 +95,15 @@
     $$('[data-e]', v).forEach((b) => b.addEventListener('click', () => save(d.products.find((x) => x.id === +b.dataset.e))));
     $$('[data-img]', v).forEach((b) => b.addEventListener('click', async () => { const out = await A.pickImage({ title: 'Product image', aspect: '1:1', url: `/api/admin/items/products/${b.dataset.img}/image` }); if (out) { toast('Image saved'); A.reload(); } }));
     $$('[data-del]', v).forEach((b) => b.addEventListener('click', async () => { if (await A.confirm('Delete product?', 'It disappears from the shop and POS. Sales history is kept.', 'Delete', 'btn-danger')) A.act$(() => api.del('/api/admin/items/products/' + b.dataset.del), 'Deleted'); }));
+    // Quick stock & visibility (AI Studio admin).
+    $$('[data-stk]', v).forEach((b) => b.addEventListener('click', () => {
+      const q10 = +b.dataset.q;
+      A.act$(() => api.post('/api/admin/items/inventory/adjust', q10 > 0 ? { product_id: +b.dataset.stk, kind: 'adjust', qty: q10, note: 'Quick restock +10' } : { product_id: +b.dataset.stk, kind: 'damage', qty: 1, note: 'Damaged / written off' }), q10 > 0 ? 'Restocked +10' : 'Written off 1');
+    }));
+    $$('[data-vis]', v).forEach((b) => b.addEventListener('click', () => {
+      const x = d.products.find((y) => y.id === +b.dataset.vis);
+      A.act$(() => api.patch('/api/admin/items/products/' + x.id, { ...x, category_id: x.category_id || '', status: x.status === 'hidden' ? 'available' : 'hidden' }), x.status === 'hidden' ? 'Shown on website' : 'Hidden from website');
+    }));
   } });
 
   A.page('items/categories', { title: 'Categories', perm: 'products.view', async render(v) {

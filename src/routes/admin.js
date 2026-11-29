@@ -47,10 +47,10 @@ router.get('/overview', P('overview.view'), (req, res) => {
   const d = db.get();
   const t = db.now();
   const dash = require('../reports').dashboard();
-  const out = { today: dash.today, kpis: dash.kpis, sample_data: dash.sample_data, chart_facilities: dash.chart_facilities };
+  const out = { today: dash.today, kpis: dash.kpis, sample_data: dash.sample_data, chart_facilities: dash.chart_facilities, trend: dash.trend.map(({ date, total, approved }) => ({ date, total, approved })) };
   // Money figures only for roles that may see payments / finance.
   if (!auth.can(req, 'payments.view') && !auth.can(req, 'finance.view')) for (const k of ['today_revenue', 'monthly_revenue', 'outstanding_due', 'today_expenses', 'items_sales_today']) delete out.kpis[k];
-  else out.chart_revenue = dash.chart_revenue;
+  else { out.chart_revenue = dash.chart_revenue; out.trend = dash.trend; out.month = dash.month; }
   if (auth.can(req, 'sms.view')) {
     out.sms_to_check = d.prepare(`SELECT COUNT(*) c FROM received_payments WHERE status IN ('unmatched','needs_review')`).get().c;
     out.payments_needs_review = d.prepare(`SELECT COUNT(*) c FROM payments WHERE status = 'pending_verification' AND review_status = 'needs_review'`).get().c;
@@ -66,6 +66,60 @@ router.get('/overview', P('overview.view'), (req, res) => {
       state: !r ? 'free' : r.kind === 'maintenance' || r.kind === 'closure' ? 'maintenance' : 'in_use',
       activity: r?.activity || null, until: r ? time.fmtTime(r.end_at) : null, reference: b?.reference || null };
   });
+  res.json(out);
+});
+
+// Quick rates (AI Studio admin "Facility & Pricing" modal): normal, peak window, weekend (Fri+Sat) and capacity in one form.
+// Stored as ordinary pricing rules, so the detailed Pricing editor still shows and edits them.
+router.get('/facilities/:code/quick-rates', P('pricing.view'), (req, res) => {
+  const a = db.get().prepare('SELECT * FROM activities WHERE code = ?').get(String(req.params.code));
+  if (!a) fail(404, 'not_found', 'Facility not found.');
+  const rules = db.get().prepare('SELECT * FROM pricing_rules WHERE activity = ? AND active = 1 AND unit_id IS NULL AND holiday_only = 0 AND valid_from IS NULL AND valid_to IS NULL ORDER BY priority DESC, id DESC').all(a.code);
+  const normal = rules.find((r) => r.label === 'normal' && r.start_minute === 0 && r.end_minute === 1440);
+  const peak = rules.find((r) => r.label === 'peak');
+  const weekend = rules.find((r) => r.label === 'weekend');
+  const unit = db.get().prepare('SELECT * FROM resources WHERE kind = ? AND bookable = 1 ORDER BY sort LIMIT 1').get(a.unit_kind);
+  res.json({ code: a.code, name: a.name_en, active: !!a.active, normal: normal?.rate_per_hour ?? null, peak: peak?.rate_per_hour ?? null,
+    peak_start: peak ? peak.start_minute / 60 : 19, peak_end: peak ? peak.end_minute / 60 : 23, weekend: weekend?.rate_per_hour ?? null,
+    capacity: a.unit_mode === 'capacity' && unit ? unit.capacity : null, capacity_editable: a.unit_mode === 'capacity' });
+});
+router.post('/facilities/:code/quick-rates', P('pricing.edit'), (req, res) => {
+  const a = db.get().prepare('SELECT * FROM activities WHERE code = ?').get(String(req.params.code));
+  if (!a) fail(404, 'not_found', 'Facility not found.');
+  const b = req.body || {};
+  const n = int(b.normal), pk = b.peak === '' || b.peak == null ? null : int(b.peak), wk = b.weekend === '' || b.weekend == null ? null : int(b.weekend);
+  const ps = int(b.peak_start), pe = int(b.peak_end);
+  const e = {};
+  if (n == null || n < 0) e.normal = 'Enter the normal hourly rate.';
+  if (pk != null && (pk < 0 || ps == null || pe == null || ps < 0 || pe > 27 || pe <= ps)) e.peak_end = 'Peak hours must be between 0 and 27, end after start.';
+  if (wk != null && wk < 0) e.weekend = 'Cannot be negative.';
+  if (Object.keys(e).length) fail(400, 'validation', 'Please fix the highlighted fields.', { fields: e });
+  const t = db.now();
+  db.immediate(() => {
+    db.get().prepare(`UPDATE pricing_rules SET active = 0, updated_at = ? WHERE activity = ? AND active = 1 AND unit_id IS NULL AND holiday_only = 0 AND valid_from IS NULL AND valid_to IS NULL AND label IN ('normal','peak','weekend')`).run(t, a.code);
+    const ins = db.get().prepare(`INSERT INTO pricing_rules(activity, unit_id, label, name, rate_per_hour, start_minute, end_minute, days_mask, holiday_only, priority, active, is_sample, created_at, updated_at) VALUES (?, NULL, ?, ?, ?, ?, ?, ?, 0, ?, 1, 0, ?, ?)`);
+    ins.run(a.code, 'normal', 'Normal rate', n, 0, 1440, 127, 0, t, t);
+    if (wk != null) { ins.run(a.code, 'weekend', 'Weekend rate (Fri & Sat)', wk, 360, 1440, (1 << 5) | (1 << 6), 5, t, t); ins.run(a.code, 'weekend', 'Weekend rate (after midnight)', wk, 0, 180, (1 << 6) | 1, 5, t, t); }
+    if (pk != null) {
+      // Peak windows may pass midnight (e.g. 19–26 = 7 PM – 2 AM): split at 24:00 into two rules.
+      if (pe <= 24) ins.run(a.code, 'peak', `Peak ${ps}:00–${pe % 24}:00`, pk, ps * 60, pe * 60, 127, 10, t, t);
+      else { ins.run(a.code, 'peak', `Peak ${ps}:00–24:00`, pk, ps * 60, 1440, 127, 10, t, t); ins.run(a.code, 'peak', `Peak 00:00–${pe - 24}:00`, pk, 0, (pe - 24) * 60, 127, 10, t, t); }
+    }
+    if (a.unit_mode === 'capacity' && int(b.capacity) > 0) db.get().prepare('UPDATE resources SET capacity = ? WHERE kind = ? AND bookable = 1').run(Math.min(500, int(b.capacity)), a.unit_kind);
+    if (b.active !== undefined) db.get().prepare('UPDATE activities SET active = ? WHERE code = ?').run(b.active ? 1 : 0, a.code);
+  });
+  audit.log(actor(req), 'pricing.quick_rates', 'activity', a.code, null, { normal: n, peak: pk, peak_start: ps, peak_end: pe, weekend: wk, capacity: int(b.capacity) || null, active: b.active }, null, req.ip);
+  res.json({ ok: true });
+});
+
+// Sidebar badges (polled every 30 s): only counts the staff member is allowed to see.
+router.get('/badges', (req, res) => {
+  const d = db.get(); const out = {};
+  if (auth.can(req, 'bookings.view')) out.bookings = d.prepare(`SELECT COUNT(*) n FROM bookings WHERE booking_status IN ('pending','on_hold') AND recurring_id IS NULL`).get().n + d.prepare(`SELECT COUNT(*) n FROM recurring_bookings WHERE status = 'pending'`).get().n;
+  if (auth.can(req, 'payments.view')) out.payments = d.prepare(`SELECT COUNT(*) n FROM payments WHERE status = 'pending_verification'`).get().n + d.prepare(`SELECT COUNT(*) n FROM refunds WHERE status = 'requested'`).get().n;
+  if (auth.can(req, 'notifications.view')) out.notifications = d.prepare(`SELECT COUNT(*) n FROM notifications n WHERE (n.recipient_type = 'staff_all' OR (n.recipient_type = 'staff' AND n.recipient_id = ?)) AND n.id > (SELECT COALESCE(MAX(id), 0) - 100 FROM notifications)
+    AND NOT EXISTS (SELECT 1 FROM staff_notification_reads r WHERE r.notification_id = n.id AND r.staff_id = ?)`).get(req.staff.id, req.staff.id).n;
+  if (auth.can(req, 'products.view')) out.pos = d.prepare(`SELECT COUNT(*) n FROM products WHERE deleted_at IS NULL AND track_stock = 1 AND status <> 'hidden' AND stock_qty <= low_stock_level`).get().n;
   res.json(out);
 });
 

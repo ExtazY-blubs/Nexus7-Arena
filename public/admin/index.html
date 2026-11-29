@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Dashboard · Nexus7 Arena Admin</title>
   <meta name="robots" content="noindex">
-  <meta name="theme-color" content="#101713" media="(prefers-color-scheme: dark)">
-  <meta name="theme-color" content="#F4F6F2" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0B100E" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#F6F8F7" media="(prefers-color-scheme: light)">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -23,10 +23,30 @@
 </head>
 <body class="admin">
   <a class="skip" href="#view">Skip to content</a>
-  <header class="site-head"><div class="bar adm-bar"><button class="icon-btn" type="button" id="navBtn" aria-label="Menu" aria-controls="aside" aria-expanded="false"></button><a class="brand" href="/admin/" data-logo></a><span class="adm-tag">Admin</span>
-    <div class="head-actions"><span id="liveClock" class="chip num" aria-label="Asia/Dhaka time"></span><a class="icon-btn" href="#/notifications" id="bell" aria-label="Notifications"></a><button class="icon-btn" type="button" id="themeBtn" data-theme-ico aria-label="Switch theme"></button><button class="btn btn-glass btn-sm" type="button" id="userBtn" aria-haspopup="menu"></button></div></div></header>
-  <div class="app"><aside class="side" id="aside" aria-label="Admin navigation"></aside><div class="app-main"><main id="view" tabindex="-1"><div class="skel skel-card"></div></main></div></div>
-  <div class="drawer-back" id="asideBack" hidden></div>
+  <div class="adm">
+    <aside class="adm-side" id="aside" aria-label="Admin navigation">
+      <a class="adm-brand" href="#/" data-logo></a>
+      <nav class="adm-nav" id="admNav"></nav>
+      <div class="adm-side-foot" id="admMe"></div>
+    </aside>
+    <div class="adm-main">
+      <header class="adm-top">
+        <button class="adm-icon adm-menu" type="button" id="navBtn" aria-label="Menu" aria-controls="aside" aria-expanded="false"></button>
+        <div class="adm-top-title"><h2 id="admTitle">Dashboard</h2><span class="adm-role" id="admRole"></span></div>
+        <div class="adm-top-actions">
+          <span class="adm-clock" id="liveClock" aria-label="Business date and time (Asia/Dhaka)"></span>
+          <button class="adm-btn" type="button" id="syncBtn" title="Refresh data (auto every 30 s)"></button>
+          <span class="adm-exports" id="exportBtns"></span>
+          <button class="adm-icon" type="button" id="themeBtn" data-theme-ico aria-label="Switch theme"></button>
+          <a class="adm-icon" href="/" target="_blank" rel="noopener" aria-label="Open public website" id="siteBtn"></a>
+          <button class="adm-icon" type="button" id="userBtn" aria-haspopup="menu" aria-label="Account"></button>
+        </div>
+      </header>
+      <nav class="adm-tabs" id="modTabs" aria-label="Module sections" hidden></nav>
+      <main id="view" tabindex="-1"><div class="skel skel-card"></div></main>
+    </div>
+  </div>
+  <div class="adm-back" id="asideBack" hidden></div>
   <script src="/assets/js/i18n.js"></script>
   <script src="/assets/js/app.js"></script>
   <script src="/admin/admin-core.js"></script>

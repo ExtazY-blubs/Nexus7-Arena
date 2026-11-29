@@ -168,3 +168,17 @@ Legend: [x] done · [~] in progress · [ ] next
 - [x] Gradient-glass install sheet (Android one-tap, iPhone Share → Add to Home Screen steps), 14-day snooze, appinstalled toast
 - [x] Service worker waits for "Update" instead of silently swapping; update bar in the app
 - [x] scripts/pwa-screenshots.js; tests/e2e/pwa.js — 19/19 (Chrome reports installable, assets sized correctly, offline, app mode)
+
+## v3.2 — clean admin redesign + owner's AI Studio admin merged
+- [x] Flat, minimal admin shell: 16-module sidebar (no A–Z grouping), per-module tabs, live pending badges (30 s),
+      header with role badge, business clock, Sync, Backup DB / Download code (Super Admin & Admin), theme, public site, user menu
+- [x] Dashboard like the owner's design: 12 KPI tiles, booking trend (7D/14D/30D), facility revenue bars, revenue streams & net
+      position, quick operations, coming up, live right now
+- [x] Facility "Rates & capacity" quick modal (normal / peak window past midnight / weekend Fri–Sat / capacity / open-closed)
+- [x] POS: member lookup by mobile (tier & points), redeem points, cash tendered + change; void reverses points (append-only)
+- [x] Products: +10 restock, −1 damaged, show/hide on website in one click
+- [x] Customers: loyalty KPI cards (registered, points pool, per-tier counts), award/redeem points, Loyalty CSV
+- [x] Reports: All time / Today / 7D / 30D presets, JSON download, Print / Save as PDF; new Customer loyalty report
+- [x] Fixes found while testing: closed mobile drawer was still keyboard-focusable; POS member lookup error; light-theme chip contrast;
+      dashboard heading order
+- [x] Tests: new merged-admin test (60 unit tests); crawler follows the new flat menu

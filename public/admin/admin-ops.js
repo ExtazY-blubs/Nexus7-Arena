@@ -1,32 +1,105 @@
 /* Admin modules A–G: Dashboard, Booking Management, Facility Management, Customers, Payments, Recurring, Vouchers. */
 (function () {
   'use strict';
-  const { h, $, $$, api, svg, money, toast, actIcon } = NX7;
+  const { h, $, $$, api, svg, money, num, toast, actIcon } = NX7;
   const A = window.ADM;
 
-  // =============================================================== A. Dashboard (§20.2)
-  A.page('', { title: 'Overview', perm: 'overview.view', async render(v) {
+  // =============================================================== Dashboard
+  // Layout from the owner's AI Studio admin: KPI grid, booking trend (7/14/30 days), facility revenue, revenue streams &
+  // net position, quick operations, financial summary — plus live status and upcoming bookings from this platform.
+  const fmtShort = (iso) => { const [y, m, d] = iso.split('-'); return `${d}/${m}/${y.slice(2)}`; };
+  const tile = (label, value, { cls = '', href = '', sub = '' } = {}) => `<${href ? `a href="${href}"` : 'div'} class="card kpi"><span class="k-lbl">${h(label)}</span><span class="k-val ${cls}">${value}</span>${sub ? `<span class="k-sub">${sub}</span>` : ''}</${href ? 'a' : 'div'}>`;
+  // Smooth area chart (two series) in plain SVG — no chart library.
+  function areaChart(rows, keys, colors) {
+    const W = 600, H = 220, P = { l: 30, r: 8, t: 10, b: 26 };
+    const max = Math.max(2, ...rows.flatMap((r) => keys.map((k) => r[k])));
+    const step = Math.ceil(max / 4) || 1, top = step * 4;
+    const x = (i) => P.l + (rows.length < 2 ? 0 : (i * (W - P.l - P.r)) / (rows.length - 1));
+    const y = (v) => P.t + (H - P.t - P.b) * (1 - v / top);
+    const path = (k) => rows.map((r, i) => {
+      if (!i) return `M${x(0)},${y(r[k])}`;
+      const x0 = x(i - 1), x1 = x(i), cx = (x0 + x1) / 2;
+      return `C${cx},${y(rows[i - 1][k])} ${cx},${y(r[k])} ${x1},${y(r[k])}`;
+    }).join('');
+    const every = Math.max(1, Math.ceil(rows.length / 7));
+    return `<svg class="chart-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Daily bookings chart"><defs><linearGradient id="trendFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${colors[1]}" stop-opacity=".28"/><stop offset="1" stop-color="${colors[1]}" stop-opacity="0"/></linearGradient></defs>
+      ${[0, 1, 2, 3, 4].map((i) => `<line class="gl" x1="${P.l}" x2="${W - P.r}" y1="${y(step * i)}" y2="${y(step * i)}"/><text x="${P.l - 8}" y="${y(step * i) + 4}" text-anchor="end">${step * i}</text>`).join('')}
+      ${rows.map((r, i) => (i % every === 0 || i === rows.length - 1 ? `<text x="${x(i)}" y="${H - 6}" text-anchor="middle">${fmtShort(r.date).slice(0, 5)}</text>` : '')).join('')}
+      <path d="${path(keys[1])}L${x(rows.length - 1)},${y(0)}L${x(0)},${y(0)}Z" fill="url(#trendFill)"/>
+      <path d="${path(keys[0])}" fill="none" stroke="${colors[0]}" stroke-width="2.2"/><path d="${path(keys[1])}" fill="none" stroke="${colors[1]}" stroke-width="2.2"/></svg>`;
+  }
+  function barChart(rows) {
+    const W = 420, H = 190, P = { l: 44, r: 6, t: 8, b: 24 };
+    const max = Math.max(1, ...rows.map((r) => r.v));
+    const step = Math.ceil(max / 4 / 1000) * 1000 || 1, top = step * 4;
+    const bw = (W - P.l - P.r) / rows.length;
+    const y = (v) => P.t + (H - P.t - P.b) * (1 - v / top);
+    return `<svg class="chart-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Revenue by facility">
+      ${[0, 1, 2, 3, 4].map((i) => `<line class="gl" x1="${P.l}" x2="${W - P.r}" y1="${y(step * i)}" y2="${y(step * i)}"/><text x="${P.l - 6}" y="${y(step * i) + 4}" text-anchor="end">৳${step * i >= 1000 ? Math.round(step * i / 1000) + 'k' : step * i}</text>`).join('')}
+      ${rows.map((r, i) => `<rect x="${P.l + i * bw + bw * 0.18}" y="${y(r.v)}" width="${bw * 0.64}" height="${Math.max(0, y(0) - y(r.v))}" rx="3" fill="${i === 0 ? '#10B981' : '#059669'}"><title>${h(r.label)}: ${money(r.v)}</title></rect><text x="${P.l + i * bw + bw / 2}" y="${H - 6}" text-anchor="middle">${h(r.short)}</text>`).join('')}</svg>`;
+  }
+  const SHORT = { football: 'Football', cricket: 'Cricket', mini_bar_football: 'Mini Bar', swimming: 'Swimming', badminton: 'Badminton', pool_8ball: '8-Ball' };
+
+  A.page('', { title: 'Dashboard', perm: 'overview.view', async render(v) {
     const d = await api.get('/api/admin/overview');
     const k = d.kpis;
     const showMoney = k.today_revenue !== undefined;
-    const qa = [['#/bookings/new', 'plus', 'New booking', 'bookings.create'], ['#/approvals', 'check', 'Approvals', 'bookings.view'], ['#/payments/verify', 'wallet', 'Verify payments', 'payments.view'], ['#/pos', 'coffee', 'POS sale', 'pos.sell'], ['#/checkin', 'qr', 'QR check-in', 'vouchers.checkin'], ['#/calendar', 'cal', 'Calendar', 'calendar.view']].filter((x) => A.can(x[3]));
-    v.innerHTML = A.head(`Good ${new Date().getHours() < 12 ? 'morning' : 'day'}, ${A.me.full_name.split(' ')[0]}`, `Business day ${A.d(d.today)} · 06:00 – 03:00`, A.can('bookings.create') ? `<a class="btn btn-primary" href="#/bookings/new">${svg('plus')} New booking</a>` : '') +
-      `${d.sample_data ? `<p class="note warn" style="margin-bottom:16px">${svg('warn')} This database contains SAMPLE data for trying the system. Before going live run <code class="k">npm run reset:clean</code> (see README).</p>` : ''}
-      <div class="row" style="margin-bottom:16px">${qa.map(([href, ic, l]) => `<a class="chip" href="${href}">${svg(ic)} ${h(l)}</a>`).join('')}</div>
-      <div class="grid g-kpi">${A.kpi('cal', k.total_bookings, 'Total bookings', { href: '#/bookings' })}${A.kpi('clock', k.today_bookings, "Today's bookings", { href: '#/calendar' })}
-        ${showMoney ? A.kpi('cash', k.today_revenue, "Today's revenue", { isMoney: true, href: '#/finance' }) + A.kpi('chart', k.monthly_revenue, 'Monthly revenue', { isMoney: true, href: '#/finance' }) : ''}
-        ${A.kpi('check', k.pending_approvals, 'Pending approvals', { href: '#/approvals' })}${A.kpi('wallet', k.pending_payments, 'Pending payments', { href: '#/payments/verify' })}
-        ${A.kpi('users', k.total_customers, 'Total customers', { href: '#/customers' })}${A.kpi('grid', k.available_facilities, 'Available facilities', { href: '#/facilities', sub: `${k.units_free_now}/${k.units_total} areas free now` })}
-        ${A.kpi('bolt', k.active_bookings, 'Active bookings now', { sub: `${k.upcoming_today} more today` })}${showMoney ? A.kpi('receipt', k.today_expenses, "Today's expenses", { isMoney: true, href: '#/expenses' }) + A.kpi('coffee', k.items_sales_today, 'Additional items sales', { isMoney: true, href: '#/items/sales' }) : ''}
-        ${A.kpi('trophy', k.upcoming_tournaments, 'Upcoming tournaments', { href: '#/tournaments' })}${k.refunds_pending ? A.kpi('refresh', k.refunds_pending, 'Refunds to approve', { href: '#/refunds' }) : ''}${k.low_stock ? A.kpi('warn', k.low_stock, 'Low stock items', { href: '#/items/inventory?status=low' }) : ''}
-        ${d.sms_to_check !== undefined ? A.kpi('mail', d.sms_to_check, 'SMS to check', { href: '#/sms' }) : ''}</div>
-      <div class="split" style="margin-top:20px"><div class="stack">
-        ${d.chart_revenue ? `<div class="card"><div class="row between"><h2 style="font-size:var(--fs-h3);margin:0">Revenue · last 14 days</h2>${A.csv('revenue', A.addDays(d.today, -13), d.today)}</div>${NX7.barChart(d.chart_revenue.map((x) => ({ label: x.date, short: x.date.slice(8), booking: x.booking, sales: x.sales, expenses: x.expenses })), { keys: ['booking', 'sales', 'expenses'], labels: ['Bookings', 'Additional items', 'Expenses'], fmt: (n) => '৳' + NX7.num(n) })}</div>` : ''}
-        <div class="card"><div class="row between"><h2 style="font-size:var(--fs-h3);margin:0">Coming up</h2><a href="#/calendar">Calendar</a></div>${A.table([['When', (b) => `<b>${h(b.date_label)}</b><br><span class="small muted num">${h(b.time_label)}</span>`], ['Facility', (b) => `${actIcon(b.activity)} ${h(b.activity_name_en)} <span class="small muted">${h(b.unit_labels)}</span>`], ['Customer', (b) => h(b.customer.full_name)], ['Status', (b) => A.badge(b.display_status)], ['', (b) => `<a class="btn btn-sm btn-glass" href="#/bookings/${b.id}">Open</a>`, { cls: 'actions' }]], d.upcoming, { empty: A.empty('cal', 'Nothing coming up', 'New bookings appear here.') })}</div>
-      </div><div class="stack">
-        <div class="card"><h2 style="font-size:var(--fs-h3)"><span class="live-dot"></span> Live right now</h2><ul class="list">${d.live.map((u) => `<li><span class="ico-circle">${svg(u.state === 'free' ? 'check' : u.state === 'maintenance' ? 'tool' : 'bolt')}</span><div style="flex:1"><b>${h(u.name_en)}</b><div class="small muted">${u.state === 'free' ? 'Free' : u.state === 'maintenance' ? `Maintenance until ${h(u.until)}` : `In use${u.activity ? ' · ' + h(A.act(u.activity).name_en) : ''} until ${h(u.until)}`}</div></div>${A.badge(u.state === 'free' ? 'available' : u.state === 'maintenance' ? 'unavailable' : 'active', u.state === 'free' ? 'Free' : u.state === 'maintenance' ? 'Maintenance' : 'In use')}</li>`).join('')}</ul></div>
-        ${d.chart_facilities.length ? `<div class="card"><h2 style="font-size:var(--fs-h3)">Bookings by facility · 30 days</h2>${NX7.donut(d.chart_facilities.map((x) => ({ label: A.act(x.activity).name_en, value: x.n })))}</div>` : ''}
-      </div></div>`;
+    const range = +(A.LS_range || 14);
+    v.innerHTML = `${d.sample_data ? `<p class="note warn" style="margin-bottom:16px">${svg('warn')}<span>This database contains SAMPLE data for trying the system. Before going live run <code class="k">npm run reset:clean</code> (see README).</span></p>` : ''}
+      <h1 class="sr-only">Dashboard</h1>
+      <div class="grid g-kpi">
+        ${tile('Total Bookings', h(num(k.total_bookings)), { href: '#/bookings' })}${tile("Today's Bookings", h(num(k.today_bookings)), { href: '#/calendar' })}
+        ${showMoney ? tile("Today's Revenue", h(money(k.today_revenue)), { cls: 'accent', href: '#/finance' }) + tile('Monthly Revenue', h(money(k.monthly_revenue)), { cls: 'accent', href: '#/finance' }) : ''}
+        ${tile('Pending Approvals', h(num(k.pending_approvals)), { cls: k.pending_approvals ? 'warn' : '', href: '#/approvals' })}${tile('Pending Payments', h(num(k.pending_payments)), { cls: k.pending_payments ? 'warn' : '', href: '#/payments/verify' })}
+        ${tile('Total Customers', h(num(k.total_customers)), { href: '#/customers' })}${tile('Active Facilities', `${h(num(k.available_facilities))} / 6`, { href: '#/facilities', sub: `${k.units_free_now}/${k.units_total} areas free now` })}
+        ${tile('Active Bookings', h(num(k.active_bookings)), { sub: `${k.upcoming_today} more today` })}
+        ${showMoney ? tile("Today's Expenses", h(money(k.today_expenses)), { href: '#/expenses' }) + tile('POS Items Sales', h(money(k.items_sales_today)), { href: '#/items/sales' }) : ''}
+        ${tile('Active Tournaments', h(num(k.upcoming_tournaments)), { href: '#/tournaments' })}
+      </div>
+      <div class="dash-grid">
+        <div class="card dash-card"><div class="dc-head"><div><h2>${svg('chart')} Daily Booking Trends</h2><p class="dc-sub" id="trendSub"></p></div>
+          <div class="seg-mini" role="group" aria-label="Range">${[7, 14, 30].map((n) => `<button type="button" data-range="${n}" aria-pressed="${n === range}">${n}D</button>`).join('')}</div></div>
+          <div id="trendChart"></div>
+          <div class="dc-foot"><span class="chart-legend"><span><i style="background:#38BDF8"></i>Total bookings</span><span><i style="background:#10B981"></i><span id="apprPct">Approved</span></span></span>${showMoney ? `<span id="trendRev"></span>` : ''}</div></div>
+        ${showMoney && d.month ? (() => {
+          const m = d.month, byF = m.by_facility || {};
+          const rows = ['football', 'cricket', 'mini_bar_football', 'swimming', 'badminton', 'pool_8ball'].map((c) => ({ code: c, label: A.act(c).name_en, short: SHORT[c], v: Math.max(0, byF[c] || 0) }));
+          return `<div class="card dash-card"><div class="dc-head"><div><h2>${svg('wallet')} Total Facility Revenue</h2><div class="big-money">${h(money(m.revenue.total))}</div>
+            <p class="dc-sub">This month · Bookings ${h(money(m.revenue.booking))} · POS ${h(money(m.revenue.sales))} · Tournaments ${h(money(m.revenue.tournament))}</p></div>${A.can('reports.view') ? `<a class="dc-link" href="#/reports">Reports ↗</a>` : ''}</div>
+            ${barChart(rows)}<div class="fac-break">${rows.map((r) => `<div><span>${h(r.short)}</span><b>${h(money(r.v))}</b></div>`).join('')}</div></div>`;
+        })() : `<div class="card dash-card"><h2>${svg('bolt')} Live right now</h2><div class="live-list" style="margin-top:10px">${d.live.map((u) => `<div><span>${h(u.name_en)}</span>${A.badge(u.state === 'free' ? 'available' : u.state === 'maintenance' ? 'maintenance' : 'approved', u.state === 'free' ? 'Free' : u.state === 'maintenance' ? 'Maintenance' : 'In use')}</div>`).join('')}</div></div>`}
+        ${showMoney && d.month ? (() => {
+          const m = d.month, r = m.revenue, tot = Math.max(1, r.booking + r.sales + r.tournament + (r.other || 0));
+          const pct = (x) => Math.round((x / tot) * 1000) / 10;
+          return `<div class="card dash-card"><div class="dc-head"><div><h2>${svg('cash')} Revenue Streams & Net Position</h2><p class="dc-sub">This month · Verified booking revenue ${h(money(r.booking))} · Outstanding due ${h(money(m.outstanding_due))}</p></div>${A.can('finance.view') ? `<a class="dc-link" href="#/finance">Ledger ↗</a>` : ''}</div>
+            <div class="stream-bar" role="img" aria-label="Revenue split"><i style="width:${pct(r.booking)}%;background:#10B981"></i><i style="width:${pct(r.sales)}%;background:#38BDF8"></i><i style="width:${pct(r.tournament)}%;background:#F59E0B"></i><i style="width:${pct(r.other || 0)}%;background:#A78BFA"></i></div>
+            <div class="streams"><div><span class="s-lbl"><i style="background:#10B981"></i>Booking revenue</span><div class="s-val">${h(money(r.booking))}</div><span class="s-sub">${pct(r.booking)}% share</span></div>
+              <div><span class="s-lbl"><i style="background:#38BDF8"></i>POS sales</span><div class="s-val">${h(money(r.sales))}</div><span class="s-sub">Profit ${h(money(m.sales_profit))}</span></div>
+              <div><span class="s-lbl"><i style="background:#F59E0B"></i>Tournaments</span><div class="s-val">${h(money(r.tournament))}</div><span class="s-sub">${pct(r.tournament)}% share</span></div>
+              <div><span class="s-lbl">Net profit</span><div class="s-val" style="color:${m.net_profit < 0 ? 'var(--bad)' : 'var(--adm-accent-text)'}">${m.net_profit < 0 ? '−' : ''}${h(money(Math.abs(m.net_profit)))}</div><span class="s-sub">Expenses ${h(money(m.expenses))}</span></div></div>
+            <div class="fin-sum" style="margin-top:14px">${[['Total revenue', r.total], ['Cost of goods (COGS)', m.cogs], ['Product gross profit', m.sales_profit], ['Total expenses', m.expenses], ['Refunds', m.refunds], ['Outstanding due', m.outstanding_due]].map(([l, x]) => `<div><small>${h(l)}</small><b>${h(money(x))}</b></div>`).join('')}</div></div>`;
+        })() : ''}
+        <div class="card dash-card"><h2 style="margin-bottom:12px">${svg('bolt')} Quick Operations</h2><div class="quick-ops">
+          ${[['#/payments/verify', 'Verify Pending Payments', k.pending_payments, 'payments.view'], ['#/approvals', 'Approve Bookings & Issue Vouchers', k.pending_approvals, 'bookings.view'], ['#/refunds', 'Refund Requests', k.refunds_pending, 'payments.view'],
+            ['#/bookings/new', 'New Counter Booking', '', 'bookings.create'], ['#/pos', 'Open POS Counter Sales', 'Coffee / Juice', 'pos.sell'], ['#/checkin', 'Gate Check-in (QR)', '', 'vouchers.checkin'],
+            ['#/items/inventory?status=low', 'Low Stock Items', k.low_stock, 'products.view'], ['#/sms', 'SMS Payments to Check', d.sms_to_check, 'sms.view']].filter((q) => A.can(q[3]) && q[2] !== undefined)
+            .map(([href, l, n]) => `<a href="${href}">${h(l)}<span class="${typeof n === 'number' ? (n > 0 ? 'warn' : '') : ''}">${typeof n === 'number' ? h(num(n)) : h(n)}</span></a>`).join('')}</div></div>
+        <div class="card dash-card"><div class="dc-head"><h2>${svg('cal')} Coming Up</h2><a class="dc-link" href="#/calendar">Calendar ↗</a></div>
+          ${d.upcoming.length ? A.table([['When', (b) => `<b class="num">${h(b.date_label)}</b><div class="small muted num">${h(b.time_label)}</div>`], ['Facility', (b) => `${h(b.activity_name_en)}<div class="small muted">${h(b.unit_labels)}</div>`], ['Customer', (b) => h((b.customer && b.customer.full_name) || '—')], ['Status', (b) => A.badge(b.display_status)], ['', (b) => `<a class="btn btn-sm" href="#/bookings/${b.id}">Open</a>`, { cls: 'actions' }]], d.upcoming) : A.empty('cal', 'Nothing coming up')}</div>
+        ${showMoney && d.month ? `<div class="card dash-card"><h2>${svg('bolt')} Live Right Now</h2><div class="live-list" style="margin-top:10px">${d.live.map((u) => `<div><span>${h(u.name_en)}</span>${A.badge(u.state === 'free' ? 'available' : u.state === 'maintenance' ? 'maintenance' : 'approved', u.state === 'free' ? 'Free' : u.state === 'maintenance' ? 'Maintenance' : 'In use' + (u.until ? ' · until ' + u.until : ''))}</div>`).join('')}</div></div>` : ''}
+      </div>`;
+    const paintTrend = (n) => {
+      const rows = d.trend.slice(-n);
+      const tot = rows.reduce((a, r) => a + r.total, 0), appr = rows.reduce((a, r) => a + r.approved, 0);
+      const peak = rows.reduce((p, r) => (r.total > p.total ? r : p), rows[0] || { total: 0, date: d.today });
+      $('#trendChart').innerHTML = areaChart(rows, ['total', 'approved'], ['#38BDF8', '#10B981']);
+      $('#trendSub').textContent = `${tot} bookings · ${(tot / Math.max(1, n)).toFixed(1)}/day avg · Peak ${peak.total} (${fmtShort(peak.date)})`;
+      $('#apprPct').textContent = `Approved (${tot ? Math.round((appr / tot) * 100) : 0}%)`;
+      if ($('#trendRev')) $('#trendRev').innerHTML = `${n}D revenue: <b>${h(money(rows.reduce((a, r) => a + (r.revenue || 0), 0)))}</b>`;
+      $$('[data-range]', v).forEach((b) => b.setAttribute('aria-pressed', String(+b.dataset.range === n)));
+    };
+    paintTrend(range);
+    $$('[data-range]', v).forEach((b) => b.addEventListener('click', () => { A.LS_range = +b.dataset.range; paintTrend(A.LS_range); }));
   } });
 
   // =============================================================== B. Booking Management
@@ -250,7 +323,18 @@
   A.page('facilities', { title: 'Facilities', perm: 'facilities.view', async render(v) {
     const d = await api.get('/api/admin/facilities');
     v.innerHTML = A.head('Facility management', 'Football, Cricket, Mini Bar, Swimming Pool, Badminton, 8-Ball Pool') + `<div class="grid g3">${d.activities.map((a) => `<a class="card fac-card card-hover card-link" href="#/facilities/${a.code}"><div class="media wide">${NX7.picture('activity-' + a.code, { fallback: a.code })}<div class="fac-badges">${A.badge(a.active ? 'open' : 'closed', a.active ? 'Open' : 'Closed')}</div><span class="fac-icon">${actIcon(a.code)}</span></div>
-      <div class="body"><h3>${h(a.name_en)}</h3><p class="small muted" style="margin:0">${NX7.fmtMinute(a.open_minute)} – ${NX7.fmtMinute(a.close_minute)} · ${a.units.length} unit(s) · ${a.rates.price_set ? 'from ' + money(a.rates.from) : 'price not set'}</p></div></a>`).join('')}</div>`;
+      <div class="body"><h3>${h(a.name_en)}</h3><p class="small muted" style="margin:0">${NX7.fmtMinute(a.open_minute)} – ${NX7.fmtMinute(a.close_minute)} · ${a.units.length} unit(s) · ${a.rates.price_set ? 'from ' + money(a.rates.from) : 'price not set'}</p>
+      ${A.can('pricing.edit') ? `<button class="btn btn-sm" type="button" data-rates="${a.code}" style="margin-top:10px">${svg('edit')} Rates & capacity</button>` : ''}</div></a>`).join('')}</div>`;
+    // Quick rates (from the AI Studio admin): normal, peak window, weekend (Fri & Sat), capacity, open/closed — one form.
+    $$('[data-rates]', v).forEach((b) => b.addEventListener('click', async (e) => {
+      e.preventDefault(); e.stopPropagation();
+      const r = await api.get(`/api/admin/facilities/${b.dataset.rates}/quick-rates`);
+      A.form({ title: `${r.name} · rates & capacity`, intro: '<p class="small muted">Hours count from midnight of the business day (19 = 7 PM, 24 = midnight, 26 = 2 AM). Peak applies every day; weekend applies to non-peak hours on Friday and Saturday. Saved as pricing rules — the Pricing tab shows them in detail.</p>',
+        fields: [{ name: 'normal', label: 'Normal rate (৳/hr)', type: 'money', value: r.normal ?? '', required: true }, { name: 'weekend', label: 'Weekend rate (৳/hr, Fri & Sat)', type: 'money', value: r.weekend ?? '' },
+          { name: 'peak', label: 'Peak rate (৳/hr)', type: 'money', value: r.peak ?? '' }, { name: 'peak_start', label: 'Peak from (hour 6–26)', type: 'number', value: r.peak_start }, { name: 'peak_end', label: 'Peak until (hour 7–27)', type: 'number', value: r.peak_end },
+          ...(r.capacity_editable ? [{ name: 'capacity', label: 'Capacity (people per session)', type: 'number', value: r.capacity }] : []), { name: 'active', label: 'Open for booking', type: 'checkbox', value: r.active }],
+        submit: async (f) => { await api.post(`/api/admin/facilities/${r.code}/quick-rates`, f); toast('Rates saved'); A.reload(); } });
+    }));
   } });
   A.page('facilities/:id', { title: 'Facility', perm: 'facilities.view', async render(v, [code]) {
     const d = await api.get('/api/admin/facilities');
@@ -317,10 +401,27 @@
   // =============================================================== D. Customers
   A.page('customers', { title: 'Customers', perm: 'customers.view', async render(v, p, q) {
     const d = await api.get(`/api/admin/customers/all?q=${encodeURIComponent(q.get('q') || '')}&status=${q.get('status') || ''}&tier=${q.get('tier') || ''}`);
-    const tierBar = `<div class="row" style="margin-bottom:12px"><a class="chip ${!q.get('tier') ? 'on' : ''}" href="#/customers">All tiers</a>${d.tiers.map((x) => `<a class="chip ${q.get('tier') === x.code ? 'on' : ''}" href="#/customers?tier=${x.code}"><span class="tier-chip ${x.code}">${svg('crown')} ${h(x.name_en)}</span> ${d.tier_counts[x.code] || 0}</a>`).join('')}</div>`;
-    v.innerHTML = A.head('All customers', `${d.customers.length} shown`, A.csv('customers')) + tierBar + `<form class="toolbar" id="flt"><input class="input" name="q" value="${h(q.get('q') || '')}" placeholder="Name, mobile, email, customer ID" aria-label="Search"><select class="input" name="status" aria-label="Status"><option value="">Any status</option><option value="active" ${q.get('status') === 'active' ? 'selected' : ''}>Active</option><option value="blocked" ${q.get('status') === 'blocked' ? 'selected' : ''}>Blocked</option></select><button class="btn btn-glass" type="submit">${svg('search')} Search</button></form>
+    const tierOn = d.tiers.find((x) => x.code === q.get('tier'));
+    const tierBar = tierOn ? `<div class="row" style="margin-bottom:12px"><span class="chip on">${svg('crown')} ${h(tierOn.name_en)} only</span><a class="btn btn-sm" href="#/customers">Show all tiers</a></div>` : '';
+    const pool = d.customers.reduce((a, c) => a + Math.max(0, c.points || 0), 0);
+    const loyaltyKpis = `<div class="grid g-kpi" style="margin-bottom:16px">${A.kpi('users', d.customers.length, 'Registered customers')}${A.kpi('gift', pool, 'Active points pool', { sub: '1 pt = ৳1' })}${d.tiers.slice().reverse().map((x) => A.kpi('crown', d.tier_counts[x.code] || 0, `${x.name_en} (${x.min}+ pts)`, { href: `#/customers?tier=${x.code}` })).join('')}</div>`;
+    v.innerHTML = A.head('All customers', `${d.customers.length} shown`, `${A.csv('customers')}${A.can('reports.export') ? `<a class="btn btn-sm" href="/api/admin/reports/loyalty?format=csv">${svg('download')} Loyalty CSV</a>` : ''}`) + loyaltyKpis + tierBar + `<form class="toolbar" id="flt"><input class="input" name="q" value="${h(q.get('q') || '')}" placeholder="Name, mobile, email, customer ID" aria-label="Search"><select class="input" name="status" aria-label="Status"><option value="">Any status</option><option value="active" ${q.get('status') === 'active' ? 'selected' : ''}>Active</option><option value="blocked" ${q.get('status') === 'blocked' ? 'selected' : ''}>Blocked</option></select><button class="btn btn-glass" type="submit">${svg('search')} Search</button></form>
       <div class="card pad-sm">${A.table([['Customer', (c) => `<a href="#/customers/${c.id}"><b>${h(c.full_name)}</b></a> ${A.sample(c.is_sample)}<div class="small muted num">${h(c.customer_code)} <span class="tier-chip ${h(c.tier)}">${svg('crown')} ${h(c.tier_name)}</span></div>`], ['Mobile', (c) => `${h(c.mobile)} ${c.mobile_verified_at ? A.badge('verified', 'Verified') : ''}`], ['Account', (c) => (c.has_login ? 'Online account' : 'Walk-in record')], ['Bookings', (c) => c.bookings], ['Spent', (c) => money(c.spent)], ['Due', (c) => money(c.due)], ['Points', (c) => c.points], ['Status', (c) => A.badge(c.status)], ['', (c) => `<a class="btn btn-sm btn-glass" href="#/customers/${c.id}">Open</a>`, { cls: 'actions' }]], d.customers, { empty: A.empty('users', 'No customers found') })}</div>`;
     $('#flt').addEventListener('submit', (e) => { e.preventDefault(); A.go('#/customers?' + new URLSearchParams(new FormData(e.target))); });
+    // Points (AI Studio admin): award or redeem with a reason, straight from the list.
+    if (A.can('loyalty.manage')) {
+      $$('#view table tbody tr', v).forEach((tr, i) => {
+        const c = d.customers[i]; if (!c) return;
+        const td = tr.querySelector('td:last-child'); if (!td) return;
+        td.insertAdjacentHTML('beforeend', ` <button class="btn btn-sm" type="button" data-pts="${c.id}" title="Award or redeem points">${svg('gift')} Points</button>`);
+      });
+      $$('[data-pts]', v).forEach((b) => b.addEventListener('click', () => {
+        const c = d.customers.find((x) => x.id === +b.dataset.pts);
+        A.form({ title: `Loyalty points · ${c.full_name}`, intro: `<p class="small muted">Balance ${num(c.points || 0)} pts (${h(c.tier_name)}). Use a negative number to redeem or correct. Every change is logged.</p>`,
+          fields: [{ name: 'points', label: 'Points (+ award / − redeem)', type: 'number', required: true }, { name: 'note', label: 'Reason', required: true, full: true }],
+          submit: async (f) => { await api.post(`/api/admin/customers/${c.id}/points`, f); toast('Points updated'); A.reload(); } });
+      }));
+    }
   } });
   A.page('customers/guests', { title: 'Guest customers', perm: 'customers.view', async render(v) {
     const d = await api.get('/api/admin/customers/guests');

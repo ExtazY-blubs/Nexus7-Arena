@@ -233,7 +233,7 @@ router.post('/other-revenue/:id/void', P('expenses.edit'), (req, res) => {
 });
 
 // ---------------------------------------------------------------- reports (§20 O) with CSV export
-const REPORT_PERMS = { revenue: 'finance.view', financial: 'finance.view', payments: 'payments.view', refunds: 'payments.view', expenses: 'expenses.view' };
+const REPORT_PERMS = { loyalty: 'customers.view', revenue: 'finance.view', financial: 'finance.view', payments: 'payments.view', refunds: 'payments.view', expenses: 'expenses.view' };
 router.get('/reports/:type', P('reports.view'), (req, res) => {
   const type = String(req.params.type);
   if (REPORT_PERMS[type] && !auth.can(req, REPORT_PERMS[type])) fail(403, 'forbidden', 'You do not have permission for this report.');
@@ -245,6 +245,12 @@ router.get('/reports/:type', P('reports.view'), (req, res) => {
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
     res.setHeader('Content-Disposition', `attachment; filename="nexus7-${type}-${r.from}-to-${r.to}.csv"`);
     return res.send(reports.csv(r));
+  }
+  if (req.query.format === 'json') {
+    if (!auth.can(req, 'reports.export')) fail(403, 'forbidden', 'You do not have permission to export reports.');
+    audit.log(actor(req), 'report.export', 'report', type, null, { from: r.from, to: r.to, rows: r.rows.length, format: 'json' }, null, req.ip);
+    res.setHeader('Content-Disposition', `attachment; filename="nexus7-${type}-${r.from || 'all'}-to-${r.to || 'all'}.json"`);
+    return res.type('application/json').send(JSON.stringify(r, null, 2));
   }
   res.json(r);
 });
@@ -390,7 +396,7 @@ router.post('/backups', P('backup.manage'), (req, res) => {
   res.status(201).json({ file: path.basename(f), backups: backupFiles() });
 });
 // Exports (Super Admin): database as JSON (secrets removed) and the full source code as one Markdown file.
-const superOnly = (req) => { if (req.staff.role !== 'super_admin') fail(403, 'forbidden', 'Only the Super Admin can export.'); };
+const superOnly = (req) => { if (!['super_admin', 'admin'].includes(req.staff.role)) fail(403, 'forbidden', 'Only the Super Admin or Admin can export.'); };
 router.get('/export/database', P('backup.manage'), (req, res) => {
   superOnly(req);
   const data = require('../exporter').databaseJson();
@@ -399,7 +405,7 @@ router.get('/export/database', P('backup.manage'), (req, res) => {
   res.type('application/json').send(JSON.stringify(data, null, 2));
 });
 router.get('/export/codebase', P('backup.manage'), (req, res) => {
-  superOnly(req);
+  if (!['super_admin', 'admin'].includes(req.staff.role)) fail(403, 'forbidden', 'Only the Super Admin or Admin can export the code.');
   const out = require('../exporter').codeMarkdown();
   audit.log(actor(req), 'export.codebase', 'system', 'codebase', null, { files: out.files }, null, req.ip);
   res.setHeader('Content-Disposition', `attachment; filename="${out.filename}"`);

@@ -115,37 +115,68 @@
     }).then((v) => { if (v == null) resolve(null); });
   });
 
-  // ---------------------------------------------------------------- navigation (Blueprint §20.3)
-  const NAV = [
-    ['A. Dashboard', 'chart', [['#/', 'Overview', 'overview.view']]],
-    ['B. Booking Management', 'cal', [['#/bookings', 'All bookings', 'bookings.view'], ['#/bookings/new', 'New booking', 'bookings.create'], ['#/calendar', 'Booking calendar', 'calendar.view'],
-      ['#/slots', 'Slot management', 'maintenance.manage'], ['#/approvals', 'Booking approval', 'bookings.view'], ['#/bookings?status=history', 'Booking history', 'bookings.view'], ['#/cancellations', 'Cancellations', 'bookings.view']]],
-    ['C. Facility Management', 'grid', [['#/facilities', 'Facilities', 'facilities.view'], ['#/resources', 'Resource management', 'facilities.view'], ['#/slots', 'Maintenance schedule', 'facilities.view'], ['#/holidays', 'Holidays & events', 'facilities.view'], ['#/pricing', 'Pricing', 'pricing.view']]],
-    ['D. Customer Management', 'users', [['#/customers', 'All customers', 'customers.view'], ['#/customers/guests', 'Guest customers', 'customers.view']]],
-    ['E. Payment Management', 'wallet', [['#/payments', 'All payments', 'payments.view'], ['#/payments/verify', 'Payment verification', 'payments.view'], ['#/dues', 'Due payments', 'payments.view'], ['#/refunds', 'Refund management', 'payments.view'], ['#/payment-methods', 'Payment methods', 'payments.view'], ['#/reports/payments', 'Payment reports', 'reports.view']]],
-    ['F. Recurring Booking', 'repeat', [['#/recurring', 'Recurring bookings', 'recurring.view'], ['#/recurring/new', 'New recurring', 'recurring.manage'], ['#/reports/recurring', 'Recurring reports', 'reports.view']]],
-    ['G. Voucher & Receipt', 'ticket', [['#/vouchers', 'All vouchers', 'vouchers.view'], ['#/approvals', 'Voucher approval', 'bookings.view'], ['#/checkin', 'QR check-in', 'vouchers.checkin']]],
-    ['H. Additional Items', 'coffee', [['#/pos', 'POS / sales entry', 'pos.sell'], ['#/items/products', 'Products', 'products.view'], ['#/items/categories', 'Categories', 'products.view'], ['#/items/sales', 'Sales history', 'sales.view'],
-      ['#/items/inventory', 'Inventory', 'products.view'], ['#/items/purchases', 'Purchases', 'products.view'], ['#/items/suppliers', 'Suppliers', 'products.view'], ['#/items/shifts', 'Shifts & cash drawer', 'pos.sell'], ['#/reports/sales_daily', 'Sales reports', 'reports.view'], ['#/finance', 'Profit & loss', 'finance.view']]],
-    ['I. Tournaments', 'trophy', [['#/tournaments', 'All tournaments', 'tournaments.view'], ['#/tournaments/new', 'Create tournament', 'tournaments.manage']]],
-    ['J. Player Community', 'users', [['#/community', 'Player requests', 'community.view'], ['#/community/profiles', 'Player profiles', 'community.view'], ['#/community/ratings', 'Rating & review', 'community.view'], ['#/reviews', 'Booking reviews', 'customers.view']]],
-    ['K. Discount & Loyalty', 'percent', [['#/discounts', 'Discounts', 'discounts.view'], ['#/discounts?tab=coupons', 'Coupons', 'discounts.view'], ['#/discounts?tab=loyalty', 'Loyalty points', 'discounts.view'], ['#/discounts?tab=rewards', 'Rewards', 'discounts.view']]],
-    ['L. Financial Management', 'cash', [['#/finance', 'Revenue & profit', 'finance.view'], ['#/expenses', 'Expenses', 'expenses.view'], ['#/expenses?tab=revenue', 'Other revenue', 'expenses.view'], ['#/reports/financial', 'Financial reports', 'reports.view']]],
-    ['M. Staff & Roles', 'shield', [['#/staff', 'Staff', 'staff.view'], ['#/roles', 'Roles & permissions', 'staff.view'], ['#/staff/activity', 'Staff activity', 'staff.view']]],
-    ['N. Notifications', 'bell', [['#/notifications', 'Inbox', 'notifications.view'], ['#/notifications/broadcast', 'Send to customers', 'notifications.manage'], ['#/messaging', 'Automated messages & providers', 'notifications.view']]],
-    ['O. Reports & Analytics', 'chart', [['#/reports', 'All reports', 'reports.view']]],
-    ['P. Security & Settings', 'settings', [['#/settings', 'General settings', 'settings.view'], ['#/brand', 'Brand (logo & colours)', 'settings.view'], ['#/media', 'Media (all images)', 'settings.view'], ['#/payment-methods', 'Payment settings', 'payments.view'],
-      ['#/messaging', 'Notification settings', 'notifications.view'], ['#/sms', 'SMS inbox', 'sms.view'], ['#/sms/settings', 'SMS auto-match', 'sms.view'], ['#/security', 'Security', 'security.manage'], ['#/audit', 'Audit logs', 'audit.view'], ['#/backups', 'Backup & recovery', 'backup.manage']]],
+  // ---------------------------------------------------------------- navigation: 16 flat modules, sub-pages as tabs
+  // Each module: [key, label, icon, badgeKey, tabs]. tabs: [hash, label, permission]. A module shows if any tab is allowed.
+  const MODULES = [
+    ['dashboard', 'Dashboard', 'grid', null, [['#/', 'Overview', 'overview.view']]],
+    ['bookings', 'Booking Management', 'cal', 'bookings', [['#/bookings', 'All bookings', 'bookings.view'], ['#/approvals', 'Approvals', 'bookings.view'], ['#/bookings/new', 'New booking', 'bookings.create'], ['#/calendar', 'Calendar', 'calendar.view'],
+      ['#/bookings?status=history', 'History', 'bookings.view'], ['#/cancellations', 'Cancellations', 'bookings.view']]],
+    ['facilities', 'Facility & Pricing', 'store', null, [['#/facilities', 'Facilities', 'facilities.view'], ['#/pricing', 'Pricing', 'pricing.view'], ['#/resources', 'Resources', 'facilities.view'], ['#/slots', 'Maintenance', 'facilities.view'], ['#/holidays', 'Holidays & events', 'facilities.view']]],
+    ['customers', 'Customers', 'users', null, [['#/customers', 'All customers', 'customers.view'], ['#/customers/guests', 'Guests', 'customers.view']]],
+    ['payments', 'Payments & Refunds', 'wallet', 'payments', [['#/payments/verify', 'Verification', 'payments.view'], ['#/payments', 'All payments', 'payments.view'], ['#/refunds', 'Refunds', 'payments.view'], ['#/dues', 'Dues', 'payments.view'],
+      ['#/payment-methods', 'Payment accounts', 'payments.view'], ['#/reports/payments', 'Reports', 'reports.view']]],
+    ['recurring', 'Recurring Schedules', 'repeat', null, [['#/recurring', 'Schedules', 'recurring.view'], ['#/recurring/new', 'New schedule', 'recurring.manage'], ['#/reports/recurring', 'Reports', 'reports.view']]],
+    ['vouchers', 'Vouchers', 'ticket', null, [['#/vouchers', 'All vouchers', 'vouchers.view'], ['#/checkin', 'Gate check-in', 'vouchers.checkin']]],
+    ['pos', 'Additional Items & POS', 'coffee', 'pos', [['#/pos', 'POS', 'pos.sell'], ['#/items/products', 'Products & menu', 'products.view'], ['#/items/inventory', 'Inventory', 'products.view'], ['#/items/purchases', 'Purchases', 'products.view'],
+      ['#/items/shifts', 'Cash shifts', 'pos.sell'], ['#/items/sales', 'Sales', 'sales.view'], ['#/items/categories', 'Categories', 'products.view'], ['#/items/suppliers', 'Suppliers', 'products.view'], ['#/reports/sales_daily', 'Reports', 'reports.view']]],
+    ['tournaments', 'Tournaments', 'trophy', null, [['#/tournaments', 'All tournaments', 'tournaments.view'], ['#/tournaments/new', 'Create', 'tournaments.manage']]],
+    ['community', 'Player Community', 'user', null, [['#/community', 'Requests', 'community.view'], ['#/community/profiles', 'Profiles', 'community.view'], ['#/community/ratings', 'Ratings', 'community.view'], ['#/reviews', 'Booking reviews', 'customers.view']]],
+    ['discounts', 'Discounts & Loyalty', 'percent', null, [['#/discounts', 'Discounts', 'discounts.view'], ['#/discounts?tab=coupons', 'Coupons', 'discounts.view'], ['#/discounts?tab=loyalty', 'Loyalty', 'discounts.view'], ['#/discounts?tab=rewards', 'Rewards', 'discounts.view']]],
+    ['finance', 'Revenue & Expenses', 'cash', null, [['#/finance', 'Revenue & profit', 'finance.view'], ['#/expenses', 'Expenses', 'expenses.view'], ['#/expenses?tab=revenue', 'Other revenue', 'expenses.view'], ['#/reports/financial', 'Statements', 'reports.view']]],
+    ['staff', 'Staff & Roles', 'shield', null, [['#/staff', 'Staff', 'staff.view'], ['#/roles', 'Roles & permissions', 'staff.view'], ['#/staff/activity', 'Activity', 'staff.view']]],
+    ['notifications', 'Notifications', 'bell', 'notifications', [['#/notifications', 'Inbox', 'notifications.view'], ['#/notifications/broadcast', 'Send to customers', 'notifications.manage'], ['#/messaging', 'Automated messages', 'notifications.view']]],
+    ['reports', 'Reports & Analytics', 'chart', null, [['#/reports', 'All reports', 'reports.view']]],
+    ['settings', 'Security & Settings', 'settings', null, [['#/settings', 'General', 'settings.view'], ['#/brand', 'Brand', 'settings.view'], ['#/media', 'Media', 'settings.view'], ['#/sms', 'SMS inbox', 'sms.view'], ['#/sms/settings', 'SMS auto-match', 'sms.view'],
+      ['#/security', 'Security', 'security.manage'], ['#/audit', 'Audit log', 'audit.view'], ['#/backups', 'Backup & recovery', 'backup.manage'], ['#/me', 'My account', null]]],
   ];
+  ADM.modules = MODULES;
+  // Every navigable section (used by the module tabs and by the automated crawl).
+  ADM.routes = () => [...new Set(MODULES.flatMap(([, , , , tabs]) => tabs.filter(([, , p]) => !p || ADM.can(p)).map(([hsh]) => hsh)))];
+  const norm = (hsh) => (hsh || '#/').replace(/\/$/, '') || '#';
+  // Which module + tab does the current address belong to? Exact match wins, then the longest path prefix.
+  function locate(cur) {
+    const c = norm(cur), cPath = c.split('?')[0];
+    let best = null, bestScore = -1;
+    for (const m of MODULES) for (const [hsh] of m[4]) {
+      const t = norm(hsh), tPath = t.split('?')[0];
+      let score = -1;
+      if (t === c) score = 1000;
+      else if (tPath === cPath && !t.includes('?')) score = 500 + tPath.length;
+      else if (tPath.length > 2 && cPath.startsWith(tPath + '/')) score = tPath.length;
+      if (score > bestScore) { bestScore = score; best = { mod: m, tab: hsh }; }
+    }
+    return best || { mod: MODULES[0], tab: '#/' };
+  }
+  let badges = {};
   function paintNav() {
     const cur = location.hash || '#/';
-    $('#aside').innerHTML = `<div class="row nowrap" style="padding:6px 8px 12px"><span class="avatar">${h(ADM.me.full_name[0])}</span><div><b>${h(ADM.me.full_name)}</b><div class="small muted">${h(ADM.me.role_label)}</div></div></div>` +
-      NAV.map(([g, ic, items]) => {
-        const vis = items.filter(([, , p]) => ADM.can(p));
-        if (!vis.length) return '';
-        const open = vis.some(([href]) => href === cur || (href !== '#/' && cur.startsWith(href.split('?')[0]) && href.split('?')[0].length > 2));
-        return `<details ${open || g.startsWith('A.') ? 'open' : ''}><summary>${svg(ic)} ${h(g)}</summary>${vis.map(([href, l]) => `<a href="${href}" ${href === cur ? 'aria-current="page"' : ''}>${h(l)}</a>`).join('')}</details>`;
-      }).join('') + `<details><summary>${svg('user')} My account</summary><a href="#/me">Password & 2FA</a><a href="/" target="_blank">Open website</a><a href="#" data-logout>Log out</a></details>`;
+    const { mod, tab } = locate(cur);
+    $('#admNav').innerHTML = MODULES.map((m) => {
+      const [key, label, icon, bk, tabs] = m;
+      const first = tabs.find(([, , p]) => !p || ADM.can(p));
+      if (!first) return '';
+      const n = bk && badges[bk] ? badges[bk] : 0;
+      return `<a href="${first[0]}" class="${m === mod ? 'on' : ''}" ${m === mod ? 'aria-current="page"' : ''} data-mod="${key}">${svg(icon)}<span>${h(label)}</span>${n ? `<b class="adm-badge ${bk === 'notifications' ? 'warn' : ''}">${n > 99 ? '99+' : n}</b>` : ''}</a>`;
+    }).join('');
+    const vis = mod[4].filter(([, , p]) => !p || ADM.can(p));
+    const tabsEl = $('#modTabs');
+    tabsEl.hidden = vis.length < 2;
+    tabsEl.innerHTML = vis.map(([hsh, l]) => `<a href="${hsh}" ${hsh === tab ? 'aria-current="page"' : ''}>${h(l)}</a>`).join('');
+    $('#admTitle').textContent = mod[1];
+    const on = $('[aria-current="page"]', tabsEl); if (on && on.scrollIntoView) on.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }
+  async function refreshBadges() {
+    try { badges = await api.get('/api/admin/badges'); paintNav(); } catch { /* offline or signed out */ }
   }
 
   // ---------------------------------------------------------------- router
@@ -167,13 +198,15 @@
     current = { page, params, q };
     paintNav();
     $('#aside').classList.remove('on'); $('#asideBack').hidden = true; $('#navBtn').setAttribute('aria-expanded', 'false');
+    document.body.classList.remove('adm-nav-open');
     const view = $('#view');
     if (page.perm && !ADM.can(page.perm)) { view.innerHTML = ADM.empty('lock', 'No access', `Your role (${ADM.me.role_label}) does not include this module. Ask the Super Admin if you need it.`); return; }
     document.title = `${page.title || 'Admin'} · Nexus7 Arena Admin`;
     view.className = 'view'; void view.offsetWidth;
-    await NX7.load(view, async () => { await page.render(view, params, q); NX7.counters(view); NX7.reveal(view); bindTabs(view); }, { skel: `<div class="skel" style="height:60px;margin-bottom:16px"></div>${NX7.skeleton(3)}` });
-    view.focus({ preventScroll: true });
-    window.scrollTo(0, 0);
+    const silent = route.silent; route.silent = false;
+    const scrollY = window.scrollY;
+    await NX7.load(view, async () => { await page.render(view, params, q); NX7.counters(view); view.querySelectorAll('.reveal').forEach((e) => e.classList.add('in')); bindTabs(view); }, silent ? { skel: view.innerHTML } : { skel: `<div class="skel" style="height:60px;margin-bottom:16px"></div>${NX7.skeleton(3)}` });
+    if (silent) window.scrollTo(0, scrollY); else { view.focus({ preventScroll: true }); window.scrollTo(0, 0); }
   }
   function bindTabs(view) { $$('[data-tabs]', view).forEach((el) => { const ind = document.createElement('span'); ind.className = 'ind'; el.appendChild(ind); requestAnimationFrame(() => NX7.slideTo(el, $('[aria-selected="true"]', el), ind)); }); }
   ADM.reload = () => route();
@@ -188,24 +221,47 @@
     try { ADM.meta = await api.get('/api/admin/meta'); } catch (e) { if (e.code === 'setup_2fa') { ADM.meta = { activities: [], units: [], today: '' }; } }
     await NX7.info().catch(() => {});
     NX7.paintLogos();
-    $('#navBtn').innerHTML = svg('menu'); $('#bell').innerHTML = svg('bell'); $('#themeBtn').innerHTML = svg(document.documentElement.dataset.theme === 'dark' ? 'sun' : 'moon');
-    $('#userBtn').innerHTML = `${svg('user')} <span>${h(me.full_name.split(' ')[0])}</span>`;
+    $('#navBtn').innerHTML = svg('menu'); $('#siteBtn').innerHTML = svg('home'); $('#userBtn').innerHTML = `<span class="adm-avatar">${h(me.full_name[0])}</span>`;
+    $('#themeBtn').innerHTML = svg(document.documentElement.dataset.theme === 'dark' ? 'sun' : 'moon');
+    $('#syncBtn').innerHTML = `${svg('refresh')}<span>Sync</span>`;
+    $('#admRole').textContent = me.role_label;
+    $('#admMe').innerHTML = `<span class="adm-avatar">${h(me.full_name[0])}</span><div><b>${h(me.full_name)}</b><small>${h(me.role_label)}</small></div>`;
+    if (['super_admin', 'admin'].includes(me.role) && ADM.can('backup.manage')) {
+      $('#exportBtns').innerHTML = `<a class="adm-btn" href="/api/admin/export/database" download title="Download all data as JSON (secrets removed)">${svg('download')}<span>Backup DB</span></a>`
+        + (['super_admin', 'admin'].includes(me.role) ? `<a class="adm-btn" href="/api/admin/export/codebase" download title="Download the complete source code as one Markdown file">${svg('log')}<span>Download code</span></a>` : '');
+    }
     $('#themeBtn').addEventListener('click', NX7.toggleTheme);
-    $('#navBtn').addEventListener('click', () => { const on = !$('#aside').classList.contains('on'); $('#aside').classList.toggle('on', on); $('#asideBack').hidden = !on; $('#asideBack').classList.toggle('on', on); $('#navBtn').setAttribute('aria-expanded', String(on)); });
-    $('#asideBack').addEventListener('click', () => { $('#aside').classList.remove('on'); $('#asideBack').hidden = true; });
+    const closeNav = () => { $('#aside').classList.remove('on'); $('#asideBack').hidden = true; $('#navBtn').setAttribute('aria-expanded', 'false'); };
+    $('#navBtn').addEventListener('click', () => { const on = !$('#aside').classList.contains('on'); $('#aside').classList.toggle('on', on); $('#asideBack').hidden = !on; $('#navBtn').setAttribute('aria-expanded', String(on)); });
+    $('#asideBack').addEventListener('click', closeNav);
     $('#userBtn').addEventListener('click', (e) => {
       e.stopPropagation();
       let m = $('.adm-user-menu'); if (m) { m.remove(); return; }
-      m = document.createElement('div'); m.className = 'card adm-user-menu'; m.setAttribute('role', 'menu');
-      m.innerHTML = `<div class="small muted" style="padding:8px 12px">${h(me.full_name)} · ${h(me.role_label)}</div><a href="#/me" role="menuitem">${svg('key')} Password & 2FA</a><a href="/" target="_blank" role="menuitem">${svg('home')} Website</a><button type="button" data-logout role="menuitem">${svg('logout')} Log out</button>`;
+      m = document.createElement('div'); m.className = 'adm-user-menu'; m.setAttribute('role', 'menu');
+      m.innerHTML = `<div class="adm-um-head"><b>${h(me.full_name)}</b><small>${h(me.role_label)}</small></div><a href="#/me" role="menuitem">${svg('key')} Password & 2-step sign-in</a><a href="/" target="_blank" rel="noopener" role="menuitem">${svg('home')} Public website</a><button type="button" data-logout role="menuitem">${svg('logout')} Sign out</button>`;
       document.body.appendChild(m);
       setTimeout(() => document.addEventListener('click', () => m.remove(), { once: true }));
     });
     document.addEventListener('click', async (e) => { if (e.target.closest('[data-logout]')) { e.preventDefault(); await api.post('/api/admin/auth/logout'); location.href = '/admin/login.html'; } });
-    const clock = () => { const d = new Date(Date.now() + OFF * 1000); $('#liveClock').textContent = `Dhaka ${d.toISOString().slice(11, 16)}`; };
-    clock(); setInterval(clock, 30000);
-    const bell = async () => { try { const n = await api.get('/api/admin/notifications'); $('#bell').innerHTML = svg('bell') + (n.unread ? `<span class="dot">${n.unread > 99 ? '99+' : n.unread}</span>` : ''); } catch { /* ignore */ } };
-    if (ADM.can('notifications.view')) { bell(); setInterval(bell, 60000); }
+    // Business date (dd/mm/yy) and live Dhaka clock.
+    const clock = () => {
+      const d = new Date(Date.now() + OFF * 1000);
+      const bd = ADM.today().split('-');
+      let hh = d.getUTCHours(); const mm = String(d.getUTCMinutes()).padStart(2, '0'); const ap = hh >= 12 ? 'PM' : 'AM'; hh = hh % 12 || 12;
+      $('#liveClock').innerHTML = `<b>${bd[2]}/${bd[1]}/${bd[0].slice(2)}</b><span>${hh}:${mm} ${ap}</span>`;
+    };
+    clock(); setInterval(clock, 15000);
+    // Sync: manual button + automatic every 30 s while the tab is visible (badges always; the dashboard re-reads its data).
+    const sync = async (manual) => {
+      const b = $('#syncBtn'); b.classList.add('spin');
+      await refreshBadges();
+      if (manual || (current && current.page === ADM.pages[''])) { route.silent = !manual; await route(); }
+      setTimeout(() => b.classList.remove('spin'), 400);
+      if (manual) toast('Data refreshed');
+    };
+    $('#syncBtn').addEventListener('click', () => sync(true));
+    setInterval(() => { if (document.visibilityState === 'visible' && !document.querySelector('.modal-back')) sync(false); }, 30000);
+    refreshBadges();
     if (me.must_setup_2fa) location.hash = '#/me';
     addEventListener('hashchange', route);
     route();

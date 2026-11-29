@@ -183,8 +183,11 @@ try { ({ chromium } = require('playwright')); } catch { console.error('Playwrigh
       cur = `/admin/ @${width}`;
       await page.goto(base + '/admin/');
       await page.waitForLoadState('networkidle');
-      const navs = await page.evaluate(() => [...new Set([...document.querySelectorAll('a[href^="#/"]')].map((a) => a.getAttribute('href')))]);
-      if (navs.length < 40) problems.push(`[admin nav] only ${navs.length} menu items found @${width}`);
+      // Flat sidebar (16 modules) + per-module tabs: every route the shell knows about is visited.
+      const navs = await page.evaluate(() => [...new Set([...document.querySelectorAll('a[href^="#/"]')].map((a) => a.getAttribute('href')).concat(window.ADM.routes()))]);
+      if (navs.length < 40) problems.push(`[admin nav] only ${navs.length} routes found @${width}`);
+      const side = await page.evaluate(() => document.querySelectorAll('#admNav a[href^="#/"]').length);
+      if (side < 16) problems.push(`[admin nav] sidebar has ${side} modules, expected 16 @${width}`);
       const extra = [`#/bookings/${bookingId}`, `#/customers/${custId}`, `#/tournaments/${tourId}`, `#/recurring/${recId}`, `#/items/sales/${saleId}`, '#/me', '#/sms', '#/sms/settings', '#/security', '#/audit', '#/backups'];
       for (const hsh of [...navs, ...extra.filter((x) => !navs.includes(x))]) {
         cur = `/admin/${hsh} @${width}`;
@@ -198,13 +201,13 @@ try { ({ chromium } = require('playwright')); } catch { console.error('Playwrigh
         if (await mb.count()) { await mb.click(); await page.waitForTimeout(250); }
         else problems.push(`[admin menu] no menu toggle @${width}`);
       }
-      const firstItems = page.locator('nav a[href^="#/"]');
+      const firstItems = page.locator('#admNav a[href^="#/"]');
       const n = Math.min(await firstItems.count(), 60);
       for (let i = 0; i < n; i++) {
         const a = firstItems.nth(i);
-        if (!(await a.isVisible())) {
-          const mb = page.locator('#navBtn, #navToggle, [data-nav-open]').first();
-          if (await mb.count() && await mb.isVisible()) { await mb.click(); await page.waitForTimeout(250); }
+        if (width < 1024 && !(await page.evaluate(() => document.getElementById('aside').classList.contains('on')))) {
+          await page.waitForTimeout(300); // let the closing slide finish before reopening
+          await page.locator('#navBtn').click(); await page.waitForTimeout(300);
         }
         if (!(await a.isVisible())) { const g = await a.getAttribute('href'); const grp = a.locator('xpath=ancestor::details[1]/summary'); if (await grp.count()) { await grp.click(); await page.waitForTimeout(100); } if (!(await a.isVisible())) { problems.push(`[admin menu] item not reachable ${g} @${width}`); continue; } }
         cur = `/admin/ click ${await a.getAttribute('href')} @${width}`;

@@ -1,4 +1,4 @@
-# Nexus7 Arena v2.3 — delivery status
+# Nexus7 Arena v3.2 — delivery status
 
 Legend: **Working** = built, wired to the server and checked by the automated crawl at 360 / 768 / 1440 px ·
 **Needs outside service** = full screen and server logic built; shows an honest "not connected" state until you add the provider ·
@@ -56,15 +56,16 @@ Legend: **Working** = built, wired to the server and checked by the automated cr
 | N. Notifications | Inbox · Send to customers · Automated messages & providers | Working · SMS / e-mail / WhatsApp = Needs outside service ("not connected" until configured and tested) |
 | O. Reports & Analytics | All reports with CSV export | Working |
 | P. Security & Settings | General settings · Brand (logo & colours, live preview) · Media (upload / crop / replace / restore) · Payment settings · Notification settings · SMS inbox · SMS auto-match · Security (2FA, sessions, OTP limits, Turnstile) · Audit logs · Backup & recovery · My account | Working · SMS auto-match parsers are placeholders until real SMS samples are checked; Turnstile needs your Cloudflare keys |
+| v3.2 clean admin: flat 16-module sidebar + tabs, live badges, owner-style dashboard; merged AI Studio features (quick rates, POS points & change, quick stock, loyalty KPIs/CSV, report presets/JSON/print) | Working |
 
 ## Test results (this build)
 
-- `npm test`: **56 / 56 passed** (acceptance 20, SMS matching 16, reviews 4, v2 rules 16; includes real multi-process concurrency).
+- `npm test`: **60 / 60 passed** (includes real multi-process concurrency and the merged AI Studio admin features).
 - `npm run test:perf`: **0 % dropped frames, 0 animation gaps** on 5 key pages, phone (4× slower CPU) and desktop, dark and light.
-- `npm run test:contrast`: **5,944 text runs on 22 pages × 2 themes, all WCAG AA** (measured against rendered pixels).
+- `npm run test:contrast`: **5,254 text runs on 22 pages × 2 themes, all WCAG AA** (measured against rendered pixels).
 - `npm run test:a11y`: **axe-core, 30 pages, 0 findings** (WCAG 2.1 A/AA + best practice).
 - `npm run test:flow`: **11 / 11 real-browser journey steps** (register → book → TrxID → hidden admin login → verify → approve → voucher PDF/QR; guest OTP → book → track; theme, Bangla, staff-only photo editing), 0 browser errors.
-- `npm run test:ui`: **384 page views + 208 distinct links/images/scripts checked** (every public page, every customer-panel section, every admin menu item + detail pages, menus,
+- `npm run test:ui`: **384 page views + 261 distinct links/images/scripts checked** (every public page, every customer-panel section, every admin menu item + detail pages, menus,
   theme/language toggles) at 360, 768 and 1440 px — **0 console errors, 0 failed requests, 0 broken links, 0 dead anchors, 0 horizontal overflow**.
 - Clean-folder install from the README steps: see PROGRESS.md (last section).
 

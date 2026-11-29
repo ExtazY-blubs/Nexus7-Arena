@@ -1,4 +1,5 @@
 'use strict';
+const db = require('../db');
 // Admin: Additional Items (§18) — categories, products, inventory, suppliers, purchases, POS, sales, shifts.
 const express = require('express');
 const auth = require('../auth');
@@ -47,6 +48,16 @@ router.get('/pos', P('pos.sell'), (req, res) => res.json({
   products: shop.listProducts({}).filter((p) => p.status !== 'hidden'), categories: shop.categories(), shift: shop.currentShift(req.staff.id),
   methods: require('../payments').methods().map((m) => ({ code: m.code, name_en: m.name_en })),
 }));
+// Member lookup for POS loyalty (name, tier, points balance) by mobile.
+router.get('/pos/member', P('pos.sell'), (req, res) => {
+  const { normMobile } = require('../util');
+  const m = normMobile(req.query.mobile || '');
+  const c = m ? db.get().prepare('SELECT id, full_name, customer_code FROM customers WHERE mobile = ? AND status = \'active\'').get(m) : null;
+  if (!c) return res.json({ member: null });
+  const discounts = require('../discounts');
+  const bal = discounts.balance(c.id);
+  res.json({ member: { ...c, points: bal, tier: discounts.tierOf(bal).name_en, point_value: Number(require('../settings').get('loyalty_point_value')) || 1 } });
+});
 router.post('/pos/sell', P('pos.sell'), (req, res) => res.status(201).json({ sale: shop.sell(req.body || {}, req.staff, req.ip) }));
 router.post('/pos/shift/open', P('pos.sell'), (req, res) => res.status(201).json({ shift: shop.openShift(req.staff, req.body?.opening_cash, req.ip) }));
 router.post('/pos/shift/close', P('pos.sell'), (req, res) => res.json({ shift: shop.closeShift(req.staff, req.body || {}, { canAll: auth.can(req, 'shifts.view_all'), ip: req.ip }) }));

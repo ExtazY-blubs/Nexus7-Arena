@@ -120,6 +120,22 @@ function dashboard() {
     chart_revenue: fin14.daily,
     chart_facilities: byFacility,
     day_start: ts,
+    // 30-day booking trend (by business date) for the 7 / 14 / 30-day chart.
+    trend: (() => {
+      const from = time.addDays(today, -29);
+      const rows = d.prepare(`SELECT booking_date dt, COUNT(*) total, SUM(CASE WHEN booking_status IN ('approved','completed') THEN 1 ELSE 0 END) approved
+        FROM bookings WHERE booking_status NOT IN ('expired') AND booking_date BETWEEN ? AND ? GROUP BY booking_date`).all(from, today);
+      const by = Object.fromEntries(rows.map((r) => [r.dt, r]));
+      const fin30 = financial(from, today);
+      const rev = Object.fromEntries(fin30.daily.map((x) => [x.date, x.booking + x.sales]));
+      return days(from, today).map((dt) => ({ date: dt, total: by[dt]?.total || 0, approved: by[dt]?.approved || 0, revenue: rev[dt] || 0 }));
+    })(),
+    // Month-to-date money picture (Total Facility Revenue, Revenue Streams & Net Position).
+    month: {
+      from: `${month}-01`, to: today, revenue: monthFin.revenue, by_facility: monthFin.booking_by_facility,
+      cogs: monthFin.cost_of_goods, sales_profit: monthFin.revenue.sales - monthFin.cost_of_goods,
+      expenses: monthFin.expenses_total, net_profit: monthFin.net_profit, outstanding_due: monthFin.outstanding_due.total, refunds: monthFin.refunds,
+    },
   };
 }
 
@@ -195,6 +211,15 @@ R.recurring = (f, t) => ({ title: 'Recurring booking report', columns: ['code', 
 R.stock = () => ({ title: 'Current stock', columns: ['product', 'sku', 'stock', 'unit', 'low_level', 'purchase_price', 'selling_price', 'stock_value', 'availability'],
   rows: db.get().prepare(`SELECT * FROM products WHERE deleted_at IS NULL ORDER BY name_en`).all().map((p) => ({ product: p.name_en, sku: p.sku || '', stock: p.stock_qty, unit: p.unit, low_level: p.low_stock_level,
     purchase_price: p.purchase_price, selling_price: p.selling_price, stock_value: p.stock_qty * p.purchase_price, availability: require('./shop').availability(p) })) });
+R.loyalty = () => {
+  const d = require('./discounts');
+  const rows = db.get().prepare(`SELECT c.customer_code, c.full_name, c.mobile, c.email,
+      COALESCE(SUM(l.points), 0) balance, COALESCE(SUM(CASE WHEN l.points > 0 AND l.kind IN ('earn','adjust','reward') THEN l.points END), 0) earned,
+      COALESCE(-SUM(CASE WHEN l.kind = 'redeem' THEN l.points END), 0) redeemed
+    FROM customers c LEFT JOIN loyalty_transactions l ON l.customer_id = c.id GROUP BY c.id ORDER BY balance DESC`).all();
+  return { title: 'Customer loyalty points', columns: ['customer_code', 'full_name', 'mobile', 'email', 'tier', 'balance', 'earned', 'redeemed'],
+    rows: rows.map((r) => ({ ...r, tier: d.tierOf(r.balance).name_en })) };
+};
 R.tournaments = (f, t) => ({ title: 'Tournament report', columns: ['code', 'name', 'sport', 'status', 'teams', 'fee', 'collected', 'prize'],
   rows: db.get().prepare(`SELECT t.*, (SELECT COUNT(*) FROM tournament_teams x WHERE x.tournament_id = t.id AND x.status = 'approved') teams,
       (SELECT COALESCE(SUM(paid_amount),0) FROM tournament_teams x WHERE x.tournament_id = t.id) collected FROM tournaments t WHERE t.start_date <= ? AND t.end_date >= ? ORDER BY t.start_date`).all(t, f)

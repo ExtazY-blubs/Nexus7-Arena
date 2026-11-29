@@ -431,6 +431,7 @@ test('Continue with Google: hidden until configured; verified token signs in, fi
 
 test('exports: Super Admin gets the database (secrets removed) and the codebase as Markdown; others cannot', async () => {
   assert.equal((await manager.get('/api/admin/export/database')).status, 403);
+  assert.equal((await manager.get('/api/admin/export/codebase')).status, 403);
   const r = await owner.get('/api/admin/export/database');
   assert.equal(r.status, 200);
   const txt = typeof r.data === 'string' ? r.data : JSON.stringify(r.data);
@@ -444,4 +445,49 @@ test('exports: Super Admin gets the database (secrets removed) and the codebase 
   assert.match(md.data, /^# NEXUS 7 Arena — Complete Source Codebase/);
   assert.ok(md.data.includes('## `server.js`') && md.data.includes('## `src/bookings.js`'));
   assert.ok(!md.data.includes('SESSION_SECRET=' + process.env.SESSION_SECRET), 'never includes the real secret');
+});
+
+// ------------------------------------------------------------------ owner's AI Studio admin features merged into the admin
+test('merged admin: quick facility rates, POS member points + cash change, void reverses points, loyalty & JSON reports', async () => {
+  // Quick rates: one form writes normal / peak (past midnight, split at 24:00) / weekend rules; desk staff cannot.
+  assert.equal((await desk.post('/api/admin/facilities/badminton/quick-rates', { normal: 1 })).status, 403);
+  const bad = await owner.post('/api/admin/facilities/badminton/quick-rates', { normal: 600, peak: 800, peak_start: 22, peak_end: 20 });
+  assert.equal(bad.status, 400);
+  const ok = await owner.post('/api/admin/facilities/badminton/quick-rates', { normal: 600, peak: 800, peak_start: 19, peak_end: 26, active: true });
+  assert.equal(ok.status, 200, JSON.stringify(ok.data));
+  const q = (await owner.get('/api/admin/facilities/badminton/quick-rates')).data;
+  assert.equal(q.normal, 600); assert.equal(q.peak, 800); assert.equal(q.weekend, null);
+  const peaks = db.get().prepare("SELECT start_minute, end_minute FROM pricing_rules WHERE activity = 'badminton' AND label = 'peak' AND active = 1 ORDER BY start_minute").all();
+  assert.deepEqual(peaks, [{ start_minute: 0, end_minute: 120 }, { start_minute: 1140, end_minute: 1440 }]);
+
+  // POS member: lookup, earn on a sale, redeem on the next, cash tendered must cover the total.
+  const c = await newCustomer();
+  const cust = db.get().prepare('SELECT id FROM customers WHERE mobile = ?').get(c.mobile);
+  discounts.addPoints(cust.id, 50, 'adjust', { note: 'Sample opening points' });
+  const p = (await owner.post('/api/admin/items/products', { name_en: 'Sample Juice', selling_price: 200, purchase_price: 100, opening_stock: 20 })).data.product;
+  await sales.post('/api/admin/pos/shift/open', { opening_cash: 0 });
+  const m = (await sales.get('/api/admin/pos/member?mobile=' + c.mobile)).data.member;
+  assert.equal(m.points, 50);
+  assert.equal((await sales.get('/api/admin/pos/member?mobile=01999999999')).data.member, null);
+  const short = await sales.post('/api/admin/pos/sell', { items: [{ product_id: p.id, qty: 1 }], method: 'cash', cash_tendered: 100 });
+  assert.equal(short.status, 400);
+  const tooMany = await sales.post('/api/admin/pos/sell', { items: [{ product_id: p.id, qty: 1 }], method: 'cash', customer_mobile: c.mobile, redeem_points: 51 });
+  assert.equal(tooMany.status, 409);
+  const s = await sales.post('/api/admin/pos/sell', { items: [{ product_id: p.id, qty: 2 }], method: 'cash', customer_mobile: c.mobile, redeem_points: 30, cash_tendered: 500 });
+  assert.equal(s.status, 201, JSON.stringify(s.data));
+  const sale = db.get().prepare('SELECT * FROM sales WHERE id = ?').get(s.data.sale.id);
+  assert.equal(sale.total, 370); assert.equal(sale.cash_tendered, 500); assert.equal(sale.loyalty_points_used, 30);
+  assert.equal(sale.loyalty_points_earned, 3 * 5);
+  assert.equal(discounts.balance(cust.id), 50 - 30 + 15);
+  // Void gives redeemed points back and takes earned points away.
+  assert.equal((await owner.post(`/api/admin/items/sales/${sale.id}/void`, { reason: 'Sample mistake' })).status, 200);
+  assert.equal(discounts.balance(cust.id), 50);
+  await sales.post('/api/admin/pos/shift/close', { counted_cash: 0 });
+
+  // Reports: loyalty list and JSON download need the right permissions.
+  const lj = await owner.get('/api/admin/reports/loyalty?format=json');
+  assert.equal(lj.status, 200);
+  const row = lj.data.rows.find((r) => r.mobile === c.mobile);
+  assert.equal(row.balance, 50);
+  assert.equal((await viewer.get('/api/admin/reports/loyalty?format=json')).status === 200 ? 'leak' : 'ok', 'ok');
 });

@@ -264,8 +264,23 @@ function sell(b, staff, ip) {
       subtotal += gross - disc; cost += p.purchase_price * l.qty;
       return { p, qty: l.qty, disc, line: gross - disc };
     });
-    const discount = Math.min(subtotal, orderDiscount);
+    let discount = Math.min(subtotal, orderDiscount);
+    // Member loyalty (AI Studio admin): points pay part of the sale (1 pt = point_value taka), checked against the balance.
+    const custMobile0 = normMobile(b.customer_mobile || '');
+    const member = custMobile0 ? db.get().prepare('SELECT id, full_name FROM customers WHERE mobile = ?').get(custMobile0) : null;
+    const discounts = require('./discounts');
+    const loyaltyOn = !!settings.get('loyalty_enabled');
+    let redeem = Math.max(0, int(b.redeem_points) || 0);
+    if (redeem && (!member || !loyaltyOn)) fail(400, 'validation', 'Choose a registered member to redeem points.');
+    const pointValue = Math.max(1, Number(settings.get('loyalty_point_value')) || 1);
+    if (redeem) {
+      if (redeem > discounts.balance(member.id)) fail(409, 'validation', 'The member does not have that many points.');
+      redeem = Math.min(redeem, Math.floor((subtotal - discount) / pointValue));
+      discount += redeem * pointValue;
+    }
     const total = subtotal - discount;
+    const tendered = methodCode === 'cash' && b.cash_tendered != null && b.cash_tendered !== '' ? int(b.cash_tendered) : null;
+    if (tendered != null && tendered < total) fail(400, 'validation', `Cash tendered (৳${tendered}) is less than the total (৳${total}).`);
     const inv = makeId('INV', bd);
     const custMobile = normMobile(b.customer_mobile || '');
     const cust = custMobile ? db.get().prepare('SELECT id, full_name FROM customers WHERE mobile = ?').get(custMobile) : null;
@@ -277,7 +292,13 @@ function sell(b, staff, ip) {
         .run(sid, r.p.id, r.p.name_en, r.qty, r.p.selling_price, r.p.purchase_price, r.disc, r.line);
       move(r.p.id, 'sale', -r.qty, { unitCost: r.p.purchase_price, ref: inv, staffId: staff.id });
     }
-    audit.log(A(staff), 'sale.create', 'sale', sid, null, { invoice_no: inv, total, method: methodCode, items: rows.length }, null, ip);
+    if (member && loyaltyOn) {
+      if (redeem) discounts.addPoints(member.id, -redeem, 'redeem', { note: `POS ${inv}`, staffId: staff.id });
+      const earned = Math.floor(total / 100) * (Number(settings.get('loyalty_points_per_100')) || 0);
+      if (earned > 0) discounts.addPoints(member.id, earned, 'earn', { note: `POS ${inv}`, staffId: staff.id });
+      db.get().prepare('UPDATE sales SET loyalty_points_used = ?, loyalty_points_earned = ?, cash_tendered = ? WHERE id = ?').run(redeem, Math.max(0, earned), tendered, sid);
+    } else if (tendered != null) db.get().prepare('UPDATE sales SET cash_tendered = ? WHERE id = ?').run(tendered, sid);
+    audit.log(A(staff), 'sale.create', 'sale', sid, null, { invoice_no: inv, total, method: methodCode, items: rows.length, points_used: redeem }, null, ip);
     notify.staffAlert('new_sale', 'New sale', `${inv}: ৳${total} (${methodCode})`, `/admin/#/items/sales/${sid}`);
     return sale(sid);
   });
@@ -290,6 +311,12 @@ function voidSale(id, reason, staff, ip) {
     if (s.status === 'void') fail(409, 'already_void', 'This sale is already void.');
     db.get().prepare(`UPDATE sales SET status = 'void', void_reason = ?, voided_by = ?, voided_at = ? WHERE id = ?`).run(str(reason, 200), staff.id, db.now(), id);
     for (const it of db.get().prepare('SELECT * FROM sale_items WHERE sale_id = ?').all(id)) move(it.product_id, 'sale_void', it.qty, { unitCost: it.unit_cost, ref: s.invoice_no, note: 'Sale voided', staffId: staff.id });
+    // Loyalty points follow the sale: earned points are taken back, redeemed points are returned (append-only ledger).
+    if (s.customer_id && (s.loyalty_points_earned || s.loyalty_points_used)) {
+      const discounts = require('./discounts');
+      const net = (s.loyalty_points_used || 0) - (s.loyalty_points_earned || 0);
+      if (net) discounts.addPoints(s.customer_id, net, 'reverse', { note: `Void ${s.invoice_no}`, staffId: staff.id });
+    }
     audit.log(A(staff), 'sale.void', 'sale', id, { status: 'completed' }, { status: 'void' }, reason, ip);
     return sale(id);
   });

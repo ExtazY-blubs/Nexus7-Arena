@@ -312,3 +312,19 @@ Installing needs **HTTPS** (your Cloudflare Tunnel / domain address) or `localho
 `http://192.168…` Wi-Fi addresses can use the site but browsers will not offer to install it. "Not now" hides the sheet for 14 days.
 The install-screen screenshots are in `public/brand/screenshots/`; regenerate them after design changes with `npm run pwa:screenshots`.
 `npm run test:pwa` checks installability the way Chrome does (manifest, icons, screenshots, service worker, offline, app mode).
+
+## 19. Admin panel (v3.2)
+
+A flat, minimal admin: one sidebar with the 16 modules from your AI Studio admin (Dashboard · Booking Management · Facility & Pricing ·
+Customers · Payments & Refunds · Recurring · Vouchers · Additional Items & POS · Tournaments · Player Community · Discounts & Loyalty ·
+Revenue & Expenses · Staff & Roles · Notifications · Reports & Analytics · Security & Settings). Each module's pages are tabs at the top.
+Red/amber numbers next to a module are things waiting for you; they refresh every 30 seconds (or press **Sync**).
+
+Features carried over from your AI Studio admin:
+- **Facility & Pricing → Rates & capacity** on each facility: normal, peak (e.g. 19 → 26 = 7 PM to 2 AM), weekend (Fri & Sat), capacity, open/closed.
+- **POS:** type a member's mobile → **Find** shows tier and points; redeem points; enter **Cash tendered** to see the change.
+  Voiding a sale gives back redeemed points and removes earned points.
+- **Products:** **+10** restock, **−1** damaged write-off, eye button to show/hide on the website.
+- **Customers:** points pool and tier counts at the top, **Points** button per customer (award or redeem with a reason), **Loyalty CSV**.
+- **Reports:** All time / Today / 7D / 30D, CSV, JSON and **Print / PDF**.
+- **Backup DB** and **Download code** in the header (Super Admin and Admin only).
