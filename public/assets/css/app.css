@@ -838,3 +838,82 @@ body:not(.admin):has(#main > .hero:first-child, #main > .page-hero.has-photo:fir
 .lite .install-sheet, .lite .update-bar { background: var(--surface-solid); -webkit-backdrop-filter: none; backdrop-filter: none; }
 @media (max-width: 899px) { .install-sheet { bottom: calc(var(--bottomnav-h) + max(18px, env(safe-area-inset-bottom) + 10px)); } }
 .prod-card .media .photo-tag { left: 10px; right: auto; top: 10px; bottom: auto; }
+
+/* =====================================================================================================================
+   CLASSIC (v3.3) — minimal, calm and classic. Replaces the liquid-glass look: solid surfaces, hairline borders, no glow,
+   no gradients on controls, a classic serif for headlines and a signature "pitch" mark (halfway line + centre spot).
+   Palette stays the club's own: pitch green, ivory, midnight and one small lime accent.
+   ===================================================================================================================== */
+@font-face { font-family: 'Playfair Display'; font-weight: 500; font-display: swap; src: url(/fonts/playfair-display/files/playfair-display-latin-500-normal.woff2) format('woff2'); }
+@font-face { font-family: 'Playfair Display'; font-weight: 600; font-display: swap; src: url(/fonts/playfair-display/files/playfair-display-latin-600-normal.woff2) format('woff2'); }
+@font-face { font-family: 'Playfair Display'; font-weight: 700; font-display: swap; src: url(/fonts/playfair-display/files/playfair-display-latin-700-normal.woff2) format('woff2'); }
+@font-face { font-family: 'Playfair Display'; font-weight: 500; font-style: italic; font-display: swap; src: url(/fonts/playfair-display/files/playfair-display-latin-500-italic.woff2) format('woff2'); }
+
+:root, [data-theme="dark"], [data-theme="light"] {
+  --font-display: 'Playfair Display', 'Hind Siliguri', Georgia, 'Times New Roman', serif;
+  --r-sm: 8px; --r-md: 12px; --r-lg: 14px; --r-xl: 18px;
+  --lg-blur: 0px; --glow: none; --page-glow: none;
+  --grad-accent: rgb(var(--brand-accent-rgb));
+}
+:root, [data-theme="dark"] { --surface-solid: #131C18; --surface-solid-2: #18231E; --line: rgba(244, 246, 242, .09); --line-2: rgba(244, 246, 242, .16); --shadow-2: 0 14px 34px rgba(0, 0, 0, .32); }
+[data-theme="light"] { --surface-solid: #FFFFFF; --surface-solid-2: #FAFAF6; --line: rgba(16, 23, 19, .10); --line-2: rgba(16, 23, 19, .18); --shadow-2: 0 14px 34px rgba(16, 45, 37, .09); }
+
+/* No drifting colour field, no glass, no sheen, no pointer light. */
+body::before { display: none; animation: none; }
+.card, .glass, .btn-glass, .icon-btn, .chip, .seg, .stepper, .slot, .day, .unit, .toast, .ticket, .kpi, .drawer, .modal { -webkit-backdrop-filter: none; backdrop-filter: none; }
+.card, .glass { background: var(--surface-solid); border: 1px solid var(--line); box-shadow: none; }
+.card::after, .card-hover::after { display: none; }
+@media (hover: hover) { .card-hover:hover { transform: translateY(-2px); box-shadow: var(--shadow-2); border-color: var(--line-2); } }
+.icon-btn, .btn-glass, .chip { background: transparent; border: 1px solid var(--line-2); box-shadow: none; }
+.chip.on, .chip[aria-pressed="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.btn { border-radius: 10px; letter-spacing: .01em; }
+.btn::before, .btn::after { display: none !important; }
+.btn-primary, .btn-primary:hover { background: rgb(var(--brand-accent-rgb)); box-shadow: none; }
+@media (hover: hover) { .btn-primary:hover { filter: brightness(1.05); } }
+.drawer, .modal, .toast { background: var(--surface-solid); border: 1px solid var(--line); }
+
+/* Header & tab bar: flat, quiet, hairline edge. */
+body:not(.admin) .site-head { background: rgba(var(--brand-dark-rgb) / .98); -webkit-backdrop-filter: none; backdrop-filter: none; border: 1px solid var(--line); border-radius: 14px; box-shadow: none; }
+[data-theme="light"] body:not(.admin) .site-head { background: rgba(255, 255, 255, .98); }
+.mainnav { background: transparent; box-shadow: none; padding: 0; }
+.mainnav a { border-radius: 8px; font-weight: 600; }
+.navpill { border-radius: 8px; background: transparent; border: 0; box-shadow: none !important; border-bottom: 2px solid rgb(var(--brand-accent-rgb)); }
+.bnav { background: var(--surface-solid); border: 1px solid var(--line); border-radius: 16px; box-shadow: 0 10px 30px rgba(0, 0, 0, .25); -webkit-backdrop-filter: none; backdrop-filter: none; }
+[data-theme="light"] .bnav { background: var(--surface-solid); box-shadow: 0 10px 30px rgba(16, 45, 37, .10); }
+.bnav .pill { background: var(--surface-solid-2); box-shadow: none; border-radius: 12px; }
+.bnav a.book span.fab { border-radius: 14px; background: rgb(var(--brand-accent-rgb)); box-shadow: 0 6px 16px rgba(0, 0, 0, .28); }
+.app-mode body:not(.admin) .site-head::before, .app-mode .bnav::before { display: none; }
+.app-mode .bnav { background: var(--surface-solid); }
+
+/* Type: classic serif headlines, clean sans for everything you read or tap. */
+h1, h2, .display { font-family: var(--font-display); font-weight: 600; letter-spacing: -.012em; line-height: 1.1; text-transform: none; }
+h3, h4 { font-family: var(--font-body); font-weight: 700; letter-spacing: -.005em; }
+.hero h1 em, .page-hero h1 em { font-style: italic; font-weight: 500; }
+:lang(bn) h1, :lang(bn) h2, :lang(bn) .display { font-family: 'Hind Siliguri', var(--font-body); font-weight: 700; letter-spacing: 0; }
+
+/* Signature mark — the pitch: halfway line + centre spot, used on every section label. */
+.eyebrow { font-weight: 700; letter-spacing: .18em; gap: 0; }
+.eyebrow::before { width: 22px; height: 1px; border-radius: 0; margin-right: 0; }
+.eyebrow::before { order: -1; flex: none; }
+.eyebrow::after { content: ''; order: -1; width: 7px; height: 7px; border: 1px solid currentColor; border-radius: 50%; margin: 0 10px 0 -1px; flex: none; }
+
+/* Calm motion: no bounce or lift on selection, no glow. */
+.slot.sel, .day[aria-pressed="true"] { transform: none; box-shadow: none; animation: none; }
+.slot, .day, .unit { border-radius: 10px; }
+/* Hero label already has a live dot: no second pitch mark there; give the dot breathing room. */
+.eyebrow:has(.live-dot)::before, .eyebrow:has(.live-dot)::after { display: none; }
+.eyebrow .live-dot { margin-right: 10px; }
+/* Facility icons: quiet dark tile with a lime glyph instead of a bright lime block. */
+.fac-card .fac-icon { background: rgba(var(--brand-dark-rgb) / .78); color: rgb(var(--brand-accent-rgb)); border: 1px solid rgba(var(--brand-accent-rgb) / .35); border-radius: 10px; box-shadow: none; }
+/* Gradient card edge (lime tint) off: the hairline border is the edge now. */
+.card::before { display: none; }
+.slot.sel, .day[aria-pressed="true"], .unit[aria-pressed="true"] { box-shadow: none; }
+/* Header over photo heroes: a solid, calm midnight bar in both themes (no grey haze when scrolled). */
+body:not(.admin):has(#main > .hero:first-child, #main > .page-hero.has-photo:first-child) .site-head { background: rgba(var(--brand-dark-rgb) / .98); -webkit-backdrop-filter: none; backdrop-filter: none; border-color: rgba(244, 246, 242, .1); }
+/* Outlined buttons on dark photo / brand bands keep light text in both themes. */
+.page-hero.has-photo .btn-glass, .cta-band .btn-glass, .hero .btn-glass, .band-dark .btn-glass { color: #F4F6F2; border-color: rgba(244, 246, 242, .35); background: rgba(16, 23, 19, .35); }
+/* Installed app = same design as the website: same flat header and tab bar (only safe-area spacing differs). */
+.app-mode body:not(.admin) .site-head { background: rgba(var(--brand-dark-rgb) / .98); border: 1px solid var(--line); box-shadow: none; }
+[data-theme="light"].app-mode body:not(.admin) .site-head, .app-mode [data-theme="light"] body:not(.admin) .site-head { background: rgba(255, 255, 255, .98); }
+.app-mode body:not(.admin):has(#main > .hero:first-child, #main > .page-hero.has-photo:first-child) .site-head { background: rgba(var(--brand-dark-rgb) / .98); }
+.app-mode .bnav { background: var(--surface-solid); border: 1px solid var(--line); box-shadow: 0 10px 30px rgba(0, 0, 0, .25); }

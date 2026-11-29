@@ -184,3 +184,10 @@ Legend: [x] done · [~] in progress · [ ] next
 - [x] Tests: new merged-admin test (60 unit tests); crawler follows the new flat menu
 - [x] Food & drink photos for 16 menu items (free Unsplash licence, credits in public/assets/menu/CREDITS.md), tagged "Stock photo";
       migration 009 fills only items without a photo, so uploaded photos are never replaced
+
+## v3.3 — minimal classic design
+- [x] Liquid-glass look replaced by a calm classic layer: solid surfaces, hairline borders, no glow/gradients/sheen/drifting colour,
+      flat buttons, Playfair Display serif headlines (self-hosted), pitch mark (halfway line + centre spot) on section labels
+- [x] Installed app uses the same design as the website (only safe-area spacing differs); install screenshots regenerated
+- [x] Menu photos replaced with a dark, classic set (16 items, one shared colour grade, Unsplash licence, credited)
+- [x] Admin "Menu & products": Add menu item (asks for a photo right after), description shown per item with quick "Edit description" (EN + BN)

@@ -225,3 +225,8 @@ code.k { font-size: 12px; background: var(--surface-2); padding: 2px 6px; border
 }
 .admin .cart-h { display: flex; align-items: center; gap: 8px; font: 700 16px/1.3 var(--font-body); margin: 0 0 12px; }
 .admin .table td.actions { white-space: nowrap; } .admin .table td.actions .btn { vertical-align: middle; height: 32px; min-height: 32px; display: inline-flex; align-items: center; }
+
+.prod-desc { max-width: 420px; margin-top: 4px; font-size: 12.5px; color: var(--adm-muted); white-space: normal; line-height: 1.45; }
+.admin .link-btn { background: none; border: 0; padding: 0 0 0 4px; color: var(--adm-accent-text); font: 600 12px/1.4 var(--font-body); cursor: pointer; display: inline-flex; align-items: center; gap: 4px; }
+.admin .link-btn svg { width: 13px; height: 13px; }
+.admin .link-btn:hover { text-decoration: underline; }

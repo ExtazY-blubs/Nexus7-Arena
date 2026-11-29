@@ -1,23 +1,24 @@
 # Menu photos
 
 Free to use under the [Unsplash License](https://unsplash.com/license) (no payment, attribution appreciated).
-Replace any of them in Admin → Additional Items & POS → Products & menu → image button.
+All photos share one colour grade (slightly darker, softer colour, gentle vignette) so the menu looks like one set.
+Replace any of them in Admin → Additional Items & POS → Menu & products → image button.
 
 | File | Item | Photographer | Source |
 |---|---|---|---|
-| iced-americano.webp | Signature Iced Americano | Youwoon Park | https://unsplash.com/photos/aPeyLdY2Pvo |
-| cold-coffee.webp | Cold Coffee | marke | https://unsplash.com/photos/f_Fpa1EnDh0 |
-| flat-white.webp | Velvet Flat White | Mockup Graphics | https://unsplash.com/photos/gkzFuyAeXeY |
-| hot-coffee.webp | Hot Coffee | Trent Erwin | https://unsplash.com/photos/fKImVjUwkXc |
-| lemon-juice.webp | Fresh Lemon Juice | Mahdi Kordi | https://unsplash.com/photos/DSuiziv7r8o |
-| fruit-juice.webp | Seasonal Fruit Juice | Farhad Ibrahimzade | https://unsplash.com/photos/uG5jdjoPKus |
-| green-detox.webp | Cold-Pressed Emerald Detox | quokkabottles | https://unsplash.com/photos/TcSuJ29RkWY |
-| watermelon.webp | Fresh Watermelon Electrolyte | Farhad Ibrahimzade | https://unsplash.com/photos/xCc8SY-jASs |
-| isotonic.webp | Isotonic Sports Hydration (500ml) | Norbert Braun | https://unsplash.com/photos/v_RGL0q1pTg |
-| water.webp | Mineral Water 500ml | Grafix Naim | https://unsplash.com/photos/mCyEy-20Ivs |
-| soft-drink.webp | Soft Drink Can | Alex He | https://unsplash.com/photos/H9wRcF1GKXg |
-| energy-drink.webp | Energy Drink | Louis Hansel | https://unsplash.com/photos/ETQfAg326eg |
+| iced-americano.webp | Signature Iced Americano | Nathan Dumlao | https://unsplash.com/photos/_Wm6mhXO9rk |
+| cold-coffee.webp | Cold Coffee | pariwat pannium | https://unsplash.com/photos/WLk7wdUpKXc |
+| flat-white.webp | Velvet Flat White | Luiz Carlos Santi | https://unsplash.com/photos/Pn6wH7ii-x4 |
+| hot-coffee.webp | Hot Coffee | Matt Hoffman | https://unsplash.com/photos/0iYgMT7lH7E |
+| lemon-juice.webp | Fresh Lemon Juice | enrico bet | https://unsplash.com/photos/fBPflP-cXNg |
+| fruit-juice.webp | Seasonal Fruit Juice | Teo Do Rio | https://unsplash.com/photos/mg-nis40DqU |
+| green-detox.webp | Cold-Pressed Emerald Detox | Luiz Carlos Santi | https://unsplash.com/photos/Rd_cmQWnCaM |
+| watermelon.webp | Fresh Watermelon Electrolyte | Patrick Fore | https://unsplash.com/photos/H7OrpdD6Gls |
+| isotonic.webp | Isotonic Sports Hydration (500ml) | Edward Howell | https://unsplash.com/photos/rdJhMyb4Yuc |
+| water.webp | Mineral Water 500ml | Chayan Majumdar | https://unsplash.com/photos/qRUH-vO_S4U |
+| soft-drink.webp | Soft Drink Can | Giovanna Gomes | https://unsplash.com/photos/IHKR_A_THW0 |
+| energy-drink.webp | Energy Drink | Andrea Riezzo | https://unsplash.com/photos/1hKZ0A182Bk |
 | chips.webp | Chips | Anil Sharma | https://unsplash.com/photos/VohyVZo9J0g |
-| oat-bar.webp | High-Protein Oat & Date Bar | Abhishek Hajare | https://unsplash.com/photos/GiB3TUjWIks |
-| chicken-sandwich.webp | Chicken Sandwich | Farhad Ibrahimzade | https://unsplash.com/photos/07RKITgmScQ |
-| chicken-wrap.webp | Grilled Chicken Turf Wrap | Andrew Relf | https://unsplash.com/photos/UEuZZIl6vg4 |
+| oat-bar.webp | High-Protein Oat & Date Bar | NordWood Themes | https://unsplash.com/photos/SRT2ECEkBR8 |
+| chicken-sandwich.webp | Chicken Sandwich | Mae Mu | https://unsplash.com/photos/GIUc-l74UT8 |
+| chicken-wrap.webp | Grilled Chicken Turf Wrap | Kashish Lamba | https://unsplash.com/photos/p-O37cSAV_4 |

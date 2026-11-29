@@ -332,3 +332,13 @@ Features carried over from your AI Studio admin:
 **Menu photos.** 16 food & drink items come with free stock photos (Unsplash licence, credits in `public/assets/menu/CREDITS.md`),
 marked "Stock photo" on the website. To use your own, open Admin → Additional Items & POS → Products & menu → the image button on
 the item, then upload and crop. Your photo replaces the stock one at once and the tag disappears.
+
+## 20. Design (v3.3) and editing the menu
+
+The website and the installed app share one minimal, classic design: pitch green, ivory and a small lime accent, serif headlines,
+and the "pitch" mark (a halfway line and centre spot) on section labels.
+
+**Add or edit menu items:** Admin → Additional Items & POS → **Menu & products**.
+- **Add menu item:** name (English/Bangla), category, prices, stock and description. After saving, you're asked for a photo (you can skip it).
+- **Edit description** under any item changes the English and Bangla text shown on the website Shop page.
+- The image button replaces the photo, the eye button hides or shows the item, and **Edit** changes everything else.
