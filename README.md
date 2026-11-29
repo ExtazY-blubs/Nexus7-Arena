@@ -345,3 +345,9 @@ and the "pitch" mark (a halfway line and centre spot) on section labels.
 
 **Page backgrounds (v3.4).** Each page shows a softly blurred venue photo behind the content (turf, café, tournaments…).
 They're made automatically from the photos in Admin → Media, so when you upload real venue photos, the backgrounds change too.
+
+## 21. Design v4 — "Floodlight"
+
+Warm black and cream with a floodlight-orange accent, a golden spotlight on the home hero, condensed uppercase headlines and small
+monospace labels. Colours are still yours to change in Admin → Brand (primary, accent, dark, light). The whole site, the installed
+app and the blurred page backgrounds follow them.

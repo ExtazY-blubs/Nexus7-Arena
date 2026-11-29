@@ -926,13 +926,13 @@ body:not(.admin):has(#main > .hero:first-child, #main > .page-hero.has-photo:fir
    ===================================================================================================================== */
 :root, [data-theme="dark"] { --page-tint: linear-gradient(180deg, rgba(10, 16, 13, .70) 0%, rgba(10, 16, 13, .80) 100%); }
 [data-theme="light"] { --page-tint: linear-gradient(180deg, rgba(246, 246, 240, .74) 0%, rgba(246, 246, 240, .82) 100%); }
-body:not(.admin) { --page-photo: url(/bg/hero-1.webp); }
-body[data-page="book"], body[data-page="booking"], body[data-page="track"], body[data-page="voucher"], body[data-page="login"] { --page-photo: url(/bg/section-booking.webp); }
-body[data-page="shop"] { --page-photo: url(/bg/section-shop.webp); }
-body[data-page="tournaments"], body[data-page="tournament"] { --page-photo: url(/bg/section-tournaments.webp); }
-body[data-page="community"] { --page-photo: url(/bg/section-community.webp); }
-body[data-page="about"] { --page-photo: url(/bg/section-location.webp); }
-body[data-page="availability"], body[data-page="facilities"], body[data-page="facility"] { --page-photo: url(/bg/activity-football.webp); }
+body:not(.admin) { --page-photo: url(/bg/hero-1.webp?g=2); }
+body[data-page="book"], body[data-page="booking"], body[data-page="track"], body[data-page="voucher"], body[data-page="login"] { --page-photo: url(/bg/section-booking.webp?g=2); }
+body[data-page="shop"] { --page-photo: url(/bg/section-shop.webp?g=2); }
+body[data-page="tournaments"], body[data-page="tournament"] { --page-photo: url(/bg/section-tournaments.webp?g=2); }
+body[data-page="community"] { --page-photo: url(/bg/section-community.webp?g=2); }
+body[data-page="about"] { --page-photo: url(/bg/section-location.webp?g=2); }
+body[data-page="availability"], body[data-page="facilities"], body[data-page="facility"] { --page-photo: url(/bg/activity-football.webp?g=2); }
 body:not(.admin)::before { display: block; content: ''; position: fixed; inset: 0; z-index: -2; pointer-events: none; animation: none; transform: none; will-change: auto;
   background: var(--page-tint), var(--page-photo) center / cover no-repeat, var(--bg); }
 .lite body:not(.admin)::before, body.lite:not(.admin)::before { background: var(--page-tint), var(--page-photo) center / cover no-repeat, var(--bg); }
@@ -1011,3 +1011,93 @@ body:not(.admin) .site-head { width: min(calc(var(--wrap) + 40px), calc(100% - 1
   .prod-card h3 { font-size: 1.15rem; }
   .prod-card .price-big { font-size: 1.7rem; }
 }
+
+/* =====================================================================================================================
+   FLOODLIGHT (v4) — sleek, cinematic, premium. Warm black and cream, one floodlight-orange accent, golden spotlight glow,
+   condensed uppercase headlines, monospace HUD labels. Brand colours still come from Admin > Brand.
+   ===================================================================================================================== */
+@font-face { font-family: 'Barlow Condensed'; font-weight: 600; font-display: swap; src: url(/fonts/barlow-condensed/files/barlow-condensed-latin-600-normal.woff2) format('woff2'); }
+@font-face { font-family: 'Barlow Condensed'; font-weight: 700; font-display: swap; src: url(/fonts/barlow-condensed/files/barlow-condensed-latin-700-normal.woff2) format('woff2'); }
+@font-face { font-family: 'Barlow Condensed'; font-weight: 800; font-display: swap; src: url(/fonts/barlow-condensed/files/barlow-condensed-latin-800-normal.woff2) format('woff2'); }
+:root, [data-theme="dark"], [data-theme="light"] {
+  --font-display: 'Barlow Condensed', 'Hind Siliguri', 'Arial Narrow', system-ui, sans-serif;
+  --r-sm: 6px; --r-md: 10px; --r-lg: 12px; --r-xl: 16px;
+  --glow-warm: 246 198 122;
+}
+:root, [data-theme="dark"] {
+  --bg-2: #0B0907; --ink-2: #DDD3C6; --muted: #A99C8C;
+  --surface-solid: #16120F; --surface-solid-2: #1D1814; --line: rgba(243, 237, 228, .09); --line-2: rgba(243, 237, 228, .17);
+  --accent-ink: #1A0D06; --accent-text: rgb(var(--brand-accent-rgb)); --accent-soft: rgba(var(--brand-accent-rgb) / .14);
+  --page-tint: linear-gradient(180deg, rgba(15, 12, 10, .66) 0%, rgba(15, 12, 10, .82) 100%);
+  --shadow-2: 0 18px 44px rgba(0, 0, 0, .45);
+}
+[data-theme="light"] {
+  --bg: #F4EFE7; --bg-2: #EDE6DA; --ink: #17120E; --ink-2: #3A3029; --muted: #5E5145;
+  --surface-solid: #FFFDF9; --surface-solid-2: #FAF6EF; --line: rgba(23, 18, 14, .10); --line-2: rgba(23, 18, 14, .18);
+  --accent-ink: #1A0D06; --accent-text: #A63A10; --accent-soft: rgba(var(--brand-accent-rgb) / .16);
+  --page-tint: linear-gradient(180deg, rgba(244, 239, 231, .76) 0%, rgba(244, 239, 231, .86) 100%);
+  --shadow-2: 0 18px 44px rgba(40, 24, 12, .12);
+}
+[data-theme="light"] body:not(.admin) { --muted: #54473B; }
+
+/* Headlines: condensed, uppercase, tight — the cinematic look. */
+body:not(.admin) h1, body:not(.admin) h2, body:not(.admin) .display { font-family: var(--font-display); font-weight: 800; text-transform: uppercase; letter-spacing: -.004em; line-height: .96; }
+body:not(.admin) .hero h1 { font-size: clamp(3rem, 1.4rem + 6.2vw, 7.6rem); line-height: .9; max-width: 14ch; }
+body:not(.admin) .page-hero h1 { font-size: clamp(2.6rem, 1.4rem + 4vw, 5.4rem); line-height: .92; }
+.hero h1 em, .page-hero h1 em { font-style: normal; font-weight: 800; color: rgb(var(--brand-accent-rgb)); }
+.hero h1 em { display: block; }
+body:not(.admin) .sec-head h2 { font-size: clamp(2.4rem, 1.2rem + 3vw, 4.4rem); }
+:lang(bn) body:not(.admin) h1, :lang(bn) body:not(.admin) h2, :lang(bn) body:not(.admin) .display { text-transform: none; font-family: 'Hind Siliguri', var(--font-body); font-weight: 700; line-height: 1.15; }
+
+/* HUD labels: monospace, numbered on the home page (01 / 02 / …). */
+.eyebrow { font-family: var(--font-mono); font-weight: 500; font-size: .74rem; letter-spacing: .16em; }
+.eyebrow::after { display: none; }
+.eyebrow::before { width: 18px; height: 1px; margin-right: 10px; }
+body[data-page="home"] #main { counter-reset: sec; }
+body[data-page="home"] .sec-head .eyebrow::before { counter-increment: sec; content: counter(sec, decimal-leading-zero) " /"; width: auto; height: auto; background: none; opacity: .75; }
+
+/* Hero: golden spotlight from above, warm cinematic grade, dark fade behind the text. */
+.hero .spot { position: absolute; inset: 0; z-index: 1; pointer-events: none;
+  background: radial-gradient(36% 75% at 72% -12%, rgba(var(--glow-warm) / .42), transparent 70%), radial-gradient(60% 50% at 50% 110%, rgba(var(--brand-accent-rgb) / .14), transparent 70%),
+    linear-gradient(90deg, rgba(15, 12, 10, .88) 0%, rgba(15, 12, 10, .45) 50%, rgba(15, 12, 10, .1) 100%); }
+.hero .hero-body { position: relative; z-index: 2; }
+.hero .slides img, .page-hero.has-photo .bg img { filter: sepia(.28) saturate(.92) contrast(1.06) brightness(.92); }
+.scroll-cue { display: inline-flex; align-items: center; gap: 10px; margin-top: 18px; font: 500 .72rem/1 var(--font-mono); letter-spacing: .16em; text-transform: uppercase; color: rgba(243, 237, 228, .8); text-decoration: none; }
+.scroll-cue::before { content: ''; width: 1px; height: 26px; background: linear-gradient(rgb(var(--brand-accent-rgb)), transparent); animation: cue 1.8s var(--ease) infinite; transform-origin: top; }
+@keyframes cue { 0% { transform: scaleY(0); } 50% { transform: scaleY(1); } 100% { transform: scaleY(1); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .scroll-cue::before { animation: none; } }
+.hero-ctas .btn-lg { text-transform: uppercase; font-family: var(--font-mono); font-size: .82rem; letter-spacing: .1em; font-weight: 600; }
+:lang(bn) .hero-ctas .btn-lg { text-transform: none; font-family: var(--font-body); letter-spacing: 0; font-size: 1rem; }
+
+/* Popular sports (tall photo tiles). */
+.sport-strip { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(150px, 1fr); gap: clamp(10px, 1.2vw, 18px); overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; padding-bottom: 2px; }
+.sport-strip::-webkit-scrollbar { display: none; }
+.sport-tile { position: relative; aspect-ratio: 3 / 4; border-radius: 12px; overflow: hidden; scroll-snap-align: start; display: block; color: #F3EDE4; text-decoration: none !important; border: 1px solid var(--line); background: #16120F; }
+.sport-tile img, .sport-tile svg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transition: transform var(--t-slow) var(--ease-out); filter: sepia(.18) saturate(.95); }
+.sport-tile::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, transparent 40%, rgba(15, 12, 10, .92) 100%); }
+.sport-tile .st-name { position: absolute; z-index: 2; left: 14px; right: 14px; bottom: 32px; font: 800 1.45rem/1 var(--font-display); text-transform: uppercase; color: #F3EDE4; }
+.sport-tile .st-from { position: absolute; z-index: 2; left: 14px; bottom: 13px; font: 500 .74rem/1 var(--font-mono); letter-spacing: .06em; color: rgb(var(--brand-accent-rgb)); }
+@media (hover: hover) { .sport-tile:hover img { transform: scale(1.05); } .sport-tile:hover { border-color: rgba(var(--brand-accent-rgb) / .55); } }
+:lang(bn) .sport-tile .st-name { text-transform: none; font-family: 'Hind Siliguri', var(--font-body); font-size: 1.15rem; }
+
+/* Surfaces & accents. */
+@media (hover: hover) { .card-hover:hover, .fac-card:hover { border-color: rgba(var(--brand-accent-rgb) / .4); } }
+.fac-card .media::after { background: linear-gradient(180deg, rgba(15, 12, 10, .2) 0%, transparent 35%, transparent 48%, rgba(15, 12, 10, .92) 100%); }
+.fac-card .fac-over h3 { font-family: var(--font-display); font-weight: 800; text-transform: uppercase; font-size: clamp(1.7rem, 1.1rem + 1.4vw, 2.6rem); line-height: .95; }
+.fac-card.fac-sm .fac-over h3 { font-size: clamp(1.4rem, 1.1rem + .6vw, 1.8rem); }
+:lang(bn) .fac-card .fac-over h3 { text-transform: none; font-family: 'Hind Siliguri', var(--font-body); }
+.fac-card .media img, .fac-card .media svg { filter: sepia(.14) saturate(.96); }
+.fac-card .fac-icon { background: rgba(15, 12, 10, .7); border-color: rgba(var(--brand-accent-rgb) / .45); }
+.price, .price-big, .fac-card .price { color: var(--accent-text); }
+.navpill { border-bottom-color: rgb(var(--brand-accent-rgb)); }
+.bnav a.book span.fab { box-shadow: 0 8px 22px rgba(var(--brand-accent-rgb) / .35); }
+.photo-tag { background: rgba(15, 12, 10, .72); }
+
+/* v4 tweaks */
+.sport-tile .photo-tag { top: 10px; bottom: auto; right: 10px; left: auto; }
+body:not(.admin) .hero h1 { font-size: clamp(2.8rem, 1.3rem + 5.2vw, 6.6rem); max-width: 16ch; }
+/* Accent for TEXT: lighter orange on dark/photos, deeper burnt orange on cream (buttons keep the vivid brand orange). */
+:root, [data-theme="dark"] { --accent-text: #FF9E70; --accent-hi: #FFA67C; }
+[data-theme="light"] { --accent-text: #8E2F0A; --accent-hi: #FFA67C; }
+.fac-card .fac-rates, .sport-tile .st-from, .hero .eyebrow, .page-hero.has-photo .eyebrow, .cta-band .eyebrow, .hero h1 em, .page-hero.has-photo h1 em { color: var(--accent-hi); }
+.fac-card .media::after { background: linear-gradient(180deg, rgba(15, 12, 10, .2) 0%, transparent 28%, rgba(15, 12, 10, .6) 62%, rgba(15, 12, 10, .95) 100%); }

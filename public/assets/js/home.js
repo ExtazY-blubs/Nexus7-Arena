@@ -6,12 +6,14 @@
   await NX7.info().catch(() => {}); // media slots + brand before the first picture()
   const main = $('#main');
   main.innerHTML = `<section class="hero" id="hero" aria-roledescription="carousel" aria-label="${h(t('hero_label'))}"><div class="slides" id="slides"></div>
-      <div class="floaty" style="width:320px;height:320px;background:rgba(183,243,74,.35);top:10%;right:-80px"></div>
+      <div class="spot" aria-hidden="true"></div>
       <div class="wrap hero-body"><p class="eyebrow"><span class="live-dot" aria-hidden="true"></span> <span id="heroEyebrow"></span></p>
       <h1 id="heroTitle"></h1><p class="lead" id="heroSub"></p>
       <div class="hero-ctas"><a class="btn btn-primary btn-lg" href="/book.html">${svg('plus')} ${h(t('book_now'))}</a><a class="btn btn-glass btn-lg" href="/availability.html">${svg('cal')} ${h(t('see_availability'))}</a></div>
       <div class="hero-meta" id="heroMeta"></div>
+      <a class="scroll-cue" href="#quick">${h(t('scroll_explore'))}</a>
       <div class="hero-ctrl"><button class="icon-btn" type="button" id="heroPause" aria-label="${h(t('pause_slides'))}">${svg('clock')}</button><div class="hero-dots" id="heroDots" role="tablist" aria-label="${h(t('slides'))}"></div></div></div></section>
+    <section class="band tight" id="quick"><div class="wrap"><div class="sec-head"><div><p class="eyebrow">${h(t('popular_sports'))}</p><h2>${h(t('book_by_sport'))}</h2></div></div><div class="sport-strip" id="sportStrip"></div></div></section>
     <section class="band tight"><div class="wrap"><div class="card" id="overview"></div></div></section>
     <section class="band" id="sports"><div class="wrap"><div class="sec-head sec-head-lg"><div><p class="eyebrow">${h(t('available_sports'))}</p><h2>${h(t('home_sports_title'))}</h2></div><div class="sec-side"><p class="sec-lead">${h(t('fac_home_lead'))}</p><a class="btn btn-glass" href="/facilities.html">${h(t('all_facilities'))} ${svg('arrow')}</a></div></div><div class="fac-grid" id="facCards">${NX7.skeleton(6)}</div></div></section>
     <section class="band" id="services"><div class="wrap"><div class="sec-head"><div><p class="eyebrow">${h(t('featured_services'))}</p><h2>${h(t('services_title'))}</h2></div></div><div class="grid g3" id="svc"></div></div></section>
@@ -79,6 +81,9 @@
   }
 
   // ---------------------------------------------------------------- facility cards (+ next free slot)
+  // Popular sports strip (tall photo tiles straight into booking).
+  $('#sportStrip').innerHTML = acts.map((a) => `<a class="sport-tile" href="${a.active ? `/book.html?activity=${a.code}` : `/facility.html?code=${a.code}`}">${picture('activity-' + a.code, { fallback: a.code, sizes: '(max-width: 700px) 45vw, 16vw' })}
+    <span class="st-name">${h(pick(a, 'name'))}</span><span class="st-from">${a.rates && a.rates.price_set ? `${h(t('from'))} ${h(money(a.rates.from))}` : h(t('price_not_set'))}</span></a>`).join('');
   const sizes = NX7.facSizes(acts.length);
   $('#facCards').innerHTML = acts.map((a, i) => NX7.facCard(a, { settings: s, size: sizes[i] })).join('');
   reveal();

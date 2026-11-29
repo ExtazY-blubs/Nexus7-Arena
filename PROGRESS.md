@@ -207,3 +207,10 @@ Legend: [x] done · [~] in progress · [ ] next
 - [x] One shared facility card (home + facilities page): large photo with name + rates (mono) over it, description, hours/peak line,
       footer "View rules & details · Next free · Book Now"; layout 2 wide feature cards + 4 (or 3 across when filtered)
 - [x] Section headers: big title left, lead text + action right; larger headings, roomier bands, 4-across menu cards on desktop
+
+## v4.0 — "Floodlight" redesign (inspired by the owner's two reference sites)
+- [x] Palette: warm black #0F0C0A, cream #F3EDE4, espresso #24170F, floodlight orange #FF6A2B (migration 010 moves installs still on
+      the old default colours; colours changed in Admin → Brand are kept); text accents lighter on dark/photos, burnt orange on cream
+- [x] Condensed uppercase headlines (Barlow Condensed), monospace HUD labels numbered 01 / 02 / … on the home page
+- [x] Hero: golden spotlight, warm cinematic grade, orange second line, mono CTAs, "Scroll to explore" cue
+- [x] Popular sports strip (tall photo tiles → booking), warm amber-graded blurred page backgrounds, orange-edged hover

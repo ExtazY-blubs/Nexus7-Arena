@@ -22,7 +22,8 @@ async function render(slot) {
   const sharp = require('sharp');
   // ~50 % blur (sports-brand look): the venue stays recognisable, fine detail softens so text reads over it.
   const small = await sharp(file).resize(240, 150, { fit: 'cover' }).blur(1).toBuffer();
-  const buf = await sharp(small).resize(1600, 1000, { kernel: 'cubic' }).blur(7).webp({ quality: 62 }).toBuffer();
+  // Warm cinematic grade (floodlight look): colour reduced to a warm amber tone, luminance kept.
+  const buf = await sharp(small).resize(1600, 1000, { kernel: 'cubic' }).blur(7).modulate({ saturation: 0.55 }).tint({ r: 200, g: 150, b: 104 }).webp({ quality: 62 }).toBuffer();
   cache.set(slot, { v: info.v, buf });
   return buf;
 }

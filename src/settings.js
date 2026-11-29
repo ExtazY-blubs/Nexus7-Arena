@@ -15,10 +15,10 @@ const DEFAULTS = {
   google_client_id: '',            // Google OAuth Client ID for "Continue with Google" (empty = off)
   map_url: '', venue_lat: '', venue_lng: '',
   social_facebook: '', social_instagram: '', social_youtube: '', social_tiktok: '',
-  brand_primary: '#102D25',        // forest green
-  brand_accent: '#B7F34A',         // lime
-  brand_dark: '#101713',           // midnight
-  brand_light: '#F4F6F2',          // ivory
+  brand_primary: '#24170F',        // espresso (floodlight theme)
+  brand_accent: '#FF6A2B',         // floodlight orange
+  brand_dark: '#0F0C0A',           // warm black
+  brand_light: '#F3EDE4',          // cream
   brand_logo_variant: 'shield',    // owner's logo style: shield | circle | hex | frame (Admin > Brand)
   brand_version: 1,                // bumped when logo/favicon/colours change (cache-busting)
   go_live: false,                  // false = test-mode banner, no real money

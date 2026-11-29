@@ -519,3 +519,17 @@ test('stale security token: refused once with a fresh token, page retries withou
   assert.match(g.headers.get('set-cookie') || '', /nx7_csrf=/);
   void c;
 });
+
+test('floodlight colours: old default brand colours move to the new palette, owner-chosen colours are kept', () => {
+  const Database = require('better-sqlite3');
+  const d = new Database(':memory:');
+  d.exec('CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at INTEGER NOT NULL, updated_by INTEGER)');
+  const put = d.prepare('INSERT INTO settings(key, value, updated_at) VALUES (?, ?, 0)');
+  put.run('brand_accent', JSON.stringify('#b7f34a')); put.run('brand_dark', JSON.stringify('#101713'));
+  put.run('brand_primary', JSON.stringify('#123456')); put.run('brand_version', JSON.stringify(3));
+  require('../db/migrations/010_floodlight')(d);
+  const v = (k) => JSON.parse(d.prepare('SELECT value FROM settings WHERE key = ?').get(k).value);
+  assert.equal(v('brand_accent'), '#FF6A2B'); assert.equal(v('brand_dark'), '#0F0C0A');
+  assert.equal(v('brand_primary'), '#123456'); // owner's own colour untouched
+  assert.equal(v('brand_version'), 4);
+});
