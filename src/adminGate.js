@@ -74,7 +74,9 @@ function middleware(pub) {
       setGate(res);
       res.setHeader('Cache-Control', 'no-store');
       res.setHeader('X-Robots-Tag', 'noindex, nofollow');
-      return res.redirect(302, '/admin/');
+      // Straight to the login page (it forwards signed-in staff to the dashboard). One hop, no client-side redirect
+      // that could override a visitor's next click.
+      return res.redirect(302, '/admin/login.html');
     }
     const isAdminPage = url === '/admin' || url.startsWith('/admin/');
     const isAdminApi = url.startsWith('/api/admin/') || url === '/api/admin';

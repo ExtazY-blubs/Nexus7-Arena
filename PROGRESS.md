@@ -245,3 +245,6 @@ Legend: [x] done · [~] in progress · [ ] next
       (composited cover, not clip-path), layered floating "Live booking" card in the hero, near-fullscreen page banners,
       colourful outlined sports marquee (scroll-velocity speed + lean on desktop, CSS on touch); admin studio now colourful
       (orange hero tile + active pill, multi-colour charts, colour dots on KPI tiles); perf 0–1% dropped frames
+- [x] v5.1.1 fix: "Staff login" now goes straight to /admin/login.html (one hop). Before, it went to /admin/, whose script
+      redirected to the login page a moment later — that late redirect could override a visitor's next click (found by the
+      crawler: after visiting the footer links, opening Home landed on the admin login). Crawler prints page state on failure.

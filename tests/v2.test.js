@@ -544,7 +544,7 @@ test('floodlight colours: old default brand colours move to the new palette, own
 
 test('staff login link: /staff-login opens the admin login; /admin itself stays hidden; owner can switch the link off', async () => {
   const r = await fetch(base + '/staff-login', { redirect: 'manual' });
-  assert.equal(r.status, 302); assert.equal(r.headers.get('location'), '/admin/');
+  assert.equal(r.status, 302); assert.equal(r.headers.get('location'), '/admin/login.html');
   const cookie = (r.headers.get('set-cookie') || '').split(';')[0];
   assert.ok(cookie.startsWith('nx7_gate='));
   assert.equal((await fetch(base + '/admin/', { headers: { cookie } })).status, 200);
