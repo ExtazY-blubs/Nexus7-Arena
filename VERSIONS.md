@@ -3,6 +3,7 @@
 Nothing is ever thrown away. Every change is saved in the GitHub history, and every version below links to its exact saved
 point, so you can download or go back to it at any time.
 
+- **All zips in one place:** the [`versions/`](versions/) folder has `nexus7-vX.Y.zip` for every version below — click one, then *Download raw file*.
 - **See the full history on GitHub:** https://github.com/ExtazY-blubs/nexus7-arena/commits/main
 - **Download one:** click its *Download zip* link below. Unzip it, then run `npm install` and `npm start`.
 - **Your data is separate:** bookings, customers, photos you uploaded and settings live in the `data/` and `storage/` folders

@@ -4,7 +4,7 @@
  * Record a release so every version stays findable and downloadable.
  *   npm run release -- 5.2 "Short description of what changed"
  * Sets package.json "version", commits, tags vX.Y locally, and adds a row to VERSIONS.md that links to the exact
- * commit (Download zip / View code). Nothing is ever deleted or rewritten: older rows and history stay as they are.
+ * commit (Download zip / View code), and saves versions/nexus7-vX.Y.zip. Nothing is ever deleted or rewritten: older rows and history stay as they are.
  * Push afterwards with:  git push origin main   (and, where allowed:  git push origin --tags)
  */
 const fs = require('fs');
@@ -45,5 +45,10 @@ if (!md.includes(head)) throw new Error('VERSIONS.md table header not found');
 md = md.replace(head, head + row);
 fs.writeFileSync(vf, md);
 git('add', 'VERSIONS.md');
-git(...ident, 'commit', '-q', '-m', `VERSIONS.md: ${tag}`);
+// 4. Keep a downloadable zip of this exact version in versions/ (never deleted).
+fs.mkdirSync(path.join(ROOT, 'versions'), { recursive: true });
+const zip = `versions/nexus7-${tag}.zip`;
+git('archive', '--format=zip', `--prefix=nexus7-${tag}/`, '-o', zip, tag);
+git('add', zip);
+git(...ident, 'commit', '-q', '-m', `VERSIONS.md + ${zip}`);
 console.log(`Released ${tag} (${sha.slice(0, 7)}). Now push:  git push origin main`);

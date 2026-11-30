@@ -10,7 +10,8 @@
 
 ## Working style the owner asked for
 - Don't ask questions for routine choices — decide, do it, test everything, push to GitHub, and send a runnable zip
-  (copy of `git ls-files`, named `nexus7-vX.Y.zip`) plus screenshots of what changed.
+  (copy of `git ls-files ':!versions'`, named `nexus7-vX.Y.zip`) plus screenshots of what changed.
+- `versions/` holds a zip of every release (the release command adds the new one). Never delete or replace them.
 - Test suites: `npm test`, `npm run test:flow`, `npm run test:ui`, `npm run test:perf`, `npm run test:contrast`,
   `npm run test:a11y`, `npm run test:pwa` (or `npm run test:all`). All must pass before a release.
 
