@@ -7,6 +7,78 @@
   const ICON = { coffee: 'coffee', juice: 'juice', drink: 'drink', snack: 'snack', food: 'food', box: 'box' };
 
   // =============================================================== H. POS / sales entry
+  // Counter orders (v5.9): big photo tiles in two sections, a clear order list, "Take order" and today's orders with
+  // "Cancel". Made for the Counter Staff role, which can do nothing else.
+  A.page('orders', { title: 'Counter orders', perm: 'pos.sell', async render(v) {
+    const [d, o] = await Promise.all([api.get('/api/admin/pos'), api.get('/api/admin/orders')]);
+    if (!d.shift) {
+      v.innerHTML = A.head('Counter orders', 'Start your shift to take orders.') + `<form class="card stack co-start" id="os" novalidate><span class="co-start-ic">${svg('coffee')}</span><h2 style="margin:0">Start my shift</h2>
+        <p class="muted" style="margin:0">Count the cash in the drawer (0 if empty), then start.</p><div class="field"><label for="oc">Cash in drawer now (৳)</label><input id="oc" name="opening_cash" type="number" min="0" value="0" inputmode="numeric"></div>
+        <button class="btn btn-primary btn-lg btn-block" type="submit">${svg('bolt')} Start shift</button><p class="form-err" hidden></p></form>`;
+      NX7.bindForm($('#os'), async (f) => { await api.post('/api/admin/pos/shift/open', { opening_cash: +f.opening_cash || 0 }); toast('Shift started'); A.reload(); });
+      return;
+    }
+    const cart = new Map();
+    const secOf = (p) => (d.categories.find((c) => c.id === p.category_id)?.section === 'gear' ? 'gear' : 'food');
+    let sec = sessionStorage.getItem('nx7_co_sec') === 'gear' ? 'gear' : 'food';
+    const open = o.orders.filter((x) => x.status !== 'void');
+    const hr = new Date().getHours(), hello = hr < 12 ? 'Good morning' : hr < 17 ? 'Good afternoon' : 'Good evening';
+    const done = o.orders.filter((x) => x.status !== 'void'), cancelled = o.orders.length - done.length, todayTotal = done.reduce((a, x) => a + x.total, 0);
+    const cash = done.filter((x) => x.method === 'cash').reduce((a, x) => a + x.total, 0);
+    v.innerHTML = `<header class="co-hello"><h1>${hello}, ${h(A.me.full_name.replace(/^SAMPLE\s+/i, '').split(' ')[0])}</h1><p class="muted">${new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })} · Shift #${d.shift.id} open since ${A.dt(d.shift.opened_at).split(' ').slice(-2).join(' ')}</p></header>
+      <section class="co-sum" aria-label="Today at the counter"><div class="co-sum-main"><small>Today's sales</small><b class="num" data-count="${todayTotal}" data-money="1">${money(todayTotal)}</b>
+        <div class="co-sum-stats"><span><b class="num">${done.length}</b> order${done.length === 1 ? "" : "s"}</span><span><b class="num">${money(cash)}</b> cash</span><span><b class="num">${cancelled}</b> cancelled</span></div></div>
+        <div class="co-sum-acts"><button type="button" class="co-act" data-go="menu"><span>${svg('plus')}</span>New order</button><button type="button" class="co-act" data-go="list"><span>${svg('receipt')}</span>Orders</button><a class="co-act" href="#/items/shifts"><span>${svg('lock')}</span>Close shift</a></div></section>
+      <div class="co" id="coMenu"><section class="co-menu"><div class="co-tabs" role="tablist" aria-label="Menu">${[['food', 'coffee', 'Food & Drinks'], ['gear', 'trophy', 'Sports Gear']].map(([k, ic, l]) => `<button type="button" role="tab" data-sec="${k}" aria-selected="${k === sec}" class="${k === sec ? 'on' : ''}">${svg(ic)} ${l}</button>`).join('')}</div>
+        <input class="input" id="coq" type="search" placeholder="Search item" aria-label="Search item"><div class="co-grid" id="cog"></div></section>
+        <aside class="co-cart card" id="coc" aria-label="Current order"></aside></div>
+      <section class="co-today" id="coToday"><div class="row between"><h2 style="font-size:var(--fs-h3);margin:0">Today's orders</h2><button class="btn btn-sm btn-glass" type="button" id="coRef">${svg('refresh')} Refresh</button></div><div class="co-list" id="col"></div></section>`;
+    let q = '';
+    const paintGrid = () => {
+      const list = d.products.filter((p) => secOf(p) === sec && (!q || p.name_en.toLowerCase().includes(q)));
+      $('#cog').innerHTML = list.length ? list.map((p) => { const out = (p.track_stock && p.stock_qty <= 0) || p.status === 'unavailable'; const n = cart.get(p.id)?.qty || 0;
+        return `<button type="button" class="co-item" data-p="${p.id}" ${out ? 'disabled' : ''}>${p.image ? `<img src="${h(p.image)}" alt="" loading="lazy">` : `<span class="co-art">${svg('box')}</span>`}
+          ${n ? `<span class="co-n">${n}</span>` : ''}<span class="co-tx"><b>${h(p.name_en)}</b><span class="num">${money(p.selling_price)}</span>${out ? '<small>Sold out</small>' : ''}</span></button>`; }).join('') : A.empty('search', 'No items here');
+    };
+    const paintCart = () => {
+      const lines = [...cart.values()], total = lines.reduce((a, l) => a + l.p.selling_price * l.qty, 0);
+      $('#coc').innerHTML = `<h2 class="co-cart-h">${svg('receipt')} New order</h2>${lines.length ? `<div class="co-lines">${lines.map((l) => `<div class="co-line"><div><b>${h(l.p.name_en)}</b><div class="small muted num">${money(l.p.selling_price)} each</div></div>
+          <div class="stepper"><button type="button" data-m="${l.p.id}" aria-label="One less">−</button><output>${l.qty}</output><button type="button" data-pl="${l.p.id}" aria-label="One more">+</button></div></div>`).join('')}</div>` : '<p class="muted co-empty">Tap items on the left to add them.</p>'}
+        <div class="field"><label for="con">Name or table (optional)</label><input id="con" class="input" placeholder="e.g. Table 3, Rahim"></div>
+        <div class="field"><label for="com">Paid by</label><div class="co-pay" id="com">${d.methods.map((m, i) => `<button type="button" data-pm="${m.code}" class="${i === 0 ? 'on' : ''}" aria-pressed="${i === 0}">${h(m.name_en)}</button>`).join('')}</div></div>
+        <div class="field" id="cotF" hidden><label for="cot">TrxID</label><input id="cot" class="input" autocomplete="off"></div>
+        <div class="co-total"><span>Total</span><b class="num">${money(total)}</b></div>
+        <button class="btn btn-primary btn-lg btn-block" type="button" id="coTake" ${lines.length ? '' : 'disabled'}>${svg('check')} Take order</button>${lines.length ? '<button class="btn btn-glass btn-block" type="button" id="coClr">Clear</button>' : ''}`;
+    };
+    const paintList = (orders) => {
+      $('#col').innerHTML = orders.length ? orders.map((x) => `<article class="co-order card ${x.status === 'void' ? 'void' : ''}"><div class="row between"><b class="num">${h(x.invoice_no)}</b>${x.status === 'void' ? A.badge('cancelled', 'Cancelled') : A.badge('completed', 'Done')}</div>
+        <p class="small muted" style="margin:4px 0">${A.dt(x.created_at)}${x.customer_name ? ' · ' + h(x.customer_name) : ''} · ${h(A.label(x.method))}</p>
+        <p style="margin:0">${x.items.map((i) => `${h(i.name)} × ${i.qty}`).join(', ')}</p>${x.void_reason ? `<p class="small muted" style="margin:4px 0 0">Reason: ${h(x.void_reason)}</p>` : ''}
+        <div class="row between" style="margin-top:8px"><b class="num">${money(x.total)}</b>${x.can_cancel ? `<button class="btn btn-sm btn-danger" type="button" data-cx="${x.id}">${svg('x')} Cancel order</button>` : ''}</div></article>`).join('')
+        : A.empty('receipt', 'No orders yet today');
+    };
+    const method = () => $('#com .on')?.dataset.pm || 'cash';
+    $('#coc').addEventListener('click', async (e) => {
+      const m = e.target.closest('[data-m]'), pl = e.target.closest('[data-pl]'), pm = e.target.closest('[data-pm]');
+      if (pm) { $$('#com [data-pm]').forEach((b) => { b.classList.toggle('on', b === pm); b.setAttribute('aria-pressed', String(b === pm)); }); $('#cotF').hidden = pm.dataset.pm === 'cash'; return; }
+      if (m || pl) { const l = cart.get(+(m || pl).dataset[m ? 'm' : 'pl']); if (pl && l.p.track_stock && l.qty >= l.p.stock_qty) return toast('Not enough stock', 'err'); l.qty += m ? -1 : 1; if (l.qty <= 0) cart.delete(l.p.id); paintCart(); paintGrid(); return; }
+      if (e.target.closest('#coClr')) { cart.clear(); paintCart(); paintGrid(); return; }
+      const take = e.target.closest('#coTake'); if (!take) return;
+      take.classList.add('is-loading'); take.disabled = true;
+      try {
+        const out = await api.post('/api/admin/pos/sell', { items: [...cart.values()].map((l) => ({ product_id: l.p.id, qty: l.qty })), method: method(), trx_id: $('#cot')?.value || '', customer_name: $('#con').value });
+        toast(`Order ${out.sale.invoice_no} taken · ${money(out.sale.total)}`); NX7.confetti(); cart.clear(); A.reload();
+      } catch (err) { toast(err.message, 'err'); take.classList.remove('is-loading'); take.disabled = false; }
+    });
+    $('#cog').addEventListener('click', (e) => { const b = e.target.closest('[data-p]'); if (!b) return; const p = d.products.find((x) => x.id === +b.dataset.p); const l = cart.get(p.id) || { p, qty: 0 }; if (p.track_stock && l.qty >= p.stock_qty) return toast('Not enough stock', 'err'); l.qty++; cart.set(p.id, l); paintCart(); paintGrid(); });
+    $$('[data-sec]', v).forEach((b) => b.addEventListener('click', () => { sec = b.dataset.sec; try { sessionStorage.setItem('nx7_co_sec', sec); } catch { /* private mode */ } $$('[data-sec]', v).forEach((x) => { x.classList.toggle('on', x === b); x.setAttribute('aria-selected', String(x === b)); }); paintGrid(); }));
+    $('#coq').addEventListener('input', (e) => { q = e.target.value.trim().toLowerCase(); paintGrid(); });
+    $('#col').addEventListener('click', async (e) => { const b = e.target.closest('[data-cx]'); if (!b) return; const r = await A.reason('Cancel this order?', { text: 'Write why (e.g. customer changed mind). The items go back to stock.', cls: 'btn-danger' }); if (r) A.act$(() => api.post(`/api/admin/orders/${b.dataset.cx}/cancel`, { reason: r }), 'Order cancelled'); });
+    $('#coRef').addEventListener('click', () => A.reload());
+    $$('[data-go]', v).forEach((b) => b.addEventListener('click', () => { const el = b.dataset.go === 'list' ? $('.co-today') : $('#coMenu'); el.scrollIntoView({ behavior: 'smooth', block: 'start' }); if (b.dataset.go === 'menu') $('#coq').focus({ preventScroll: true }); }));
+    if (new URLSearchParams(location.hash.split('?')[1] || '').get('view') === 'list') requestAnimationFrame(() => $('.co-today').scrollIntoView({ block: 'start' }));
+    paintGrid(); paintCart(); paintList(o.orders);
+  } });
   A.page('pos', { title: 'POS', perm: 'pos.sell', async render(v) {
     const d = await api.get('/api/admin/pos');
     const cart = new Map();

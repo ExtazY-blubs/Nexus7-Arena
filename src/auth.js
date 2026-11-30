@@ -173,13 +173,13 @@ function requirePerm(...needed) {
     if (!req.staff) return next(new HttpError(401, 'staff_login_required', 'Staff login required.'));
     if (needs2fa(req)) return next(new HttpError(403, 'setup_2fa', 'Set up two-factor authentication first (My account → Security).'));
     for (const p of needed) {
-      if (!perms.has(req.staff.role, p)) return next(new HttpError(403, 'forbidden', 'You do not have permission for this action.'));
+      if (!perms.staffHas(req.staff, p)) return next(new HttpError(403, 'forbidden', 'You do not have permission for this action.'));
     }
     next();
   };
 }
 
-const can = (req, p) => !!req.staff && perms.has(req.staff.role, p);
+const can = (req, p) => !!req.staff && perms.staffHas(req.staff, p);
 
 function actorOf(req) {
   if (req.staff) return { type: 'staff', id: req.staff.id };

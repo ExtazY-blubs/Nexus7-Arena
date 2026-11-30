@@ -58,7 +58,7 @@ router.get('/public/info', (req, res) => {
     today: time.businessDate(),
     now: db.now(),
     // Signed-in staff with media rights get an "Edit photos" switch on the live site (change any photo in place).
-    photo_editor: !!(req.staff && perms.has(req.staff.role, 'media.manage')),
+    photo_editor: !!(req.staff && perms.staffHas(req.staff, 'media.manage')),
   });
 });
 

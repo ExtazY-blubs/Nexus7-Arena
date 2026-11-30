@@ -12,7 +12,7 @@ const GROUPS = [
   ['Payments', ['payments.view', 'payments.verify', 'payments.record', 'payment_methods.edit', 'refunds.request', 'refunds.approve']],
   ['Recurring', ['recurring.view', 'recurring.manage']],
   ['Vouchers', ['vouchers.view', 'vouchers.manage', 'vouchers.checkin']],
-  ['Additional items', ['products.view', 'products.edit', 'pos.sell', 'sales.view', 'sales.void', 'inventory.manage', 'purchases.manage', 'shifts.view_all']],
+  ['Additional items', ['products.view', 'products.edit', 'pos.sell', 'orders.cancel', 'sales.view', 'sales.void', 'inventory.manage', 'purchases.manage', 'shifts.view_all']],
   ['Tournaments', ['tournaments.view', 'tournaments.manage']],
   ['Community', ['community.view', 'community.moderate']],
   ['Discounts & loyalty', ['discounts.view', 'discounts.manage', 'loyalty.manage']],
@@ -49,11 +49,13 @@ const DEFAULT_ROLES = {
       'customers.view', 'customers.edit', 'payments.view', 'payments.record', 'recurring.view', 'vouchers.view', 'vouchers.checkin',
       'tournaments.view', 'notifications.view'] },
   sales_staff: { name: 'Sales Staff', description: 'Additional items and POS.',
-    perms: ['overview.view', 'products.view', 'pos.sell', 'sales.view', 'inventory.manage', 'notifications.view'] },
+    perms: ['overview.view', 'products.view', 'pos.sell', 'orders.cancel', 'sales.view', 'inventory.manage', 'notifications.view'] },
+  counter_staff: { name: 'Counter Staff', description: 'Takes Food & Drinks and Sports Gear orders and cancels their own orders. Nothing else.',
+    perms: ['pos.sell', 'orders.cancel'] },
   viewer: { name: 'Viewer', description: 'Read-only access to approved information.', perms: VIEW_ONLY },
 };
 
-let cache = null;
+let cache = null, staffCache = null;
 function load() {
   if (cache) return cache;
   const db = require('./db').get();
@@ -62,7 +64,31 @@ function load() {
   for (const rp of db.prepare('SELECT role, perm FROM role_permissions').all()) (cache[rp.role] ||= new Set()).add(rp.perm);
   return cache;
 }
-const invalidate = () => { cache = null; };
+const invalidate = () => { cache = null; staffCache = null; };
+
+// Per-staff switches set by the Super Admin on top of the role: { staffId: Map(perm -> 0|1) }.
+function overrides(staffId) {
+  if (!staffCache) {
+    staffCache = new Map();
+    try { for (const r of require('./db').get().prepare('SELECT staff_id, perm, allow FROM staff_permissions').all()) {
+      if (!staffCache.has(r.staff_id)) staffCache.set(r.staff_id, new Map()); staffCache.get(r.staff_id).set(r.perm, r.allow); } } catch { /* before migration 018 */ }
+  }
+  return staffCache.get(staffId) || new Map();
+}
+/** Does this staff member (role + their own switches) have the permission? */
+function staffHas(staff, perm) {
+  if (!staff) return false;
+  if (staff.role === 'super_admin') return true;
+  const o = overrides(staff.id);
+  if (o.has(perm)) return o.get(perm) === 1;
+  return has(staff.role, perm);
+}
+function permsOfStaff(staff) {
+  if (staff.role === 'super_admin') return ALL.slice();
+  const set = new Set(permsOf(staff.role));
+  for (const [p, a] of overrides(staff.id)) { if (a) set.add(p); else set.delete(p); }
+  return [...set].filter((p) => ALL.includes(p));
+}
 
 function has(role, perm) {
   if (role === 'super_admin') return true;
@@ -95,4 +121,4 @@ function seed(d, now) {
 // Compatibility: some older code reads ROLE_LABELS.
 const ROLE_LABELS = new Proxy({}, { get: (_, k) => (typeof k === 'string' ? roleLabel(k) : undefined) });
 
-module.exports = { ALL, GROUPS, DEFAULT_ROLES, has, permsOf, roles, roleLabel, exists, seed, invalidate, ROLE_LABELS };
+module.exports = { ALL, GROUPS, DEFAULT_ROLES, has, staffHas, permsOfStaff, overrides, permsOf, roles, roleLabel, exists, seed, invalidate, ROLE_LABELS };

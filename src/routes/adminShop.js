@@ -63,6 +63,27 @@ router.post('/pos/shift/open', P('pos.sell'), (req, res) => res.status(201).json
 router.post('/pos/shift/close', P('pos.sell'), (req, res) => res.json({ shift: shop.closeShift(req.staff, req.body || {}, { canAll: auth.can(req, 'shifts.view_all'), ip: req.ip }) }));
 router.get('/pos/shifts', P('pos.sell'), (req, res) => res.json({ shifts: shop.shifts({ staffId: auth.can(req, 'shifts.view_all') ? null : req.staff.id }) }));
 
+// Counter orders (v5.9): the simple order screen. Lists this staff member's orders of the business day; a counter
+// staff member may cancel only their own orders of today (staff with "sales.void" may cancel any).
+router.get('/orders', P('pos.sell'), (req, res) => {
+  const bd = require('../time').businessDate();
+  const all = auth.can(req, 'sales.void') && req.query.all === '1';
+  const rows = db.get().prepare(`SELECT id FROM sales WHERE business_date = ? ${all ? '' : 'AND staff_id = ?'} ORDER BY id DESC LIMIT 200`).all(...(all ? [bd] : [bd, req.staff.id]));
+  res.json({
+    orders: rows.map((r) => { const s = shop.sale(r.id); return { id: s.id, invoice_no: s.invoice_no, created_at: s.created_at, customer_name: s.customer_name, total: s.total, method: s.method, status: s.status,
+      void_reason: s.void_reason, staff_name: s.staff_name, items: s.items.map((i) => ({ name: i.name, qty: i.qty, line_total: i.line_total })),
+      can_cancel: s.status !== 'void' && (auth.can(req, 'sales.void') || (auth.can(req, 'orders.cancel') && s.staff_id === req.staff.id && s.business_date === bd)) }; }),
+    shift: shop.currentShift(req.staff.id), business_date: bd,
+  });
+});
+router.post('/orders/:id/cancel', P('orders.cancel'), (req, res) => {
+  const s = db.get().prepare('SELECT * FROM sales WHERE id = ?').get(int(req.params.id));
+  if (!s) fail(404, 'not_found', 'Order not found.');
+  const bd = require('../time').businessDate();
+  if (!auth.can(req, 'sales.void') && (s.staff_id !== req.staff.id || s.business_date !== bd)) fail(403, 'forbidden', 'You can cancel only your own orders from today. Ask a manager.');
+  res.json({ sale: shop.voidSale(s.id, req.body?.reason, req.staff, req.ip) });
+});
+
 // Sales
 router.get('/items/sales', P('sales.view'), (req, res) => res.json({ sales: shop.sales({ from: req.query.from, to: req.query.to, status: str(req.query.status, 10), staffId: int(req.query.staff_id) || null }) }));
 router.get('/items/sales/:id', P('sales.view'), (req, res) => { const s = shop.sale(int(req.params.id)); if (!s) fail(404, 'not_found', 'Sale not found.'); res.json({ sale: s }); });

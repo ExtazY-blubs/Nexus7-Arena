@@ -173,6 +173,34 @@ router.put('/roles/:code/permissions', P('roles.manage'), (req, res) => {
   audit.log(actor(req), 'role.permissions', 'role', code, { perms: old }, { perms: list }, str(req.body?.reason, 300) || null, req.ip);
   res.json({ perms: perms.permsOf(code) });
 });
+// Per-staff access (v5.9): the Super Admin ticks exactly what one staff member may do. Ticks that match their role are
+// stored as nothing; only the differences are kept as switches, so a later role change still applies to the rest.
+router.get('/staff/:id/access', P('roles.manage'), (req, res) => {
+  const s = db.get().prepare('SELECT id, full_name, username, role FROM staff WHERE id = ?').get(int(req.params.id));
+  if (!s) fail(404, 'not_found', 'Staff member not found.');
+  const o = perms.overrides(s.id);
+  res.json({ staff: { ...s, role_label: perms.roleLabel(s.role) }, groups: perms.GROUPS, role_perms: perms.permsOf(s.role), effective: perms.permsOfStaff(s),
+    switches: [...o].map(([perm, allow]) => ({ perm, allow: !!allow })), locked: s.role === 'super_admin' });
+});
+router.put('/staff/:id/access', P('roles.manage'), (req, res) => {
+  const s = db.get().prepare('SELECT id, full_name, role FROM staff WHERE id = ?').get(int(req.params.id));
+  if (!s) fail(404, 'not_found', 'Staff member not found.');
+  if (s.role === 'super_admin') fail(409, 'locked', 'Super Admin always has every permission.');
+  if (s.id === req.staff.id) fail(409, 'locked', 'You cannot change your own access.');
+  const want = new Set((Array.isArray(req.body?.perms) ? req.body.perms : []).filter((p) => perms.ALL.includes(p)));
+  const role = new Set(perms.permsOf(s.role));
+  const before = perms.permsOfStaff(s);
+  const t = db.now();
+  db.immediate(() => {
+    db.get().prepare('DELETE FROM staff_permissions WHERE staff_id = ?').run(s.id);
+    const ins = db.get().prepare('INSERT INTO staff_permissions(staff_id, perm, allow, set_by, set_at) VALUES (?, ?, ?, ?, ?)');
+    for (const p of perms.ALL) { const w = want.has(p), r = role.has(p); if (w !== r) ins.run(s.id, p, w ? 1 : 0, req.staff.id, t); }
+  });
+  perms.invalidate();
+  const after = perms.permsOfStaff(s);
+  audit.log(actor(req), 'staff.access', 'staff', s.id, { perms: before }, { perms: after }, str(req.body?.reason, 300) || null, req.ip);
+  res.json({ effective: after });
+});
 router.delete('/roles/:code', P('roles.manage'), (req, res) => {
   const r = db.get().prepare('SELECT * FROM roles WHERE code = ?').get(String(req.params.code));
   if (!r) fail(404, 'not_found', 'Role not found.');

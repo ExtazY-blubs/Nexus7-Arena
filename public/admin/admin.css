@@ -338,3 +338,37 @@ body.admin { --c1: #FF7A3D; --c2: #2DD4BF; --c3: #A78BFA; --c4: #FBBF24; --c5: #
 
 /* v5.7.2 phones: the admin panel is also 10% smaller (desktop unchanged). */
 @media (max-width: 760px) { html:has(body.admin) { font-size: 90%; } }
+
+/* v5.9 — counter mode: slim dark icon rail (desktop), greeting and a dark "today" card */
+@media (min-width: 1024px) {
+  body.adm-counter .adm { grid-template-columns: 96px minmax(0, 1fr); }
+  body.adm-counter .adm-side { width: 72px; margin: 12px 0 12px 12px; padding: 16px 0; align-items: center; background: #121212; border-radius: 28px; }
+  body.adm-counter .adm-brand { width: 44px; height: 44px; padding: 0; margin: 0 0 22px; justify-content: center; overflow: hidden; }
+  body.adm-counter .adm-brand img { height: 30px; max-width: none; object-fit: cover; object-position: left center; width: 30px; }
+  body.adm-counter .adm-nav { gap: 14px; justify-items: center; }
+  body.adm-counter .adm-nav a { width: 52px; height: 52px; min-height: 0; padding: 0; justify-content: center; border-radius: 50%; color: #9A9A9A; background: transparent; }
+  body.adm-counter .adm-nav a span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  body.adm-counter .adm-nav a svg { width: 22px; height: 22px; color: inherit; }
+  body.adm-counter .adm-nav a:hover { background: #262626; color: #fff; }
+  body.adm-counter .adm-nav a.on { background: rgb(var(--brand-accent-rgb)); color: #fff; box-shadow: 0 8px 22px rgba(var(--brand-accent-rgb) / .45); }
+  body.adm-counter .adm-nav a.on svg { color: #fff; }
+  body.adm-counter .adm-nav a.rail-out { margin-top: 18px; }
+  body.adm-counter .adm-side-foot { display: none; }
+}
+body.adm-counter .adm-tabs { display: none; }
+.co-hello h1 { margin: 0; font-size: clamp(1.6rem, 3vw, 2.3rem); letter-spacing: -.02em; }
+.co-hello p { margin: 4px 0 16px; }
+.co-sum { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 18px; align-items: end; padding: 22px 24px; margin-bottom: 20px; border-radius: 24px; background: #121212; color: #F5F5F5; }
+.co-sum small { color: #A3A3A3; font-size: .85rem; }
+.co-sum-main > b { display: block; margin: 6px 0 12px; font: 800 clamp(2rem, 4.5vw, 3rem)/1 var(--font-display); letter-spacing: -.02em; }
+.co-sum-stats { display: flex; flex-wrap: wrap; gap: 8px 18px; color: #BDBDBD; font-size: .9rem; }
+.co-sum-stats b { color: #fff; }
+.co-sum-acts { display: flex; gap: 14px; }
+.co-act { display: grid; justify-items: center; gap: 6px; background: none; border: 0; color: #BDBDBD; font-size: .78rem; font-weight: 600; cursor: pointer; text-decoration: none !important; }
+.co-act span { width: 52px; height: 52px; border-radius: 50%; display: grid; place-items: center; background: #262626; color: #fff; transition: background var(--t-fast), transform var(--t-fast); }
+.co-act span svg { width: 20px; height: 20px; }
+.co-act:hover span { background: rgb(var(--brand-accent-rgb)); }
+.co-act:active span { transform: scale(.92); }
+.co-act:first-child span { background: rgb(var(--brand-accent-rgb)); }
+@media (max-width: 700px) { .co-sum { grid-template-columns: 1fr; padding: 18px; } .co-sum-acts { justify-content: space-between; } }
+.co-cart { top: 16px; }

@@ -232,7 +232,7 @@ customer.post('/link-guest-bookings', auth.requireCustomer, (req, res) => {
 const staff = express.Router();
 
 function staffMe(s) {
-  return { id: s.id, full_name: s.full_name, username: s.username, role: s.role, role_label: perms.roleLabel(s.role), permissions: perms.permsOf(s.role),
+  return { id: s.id, full_name: s.full_name, username: s.username, role: s.role, role_label: perms.roleLabel(s.role), permissions: perms.permsOfStaff(s),
     totp_enabled: !!s.totp_enabled, must_setup_2fa: !!settings.get('staff_2fa_required') && !s.totp_enabled };
 }
 

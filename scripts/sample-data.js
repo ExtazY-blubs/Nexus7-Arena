@@ -49,7 +49,7 @@ async function run({ quiet = false } = {}) {
   const staffRows = [
     ['SAMPLE Owner', 'sample.owner', 'super_admin'], ['SAMPLE Admin', 'sample.admin', 'admin'], ['SAMPLE Manager', 'sample.manager', 'manager'],
     ['SAMPLE Accountant', 'sample.accounts', 'accountant'], ['SAMPLE Booking Desk', 'sample.desk', 'booking_staff'],
-    ['SAMPLE Counter Sales', 'sample.counter', 'sales_staff'], ['SAMPLE Viewer', 'sample.viewer', 'viewer'],
+    ['SAMPLE Counter Sales', 'sample.counter', 'sales_staff'], ['SAMPLE Order Counter', 'sample.orders', 'counter_staff'], ['SAMPLE Viewer', 'sample.viewer', 'viewer'],
   ];
   const insStaff = d.prepare(`INSERT INTO staff(full_name, username, email, mobile, password_hash, role, status, joined_at, is_sample, created_at) VALUES (?, ?, NULL, ?, ?, ?, 'active', ?, 1, ?)`);
   const staff = {};

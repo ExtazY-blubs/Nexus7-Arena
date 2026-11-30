@@ -128,7 +128,7 @@
       ['#/payment-methods', 'Payment accounts', 'payments.view'], ['#/reports/payments', 'Reports', 'reports.view']]],
     ['recurring', 'Recurring Schedules', 'repeat', null, [['#/recurring', 'Schedules', 'recurring.view'], ['#/recurring/new', 'New schedule', 'recurring.manage'], ['#/reports/recurring', 'Reports', 'reports.view']]],
     ['vouchers', 'Vouchers', 'ticket', null, [['#/vouchers', 'All vouchers', 'vouchers.view'], ['#/checkin', 'Gate check-in', 'vouchers.checkin']]],
-    ['pos', 'Additional Items & POS', 'coffee', 'pos', [['#/pos', 'POS', 'pos.sell'], ['#/items/products', 'Products & menu', 'products.view'], ['#/items/inventory', 'Inventory', 'products.view'], ['#/items/purchases', 'Purchases', 'products.view'],
+    ['pos', 'Additional Items & POS', 'coffee', 'pos', [['#/orders', 'Counter orders', 'pos.sell'], ['#/pos', 'POS (full)', 'pos.sell'], ['#/items/products', 'Products & menu', 'products.view'], ['#/items/inventory', 'Inventory', 'products.view'], ['#/items/purchases', 'Purchases', 'products.view'],
       ['#/items/shifts', 'Cash shifts', 'pos.sell'], ['#/items/sales', 'Sales', 'sales.view'], ['#/items/categories', 'Categories', 'products.view'], ['#/items/suppliers', 'Suppliers', 'products.view'], ['#/reports/sales_daily', 'Reports', 'reports.view']]],
     ['tournaments', 'Tournaments', 'trophy', null, [['#/tournaments', 'All tournaments', 'tournaments.view'], ['#/tournaments/new', 'Create', 'tournaments.manage']]],
     ['community', 'Player Community', 'user', null, [['#/community', 'Requests', 'community.view'], ['#/community/profiles', 'Profiles', 'community.view'], ['#/community/ratings', 'Ratings', 'community.view'], ['#/reviews', 'Booking reviews', 'customers.view']]],
@@ -159,8 +159,19 @@
     return best || { mod: MODULES[0], tab: '#/' };
   }
   let badges = {};
+  const COUNTER_RAIL = [['#/orders', 'New order', 'plus'], ['#/orders?view=list', "Today's orders", 'receipt'], ['#/items/shifts', 'My shift', 'cash'], ['#/me', 'My account', 'user']];
+  ADM.counterMode = () => !!ADM.me && ADM.me.role !== 'super_admin' && !ADM.can('overview.view') && ADM.can('pos.sell')
+    && !['bookings.view', 'products.edit', 'customers.view', 'payments.view', 'staff.view', 'settings.view'].some((p) => ADM.can(p));
   function paintNav() {
     const cur = location.hash || '#/';
+    if (ADM.counterMode()) {
+      document.body.classList.add('adm-counter');
+      $('#admNav').innerHTML = COUNTER_RAIL.map(([hsh, l, ic]) => { const on = cur === hsh || (hsh === '#/orders' && cur === '#/orders') || (hsh !== '#/orders' && cur.startsWith(hsh));
+        return `<a href="${hsh}" class="${on ? 'on' : ''}" ${on ? 'aria-current="page"' : ''} title="${h(l)}" aria-label="${h(l)}">${svg(ic)}<span>${h(l)}</span></a>`; }).join('')
+        + `<a href="#" data-logout class="rail-out" title="Log out" aria-label="Log out">${svg('logout')}<span>Log out</span></a>`;
+      $('#modTabs').hidden = true; $('#admTitle').textContent = 'Counter';
+      return;
+    }
     const { mod, tab } = locate(cur);
     $('#admNav').innerHTML = MODULES.map((m) => {
       const [key, label, icon, bk, tabs] = m;
@@ -194,6 +205,7 @@
       const wild = parts.slice(0, i - 1).join('/') + (i > 1 ? '/' : '') + ':id';
       if (i > 0 && ADM.pages[wild]) { key = wild; params = parts.slice(i - 1); break; }
     }
+    if (key === '' && !ADM.can('overview.view')) { const first = ADM.routes().find((r) => r !== '#/'); if (first) { location.replace(first); return; } }
     const page = ADM.pages[key] || ADM.pages[''];
     const q = new URLSearchParams(query || '');
     current = { page, params, q };
