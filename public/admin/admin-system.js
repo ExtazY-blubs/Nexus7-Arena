@@ -142,6 +142,14 @@
   } });
 
   // =============================================================== P. Settings (general)
+  // Step-by-step for the free Google Client ID ("Continue with Google" on the customer sign-in / register page).
+  const googleHelp = () => `<details class="help-steps"><summary>${svg('info')} How to get the Google Client ID (free, about 10 minutes)</summary><ol>
+    <li>Open <b>console.cloud.google.com</b> with the venue's Google account and create a project (e.g. "Nexus7").</li>
+    <li><b>APIs &amp; Services → OAuth consent screen</b>: choose <b>External</b>, app name "Nexus7 Arena", your support e-mail, then <b>Publish app</b>.</li>
+    <li><b>Credentials → Create credentials → OAuth client ID → Web application</b>.</li>
+    <li>Under <b>Authorized JavaScript origins</b> add every address customers use, e.g. <code class="k">https://nexus7arena.com</code>, <code class="k">https://www.nexus7arena.com</code> and, for testing on this computer, <code class="k">http://localhost:3000</code>.${location.protocol === 'https:' || location.hostname === 'localhost' ? ` This admin is open at <code class="k">${h(location.origin)}</code> — add it too.` : ''} (No redirect URI is needed.)</li>
+    <li>Copy the <b>Client ID</b> (ends with <code class="k">.apps.googleusercontent.com</code>), paste it in the box above and press <b>Save settings</b>. The button appears on the sign-in and register pages.</li></ol>
+    <p class="small muted" style="margin:0">Google allows the button only on <b>https://</b> addresses and on localhost. On a plain <code class="k">http://192.168…</code> Wi-Fi address it stays hidden — use the domain or the go-online link. The free temporary link changes every start, so for Google sign-in use your own domain.</p></details>`;
   A.page('settings', { title: 'General settings', perm: 'settings.view', async render(v) {
     const d = await api.get('/api/admin/settings');
     const s = d.settings, can = d.editable;
@@ -155,7 +163,7 @@
       ['Shop & community', [['shop_public', 'Show shop on website', 'checkbox'], ['low_stock_alerts', 'Low stock alerts', 'checkbox'], ['online_ordering_enabled', 'Online ordering (future — not available yet)', 'checkbox'], ['player_ratings_enabled', 'Player rating & review (off in v1)', 'checkbox'], ['community_requires_approval', 'Approve player requests before they show', 'checkbox'], ['reviews_min_count', 'Show booking rating from N reviews', 'number'], ['show_staff_login', 'Show "Staff login" link at the bottom of the website', 'checkbox'], ['photos_are_stock', 'Show "Stock photo" / "AI image" tag on default pictures (off by default)', 'checkbox']]],
       ['Texts', [['cancellation_policy_en', 'Cancellation policy (English)', 'textarea'], ['cancellation_policy_bn', 'Cancellation policy (Bangla)', 'textarea'], ['taxes_note_en', 'Price note (English)', 'textarea'], ['taxes_note_bn', 'Price note (Bangla)', 'textarea'], ['voucher_terms_en', 'Voucher terms (English)', 'textarea'], ['voucher_terms_bn', 'Voucher terms (Bangla)', 'textarea']]],
     ];
-    v.innerHTML = A.head('General settings', can ? 'Changes are audited. Go-live, security and brand are on their own pages (Super Admin).' : 'Read-only for your role.') + `<form id="sf" class="stack">${groups.map(([g, list]) => `<div class="card stack"><h2 style="font-size:var(--fs-h3)">${h(g)}</h2>${A.fields(list.map(([k, l, type, opts]) => ({ name: k, label: l, type: type || 'text', options: opts, value: s[k], full: type === 'textarea' })), s)}</div>`).join('')}${can ? '<button class="btn btn-primary btn-lg" type="submit">Save settings</button>' : ''}<p class="form-err" hidden></p></form>`;
+    v.innerHTML = A.head('General settings', can ? 'Changes are audited. Go-live, security and brand are on their own pages (Super Admin).' : 'Read-only for your role.') + `<form id="sf" class="stack">${groups.map(([g, list]) => `<div class="card stack"><h2 style="font-size:var(--fs-h3)">${h(g)}</h2>${A.fields(list.map(([k, l, type, opts]) => ({ name: k, label: l, type: type || 'text', options: opts, value: s[k], full: type === 'textarea' })), s)}${g === 'Sign-in' ? googleHelp() : ''}</div>`).join('')}${can ? '<button class="btn btn-primary btn-lg" type="submit">Save settings</button>' : ''}<p class="form-err" hidden></p></form>`;
     if (!can) $$('#sf input, #sf select, #sf textarea').forEach((x) => (x.disabled = true));
     else NX7.bindForm($('#sf'), async (f) => {
       for (const [, list] of groups) for (const [k, , type] of list) if (type === 'number') f[k] = Number(f[k]);

@@ -105,6 +105,8 @@
   async function googleButton(form) {
     const cid = (NX7.settings() || {}).google_client_id;
     if (!cid || !/\.apps\.googleusercontent\.com$/.test(cid)) return;
+    // Google only allows sign-in on https:// pages and localhost; on a plain http Wi-Fi address it would fail, so hide it.
+    if (!window.isSecureContext) return;
     const box = document.createElement('div'); box.className = 'stack-sm google-box';
     box.innerHTML = `<div id="gBtn" class="g-btn"></div><div class="or-line"><span>${h(t('or'))}</span></div>`;
     form.prepend(box);

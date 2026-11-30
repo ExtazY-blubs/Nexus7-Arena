@@ -1864,3 +1864,9 @@ html.tm body:not(.admin) .site-head { transition: none; }
 @media (prefers-reduced-motion: reduce) { .bnav3 .bn-hump, .bnav3 a.bn-tab svg, .bnav3 .bn-dot { transition: none; } }
 .bnav3 a.bn-tab span { font: 600 11px/1 var(--font-body); text-transform: none; letter-spacing: 0; }
 .bnav3 a.bn-tab[aria-current="page"] span { font-weight: 800; }
+
+/* Admin: collapsible step-by-step help */
+.help-steps { border: 1px dashed var(--line-2, rgba(128,128,128,.35)); border-radius: 14px; padding: 10px 14px; }
+.help-steps summary { cursor: pointer; font-weight: 700; display: flex; align-items: center; gap: 8px; }
+.help-steps summary svg { width: 18px; height: 18px; }
+.help-steps ol { margin: 10px 0; padding-left: 20px; display: grid; gap: 6px; }

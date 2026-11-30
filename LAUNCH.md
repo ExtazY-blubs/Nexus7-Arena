@@ -38,6 +38,12 @@ Nothing secret (passwords, Gmail App Password, keys) is ever written in this fil
 - [ ] Settings → Notifications → Gmail: the Super Admin's Gmail + a Google **App Password** (typed only into the admin, never in chat). Send a test e-mail.
 - [ ] SMS / WhatsApp sending stays off until a provider is set up and tested.
 
+## 7b. "Continue with Google" (optional, free)
+- [ ] Admin → Settings → **Sign-in**: open "How to get the Google Client ID" and follow the 5 steps (Google Cloud console,
+      Web application, add your site addresses as Authorized JavaScript origins), paste the Client ID, Save.
+- [ ] The button then shows on Log in and Register. It works on **https://** addresses (your domain / go-online link) and on
+      `http://localhost:3000`; on a plain `http://192.168…` Wi-Fi address it stays hidden (Google's rule).
+
 ## 8. Test like a customer (on your phone, same Wi-Fi)
 - [ ] Open the site on a phone (Admin shows the local address; `allow-phone-windows.bat` opens the firewall once).
 - [ ] Create an account → book a slot → pay with bKash (small real amount) → staff verify + approve → QR voucher → check in at the gate.
