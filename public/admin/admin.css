@@ -335,3 +335,6 @@ body.admin { --c1: #FF7A3D; --c2: #2DD4BF; --c3: #A78BFA; --c4: #FBBF24; --c5: #
 .admin .grid.g-kpi > .kpi:first-child .k-lbl::before { background: #1A0D06; }
 .admin .chart-svg .area { fill: rgba(255, 106, 43, .10); }
 .admin .adm-nav a.on { box-shadow: 0 8px 20px rgba(255, 106, 43, .28); }
+
+/* v5.7.2 phones: the admin panel is also 10% smaller (desktop unchanged). */
+@media (max-width: 760px) { html:has(body.admin) { font-size: 90%; } }

@@ -1462,3 +1462,17 @@ body.admin .auth .auth-headline, body.admin .auth .auth-h1 { font-family: var(--
 .captcha .cap-img { width: 200px; height: 64px; border-radius: 12px; border: 1px solid var(--line-2); background: #fff; display: block; }
 .captcha .cap-in { text-transform: uppercase; letter-spacing: .3em; font-family: var(--font-mono); max-width: 260px; }
 .captcha .cap-in::placeholder { letter-spacing: normal; text-transform: none; font-family: var(--font-body); }
+
+/* ================================================================ v5.7.2 phones: everything 10% smaller (owner's request)
+   Text (rem) and the spacing / bar sizes (px tokens) are both scaled by 0.9. Tablets and desktop are unchanged. */
+@media (max-width: 760px) {
+  html { font-size: 95.625%; }   /* 17px × 0.9 = 15.3px */
+  :root { --s1: 3.6px; --s2: 7.2px; --s3: 10.8px; --s4: 14.4px; --s5: 21.6px; --s6: 28.8px; --s7: 43.2px; --s8: 57.6px;
+    --gutter: 14.4px; --header-h: 57.6px; --bottomnav-h: 61.2px; }
+}
+@media (max-width: 760px) {
+  body:not(.admin) .site-head .bar { height: 58px; }                       /* 64px × 0.9 */
+  body:not(.admin) .site-head .brand img[data-lockup] { height: 27px; }    /* 30px × 0.9 */
+  body:not(.admin) .site-head .icon-btn { width: 36px; height: 36px; }      /* 40px × 0.9 */
+  body:not(.admin) .site-head .btn-book { height: 38px; padding: 0 16px; }  /* 42px × 0.9 */
+}
