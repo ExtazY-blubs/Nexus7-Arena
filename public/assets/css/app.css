@@ -1457,3 +1457,8 @@ body.admin .auth .auth-headline, body.admin .auth .auth-h1 { font-family: var(--
   body:not(.admin) .auth-top .brand { display: none; } /* the site header already shows the logo */
   body:not(.admin) .auth-top { justify-content: flex-end; }
 }
+/* v5.7 sign-up picture code */
+.captcha .cap-row { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+.captcha .cap-img { width: 200px; height: 64px; border-radius: 12px; border: 1px solid var(--line-2); background: #fff; display: block; }
+.captcha .cap-in { text-transform: uppercase; letter-spacing: .3em; font-family: var(--font-mono); max-width: 260px; }
+.captcha .cap-in::placeholder { letter-spacing: normal; text-transform: none; font-family: var(--font-body); }

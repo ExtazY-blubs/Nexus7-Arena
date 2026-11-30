@@ -783,6 +783,18 @@
     const token = d.token;
     return () => ({ human_token: token, human_answer: $('#hcAns', container).value.trim().replace(/[০-৯]/g, (c) => String(c.charCodeAt(0) - 0x09e6)) });
   }
+  /** Picture code for new accounts. Returns () => ({ captcha_token, captcha_answer }) and refreshes itself after a wrong try. */
+  async function captcha(container) {
+    let token = '';
+    container.innerHTML = `<div class="field captcha"><label for="capAns">${h(t('captcha_label'))}</label><div class="cap-row"><img class="cap-img" alt="${h(t('captcha_alt'))}" width="200" height="64"><button class="icon-btn cap-new" type="button" aria-label="${h(t('captcha_new'))}" title="${h(t('captcha_new'))}">${svg('refresh')}</button></div>
+      <input id="capAns" name="captcha_answer" class="input cap-in" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="8" required placeholder="${h(t('captcha_ph'))}"><span class="hint">${h(t('captcha_hint'))}</span></div>`;
+    const load = async () => { const d = await api.get('/api/auth/captcha'); token = d.token; $('.cap-img', container).src = d.image; $('#capAns', container).value = ''; };
+    $('.cap-new', container).addEventListener('click', load);
+    await load();
+    const get = () => ({ captcha_token: token, captcha_answer: $('#capAns', container).value.trim() });
+    get.reload = load;
+    return get;
+  }
   function otpInputs(container, onFull) {
     container.innerHTML = `<div class="otp" role="group" aria-label="${h(t('otp_code'))}">${Array.from({ length: 6 }, (_, i) => `<input class="input" inputmode="numeric" maxlength="1" aria-label="${h(t('otp_digit', { n: i + 1 }))}" autocomplete="${i === 0 ? 'one-time-code' : 'off'}">`).join('')}</div>`;
     const ins = $$('input', container);
@@ -801,6 +813,6 @@
     productArt, facCard, facSizes, settingsNow: () => settings || {}, t, lang, h, $, $$, qs, api, info, me: () => me, whoami, money, num, digits, pick, fmtTime, fmtDate, fmtDay, fmtMinute, fmtDateTime, ago, toEpoch,
     svg, actIcon, art, emptyArt, picture, hasPhoto, toast, modal, confirmBox, askReason, showErr, formData, bindForm, skeleton, emptyState, errorState, load,
     badge, sampleTag, reveal, counters, swap, themeWipe, dodge, pwToggle, waLink, confetti, slideTo, tabs, barChart, donut, logoHtml, paintLogos, setTheme, toggleTheme, setLang, setMotion, reducedMotion,
-    install, shell, onboarding, humanCheck, otpInputs, applyI18n, LS, settings: () => settings, media: () => media, ICON: P,
+    install, shell, onboarding, humanCheck, captcha, otpInputs, applyI18n, LS, settings: () => settings, media: () => media, ICON: P,
   };
 })();

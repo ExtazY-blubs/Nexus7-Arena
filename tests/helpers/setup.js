@@ -65,7 +65,8 @@ async function newCustomer() {
   const c = new Client();
   custN++;
   const mobile = '0171' + String(1000000 + custN).slice(-7);
-  const r = await c.post('/api/auth/register', { full_name: `Sample Customer ${custN}`, mobile, password: 'sample-pass-123', confirm_password: 'sample-pass-123', terms: true });
+  const cap = (await c.get('/api/auth/captcha')).data; // the test server reveals the answer (NODE_ENV=test only)
+  const r = await c.post('/api/auth/register', { captcha_token: cap.token, captcha_answer: cap._answer, full_name: `Sample Customer ${custN}`, mobile, password: 'sample-pass-123', confirm_password: 'sample-pass-123', terms: true });
   if (r.status !== 201) throw new Error('register failed ' + JSON.stringify(r.data));
   c.mobile = mobile;
   return c;

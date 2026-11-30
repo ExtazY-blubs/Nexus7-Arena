@@ -25,8 +25,12 @@ function customerPublic(c) {
 
 customer.get('/human-check', (req, res) => res.json({ mode: settings.get('human_check'), site_key: settings.get('turnstile_site_key') || null, ...otp.challenge() }));
 
+// Picture code for new accounts (28,629,151 possible codes; one use; 10 minutes).
+customer.get('/captcha', rl.perIp('captcha', 120, 3600), (req, res) => { res.setHeader('Cache-Control', 'no-store'); res.json(require('../captcha').issue()); });
+
 customer.post('/register', rl.perIp('register', 10, 3600), asyncH(async (req, res) => {
   const b = req.body || {};
+  require('../captcha').verify(b.captcha_token, b.captcha_answer); // checked first: no account details are processed for bots
   const full_name = str(b.full_name, 80);
   const mobile = normMobile(b.mobile);
   const email = normEmail(b.email);
@@ -248,6 +252,10 @@ staff.post('/login', rl.perIp('admin_login', 10, 900), asyncH(async (req, res) =
       db.get().prepare('INSERT INTO login_events(subject_type, identifier, success, ip, created_at) VALUES (?, ?, 0, ?, ?)').run('staff', username, req.ip, db.now());
       fail(401, 'bad_code', 'That authenticator code is not right.', { two_factor: true });
     }
+  }
+  if (require('../staffVerify').mustVerify(s)) {
+    audit.log({ type: 'staff', id: s.id }, 'staff.login_blocked_unverified', 'staff', s.id, null, null, null, req.ip);
+    fail(403, 'email_unverified', 'Please confirm your e-mail first: open the link the Super Admin sent to your Gmail. Ask them to send a new one if it expired.');
   }
   db.get().prepare('INSERT INTO login_events(subject_type, identifier, success, ip, created_at) VALUES (?, ?, 1, ?, ?)').run('staff', username, req.ip, db.now());
   rl.reset(`admin_login:id:${username}`);

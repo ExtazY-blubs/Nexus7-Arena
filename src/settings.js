@@ -81,7 +81,14 @@ const DEFAULTS = {
   sms_api_key_set: false,          // the key itself lives in secret setting sms_api_key
   sms_sender_id: '',
   sms_last_test: null,             // { at, ok, detail }
-  email_provider: 'none',          // 'none' | 'http'
+  email_provider: 'none',          // 'none' | 'http' | 'smtp' (Gmail: smtp.gmail.com + App Password)
+  email_smtp_host: 'smtp.gmail.com',
+  email_smtp_port: 465,
+  email_smtp_user: '',            // the sending Gmail address (its App Password is the secret email_smtp_pass)
+  email_from_name: 'Nexus7 Arena',
+  // ---- staff e-mail verification (v5.7): staff confirm their Google (Gmail) address from a link the Super Admin's Gmail sends
+  staff_email_verification_required: false,
+  staff_default_email: '',        // private: where links go for staff who have no Gmail of their own (Super Admin only)
   email_http_url: '',
   email_from: '',
   email_last_test: null,
@@ -137,7 +144,7 @@ function set(key, value, staffId = null) {
 }
 
 // Keys never returned by the generic settings API and never editable through it.
-const SECRET_KEYS = ['admin_path', 'nightly_last', 'sms_webhook_token_hash', 'sms_api_key', 'email_api_key', 'turnstile_secret', 'staff_login_alert_email'];
+const SECRET_KEYS = ['admin_path', 'nightly_last', 'sms_webhook_token_hash', 'sms_api_key', 'email_api_key', 'turnstile_secret', 'staff_login_alert_email', 'email_smtp_pass', 'staff_default_email'];
 const SMS_KEYS = ['sms_auto_match_enabled', 'sms_sender_allowlist', 'sms_auto_verify_limit', 'auto_approve_after_verified', 'sms_webhook_token_hash'];
 // Keys only the Super Admin (security.manage / brand.manage) may change through dedicated screens.
 const RESTRICTED_KEYS = ['go_live', 'staff_2fa_required', 'staff_session_hours', 'customer_session_days', 'password_min_length', 'login_attempts_limit',

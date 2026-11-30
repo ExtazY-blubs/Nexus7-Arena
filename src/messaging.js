@@ -12,7 +12,8 @@ function secret(key) {
 function providerStatus() {
   const s = settings.getAll();
   const smsConfigured = s.sms_provider === 'http' && !!s.sms_http_url;
-  const emailConfigured = s.email_provider === 'http' && !!s.email_http_url;
+  const emailConfigured = (s.email_provider === 'http' && !!s.email_http_url)
+    || (s.email_provider === 'smtp' && !!s.email_smtp_host && !!s.email_smtp_user && !!secret('email_smtp_pass'));
   return {
     sms: { configured: smsConfigured, tested_ok: !!(s.sms_last_test && s.sms_last_test.ok), last_test: s.sms_last_test },
     email: { configured: emailConfigured, tested_ok: !!(s.email_last_test && s.email_last_test.ok), last_test: s.email_last_test },
@@ -25,6 +26,12 @@ const fillRaw = (tpl, vars) => String(tpl).replace(/\{(\w+)\}/g, (m, k) => (vars
 
 async function httpSend(channel, to, subject, body) {
   const s = settings.getAll();
+  // Gmail / any SMTP server: built-in client, no packages.
+  if (channel === 'email' && s.email_provider === 'smtp') {
+    return require('./smtp').sendMail({ host: s.email_smtp_host, port: s.email_smtp_port, user: s.email_smtp_user, pass: secret('email_smtp_pass'),
+      from: s.email_smtp_user, fromName: s.email_from_name || 'Nexus7 Arena', to, subject: subject || 'Nexus7 Arena', text: body,
+      plain: process.env.NODE_ENV === 'test' && process.env.NX7_SMTP_PLAIN === '1' });
+  }
   const key = secret(channel === 'sms' ? 'sms_api_key' : 'email_api_key');
   const vars = { to, message: body, subject: subject || '', key, sender: s.sms_sender_id || '', from: s.email_from || '' };
   const url = fill(channel === 'sms' ? s.sms_http_url : s.email_http_url, vars);
@@ -50,7 +57,7 @@ function send(channel, recipient, body, { subject = null, purpose = null, sensit
   const t = db.now();
   const id = Number(db.get().prepare(`INSERT INTO outbox_messages(channel, recipient, subject, body, purpose, status, sensitive, created_at)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`).run(channel, recipient, subject, body, purpose, st.configured ? 'queued' : 'not_configured', sensitive ? 1 : 0, t).lastInsertRowid);
-  if (st.configured && process.env.NODE_ENV !== 'test') {
+  if (st.configured && (process.env.NODE_ENV !== 'test' || process.env.NX7_SMTP_PLAIN === '1')) {
     httpSend(channel, recipient, subject, body)
       .then(() => db.get().prepare(`UPDATE outbox_messages SET status = 'sent', sent_at = ? WHERE id = ?`).run(db.now(), id))
       .catch((e) => db.get().prepare(`UPDATE outbox_messages SET status = 'failed', error = ? WHERE id = ?`).run(String(e.message).slice(0, 300), id));

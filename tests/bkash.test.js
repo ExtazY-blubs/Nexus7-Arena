@@ -67,12 +67,12 @@ before(async () => {
 });
 after(() => { noKeys(); mock.close(); T.stop(); });
 
-test('bKash is the merchant number 01631607484, Payment only, and it stays editable', async () => {
+test('bKash is the final merchant number 01989388088, Payment only, and it stays editable', async () => {
   // v5.3: the SMS bot is off after upgrading (bKash checkout and staff TrxID checks remain).
   assert.equal(settings.get('sms_auto_match_enabled'), false);
   assert.ok(db.get().prepare(`SELECT 1 FROM audit_logs WHERE entity_id = 'sms_auto_match_enabled' AND reason LIKE '%turned off%'`).get());
   const m = db.get().prepare(`SELECT * FROM payment_methods WHERE code = 'bkash'`).get();
-  assert.equal(m.receiving_number, '01631607484');
+  assert.equal(m.receiving_number, '01989388088');
   assert.equal(m.account_type, 'merchant');
   assert.equal(m.accept_send_money, 0);
   assert.equal(m.enabled, 1);
@@ -88,7 +88,7 @@ test('bKash is the merchant number 01631607484, Payment only, and it stays edita
   const e = db.get().prepare(`SELECT * FROM payment_methods WHERE code = 'bkash'`).get();
   assert.deepEqual([e.receiving_number, e.account_type, e.accept_send_money, e.instructions_en], ['01631607485', 'personal', 1, 'Sample wording']);
   assert.equal((await owner.patch('/api/admin/payment-methods/bkash', { account_type: 'bank' })).status, 400);
-  r = await owner.patch('/api/admin/payment-methods/bkash', { receiving_number: '01631607484', account_type: 'merchant', accept_send_money: false, instructions_en: m.instructions_en });
+  r = await owner.patch('/api/admin/payment-methods/bkash', { receiving_number: '01989388088', account_type: 'merchant', accept_send_money: false, instructions_en: m.instructions_en });
   assert.equal(r.status, 200);
   assert.ok(db.get().prepare(`SELECT COUNT(*) c FROM audit_logs WHERE action = 'payment_method.update' AND entity_id = 'bkash'`).get().c >= 2);
 });

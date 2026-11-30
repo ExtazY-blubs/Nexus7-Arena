@@ -39,7 +39,7 @@
       NX7.bindForm($('#f'), async (d) => { await api.post('/api/auth/login', d); toast(t('logged_in')); location.href = next; });
       googleButton($('#f'));
     },
-    register() {
+    async register() {
       $('#pane').innerHTML = `<form id="f" class="stack" novalidate><h1 style="font-size:var(--fs-h2)">${h(t('create_account'))}</h1>
         <div class="row"><label class="avatar lg" for="photo" style="cursor:pointer" id="ph" title="${h(t('profile_photo_optional'))}">${svg('image')}</label><div><b>${h(t('profile_photo_optional'))}</b><br><input id="photo" type="file" accept="image/*" class="small"></div></div>
         <div class="form-grid"><div class="field full"><label for="fn">${h(t('full_name'))}</label><input id="fn" name="full_name" class="input" autocomplete="name" required></div>
@@ -48,14 +48,17 @@
         <div class="field"><label for="p1">${h(t('password'))}</label><input id="p1" name="password" type="password" class="input" autocomplete="new-password" minlength="8" required><span class="hint">${h(t('password_hint'))}</span></div>
         <div class="field"><label for="p2">${h(t('confirm_password'))}</label><input id="p2" name="confirm_password" type="password" class="input" autocomplete="new-password" required></div></div>
         <label class="check"><input type="checkbox" name="terms"> <span>${h(t('accept_terms'))}</span></label>
+        <div id="cap"></div>
         <input type="hidden" name="language" value="${NX7.lang}">
         <button class="btn btn-primary btn-lg btn-block" type="submit">${svg('user')} ${h(t('create_account'))}</button><p class="form-err" hidden></p><p class="small muted">${h(t('register_note'))}</p></form>`;
       googleButton($('#f'));
       NX7.pwToggle($('#p1')); NX7.pwToggle($('#p2'));
       let file = null;
       $('#photo').addEventListener('change', (e) => { file = e.target.files[0] || null; if (file) $('#ph').innerHTML = `<img src="${URL.createObjectURL(file)}" alt="" style="width:100%;height:100%;object-fit:cover">`; });
+      const cap = await NX7.captcha($('#cap'));
       NX7.bindForm($('#f'), async (d) => {
-        await api.post('/api/auth/register', d);
+        try { await api.post('/api/auth/register', { ...d, ...cap() }); }
+        catch (e) { cap.reload().catch(() => {}); throw e; } // every try uses a fresh picture
         if (file) { try { await api.upload('/api/me/profile/photo', file); } catch (e) { toast(e.message, 'err'); } }
         NX7.confetti(); toast(t('account_created'));
         // Offer to link guest bookings made with this number.

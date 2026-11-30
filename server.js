@@ -69,6 +69,21 @@ function createApp() {
   app.use('/api', api);
 
   // ------------------------------------------------------------ voucher QR validation (minimal info only)
+  // Staff e-mail confirmation link (sent from the venue's Gmail). Minimal page: no staff details beyond the first name.
+  app.get('/verify-email', rl.perIp('staff_email_verify', 30, 600), (req, res) => {
+    const r = require('./src/staffVerify').confirm(String(req.query.t || ''), { ip: req.ip });
+    const esc = (x) => String(x).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    const msg = r.ok ? ['E-mail confirmed', `Thank you, ${esc(String(r.name).split(' ')[0])}. Your staff account is confirmed. You can sign in now.`]
+      : r.reason === 'used' ? ['Already confirmed', 'This link was already used. Nothing else to do.']
+      : r.reason === 'expired' ? ['Link expired', 'Ask the Super Admin to send a new confirmation link.']
+      : ['Link not valid', 'This link is not valid any more. Ask the Super Admin to send a new one.'];
+    res.setHeader('Cache-Control', 'no-store');
+    res.status(r.ok || r.reason === 'used' ? 200 : 400).type('html').send(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>${msg[0]} · Nexus7 Arena</title>
+<style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0F0C0A;color:#F3EDE4;font:16px/1.6 system-ui,-apple-system,Segoe UI,sans-serif}main{max-width:440px;margin:24px;padding:32px;border-radius:24px;background:#16120F;border:1px solid rgba(243,237,228,.12);text-align:center}
+h1{margin:0 0 8px;font-size:1.6rem}p{margin:0;color:#DDD3C6}.dot{width:56px;height:56px;border-radius:16px;margin:0 auto 16px;display:grid;place-items:center;font-size:28px;background:${r.ok || r.reason === 'used' ? '#FF6A2B' : '#3A2A20'};color:#1A0D06}</style></head>
+<body><main><div class="dot">${r.ok || r.reason === 'used' ? '&#10003;' : '!'}</div><h1>${msg[0]}</h1><p>${msg[1]}</p></main></body></html>`);
+  });
+
   app.get('/v/:token', rl.perIp('voucher_validate', 60, 600), (req, res) => {
     const info = voucherView.validation(req.params.token);
     const canCheckin = !!req.staff && perms.has(req.staff.role, 'vouchers.checkin');

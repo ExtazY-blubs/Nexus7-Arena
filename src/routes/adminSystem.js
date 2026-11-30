@@ -25,11 +25,15 @@ const actor = (req) => ({ type: 'staff', id: req.staff.id });
 const raw = express.raw({ type: () => true, limit: '16mb' });
 
 // ---------------------------------------------------------------- staff
-const staffCols = 'id, full_name, username, email, mobile, role, status, joined_at, last_login_at, totp_enabled, created_at, is_sample';
+const staffCols = 'id, full_name, username, email, mobile, role, status, joined_at, last_login_at, totp_enabled, created_at, is_sample, email_verified_at, email_verified_to';
 router.get('/staff', P('staff.view'), (req, res) => {
-  const rows = db.get().prepare(`SELECT ${staffCols} FROM staff ORDER BY status, full_name`).all().map((s) => ({ ...s, role_label: perms.roleLabel(s.role) }));
+  const rows = db.get().prepare(`SELECT ${staffCols} FROM staff ORDER BY status, full_name`).all().map((s) => {
+    const { email_verified_to: vt, ...rest } = s;
+    return { ...rest, role_label: perms.roleLabel(s.role), email_verified: !!s.email_verified_at, verified_via_default: !!s.email_verified_at && vt !== s.email,
+      verify_pending: db.get().prepare('SELECT MAX(created_at) t FROM staff_email_verifications WHERE staff_id = ? AND used_at IS NULL AND expires_at > ?').get(s.id, db.now()).t || null };
+  });
   const salaries = auth.can(req, 'staff.salary') ? db.get().prepare('SELECT staff_id, amount, effective_from FROM staff_salaries WHERE id IN (SELECT MAX(id) FROM staff_salaries GROUP BY staff_id)').all() : [];
-  res.json({ staff: rows, salaries: Object.fromEntries(salaries.map((x) => [x.staff_id, x])), roles: perms.roles().map((r) => ({ code: r.code, name: r.name })),
+  res.json({ verification_required: !!settings.get('staff_email_verification_required'), default_email_set: !!settings.get('staff_default_email'), staff: rows, salaries: Object.fromEntries(salaries.map((x) => [x.staff_id, x])), roles: perms.roles().map((r) => ({ code: r.code, name: r.name })),
     invites: auth.can(req, 'staff.edit') ? db.get().prepare('SELECT id, full_name, email, role, created_at, expires_at, used_at FROM staff_invites ORDER BY id DESC LIMIT 50').all() : [] });
 });
 
@@ -55,7 +59,9 @@ router.post('/staff', P('staff.edit'), asyncH(async (req, res) => {
     const id = db.get().prepare(`INSERT INTO staff(full_name, username, email, mobile, password_hash, role, status, joined_at, created_at) VALUES (?, ?, ?, ?, ?, ?, 'active', ?, ?)`)
       .run(v.full_name, v.username, v.email, v.mobile, hash, v.role, db.now(), db.now()).lastInsertRowid;
     audit.log(actor(req), 'staff.create', 'staff', id, null, v, null, req.ip);
-    res.status(201).json({ id });
+    let verification = null;
+    try { verification = require('../staffVerify').start(Number(id), { by: req.staff.id, ip: req.ip }); } catch (e) { verification = { status: 'not_sent', reason: e.message }; }
+    res.status(201).json({ id, verification });
   } catch (err) { if (String(err.message).includes('UNIQUE')) fail(409, 'validation', 'Username or email already used.', { fields: { username: 'Already used.' } }); throw err; }
 }));
 
@@ -74,9 +80,17 @@ router.patch('/staff/:id', P('staff.edit'), (req, res) => {
     if (!others) fail(409, 'last_super_admin', 'There must always be at least one active Super Admin.');
   }
   db.get().prepare('UPDATE staff SET full_name = ?, email = ?, mobile = ?, role = ?, status = ? WHERE id = ?').run(n.full_name, n.email, n.mobile, n.role, n.status, s.id);
+  if ((n.email || null) !== (s.email || null)) db.get().prepare('UPDATE staff SET email_verified_at = NULL, email_verified_to = NULL WHERE id = ?').run(s.id);
   if (n.status === 'disabled' || n.role !== s.role) db.get().prepare(`DELETE FROM sessions WHERE subject_type = 'staff' AND subject_id = ?`).run(s.id);
   audit.log(actor(req), 'staff.update', 'staff', s.id, { role: s.role, status: s.status, email: s.email }, n, str(b.reason, 300) || null, req.ip);
   res.json({ ok: true });
+});
+
+// (Re)send the e-mail confirmation link.
+router.post('/staff/:id/verify-email', P('staff.edit'), (req, res) => {
+  const s = db.get().prepare('SELECT role FROM staff WHERE id = ?').get(int(req.params.id));
+  if (s && s.role === 'super_admin' && req.staff.role !== 'super_admin') fail(403, 'forbidden', 'Only a Super Admin can manage Super Admin accounts.');
+  res.json(require('../staffVerify').start(int(req.params.id), { by: req.staff.id, ip: req.ip }));
 });
 
 router.post('/staff/:id/reset-link', P('staff.edit'), (req, res) => {
@@ -263,6 +277,7 @@ router.get('/messaging', P('notifications.view'), (req, res) => {
     providers: messaging.providerStatus(), events: require('../notify').EVENTS, notify_events: s.notify_events || {},
     config: { sms_provider: s.sms_provider, sms_http_url: s.sms_http_url, sms_http_method: s.sms_http_method, sms_http_body: s.sms_http_body, sms_sender_id: s.sms_sender_id,
       sms_api_key_set: !!messaging.secret('sms_api_key'), email_provider: s.email_provider, email_http_url: s.email_http_url, email_from: s.email_from, email_api_key_set: !!messaging.secret('email_api_key'),
+      email_smtp_host: s.email_smtp_host, email_smtp_port: s.email_smtp_port, email_smtp_user: s.email_smtp_user, email_from_name: s.email_from_name, email_smtp_pass_set: !!messaging.secret('email_smtp_pass'),
       reminder_minutes_before: s.reminder_minutes_before },
     outbox: db.get().prepare('SELECT * FROM outbox_messages ORDER BY id DESC LIMIT 200').all().map((m) => ({ ...m, body: m.sensitive && !superAdmin ? m.body.replace(/\b\d{6}\b/g, '••••••').replace(/(reset|invite)=[\w-]+/g, '$1=•••') : m.body })),
     can_manage: auth.can(req, 'notifications.manage'),
@@ -272,7 +287,12 @@ router.patch('/messaging', P('notifications.manage'), (req, res) => {
   const b = req.body || {};
   const set = (k, v) => settings.set(k, v, req.staff.id);
   if (b.sms_provider !== undefined) set('sms_provider', b.sms_provider === 'http' ? 'http' : 'none');
-  if (b.email_provider !== undefined) set('email_provider', b.email_provider === 'http' ? 'http' : 'none');
+  if (b.email_provider !== undefined) set('email_provider', ['http', 'smtp'].includes(b.email_provider) ? b.email_provider : 'none');
+  if (b.email_smtp_host !== undefined) { const v = str(b.email_smtp_host, 120).toLowerCase(); if (v && !/^[a-z0-9.-]+\.[a-z]{2,}$/.test(v)) fail(400, 'validation', 'Enter a mail server name like smtp.gmail.com'); set('email_smtp_host', v || 'smtp.gmail.com'); }
+  if (b.email_smtp_port !== undefined) { const v = int(b.email_smtp_port); if (![465, 587].includes(v)) fail(400, 'validation', 'Port must be 465 or 587.'); set('email_smtp_port', v); }
+  if (b.email_smtp_user !== undefined) { const v = b.email_smtp_user ? normEmail(b.email_smtp_user) : ''; if (b.email_smtp_user && !v) fail(400, 'validation', 'Enter the sending Gmail address.'); set('email_smtp_user', v); }
+  if (b.email_from_name !== undefined) set('email_from_name', str(b.email_from_name, 80) || 'Nexus7 Arena');
+  if (b.email_smtp_pass !== undefined) set('email_smtp_pass', String(b.email_smtp_pass || '').replace(/\s+/g, '').slice(0, 200));
   for (const k of ['sms_http_url', 'email_http_url']) if (b[k] !== undefined) { const v = str(b[k], 500); if (v && !/^https:\/\//.test(v)) fail(400, 'validation', 'Provider URLs must start with https://'); set(k, v); }
   if (b.sms_http_method !== undefined) set('sms_http_method', b.sms_http_method === 'POST' ? 'POST' : 'GET');
   if (b.sms_http_body !== undefined) set('sms_http_body', str(b.sms_http_body, 500));
@@ -285,8 +305,8 @@ router.patch('/messaging', P('notifications.manage'), (req, res) => {
   if (b.email_api_key !== undefined) set('email_api_key', str(b.email_api_key, 300));
   // Any change to a provider resets its "tested" state: it must be tested again.
   if (['sms_provider', 'sms_http_url', 'sms_api_key', 'sms_http_method', 'sms_http_body'].some((k) => b[k] !== undefined)) set('sms_last_test', null);
-  if (['email_provider', 'email_http_url', 'email_api_key'].some((k) => b[k] !== undefined)) set('email_last_test', null);
-  audit.log(actor(req), 'messaging.update', 'settings', 'messaging', null, Object.fromEntries(Object.keys(b).map((k) => [k, /key/.test(k) ? '(secret changed)' : b[k]])), null, req.ip);
+  if (['email_provider', 'email_http_url', 'email_api_key', 'email_smtp_host', 'email_smtp_port', 'email_smtp_user', 'email_smtp_pass'].some((k) => b[k] !== undefined)) set('email_last_test', null);
+  audit.log(actor(req), 'messaging.update', 'settings', 'messaging', null, Object.fromEntries(Object.keys(b).map((k) => [k, /key|pass/.test(k) ? '(secret changed)' : b[k]])), null, req.ip);
   res.json({ ok: true, providers: messaging.providerStatus() });
 });
 router.post('/messaging/test', P('notifications.manage'), asyncH(async (req, res) => {
@@ -312,6 +332,8 @@ router.get('/security', P('security.manage'), (req, res) => {
   res.json({
     settings: Object.fromEntries(['go_live', 'staff_2fa_required', 'staff_session_hours', 'customer_session_days', 'password_min_length', 'login_attempts_limit', 'otp_test_mode', 'otp_per_hour_per_number', 'otp_per_hour_per_ip', 'human_check', 'turnstile_site_key'].map((k) => [k, s[k]])),
     turnstile_secret_set: !!messaging.secret('turnstile_secret'),
+    staff_verification: { required: !!settings.get('staff_email_verification_required'), default_email: settings.get('staff_default_email') || '',
+      unverified: db.get().prepare(`SELECT COUNT(*) n FROM staff WHERE status = 'active' AND role <> 'super_admin' AND email_verified_at IS NULL`).get().n },
     login_alert: { email: settings.get('staff_login_alert_email') || '', from_env: !settings.get('staff_login_alert_email') && !!process.env.STAFF_LOGIN_ALERT_EMAIL,
       email_provider: messaging.providerStatus().email,
       recent: db.get().prepare(`SELECT status, created_at, sent_at, error FROM outbox_messages WHERE purpose = 'staff_login_alert' ORDER BY id DESC LIMIT 5`).all() },
@@ -334,6 +356,22 @@ router.patch('/security', P('security.manage'), (req, res) => {
   if (b.human_check !== undefined) { if (!['builtin', 'turnstile', 'off'].includes(b.human_check)) fail(400, 'validation', 'Unknown bot check.'); ch.human_check = b.human_check; }
   if (b.turnstile_site_key !== undefined) ch.turnstile_site_key = str(b.turnstile_site_key, 120);
   if (b.turnstile_secret !== undefined) settings.set('turnstile_secret', str(b.turnstile_secret, 200), req.staff.id);
+  if (b.staff_default_email !== undefined) {
+    const raw = str(b.staff_default_email, 200).trim();
+    const em = raw ? normEmail(raw) : '';
+    if (raw && !em) fail(400, 'validation', 'Enter a valid default Gmail address.');
+    const before = settings.get('staff_default_email') || '';
+    settings.set('staff_default_email', em, req.staff.id);
+    const la = require('../loginAlert');
+    audit.log(actor(req), 'security.staff_default_email', 'settings', 'staff_default_email', { email: la.mask(before) }, { email: la.mask(em) }, null, req.ip);
+  }
+  if (b.staff_email_verification_required !== undefined) {
+    const on = !!b.staff_email_verification_required;
+    // Only once e-mail really works: otherwise nobody could ever confirm and staff would be locked out.
+    if (on && !messaging.providerStatus().email.tested_ok) fail(409, 'email_not_tested', 'Connect Gmail and send a successful test e-mail first (Settings > Notifications); otherwise staff could not confirm and would be locked out.');
+    settings.set('staff_email_verification_required', on, req.staff.id);
+    audit.log(actor(req), 'security.staff_email_verification', 'settings', 'staff_email_verification_required', null, { required: on }, null, req.ip);
+  }
   if (b.login_alert_email !== undefined) {
     const raw = str(b.login_alert_email, 200).trim();
     const em = raw ? normEmail(raw) : '';

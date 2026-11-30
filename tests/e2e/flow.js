@@ -63,7 +63,12 @@ const expect = (cond, msg) => { if (!cond) throw new Error(msg); };
     await cctx.addInitScript(() => localStorage.setItem('nx7_onboarded', '1'));
     const c = await newPage(cctx, 'customer');
     await step('Customer registers through the form', async () => {
+      // The picture code: the test server includes the answer in its reply (NODE_ENV=test only), the browser shows only the picture.
+      const capResp = c.waitForResponse((r) => r.url().includes('/api/auth/captcha'));
       await c.goto(`${base}/login.html#register`); await c.waitForSelector('#fn');
+      const capAnswer = (await (await capResp).json())._answer;
+      expect(await c.locator('.cap-img').getAttribute('src').then((x) => x.startsWith('data:image/svg+xml')), 'picture code not shown');
+      await c.fill('#capAns', capAnswer.toLowerCase());
       await c.fill('#fn', 'Flow Test Customer'); await c.fill('#mb', '01811112222'); await c.fill('#em', 'flow@example.com');
       await c.fill('#p1', 'flow-pass-1234'); await c.fill('#p2', 'flow-pass-1234'); await c.check('input[name="terms"]');
       await Promise.all([c.waitForURL(/\/account\/|\/$/, { timeout: 8000 }), c.click('#f button[type="submit"]')]);
