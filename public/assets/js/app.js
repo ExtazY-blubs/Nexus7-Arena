@@ -573,7 +573,8 @@
   function reveal(scope = document) {
     const els = $$('.reveal:not(.in)', scope);
     if (window.NX7Motion) setTimeout(() => window.NX7Motion.scan(scope), 30);
-    if (reducedMotion()) { els.forEach((e) => e.classList.add('in')); return; }
+    tmScan(scope);
+    if (reducedMotion() || (root.classList.contains('tm-sda') && document.body.dataset.page !== 'account')) { els.forEach((e) => e.classList.add('in')); return; }
     els.forEach((e) => pendingReveal.add(e));
     queueReveal();
     // Safety net: nothing may stay hidden (e.g. a tab restored in the background, print, or a missed frame).
@@ -813,12 +814,53 @@
     } else document.body.classList.add('no-bnav');
     footer(s);
     paintLogos(); applyI18n(); reveal(); offlineWatch(); photoEditor();
-    loadMotion();
+    loadMotion(); touchMotion();
     if (cust) api.get('/api/me/notifications').then((d) => { const n = d.notifications.filter((x) => !x.read_at).length; if (n) $('#bellBtn')?.insertAdjacentHTML('beforeend', `<span class="dot">${h(digits(n))}</span>`); }).catch(() => {});
     return { info: inf, me: who };
   }
 
   /** Cinematic motion (GSAP + ScrollTrigger + Lenis): public site only (not the admin or the customer dashboard), skipped for reduced motion and low-end ("lite") devices. */
+  // ---------------------------------------------------------------- phone motion (v5.9.4)
+  // Built for 90–120 Hz phones: every effect animates only transform / opacity, and scroll effects are driven by the
+  // browser's own scroll timeline (CSS scroll-driven animations), so they run on the graphics chip, not in JavaScript.
+  // The only JavaScript is a one-time word split for headings and one IntersectionObserver.
+  const touchMotionOn = () => !document.body.classList.contains('admin') && !reducedMotion() && (matchMedia('(pointer: coarse)').matches || innerWidth < 900);
+  let tmIO = null;
+  function splitWords(el) {
+    if (!el || el.dataset.tw) return;
+    el.dataset.tw = '1';
+    let i = 0;
+    const walk = (node) => [...node.childNodes].forEach((n) => {
+      if (n.nodeType === 3) {
+        const frag = document.createDocumentFragment();
+        n.textContent.split(/(\s+)/).forEach((p) => {
+          if (!p) return;
+          if (/^\s+$/.test(p)) { frag.appendChild(document.createTextNode(' ')); return; }
+          const w = document.createElement('span'); w.className = 'tw';
+          const x = document.createElement('span'); x.className = 'twi'; x.style.setProperty('--i', i++); x.textContent = p;
+          w.appendChild(x); frag.appendChild(w);
+        });
+        n.replaceWith(frag);
+      } else if (n.nodeType === 1 && !n.classList.contains('tw')) { if (n.classList.contains('ht')) i = 0; walk(n); }
+    });
+    walk(el);
+  }
+  function tmScan(scope = document) {
+    if (!root.classList.contains('tm')) return;
+    // Headlines: masked word-by-word rise. Hero / page titles start at once; section titles when they arrive.
+    $$('.hero h1, .page-hero h1, .sec-head h2, .co-hello h1', scope).forEach(splitWords);
+    $$('.hero, .page-hero', scope).forEach((el) => requestAnimationFrame(() => el.classList.add('tm-in')));
+    if (!tmIO) tmIO = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { e.target.classList.add('tm-in'); tmIO.unobserve(e.target); } }), { rootMargin: '0px 0px -12% 0px' });
+    $$('.sec-head:not(.tm-in)', scope).forEach((el) => tmIO.observe(el));
+  }
+  function touchMotion() {
+    if (!touchMotionOn()) return;
+    root.classList.add('tm');
+    if (window.CSS && CSS.supports && CSS.supports('animation-timeline: view()')) root.classList.add('tm-sda');
+    if (!$('.tm-progress')) { const pb = document.createElement('div'); pb.className = 'tm-progress'; pb.setAttribute('aria-hidden', 'true'); document.body.appendChild(pb); }
+    tmScan();
+  }
+
   function loadMotion() {
     if (document.body.classList.contains('admin') || document.body.dataset.page === 'account' || reducedMotion() || root.classList.contains('lite') || window.NX7Motion) return;
     if (matchMedia('(pointer: coarse)').matches || innerWidth < 900) return;
@@ -915,7 +957,7 @@
   window.NX7 = {
     productArt, facCard, facSizes, settingsNow: () => settings || {}, t, lang, h, $, $$, qs, api, info, me: () => me, whoami, money, num, digits, pick, fmtTime, fmtDate, fmtDay, fmtMinute, fmtDateTime, ago, toEpoch,
     svg, actIcon, art, emptyArt, picture, hasPhoto, toast, modal, confirmBox, askReason, showErr, formData, bindForm, skeleton, emptyState, errorState, load,
-    badge, facState, foodTile, pwPanel, timePicker, pickGame, sampleTag, reveal, counters, swap, themeWipe, dodge, pwToggle, waLink, confetti, slideTo, tabs, barChart, donut, logoHtml, paintLogos, setTheme, toggleTheme, setLang, setMotion, reducedMotion,
+    badge, facState, foodTile, pwPanel, timePicker, pickGame, tmScan, sampleTag, reveal, counters, swap, themeWipe, dodge, pwToggle, waLink, confetti, slideTo, tabs, barChart, donut, logoHtml, paintLogos, setTheme, toggleTheme, setLang, setMotion, reducedMotion,
     install, shell, onboarding, humanCheck, captcha, otpInputs, applyI18n, LS, settings: () => settings, media: () => media, ICON: P,
   };
 })();

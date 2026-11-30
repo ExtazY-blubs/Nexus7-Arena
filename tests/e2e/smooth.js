@@ -21,6 +21,8 @@ const CPU = +(process.env.CPU || 6), THEME = process.env.THEME || 'dark';
   const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2, serviceWorkers: 'block' });
   await ctx.addInitScript((th) => {
     localStorage.setItem('nx7_onboarded', '1'); localStorage.setItem('nx7_theme', th);
+    // A normal 8-core phone gets the full effects (not lite) — test that heavier path on the slowed-down CPU.
+    Object.defineProperty(navigator, 'hardwareConcurrency', { get: () => 8 });
     window.__cls = 0; window.__shifts = []; window.__long = []; window.__mut = 0;
     new PerformanceObserver((l) => l.getEntries().forEach((e) => { if (!e.hadRecentInput) { window.__cls += e.value; if (e.value > 0.01) window.__shifts.push({ v: +e.value.toFixed(3), t: Math.round(e.startTime), n: (e.sources || []).map((s) => s.node && (s.node.id || s.node.className || s.node.nodeName)).join('|').slice(0, 120) }); } })).observe({ type: 'layout-shift', buffered: true });
     new PerformanceObserver((l) => l.getEntries().forEach((e) => window.__long.push(Math.round(e.duration)))).observe({ type: 'longtask', buffered: true });
@@ -49,8 +51,11 @@ const CPU = +(process.env.CPU || 6), THEME = process.env.THEME || 'dark';
     const loadMs = Date.now() - t0;
     const idle = await measureFrames(p, 'idle');
     const scroll = await measureFrames(p, 'scroll');
+    // 120 Hz rule: running CSS animations / scroll effects may only move, scale, rotate or fade.
+    const heavy = await p.evaluate(() => [...new Set(document.getAnimations().filter((x) => x.animationName).flatMap((x) => (x.effect.getKeyframes ? x.effect.getKeyframes() : [])
+      .flatMap((k) => Object.keys(k)).filter((k) => !['transform', 'opacity', 'translate', 'scale', 'rotate', 'offset', 'easing', 'composite', 'computedOffset'].includes(k)).map((k) => x.animationName + ':' + k)))]);
     const m = await p.evaluate(() => ({ cls: +window.__cls.toFixed(3), shifts: window.__shifts.slice(0, 4), long: window.__long.filter((x) => x > 100).length, maxLong: Math.max(0, ...window.__long) }));
-    rows.push({ name, loadMs, idleFps: idle.fps, idleUnder40: idle.under40, fps: scroll.fps, under40: scroll.under40, worst: scroll.worst, cls: m.cls, long100: m.long, maxLong: m.maxLong, mainSwaps, shifts: m.shifts });
+    rows.push({ name, heavy, loadMs, idleFps: idle.fps, idleUnder40: idle.under40, fps: scroll.fps, under40: scroll.under40, worst: scroll.worst, cls: m.cls, long100: m.long, maxLong: m.maxLong, mainSwaps, shifts: m.shifts });
     await p.close();
   };
   for (const [n, u] of pages) await run(n, u);
@@ -75,12 +80,13 @@ const CPU = +(process.env.CPU || 6), THEME = process.env.THEME || 'dark';
   for (const r of rows) {
     const probs = [];
     if (r.fps < 40) probs.push(`${r.fps} fps`);
+    if (r.heavy && r.heavy.length) probs.push(`not graphics-chip-only: ${r.heavy.join(', ')}`);
     if (r.cls != null && r.cls > 0.05) probs.push(`layout jump ${r.cls} ${JSON.stringify(r.shifts)}`);
     if (probs.length) bad++;
     console.log(`${probs.length ? '✖' : '✔'} ${r.name.padEnd(24)} ${String(r.fps).padStart(3)} fps  ${String(r.under40).padStart(2)}% slow frames  worst ${String(r.worst).padStart(4)}ms${r.cls != null ? `  jump ${r.cls}` : ''}${probs.length ? '  <- ' + probs.join(', ') : ''}`);
   }
   console.log(`${loads === 1 ? '✔' : '✖'} first visit loads once (no surprise refresh): ${loads}`);
   if (loads !== 1) bad++;
-  if (bad) { console.error(`\n${bad} smoothness problem(s).`); process.exitCode = 1; } else console.log('\nSmooth on an older phone: every page at or above 40 fps, no layout jumps, no surprise refresh.');
+  if (bad) { console.error(`\n${bad} smoothness problem(s).`); process.exitCode = 1; } else console.log('\nSmooth on an older phone: every page at or above 40 fps, all animations graphics-chip-only (120 Hz safe), no layout jumps, no surprise refresh.');
   await b.close(); server.close(); process.exit(process.exitCode || 0);
 })().catch((e) => { console.error(e); process.exit(1); });
