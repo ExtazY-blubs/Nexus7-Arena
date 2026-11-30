@@ -248,3 +248,8 @@ Legend: [x] done · [~] in progress · [ ] next
 - [x] v5.1.1 fix: "Staff login" now goes straight to /admin/login.html (one hop). Before, it went to /admin/, whose script
       redirected to the login page a moment later — that late redirect could override a visitor's next click (found by the
       crawler: after visiting the footer links, opening Home landed on the admin login). Crawler prints page state on failure.
+
+## v5.1.2 — keep every version
+- [x] CLAUDE.md: standing rule — never delete or rewrite history; every release recorded in VERSIONS.md
+- [x] `npm run release -- X.Y "what changed"`: bumps version, commits, tags, adds a VERSIONS.md row (download zip / view code)
+- [x] VERSIONS.md: all 19 earlier versions with links to their exact commits, newest first

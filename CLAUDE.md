@@ -1,0 +1,24 @@
+# Nexus7 Arena — rules for working on this repository
+
+## Keep every version (owner's standing instruction)
+- Never delete, overwrite or rewrite history: no `git push --force`, no `git reset --hard` on pushed commits, no rebasing or
+  squashing published commits, no deleting tags or branches, no removing rows from VERSIONS.md.
+- Every release is recorded: run `npm run release -- X.Y "what changed"` (bumps package.json, commits, tags, adds a
+  VERSIONS.md row with Download zip / View code links to the exact commit), then `git push origin main`.
+- Fixes are new versions too (e.g. 5.1.1). Never reuse a version number.
+- To undo something, make a new commit/version that reverts it — the old one stays in the history and in VERSIONS.md.
+
+## Working style the owner asked for
+- Don't ask questions for routine choices — decide, do it, test everything, push to GitHub, and send a runnable zip
+  (copy of `git ls-files`, named `nexus7-vX.Y.zip`) plus screenshots of what changed.
+- Test suites: `npm test`, `npm run test:flow`, `npm run test:ui`, `npm run test:perf`, `npm run test:contrast`,
+  `npm run test:a11y`, `npm run test:pwa` (or `npm run test:all`). All must pass before a release.
+
+## Product rules (do not break)
+- The admin stays protected: `/admin` and `/api/admin` answer 404 without the secret address or the footer "Staff login" link;
+  staff still sign in with password (+2FA if on).
+- Payments: a TrxID alone never verifies a payment; payment verification and booking approval are separate steps.
+- Sample data is always labelled SAMPLE. Never claim SMS / WhatsApp / e-mail / payment gateways work until configured and tested.
+- Never use photos of real athletes or celebrities. Customers only see their own records; staff follow least privilege.
+- Payment and audit history are append-only.
+- Never put secrets (API keys, passwords) in the code, the zip, GitHub or chat logs.
