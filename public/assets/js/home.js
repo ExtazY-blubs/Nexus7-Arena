@@ -86,7 +86,7 @@
 
   // ---------------------------------------------------------------- facility cards (+ next free slot)
   // Popular sports strip (tall photo tiles straight into booking).
-  $('#sportStrip').innerHTML = acts.map((a) => `<a class="sport-tile" href="${a.active ? `/book.html?activity=${a.code}` : `/facility.html?code=${a.code}`}">${picture('activity-' + a.code, { fallback: a.code, sizes: '(max-width: 700px) 45vw, 16vw' })}
+  $('#sportStrip').innerHTML = acts.map((a) => `<a class="sport-tile" data-tone="${h(a.code)}" href="${a.active ? `/book.html?activity=${a.code}` : `/facility.html?code=${a.code}`}">${picture('activity-' + a.code, { fallback: a.code, sizes: '(max-width: 700px) 45vw, 16vw' })}
     <span class="st-name">${h(pick(a, 'name'))}</span><span class="st-from">${a.rates && a.rates.price_set ? `${h(t('from'))} ${h(money(a.rates.from))}` : h(t('price_not_set'))}</span></a>`).join('');
   // Colourful sports band (slow marquee; speeds up and leans with scroll when motion is on).
   const mqItems = acts.map((a, i) => `<span class="mq-item c${i % 6}">${h(pick(a, 'name'))}</span><span class="mq-dot">✦</span>`).join('');
@@ -106,13 +106,13 @@
   // ---------------------------------------------------------------- featured services
   const SV = [['bolt', 'svc_floodlit', 'svc_floodlit_d', '/facilities.html'], ['cal', 'svc_online', 'svc_online_d', '/book.html'], ['repeat', 'svc_recurring', 'svc_recurring_d', '/account/#/recurring'],
     ['trophy', 'svc_tournaments', 'svc_tournaments_d', '/tournaments.html'], ['coffee', 'svc_shop', 'svc_shop_d', '/shop.html'], ['gift', 'svc_loyalty', 'svc_loyalty_d', '/account/#/loyalty']];
-  $('#svc').innerHTML = SV.map(([ic, tt, dd, href]) => `<a class="card card-hover card-link reveal" href="${href}"><div class="ico-circle" style="margin-bottom:12px">${svg(ic)}</div><h3>${h(t(tt))}</h3><p class="muted" style="margin:0">${h(t(dd))}</p></a>`).join('');
+  $('#svc').innerHTML = SV.map(([ic, tt, dd, href], i) => `<a class="card card-hover card-link reveal" data-tone="t${i + 1}" href="${href}"><div class="ico-circle" style="margin-bottom:12px">${svg(ic)}</div><h3>${h(t(tt))}</h3><p class="muted" style="margin:0">${h(t(dd))}</p></a>`).join('');
   reveal();
 
   // ---------------------------------------------------------------- blocks from /public/home
   api.get('/api/public/home').then((d) => {
     paintOffers(d);
-    $('#tourList').innerHTML = d.tournaments.length ? d.tournaments.map((x) => `<a class="card card-hover card-link reveal" href="/tournament.html?code=${h(x.code)}"><div class="row between"><span class="ico-circle">${actIcon(x.sport)}</span>${badge(x.status)}</div>
+    $('#tourList').innerHTML = d.tournaments.length ? d.tournaments.map((x) => `<a class="card card-hover card-link reveal" data-tone="${h(x.sport)}" href="/tournament.html?code=${h(x.code)}"><div class="row between"><span class="ico-circle">${actIcon(x.sport)}</span>${badge(x.status)}</div>
       <h3 style="margin-top:12px">${h(pick(x, 'name'))} ${sampleTag(x.is_sample)}</h3><p class="muted small">${h(fmtDay(x.start_date, { noDow: true }))} – ${h(fmtDay(x.end_date, { noDow: true, year: true }))}</p>
       <div class="row"><span class="chip">${svg('users')} ${h(digits(x.teams))}/${h(digits(x.max_teams))} ${h(t('teams'))}</span><span class="chip">${svg('ticket')} ${h(x.registration_fee ? money(x.registration_fee) : t('free'))}</span>${x.prize_money ? `<span class="chip accent">${svg('trophy')} ${h(money(x.prize_money))}</span>` : ''}</div></a>`).join('')
       : emptyState({ icon: 'trophy', title: t('no_tournaments'), text: t('no_tournaments_d') });

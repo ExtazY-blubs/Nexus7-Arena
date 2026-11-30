@@ -133,7 +133,7 @@
       : [r.normal != null ? `<span>${h(t('fac_normal'))} ${h(rate(r.normal))}</span>` : `<span>${h(t('from'))} ${h(rate(r.from))}</span>`, r.peak != null && r.peak !== r.normal ? `<span><i aria-hidden="true">· </i>${h(t('peak'))} ${h(rate(r.peak))}</span>` : ''].filter(Boolean).join(' ');
     const pk = (r.peak_windows || [])[0];
     const href = `/facility.html?code=${a.code}`;
-    return `<article class="card fac-card fac-${size} reveal">
+    return `<article class="card fac-card fac-${size} reveal" data-tone="${h(a.code)}">
       <a class="media" href="${href}" tabindex="-1" aria-hidden="true">${picture('activity-' + a.code, { fallback: a.code })}
         <div class="fac-badges"><span class="badge ${a.active ? 'b-ok' : 'b-bad'}">${h(a.active ? t('open_for_booking') : t('temporarily_closed'))}</span>${units ? `<span class="badge">${h(a.units.length)} ${h(a.units.length === 1 ? t('area') : t('areas'))}</span>` : ''}</div>
         <div class="fac-over"><span class="fac-icon">${actIcon(a.code)}</span><div><h3>${h(pick(a, 'name'))}</h3><p class="fac-rates">${rates}</p></div></div></a>
@@ -354,7 +354,9 @@
     const b = ev && ev.currentTarget && ev.currentTarget.getBoundingClientRect ? ev.currentTarget.getBoundingClientRect() : null;
     const x = b ? b.left + b.width / 2 : innerWidth - 40, y = b ? b.top + b.height / 2 : 40;
     const r = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
+    root.classList.add('theme-wipe');
     const vt = document.startViewTransition(apply);
+    vt.finished.finally(() => root.classList.remove('theme-wipe'));
     vt.ready.then(() => document.documentElement.animate({ clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${r}px at ${x}px ${y}px)`] },
       { duration: 650, easing: 'cubic-bezier(.22, 1, .36, 1)', pseudoElement: '::view-transition-new(root)' })).catch(() => {});
   }
@@ -639,7 +641,7 @@
   function loadMotion() {
     if (document.body.classList.contains('admin') || document.body.dataset.page === 'account' || reducedMotion() || root.classList.contains('lite') || window.NX7Motion) return;
     const add = (src) => new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = no; document.head.appendChild(s); });
-    add('/vendor/gsap/gsap.min.js').then(() => add('/vendor/gsap/ScrollTrigger.min.js')).then(() => add('/vendor/lenis/lenis.min.js')).then(() => add('/assets/js/motion.js?v=8'))
+    add('/vendor/gsap/gsap.min.js').then(() => add('/vendor/gsap/ScrollTrigger.min.js')).then(() => add('/vendor/lenis/lenis.min.js')).then(() => add('/assets/js/motion.js?v=9'))
       .catch(() => { /* motion is optional: the site works fully without it */ });
   }
 

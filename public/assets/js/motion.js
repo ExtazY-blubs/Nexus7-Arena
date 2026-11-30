@@ -134,9 +134,15 @@
     const ring = document.createElement('div'); ring.className = 'cursor-ring'; ring.setAttribute('aria-hidden', 'true');
     ring.innerHTML = '<span></span>';
     document.body.appendChild(ring);
-    const xTo = gsap.quickTo(ring, 'x', { duration: 0.6, ease: 'power3' }), yTo = gsap.quickTo(ring, 'y', { duration: 0.6, ease: 'power3' });
-    addEventListener('pointermove', (e) => { xTo(e.clientX); yTo(e.clientY); ring.classList.add('on'); }, { passive: true });
-    document.addEventListener('pointerleave', () => ring.classList.remove('on'));
+    // The dot sits exactly on the pointer (no delay); the ring follows closely (~0.12 s) so it feels attached, not slow.
+    const dot = document.createElement('div'); dot.className = 'cursor-dot'; dot.setAttribute('aria-hidden', 'true');
+    document.body.appendChild(dot);
+    const xTo = gsap.quickTo(ring, 'x', { duration: 0.12, ease: 'power2.out' }), yTo = gsap.quickTo(ring, 'y', { duration: 0.12, ease: 'power2.out' });
+    addEventListener('pointermove', (e) => {
+      dot.style.transform = `translate3d(${e.clientX}px, ${e.clientY}px, 0)`;
+      xTo(e.clientX); yTo(e.clientY); ring.classList.add('on'); dot.classList.add('on');
+    }, { passive: true });
+    document.addEventListener('pointerleave', () => { ring.classList.remove('on'); dot.classList.remove('on'); });
     const label = ring.querySelector('span');
     document.addEventListener('pointerover', (e) => {
       const view = e.target.closest('.fac-card .media, .sport-tile, .prod-card .media, .ce-frame, .marquee');
@@ -144,6 +150,7 @@
       ring.classList.toggle('view', !!view);
       ring.classList.toggle('link', !view && !!link);
       label.textContent = view ? (view.closest('.sport-tile') ? 'BOOK' : 'VIEW') : '';
+      dot.classList.toggle('hide', !!view);
     });
     // Magnetic: primary buttons lean gently toward the pointer.
     const mag = (btn) => {
