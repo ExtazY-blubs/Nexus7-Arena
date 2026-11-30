@@ -1,26 +1,31 @@
 /* Staff login (separate from customer login): password, optional authenticator code (2FA), forgot password,
    reset via link (#reset=), accept an invitation (#invite=). */
-(function () {
+(async function () {
   'use strict';
   try { document.documentElement.dataset.theme = localStorage.getItem('nx7_admin_theme') || 'light'; } catch { document.documentElement.dataset.theme = 'light'; }
   const { h, $, api, svg, picture, toast } = NX7;
   const main = $('#main');
-  main.innerHTML = `<section class="band"><div class="wrap split even" style="align-items:center"><div class="media tall" id="art" style="display:none;max-height:620px">${picture('auth-bg', { fallback: 'football', sizes: '50vw' })}</div>
-    <div class="card stack" style="max-width:460px;width:100%;margin:0 auto"><a class="brand" href="/" data-logo></a><div id="pane"></div></div></div></section>`;
-  if (matchMedia('(min-width: 960px)').matches) $('#art').style.display = '';
-  NX7.info().then(NX7.paintLogos).catch(NX7.paintLogos);
+  await NX7.info().catch(() => {}); // photo slots + brand before the first picture()
+  main.innerHTML = `<section class="auth auth-staff"><div class="auth-card">
+    <aside class="auth-art" aria-hidden="true">${picture('auth-bg', { fallback: 'football', sizes: '(max-width: 900px) 100vw, 46vw' })}
+      <div class="auth-art-body"><p class="auth-eyebrow">Nexus 7 Arena · Staff console</p><h2 class="auth-headline">Run the arena.</h2><p class="auth-lead">Bookings, payments, the counter and the books — one console, every action recorded.</p>
+        <div class="auth-chips"><span>${svg('shield')} Staff only</span><span>${svg('lock')} 2-step login ready</span><span>${svg('list')} Audit log</span></div></div>
+      <div class="auth-float"><span class="af-ico">${svg('lock')}</span><div><b>Protected entrance</b><small>Password first — the button knows.</small></div></div></aside>
+    <div class="auth-panel"><div class="auth-top"><a class="brand" href="/" data-logo></a><a class="auth-back" href="/">${svg('back')} Back to website</a></div><div id="pane"></div></div></div></section>`;
+  NX7.paintLogos();
   const pane = $('#pane');
   function login(twofa = false, creds = null) {
-    pane.innerHTML = `<form id="f" class="stack" novalidate><h1 style="font-size:var(--fs-h2);margin:0">Staff login</h1><p class="muted" style="margin:0">For Nexus7 staff only. Customers log in <a href="/login.html">here</a>.</p>
-      ${twofa ? `<p class="note">${svg('shield')} Enter the 6-digit code from your authenticator app.</p><div class="field"><label for="code">Authenticator code</label><input id="code" name="code" class="input" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required></div>`
-        : `<div class="field"><label for="u">Username or email</label><input id="u" name="username" class="input" autocomplete="username" required></div><div class="field"><label for="p">Password</label><input id="p" name="password" type="password" class="input" autocomplete="current-password" required></div>`}
-      <button class="btn btn-primary btn-lg btn-block" type="submit">${svg('login')} ${twofa ? 'Verify' : 'Log in'}</button><p class="form-err" hidden></p>
-      <div class="row between"><button class="linkbtn" type="button" id="forgot">Forgot password?</button><a href="/">Back to website</a></div></form>`;
+    pane.innerHTML = `<form id="f" class="stack auth-form" novalidate><div><span class="auth-badge">${svg('shield')} Staff</span><h1 class="auth-h1">${twofa ? 'One more step' : 'Staff sign in'}</h1><p class="muted auth-sub">For Nexus7 staff only. Customers sign in <a href="/login.html">here</a>.</p></div>
+      ${twofa ? `<p class="note">${svg('shield')} Enter the 6-digit code from your authenticator app.</p><div class="field"><label for="code">Authenticator code</label><div class="ico-input">${svg('key')}<input id="code" name="code" class="input" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required></div></div>`
+        : `<div class="field"><label for="u">Username or email</label><div class="ico-input">${svg('user')}<input id="u" name="username" class="input" autocomplete="username" required></div></div><div class="field"><div class="row between"><label for="p">Password</label><button class="linkbtn small" type="button" id="forgot">Forgot password?</button></div><div class="ico-input">${svg('lock')}<input id="p" name="password" type="password" class="input" autocomplete="current-password" required></div></div>`}
+      <button class="btn btn-primary btn-lg btn-block" type="submit">${svg('login')} ${twofa ? 'Verify' : 'Sign in'}</button><p class="form-err" hidden></p></form>`;
+    if (!twofa) NX7.pwToggle($('#p'));
+    NX7.dodge($('#f [type="submit"]'), { fields: twofa ? [$('#code')] : [$('#u'), $('#p')], hint: twofa ? 'Code first — then I will hold still.' : 'Nice try! Password first, then I will stand still.' });
     NX7.bindForm($('#f'), async (d) => {
       try { await api.post('/api/admin/auth/login', twofa ? { ...creds, code: d.code } : d); location.href = '/admin/' + (location.hash.startsWith('#/') ? location.hash : ''); }
       catch (e) { if (e.data && e.data.two_factor && !twofa) return login(true, d); throw e; }
     });
-    $('#forgot').addEventListener('click', forgot);
+    $('#forgot')?.addEventListener('click', forgot);
   }
   function forgot() {
     pane.innerHTML = `<form id="f" class="stack" novalidate><h1 style="font-size:var(--fs-h2);margin:0">Forgot password</h1><div class="field"><label for="u">Username or email</label><input id="u" name="identifier" class="input" required></div>

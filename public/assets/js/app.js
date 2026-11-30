@@ -303,6 +303,80 @@
     });
   }
 
+  // ---------------------------------------------------------------- login fun: the button that won't be caught
+  /**
+   * dodge(btn, { fields, hint }): until every field in `fields` has a value, the submit button is a small pill that
+   * jumps away from the mouse (and from a finger on touch screens). Enter / a click only make it shake and point to the
+   * empty field. When everything is filled it springs back into place and grows to full width. Reduced motion: shake only.
+   * The server still checks the password: this is only a playful front door.
+   */
+  function dodge(btn, { fields = [], hint = null } = {}) {
+    const form = btn.form; if (!form) return;
+    const zone = document.createElement('div'); zone.className = 'dodge-zone';
+    btn.replaceWith(zone); zone.appendChild(btn);
+    btn.classList.add('dodge-btn');
+    const tip = document.createElement('p'); tip.className = 'dodge-tip'; tip.id = 'dt' + Math.random().toString(36).slice(2, 7); tip.setAttribute('aria-live', 'polite');
+    zone.after(tip); btn.setAttribute('aria-describedby', tip.id);
+    const empty = () => fields.find((f) => !String(f.value || '').trim());
+    let x = 0, y = 0, lastJump = 0;
+    const place = (nx, ny) => { x = nx; y = ny; btn.style.transform = x || y ? `translate(${x}px, ${y}px)` : ''; };
+    function refresh() {
+      const e = empty();
+      btn.classList.toggle('ready', !e);
+      btn.setAttribute('aria-disabled', e ? 'true' : 'false');
+      if (!e) { place(0, 0); tip.textContent = ''; zone.classList.remove('chasing'); }
+    }
+    function jump(px, py) {
+      if (reducedMotion() || !empty()) return;
+      const now = performance.now(); if (now - lastJump < 90) return; lastJump = now;
+      const z = zone.getBoundingClientRect(), b = btn.getBoundingClientRect();
+      const maxX = Math.max(0, (z.width - b.width) / 2), maxY = 46;
+      // Try a few spots and keep the one farthest from the pointer.
+      let best = null, bestD = -1;
+      for (let i = 0; i < 14; i++) {
+        const cx = (Math.random() * 2 - 1) * maxX, cy = (Math.random() * 2 - 1) * maxY;
+        const mx = z.left + z.width / 2 + cx, my = z.top + z.height / 2 + cy;
+        const d = Math.hypot(mx - px, my - py);
+        if (d > bestD) { bestD = d; best = [cx, cy]; }
+      }
+      zone.classList.add('chasing');
+      btn.classList.remove('boing'); void btn.offsetWidth; btn.classList.add('boing');
+      place(Math.round(best[0]), Math.round(best[1]));
+      tip.textContent = hint || '';
+    }
+    function nudge() {
+      const e = empty(); if (!e) return false;
+      btn.classList.remove('shake'); void btn.offsetWidth; btn.classList.add('shake');
+      tip.textContent = hint || ''; e.focus();
+      return true;
+    }
+    // Mouse: run before the pointer arrives.
+    form.addEventListener('pointermove', (e) => {
+      if (e.pointerType !== 'mouse' || !empty()) return;
+      const b = btn.getBoundingClientRect();
+      const dx = Math.max(b.left - e.clientX, 0, e.clientX - b.right), dy = Math.max(b.top - e.clientY, 0, e.clientY - b.bottom);
+      if (Math.hypot(dx, dy) < 34) jump(e.clientX, e.clientY);
+    });
+    // Touch / pen: the moment a finger lands on it, it is already gone.
+    btn.addEventListener('pointerdown', (e) => { if (!empty()) return; e.preventDefault(); if (e.pointerType === 'mouse') jump(e.clientX, e.clientY); else { const b = btn.getBoundingClientRect(); jump(b.left + b.width / 2, b.top + b.height / 2); } });
+    // Enter key or any click that still gets through: no login, just a shake and a pointer to the empty field.
+    form.addEventListener('submit', (e) => { if (nudge()) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
+    fields.forEach((f) => f.addEventListener('input', refresh));
+    refresh();
+    // Browsers that autofill passwords fill the fields without an input event.
+    setTimeout(refresh, 600); setTimeout(refresh, 1600);
+    return { refresh };
+  }
+  /** Eye button that shows / hides a password field. */
+  function pwToggle(input) {
+    if (!input || input.dataset.eye) return; input.dataset.eye = '1';
+    const wrap = document.createElement('div'); wrap.className = 'pw-wrap';
+    input.replaceWith(wrap); wrap.appendChild(input);
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'pw-eye'; b.setAttribute('aria-label', t('show_password')); b.setAttribute('aria-pressed', 'false');
+    b.innerHTML = svg('eye'); wrap.appendChild(b);
+    b.addEventListener('click', () => { const show = input.type === 'password'; input.type = show ? 'text' : 'password'; b.setAttribute('aria-pressed', String(show)); b.setAttribute('aria-label', t(show ? 'hide_password' : 'show_password')); b.classList.toggle('on', show); input.focus(); });
+  }
+
   // ---------------------------------------------------------------- states
   const skeleton = (n = 3, cls = 'skel-card') => `<div class="grid g3" aria-busy="true" aria-label="${h(t('loading'))}">${Array.from({ length: n }, () => `<div class="skel ${cls}"></div>`).join('')}</div>`;
   const emptyState = ({ icon = 'cal', title = t('empty_title'), text = '', action = '', level = 3 } = {}) => `<div class="empty">${emptyArt(icon)}<h${level} class="empty-title">${h(title)}</h${level}>${text ? `<p>${h(text)}</p>` : ''}${action}</div>`;
@@ -721,7 +795,7 @@
   window.NX7 = {
     productArt, facCard, facSizes, settingsNow: () => settings || {}, t, lang, h, $, $$, qs, api, info, me: () => me, whoami, money, num, digits, pick, fmtTime, fmtDate, fmtDay, fmtMinute, fmtDateTime, ago, toEpoch,
     svg, actIcon, art, emptyArt, picture, hasPhoto, toast, modal, confirmBox, askReason, showErr, formData, bindForm, skeleton, emptyState, errorState, load,
-    badge, sampleTag, reveal, counters, swap, themeWipe, confetti, slideTo, tabs, barChart, donut, logoHtml, paintLogos, setTheme, toggleTheme, setLang, setMotion, reducedMotion,
+    badge, sampleTag, reveal, counters, swap, themeWipe, dodge, pwToggle, confetti, slideTo, tabs, barChart, donut, logoHtml, paintLogos, setTheme, toggleTheme, setLang, setMotion, reducedMotion,
     install, shell, onboarding, humanCheck, otpInputs, applyI18n, LS, settings: () => settings, media: () => media, ICON: P,
   };
 })();

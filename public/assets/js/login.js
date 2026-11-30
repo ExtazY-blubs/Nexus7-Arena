@@ -5,12 +5,15 @@
   const { t, h, $, $$, api, svg, picture, qs, toast } = NX7;
   await NX7.info().catch(() => {}); // media slots + brand before the first picture()
   const main = $('#main');
-  main.innerHTML = `<section class="band"><div class="wrap split even" style="align-items:center">
-    <div class="media tall reveal" style="max-height:640px;display:none" id="authArt">${picture('auth-bg', { fallback: 'football', sizes: '50vw' })}</div>
-    <div class="card stack" style="max-width:520px;width:100%;margin:0 auto"><div class="tabs" role="tablist" id="tabs">
+  main.innerHTML = `<section class="auth"><div class="auth-card">
+    <aside class="auth-art" aria-hidden="true">${picture('auth-bg', { fallback: 'football', sizes: '(max-width: 900px) 100vw, 46vw' })}
+      <div class="auth-art-body"><p class="auth-eyebrow">${h(t('auth_eyebrow'))}</p><h2 class="auth-headline">${h(t('auth_title'))}</h2><p class="auth-lead">${h(t('auth_sub'))}</p>
+        <div class="auth-chips"><span>${svg('bolt')} ${h(t('auth_chip1'))}</span><span>${svg('clock')} ${h(t('auth_chip2'))}</span><span>${svg('qr')} ${h(t('auth_chip3'))}</span></div></div>
+      <div class="auth-float"><span class="af-ico">${svg('check')}</span><div><b>${h(t('auth_float_t'))}</b><small>${h(t('auth_float_d'))}</small></div></div></aside>
+    <div class="auth-panel"><div class="auth-top"><a class="brand" href="/" data-logo></a><a class="auth-back" href="/">${svg('back')} ${h(t('back_to_site'))}</a></div>
+      <div class="tabs auth-tabs" role="tablist" id="tabs">
       <button role="tab" data-tab="login" aria-selected="true">${h(t('login'))}</button><button role="tab" data-tab="register">${h(t('register'))}</button><button role="tab" data-tab="guest">${h(t('guest_mode'))}</button></div>
       <div id="pane"></div></div></div></section>`;
-  if (matchMedia('(min-width: 960px)').matches) $('#authArt').style.display = '';
   const r = await NX7.shell({ active: '/login.html' });
   const next = qs('next') && qs('next').startsWith('/') && !qs('next').startsWith('//') ? qs('next') : '/account/';
   if (r.me.customer && !location.hash.startsWith('#reset')) { location.replace(next); return; }
@@ -18,11 +21,13 @@
 
   const views = {
     login() {
-      $('#pane').innerHTML = `<form id="f" class="stack" novalidate><h1 style="font-size:var(--fs-h2)">${h(t('welcome_back'))}</h1>
-        <div class="field"><label for="id">${h(t('mobile_or_email'))}</label><input id="id" name="identifier" class="input" autocomplete="username" required></div>
-        <div class="field"><label for="pw">${h(t('password'))}</label><input id="pw" name="password" type="password" class="input" autocomplete="current-password" required></div>
+      $('#pane').innerHTML = `<form id="f" class="stack auth-form" novalidate><div><h1 class="auth-h1">${h(t('welcome_back'))}</h1><p class="muted auth-sub">${h(t('auth_hello'))}</p></div>
+        <div class="field"><label for="id">${h(t('mobile_or_email'))}</label><div class="ico-input">${svg('user')}<input id="id" name="identifier" class="input" autocomplete="username" placeholder="01XXXXXXXXX" required></div></div>
+        <div class="field"><div class="row between"><label for="pw">${h(t('password'))}</label><button class="linkbtn small" type="button" data-go="forgot">${h(t('forgot_password'))}</button></div><div class="ico-input">${svg('lock')}<input id="pw" name="password" type="password" class="input" autocomplete="current-password" required></div></div>
         <button class="btn btn-primary btn-lg btn-block" type="submit">${svg('login')} ${h(t('login'))}</button><p class="form-err" hidden></p>
-        <div class="row between"><button class="linkbtn" type="button" data-go="forgot">${h(t('forgot_password'))}</button><button class="linkbtn" type="button" data-go="register">${h(t('create_account'))}</button></div></form>`;
+        <p class="auth-alt">${h(t('no_account_q') || '')} <button class="linkbtn" type="button" data-go="register">${h(t('create_account'))}</button></p></form>`;
+      NX7.pwToggle($('#pw'));
+      NX7.dodge($('#f [type="submit"]'), { fields: [$('#id'), $('#pw')], hint: t('dodge_hint') });
       NX7.bindForm($('#f'), async (d) => { await api.post('/api/auth/login', d); toast(t('logged_in')); location.href = next; });
       googleButton($('#f'));
     },
@@ -38,6 +43,7 @@
         <input type="hidden" name="language" value="${NX7.lang}">
         <button class="btn btn-primary btn-lg btn-block" type="submit">${svg('user')} ${h(t('create_account'))}</button><p class="form-err" hidden></p><p class="small muted">${h(t('register_note'))}</p></form>`;
       googleButton($('#f'));
+      NX7.pwToggle($('#p1')); NX7.pwToggle($('#p2'));
       let file = null;
       $('#photo').addEventListener('change', (e) => { file = e.target.files[0] || null; if (file) $('#ph').innerHTML = `<img src="${URL.createObjectURL(file)}" alt="" style="width:100%;height:100%;object-fit:cover">`; });
       NX7.bindForm($('#f'), async (d) => {

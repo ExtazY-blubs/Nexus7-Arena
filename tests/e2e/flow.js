@@ -3,7 +3,8 @@
 /*
  * Real-browser journeys (Chromium, like a person clicking): every step goes through the actual pages and buttons.
  *   1. Customer registers → books football → submits a bKash TrxID → sees "pending verification".
- *   2. Hidden admin: /admin is a 404 → the secret link opens the login → staff signs in → verifies the payment → approves.
+ *   2. Hidden admin: /admin is a 404 → the secret link opens the login → the sign-in button dodges until the password is typed
+ *      → staff signs in → verifies the payment → approves.
  *   3. Customer sees the approved voucher (screen + PDF + QR check link).
  *   4. Guest: human check → one-time code → books → tracks the booking.
  *   5. Theme, language (Bangla) and "Edit photos" visibility.
@@ -92,7 +93,22 @@ const expect = (cond, msg) => { if (!cond) throw new Error(msg); };
     });
     await step('Secret admin link opens the staff login; staff signs in', async () => {
       await a.goto(`${base}${secret}/`); await a.waitForURL(/\/admin\/login\.html/);
-      await a.fill('#u', 'sample.owner'); await a.fill('#p', sample.password);
+      // The sign-in button runs away while the password is empty, and Enter cannot sign in without it.
+      await a.waitForSelector('#f .dodge-btn');
+      // Let the page-change animation finish (the browser ignores the pointer while it runs).
+      await a.waitForFunction(() => !document.getAnimations().some((x) => x.effect && x.effect.pseudoElement)); await a.waitForTimeout(150);
+      await a.fill('#u', 'sample.owner');
+      const btn = a.locator('#f .dodge-btn');
+      expect(await btn.getAttribute('aria-disabled') === 'true', 'button should wait for the password');
+      const bb = await btn.boundingBox();
+      await a.mouse.move(bb.x + bb.width / 2 - 60, bb.y - 20); await a.mouse.move(bb.x + bb.width / 2, bb.y + bb.height / 2, { steps: 6 }); await a.waitForTimeout(500);
+      expect((await btn.evaluate((e) => e.style.transform)).includes('translate'), 'button did not run away from the cursor');
+      let tried = false; a.on('request', (r) => { if (r.url().includes('/api/admin/auth/login')) tried = true; });
+      await a.press('#u', 'Enter'); await a.waitForTimeout(500);
+      expect(!tried, 'Enter without a password must not try to sign in');
+      expect(await a.evaluate(() => document.activeElement.id) === 'p', 'focus should move to the empty password field');
+      await a.fill('#p', sample.password); await a.waitForTimeout(500);
+      expect(await btn.getAttribute('aria-disabled') === 'false' && !(await btn.evaluate((e) => e.style.transform)), 'button should stand still once the password is in');
       await Promise.all([a.waitForURL(/\/admin\/(#.*)?$/, { timeout: 8000 }), a.click('#f button[type="submit"]')]);
       await a.waitForSelector('#aside a[href="#/"]');
     });
