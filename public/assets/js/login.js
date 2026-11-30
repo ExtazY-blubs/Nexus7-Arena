@@ -20,7 +20,7 @@
       <div class="auth-float"><span class="af-ico">${svg('cal')}</span><div><b>${h(t('auth_float_t'))}</b><small>${h(t('auth_float_d'))}</small></div></div></aside>
     <div class="auth-panel"><div class="auth-top"><a class="brand" href="/" data-logo></a><a class="auth-back" href="/">${svg('back')} ${h(t('back_to_site'))}</a></div>
       <div class="tabs auth-tabs" role="tablist" id="tabs">
-      <button role="tab" data-tab="login" aria-selected="true">${h(t('login'))}</button><button role="tab" data-tab="register">${h(t('register'))}</button><button role="tab" data-tab="guest">${h(t('guest_mode'))}</button></div>
+      <button role="tab" data-tab="login" aria-selected="true">${h(t('login'))}</button><button role="tab" data-tab="register">${h(t('register'))}</button>${NX7.settingsNow().guest_booking_enabled === false ? '' : `<button role="tab" data-tab="guest">${h(t('guest_mode'))}</button>`}</div>
       <div id="pane"></div></div></div></section>`;
   const r = await NX7.shell({ active: '/login.html' });
   const next = qs('next') && qs('next').startsWith('/') && !qs('next').startsWith('//') ? qs('next') : '/account/';
@@ -67,6 +67,7 @@
       });
     },
     async guest() {
+      if (NX7.settingsNow().guest_booking_enabled === false) return this.login(); // no code can be sent yet: account sign-in instead
       const g = r.me.guest_verified_mobile;
       if (g) { $('#pane').innerHTML = `<div class="stack"><div class="note ok">${svg('check')} ${h(t('guest_verified_as', { m: g }))}</div><a class="btn btn-primary btn-lg" href="/book.html">${h(t('book_now'))}</a><a class="btn btn-glass" href="/track.html">${h(t('nav_track'))}</a></div>`; return; }
       $('#pane').innerHTML = `<form id="f" class="stack" novalidate><h1 style="font-size:var(--fs-h2)">${h(t('guest_mode'))}</h1><p class="muted">${h(t('guest_intro'))}</p>
@@ -146,7 +147,7 @@
   $('#pane').addEventListener('click', (e) => { const b = e.target.closest('[data-go]'); if (b) { const k = b.dataset.go; if (['login', 'register', 'guest'].includes(k)) tb.set(k); else { history.replaceState(null, '', '#' + k); show(k); } } });
   const h0 = location.hash.slice(1);
   if (h0.startsWith('reset=')) resetStep({ token: h0.slice(6) });
-  else if (['register', 'guest'].includes(h0)) tb.set(h0);
+  else if (h0 === 'register' || (h0 === 'guest' && NX7.settingsNow().guest_booking_enabled !== false)) tb.set(h0);
   else if (h0 === 'forgot') show('forgot');
   else show('login');
 })();
