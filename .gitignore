@@ -17,3 +17,6 @@ Thumbs.db
 
 # release downloads (built from the repo)
 *.zip
+
+# screenshots sent with each release (kept locally, not part of the code)
+shots-*/
