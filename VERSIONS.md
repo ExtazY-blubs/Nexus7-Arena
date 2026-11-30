@@ -9,7 +9,7 @@ point, so you can download or go back to it at any time.
   (and the database backup in `backups/`), not in the code. Switching code versions does not delete them — but always make a
   backup first (Admin → Security & Settings → Backup & recovery → Backup now).
 - **Go back on the PC that runs the site:** stop the server, download the older zip, copy your `data/`, `storage/` and `.env`
-  from the current folder into it, then `npm install` and `npm start`. (Developers: `git checkout v4.2`.)
+  from the current folder into it, then `npm install` and `npm start`. (Developers: `git checkout <commit>` — the code is in each Download link, e.g. `git checkout 269e17a` for v4.2.)
 
 | Version | What changed | Get it |
 |---|---|---|
