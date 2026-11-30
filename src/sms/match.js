@@ -44,10 +44,10 @@ function ingest({ senderId, text, receivedAt = null, ip = null }) {
     else if (!parsed.ok) { status = 'needs_review'; reason = `Could not read the message (${parsed.reason})${parsed.amount_problem ? ': ' + parsed.amount_problem : ''}`; }
     else { status = 'unmatched'; reason = null; }
 
-    const id = Number(d.prepare(`INSERT INTO received_payments(provider, sender_id, trx_id, amount, sender_number, received_at, raw_sms, msg_hash, status, status_reason, source_ip, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
+    const id = Number(d.prepare(`INSERT INTO received_payments(provider, sender_id, trx_id, amount, sender_number, received_at, raw_sms, msg_hash, status, status_reason, source_ip, created_at, updated_at, kind)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
       parsed.provider || null, String(senderId).slice(0, 40), parsed.trx_id || null, parsed.amount ?? null, parsed.sender_number || null,
-      parsed.received_at || receivedAt || now, String(text), hash, status, reason, ip, now, now).lastInsertRowid);
+      parsed.received_at || receivedAt || now, String(text), hash, status, reason, ip, now, now, parsed.kind || null).lastInsertRowid);
 
     const action = status === 'ignored' ? 'sms.ignored' : !parsed.ok ? 'sms.parse_failed' : 'sms.received';
     audit.log(SYSTEM, action, 'received_payment', id, null,
@@ -90,6 +90,12 @@ function evaluate(rp, p) {
   if (rp.status === 'matched') reasons.push('This TrxID was already used by another payment');
   if (rp.provider !== p.method) reasons.push(`Provider differs (SMS: ${rp.provider}, payment: ${p.method})`);
   if (rp.amount == null) reasons.push('SMS amount could not be read');
+  // A merchant account that refuses Send Money only auto-verifies SMS that bKash marks as a merchant "Payment".
+  const m = require('../payments').method(p.method);
+  if (m && !m.accept_send_money && rp.kind !== 'payment') {
+    reasons.push(rp.kind === 'send_money' ? 'Customer used Send Money; this number only accepts Payment'
+      : rp.kind === 'cash_in' ? 'This SMS is a Cash In, not a merchant Payment' : 'Could not confirm this SMS is a merchant Payment');
+  }
   else if (rp.amount !== p.amount) reasons.push(`Amount differs (SMS: ৳${rp.amount}, submitted: ৳${p.amount})`);
   const advanceLeft = Math.max(0, pa.advance - pa.paid);
   const dueNow = Math.max(0, pa.total - pa.paid);

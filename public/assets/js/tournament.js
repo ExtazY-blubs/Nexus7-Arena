@@ -72,7 +72,7 @@
   };
   async function payFee(teamId, due) {
     if (!methods.length) return toast(t('no_online_methods'), 'err');
-    await NX7.modal({ title: t('pay_fee'), body: `<form id="pf" class="stack" novalidate><div class="field"><label for="pm">${h(t('method'))}</label><select id="pm" name="method" class="input">${methods.map((m) => `<option value="${m.code}">${h(pick(m, 'name'))} — ${h(m.receiving_number)}</option>`).join('')}</select></div>
+    await NX7.modal({ title: t('pay_fee'), body: `<form id="pf" class="stack" novalidate><div class="field"><label for="pm">${h(t('method'))}</label><select id="pm" name="method" class="input">${methods.map((m) => `<option value="${m.code}">${h(pick(m, 'name'))} — ${h(m.receiving_number)}${m.accept_send_money === false ? ` (${h(t('payment_only'))})` : ''}</option>`).join('')}</select></div>
       <div class="field"><label for="pa">${h(t('amount_sent'))}</label><input id="pa" name="amount" type="number" value="${due}"></div><div class="field"><label for="pt">${h(t('trx_id'))}</label><input id="pt" name="trx_id" class="input" required></div>
       <div class="field"><label for="ps">${h(t('sender_number'))}</label><input id="ps" name="sender_number" class="input" inputmode="tel"></div><p class="note">${svg('shield')} ${h(t('trx_note'))}</p></form>`,
     actions: [{ label: t('cancel'), value: null }, { label: t('submit_payment'), cls: 'btn-primary', handler: async (m) => { const f = NX7.formData($('#pf', m)); await api.post(`/api/me/tournaments/teams/${teamId}/payments`, { ...f, amount: +f.amount }); toast(t('payment_submitted')); setTimeout(() => location.reload(), 600); } }] });

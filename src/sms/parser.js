@@ -24,6 +24,8 @@ function load() {
       verified: !!p.verified_with_real_samples,
       incoming: rx('incoming'), trx_id: rx('trx_id'), amount: rx('amount'), sender_number: rx('sender_number'), time: rx('time'),
       time_formats: p.time_formats || [],
+      // Which kind of transfer a message is (first match wins). Merchant accounts that refuse Send Money rely on this.
+      kinds: Object.entries(p.kinds || {}).map(([k, v]) => [k, new RegExp(v, 'i')]),
     };
   }
   cache = { providers }; cacheMtime = st.mtimeMs;
@@ -67,6 +69,7 @@ function parse(senderId, text, { fallbackTime } = {}) {
   const msg = String(text || '');
   const out = { ok: false, provider: p.code, verified_parser: p.verified, trx_id: null, amount: null, sender_number: null, received_at: fallbackTime };
   if (p.incoming && !p.incoming.test(msg)) return { ...out, reason: 'not_incoming' };
+  out.kind = (p.kinds.find(([, rx]) => rx.test(msg)) || ['unknown'])[0];
   const trx = p.trx_id && p.trx_id.exec(msg);
   if (trx) out.trx_id = trx[1].toUpperCase();
   const amt = p.amount && p.amount.exec(msg);

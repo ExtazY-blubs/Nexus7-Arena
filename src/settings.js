@@ -49,6 +49,9 @@ const DEFAULTS = {
   sms_auto_verify_limit: 5000,
   auto_approve_after_verified: false,
   sms_webhook_token_hash: '',
+  // ---- bKash checkout API (v5.2): off until keys are in .env, a live test passed and an admin switches it on
+  bkash_api_enabled: false,
+  bkash_api_test: null,
   // ---- reviews & community
   reviews_min_count: 5,
   show_staff_login: true,         // small "Staff login" link at the bottom of every public page (/staff-login → admin login)
@@ -137,7 +140,7 @@ const SMS_KEYS = ['sms_auto_match_enabled', 'sms_sender_allowlist', 'sms_auto_ve
 // Keys only the Super Admin (security.manage / brand.manage) may change through dedicated screens.
 const RESTRICTED_KEYS = ['go_live', 'staff_2fa_required', 'staff_session_hours', 'customer_session_days', 'password_min_length', 'login_attempts_limit',
   'otp_test_mode', 'otp_per_hour_per_number', 'otp_per_hour_per_ip', 'human_check', 'turnstile_site_key',
-  'brand_primary', 'brand_accent', 'brand_dark', 'brand_light', 'brand_version', 'brand_logo_variant', 'brand_logo_tint', 'sms_last_test', 'email_last_test', 'sms_api_key_set'];
+  'brand_primary', 'brand_accent', 'brand_dark', 'brand_light', 'brand_version', 'brand_logo_variant', 'brand_logo_tint', 'sms_last_test', 'email_last_test', 'sms_api_key_set', 'bkash_api_enabled', 'bkash_api_test'];
 
 function adminSettings() {
   const all = getAll();

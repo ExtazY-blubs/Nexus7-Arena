@@ -229,6 +229,20 @@ router.post('/bookings/:ref/payments', rl.perIp('payment_submit', 30, 3600), (re
   res.status(201).json({ payment: payments.customerView(p), booking: bookings.publicView(bookings.byId(b.id)) });
 });
 
+// bKash checkout (merchant API). Only works when Admin > Payment accounts shows "bKash checkout: Ready".
+router.post('/bookings/:ref/bkash', rl.perIp('payment_submit', 30, 3600), asyncH(async (req, res) => {
+  const b = loadOwnedBooking(req);
+  if (b.recurring_id) fail(409, 'series_payment', 'This session is part of a recurring booking. Pay on the recurring booking page.');
+  const actor = req.customer ? { type: 'customer', id: req.customer.id } : { type: 'guest', id: null };
+  res.status(201).json(await require('../bkash').createCheckout(b, req.body || {}, { actor, ip: req.ip }));
+}));
+
+// bKash sends the customer back here. The result in the address is checked with bKash's server before anything is recorded.
+router.get('/pay/bkash/callback', rl.perIp('bkash_callback', 60, 600), asyncH(async (req, res) => {
+  const out = await require('../bkash').handleCallback(req.query || {}, { ip: req.ip });
+  res.redirect(303, out.booking_ref ? `/booking.html?ref=${encodeURIComponent(out.booking_ref)}&pay=${out.result}` : '/track.html?pay=failed');
+}));
+
 router.post('/bookings/:ref/cancel', (req, res) => {
   const b = loadOwnedBooking(req);
   const actor = req.customer ? { type: 'customer', id: req.customer.id } : { type: 'guest', id: null };

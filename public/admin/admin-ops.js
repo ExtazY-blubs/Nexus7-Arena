@@ -488,9 +488,46 @@
   } });
   A.page('payment-methods', { title: 'Payment settings', perm: 'payments.view', async render(v) {
     const d = await api.get('/api/admin/payment-methods');
-    v.innerHTML = A.head('Payment settings', 'A wallet only appears on the website when it is enabled AND has a receiving number. Cash can be offered online only if "Pay at venue" is on (General settings).') + `<div class="grid g2">${d.methods.map((m) => `<div class="card stack-sm"><div class="row between"><h3 style="margin:0">${h(m.name_en)}</h3>${A.badge(m.enabled ? 'active' : 'disabled', m.enabled ? 'Enabled' : 'Off')}</div>
-      <dl class="kv"><dt>Receiving</dt><dd>${h(m.receiving_number || '—')}</dd><dt>Account name</dt><dd>${h(m.account_name || '—')}</dd><dt>Min / max</dt><dd>${money(m.min_amount)} / ${m.max_amount ? money(m.max_amount) : '—'}</dd></dl>${A.can('payment_methods.edit') ? `<button class="btn btn-sm btn-glass" type="button" data-m="${m.code}">Edit</button>` : ''}</div>`).join('')}</div>`;
-    $$('[data-m]', v).forEach((b) => b.addEventListener('click', () => { const m = d.methods.find((x) => x.code === b.dataset.m); A.form({ title: 'Edit ' + m.name_en, fields: [{ name: 'enabled', label: 'Enabled', type: 'checkbox', value: !!m.enabled }, { name: 'receiving_number', label: m.code === 'bank' ? 'Account number' : 'Receiving number', value: m.receiving_number || '' }, { name: 'account_name', label: 'Account name', value: m.account_name || '' }, { name: 'min_amount', label: 'Minimum (৳)', type: 'money', value: m.min_amount }, { name: 'max_amount', label: 'Maximum (৳)', type: 'money', value: m.max_amount || '' }, { name: 'recommended', label: 'Recommended', type: 'checkbox', value: !!m.recommended }], submit: async (f) => { await api.patch('/api/admin/payment-methods/' + m.code, f); toast('Saved'); A.reload(); } }); }));
+    const SAMPLE_NOS = ['01700777007', '01800777007', '01900777007', '1041070098211', '01700000000', '01700000001'];
+    const TYPES = { personal: 'Personal', merchant: 'Merchant', agent: 'Agent' };
+    const bk = d.bkash_api;
+    const bkState = bk.ready ? ['active', 'Ready — customers see “Pay with bKash”'] : !bk.configured ? ['disabled', 'Not connected (no merchant keys)'] : !bk.tested_ok ? ['pending', 'Keys found — run Test connection'] : ['pending', 'Tested — switched off'];
+    const isSample = (m) => m.receiving_number && SAMPLE_NOS.includes(m.receiving_number);
+    v.innerHTML = A.head('Payment settings', 'A wallet only appears on the website when it is enabled AND has a receiving number. Cash can be offered online only if "Pay at venue" is on (General settings).') +
+      `<div class="grid g2">${d.methods.map((m) => `<div class="card stack-sm"><div class="row between"><h3 style="margin:0">${h(m.name_en)}</h3><span>${isSample(m) ? A.badge('pending', 'SAMPLE number') + ' ' : ''}${A.badge(m.enabled ? 'active' : 'disabled', m.enabled ? 'Enabled' : 'Off')}</span></div>
+      <dl class="kv"><dt>Receiving</dt><dd class="num">${h(m.receiving_number || '—')}</dd><dt>Account name</dt><dd>${h(m.account_name || '—')}</dd>${m.code !== 'cash' && m.code !== 'bank' ? `<dt>Account type</dt><dd>${h(TYPES[m.account_type] || m.account_type)}</dd><dt>Send Money</dt><dd>${m.accept_send_money ? 'Accepted' : '<b>Not accepted</b> — “Payment” only'}</dd>` : ''}<dt>Min / max</dt><dd>${money(m.min_amount)} / ${m.max_amount ? money(m.max_amount) : '—'}</dd></dl>
+      ${isSample(m) ? `<p class="small" style="margin:0">This is a SAMPLE number. Put in your real number or switch this method off before going live.</p>` : ''}
+      ${A.can('payment_methods.edit') ? `<button class="btn btn-sm btn-glass" type="button" data-m="${m.code}">Edit</button>` : ''}</div>`).join('')}</div>
+      <div class="card stack-sm" style="margin-top:16px" id="bkApi"><div class="row between"><h3 style="margin:0">bKash checkout (merchant API)</h3>${A.badge(bkState[0], bkState[1])}</div>
+        <p class="small muted" style="margin:0">Optional upgrade: customers tap “Pay with bKash”, approve on bKash’s own page and come back with the payment already confirmed by bKash’s server. Until it is ready, customers pay with the bKash app (“Payment” to your merchant number) and enter the TrxID — that always works.</p>
+        <dl class="kv"><dt>Mode</dt><dd>${h(bk.mode)}</dd><dt>Merchant keys</dt><dd>${bk.configured ? 'Found in the server .env file' : 'Not set'}</dd><dt>Last test</dt><dd>${bk.last_test ? `${bk.last_test.ok ? 'Passed' : 'Failed'} · ${h(A.dt(bk.last_test.at))}${bk.last_test.same_keys ? '' : ' (different keys)'}<div class="small muted">${h(bk.last_test.message || '')}</div>` : 'Never'}</dd><dt>Callback URL</dt><dd class="num small">${h(bk.callback_url)}</dd></dl>
+        ${bk.configured ? '' : `<p class="small" style="margin:0">To connect: get the Tokenized Checkout keys from bKash (app key, app secret, username, password), put them in the server's <code>.env</code> file as <code>BKASH_APP_KEY</code>, <code>BKASH_APP_SECRET</code>, <code>BKASH_USERNAME</code>, <code>BKASH_PASSWORD</code> and <code>BKASH_MODE=live</code> (or <code>sandbox</code> to try first), restart, then press Test connection. Keys never go into the website, GitHub or chat.</p>`}
+        ${A.can('payment_methods.edit') ? `<div class="row"><button class="btn btn-sm btn-glass" type="button" id="bkTest" ${bk.configured ? '' : 'disabled'}>Test connection</button>${bk.enabled ? `<button class="btn btn-sm btn-danger" type="button" id="bkOff">Switch off</button>` : `<button class="btn btn-sm btn-primary" type="button" id="bkOn" ${bk.tested_ok ? '' : 'disabled'}>Switch on</button>`}<a class="btn btn-sm btn-glass" href="#/payments/bkash">Checkout log</a></div>` : ''}</div>`;
+    $$('[data-m]', v).forEach((b) => b.addEventListener('click', () => {
+      const m = d.methods.find((x) => x.code === b.dataset.m);
+      const wallet = m.code !== 'cash' && m.code !== 'bank';
+      A.form({ title: 'Edit ' + m.name_en, fields: [{ name: 'enabled', label: 'Enabled', type: 'checkbox', value: !!m.enabled },
+        { name: 'receiving_number', label: m.code === 'bank' ? 'Account number' : (m.account_type === 'merchant' ? 'Merchant number' : 'Receiving number'), value: m.receiving_number || '' },
+        { name: 'account_name', label: 'Account name', value: m.account_name || '' },
+        ...(wallet ? [{ name: 'account_type', label: 'Account type', type: 'select', options: Object.entries(TYPES), value: m.account_type || 'personal' },
+          { name: 'accept_send_money', label: 'Accept Send Money (off = customers must use “Payment”)', type: 'checkbox', value: !!m.accept_send_money, full: true }] : []),
+        { name: 'min_amount', label: 'Minimum (৳)', type: 'money', value: m.min_amount }, { name: 'max_amount', label: 'Maximum (৳)', type: 'money', value: m.max_amount || '' },
+        { name: 'recommended', label: 'Recommended', type: 'checkbox', value: !!m.recommended },
+        { name: 'instructions_en', label: 'Instructions for customers (English)', type: 'textarea', max: 600, value: m.instructions_en || '' },
+        { name: 'instructions_bn', label: 'Instructions for customers (বাংলা)', type: 'textarea', max: 600, value: m.instructions_bn || '' }],
+      submit: async (f) => { await api.patch('/api/admin/payment-methods/' + m.code, f); toast('Saved'); A.reload(); } });
+    }));
+    $('#bkTest', v)?.addEventListener('click', async (e) => { e.currentTarget.disabled = true; try { const r = await api.post('/api/admin/bkash/test', {}); toast(r.status.tested_ok ? 'bKash accepted the keys' : 'bKash test failed', r.status.tested_ok ? undefined : 'err'); } catch (err) { toast(err.message, 'err'); } A.reload(); });
+    $('#bkOn', v)?.addEventListener('click', () => A.act$(() => api.post('/api/admin/bkash/enabled', { enabled: true }), 'bKash checkout switched on'));
+    $('#bkOff', v)?.addEventListener('click', () => A.act$(() => api.post('/api/admin/bkash/enabled', { enabled: false }), 'bKash checkout switched off'));
+  } });
+  A.page('payments/bkash', { title: 'bKash checkout log', perm: 'payments.view', async render(v) {
+    const d = await api.get('/api/admin/bkash');
+    v.innerHTML = A.head('bKash checkout log', 'Every “Pay with bKash” attempt, newest first. Only bKash’s own “Completed” answer for the exact amount creates a verified payment. Use Re-check when a customer closed the page before coming back.', `<a class="btn btn-glass" href="#/payment-methods">Payment settings</a>`) +
+      `<div class="card pad-sm">${A.table([['When', (r) => h(A.dt(r.created_at))], ['Booking', (r) => `<span class="num">${h(r.reference)}</span>`], ['Invoice', (r) => `<span class="num small">${h(r.invoice)}</span>`], ['Amount', (r) => `<b>${money(r.amount)}</b>`],
+        ['Status', (r) => `${A.badge(r.status === 'completed' ? 'verified' : r.status === 'created' ? 'pending' : 'rejected', A.label(r.status))}<div class="small muted">${h(r.status_detail || '')}</div>`], ['TrxID', (r) => `<span class="num">${h(r.trx_id || '—')}</span>`], ['Mode', (r) => h(r.mode)],
+        ['', (r) => (r.status === 'created' && A.can('payments.verify') ? `<button class="btn btn-sm btn-glass" type="button" data-rc="${r.id}">Re-check</button>` : ''), { cls: 'actions' }]], d.checkouts, { empty: A.empty('wallet', 'No bKash checkouts yet') })}</div>`;
+    $$('[data-rc]', v).forEach((b) => b.addEventListener('click', () => A.act$(() => api.post(`/api/admin/bkash/checkouts/${b.dataset.rc}/recheck`, {}), 'Checked with bKash')));
   } });
 
   // =============================================================== F. Recurring

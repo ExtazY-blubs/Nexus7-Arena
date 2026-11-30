@@ -24,7 +24,7 @@ before(async () => {
 after(() => T.stop());
 
 // SAMPLE message builders (test-only formats)
-const bkashSms = (trx, amount, from = '01712345678') => `SAMPLE (test only, not a real bKash format): You have received Tk ${amount.toLocaleString('en-IN')}.00 from ${from}. TrxID ${trx} at 28/11/2026 19:05`;
+const bkashSms = (trx, amount, from = '01712345678') => `SAMPLE (test only, not a real bKash format): You have received payment Tk ${amount.toLocaleString('en-IN')}.00 from ${from}. TrxID ${trx} at 28/11/2026 19:05`;
 const nagadSms = (trx, amount, from = '01712345678') => `SAMPLE (test only): Money received. Amount: Tk ${amount} Sender: ${from} TxnID: ${trx} Time: 28/11/2026 19:05`;
 
 function hook(body, tok = TOKEN, headers = {}) {

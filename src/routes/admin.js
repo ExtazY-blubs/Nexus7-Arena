@@ -344,7 +344,13 @@ router.post('/bookings/:id/refunds', P('refunds.request'), (req, res) => {
   res.status(201).json({ refund: r, refundable: payments.refundableFor(bookings.byId(b.id)) });
 });
 
-router.get('/payment-methods', P('payments.view'), (req, res) => res.json({ methods: payments.methods(), allow_pay_at_venue: settings.get('allow_pay_at_venue') }));
+router.get('/payment-methods', P('payments.view'), (req, res) => res.json({ methods: payments.methods(), allow_pay_at_venue: settings.get('allow_pay_at_venue'), bkash_api: require('../bkash').status() }));
+
+// bKash checkout API: status, live key test, on/off, recent checkouts and a manual re-check.
+router.get('/bkash', P('payments.view'), (req, res) => res.json({ status: require('../bkash').status(), checkouts: require('../bkash').recent(50) }));
+router.post('/bkash/test', P('payment_methods.edit'), asyncH(async (req, res) => res.json({ status: await require('../bkash').testConnection(req.staff, req.ip) })));
+router.post('/bkash/enabled', P('payment_methods.edit'), (req, res) => res.json({ status: require('../bkash').setEnabled(!!(req.body || {}).enabled, req.staff, req.ip) }));
+router.post('/bkash/checkouts/:id/recheck', P('payments.verify'), asyncH(async (req, res) => res.json(await require('../bkash').recheck(int(req.params.id), req.ip))));
 
 router.patch('/payment-methods/:code', P('payment_methods.edit'), (req, res) => {
   const m = payments.method(String(req.params.code));
@@ -357,12 +363,19 @@ router.patch('/payment-methods/:code', P('payment_methods.edit'), (req, res) => 
     min_amount: b.min_amount === undefined ? m.min_amount : Math.max(1, int(b.min_amount) || 1),
     max_amount: b.max_amount === undefined ? m.max_amount : (int(b.max_amount) || null),
     recommended: b.recommended === undefined ? m.recommended : (b.recommended ? 1 : 0),
+    account_type: b.account_type === undefined ? m.account_type : String(b.account_type),
+    accept_send_money: b.accept_send_money === undefined ? m.accept_send_money : (b.accept_send_money ? 1 : 0),
+    instructions_en: b.instructions_en === undefined ? m.instructions_en : (str(b.instructions_en, 600) || m.instructions_en),
+    instructions_bn: b.instructions_bn === undefined ? m.instructions_bn : (str(b.instructions_bn, 600) || m.instructions_bn),
   };
+  if (!['personal', 'merchant', 'agent'].includes(next.account_type)) fail(400, 'validation', 'Account type must be personal, merchant or agent.');
   if (m.code !== 'cash' && m.code !== 'bank' && next.receiving_number && !normMobile(next.receiving_number)) fail(400, 'validation', 'Enter a valid mobile wallet number.');
-  db.get().prepare('UPDATE payment_methods SET enabled = ?, receiving_number = ?, account_name = ?, min_amount = ?, max_amount = ?, recommended = ?, updated_at = ? WHERE code = ?')
-    .run(next.enabled, next.receiving_number, next.account_name, next.min_amount, next.max_amount, next.recommended, db.now(), m.code);
+  db.get().prepare(`UPDATE payment_methods SET enabled = ?, receiving_number = ?, account_name = ?, min_amount = ?, max_amount = ?, recommended = ?,
+      account_type = ?, accept_send_money = ?, instructions_en = ?, instructions_bn = ?, updated_at = ? WHERE code = ?`)
+    .run(next.enabled, next.receiving_number, next.account_name, next.min_amount, next.max_amount, next.recommended,
+      next.account_type, next.accept_send_money, next.instructions_en, next.instructions_bn, db.now(), m.code);
   audit.log(actor(req), 'payment_method.update', 'payment_method', m.code,
-    { enabled: m.enabled, receiving_number: m.receiving_number, min_amount: m.min_amount, max_amount: m.max_amount }, next, null, req.ip);
+    { enabled: m.enabled, receiving_number: m.receiving_number, min_amount: m.min_amount, max_amount: m.max_amount, account_type: m.account_type, accept_send_money: m.accept_send_money }, next, null, req.ip);
   res.json({ method: payments.method(m.code) });
 });
 

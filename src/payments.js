@@ -33,6 +33,9 @@ function publicMethods() {
     instructions_en: m.instructions_en, instructions_bn: m.instructions_bn,
     min_amount: m.min_amount, max_amount: m.max_amount, recommended: !!m.recommended,
     needs_trx_id: !!m.needs_trx_id, manual_verification: true,
+    account_type: m.account_type || 'personal', accept_send_money: m.accept_send_money == null ? true : !!m.accept_send_money,
+    // bKash checkout (pay on bKash's own page): only when keys are configured, switched on and a live test passed.
+    checkout: m.code === 'bkash' && onlineUsable(m) && require('./bkash').ready(),
   }));
 }
 

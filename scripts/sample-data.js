@@ -63,7 +63,7 @@ async function run({ quiet = false } = {}) {
   log('  staff: %d sample accounts', staffRows.length);
 
   // ---------------------------------------------------------------- settings & payment methods
-  d.prepare(`UPDATE payment_methods SET enabled = 1, receiving_number = '01700000000', account_name = 'SAMPLE number – replace before go-live', updated_at = ? WHERE code = 'bkash'`).run(t0);
+  d.prepare(`UPDATE payment_methods SET enabled = 1, receiving_number = '01700000000', account_name = 'SAMPLE number – replace before go-live', updated_at = ? WHERE code = 'bkash' AND (receiving_number IS NULL OR receiving_number IN ('', '01700777007'))`).run(t0);
   d.prepare(`UPDATE payment_methods SET enabled = 1, receiving_number = '01700000001', account_name = 'SAMPLE number – replace before go-live', updated_at = ? WHERE code = 'nagad'`).run(t0);
   settings.set('community_enabled', true, staff.super_admin.id);
 

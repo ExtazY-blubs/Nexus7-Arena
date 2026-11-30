@@ -51,6 +51,12 @@
       ${d.payments.length ? `<div class="card"><h2 style="font-size:var(--fs-h3)">${h(t('payments'))}</h2><div class="table-wrap"><table class="table cards"><thead><tr><th>${h(t('method'))}</th><th>${h(t('amount'))}</th><th>TrxID</th><th>${h(t('status'))}</th><th>${h(t('receipt'))}</th></tr></thead><tbody>
         ${d.payments.map((p) => `<tr><td data-label="${h(t('method'))}">${h(p.method)}</td><td data-label="${h(t('amount'))}" class="num">${money(p.amount)}</td><td data-label="TrxID" class="num">${h(p.trx_id || '—')}</td><td data-label="${h(t('status'))}">${badge(p.status)}${p.reason ? `<div class="small muted">${h(p.reason)}</div>` : ''}</td><td data-label="${h(t('receipt'))}" class="num">${h(p.receipt_no || '—')}</td></tr>`).join('')}</tbody></table></div></div>` : ''}
       ${d.refunds.length ? `<div class="card"><h2 style="font-size:var(--fs-h3)">${h(t('refunds'))}</h2>${d.refunds.map((x) => `<div class="sum-row"><span>${badge(x.status)} ${h(x.reason)}</span><b class="num">${money(x.amount)}</b></div>`).join('')}</div>` : ''}`;
+    const payRes = qs('pay');
+    if (payRes && ['paid', 'cancelled', 'failed', 'pending'].includes(payRes)) {
+      toast(t('pay_' + payRes), payRes === 'paid' ? undefined : 'err');
+      if (payRes === 'paid') confetti();
+      history.replaceState(null, '', location.pathname + '?ref=' + encodeURIComponent(ref));
+    }
     if (isNew) { confetti(); history.replaceState(null, '', location.pathname + '?ref=' + encodeURIComponent(ref)); }
     // hold countdown
     clearInterval(tick);
@@ -70,7 +76,13 @@
         const m = methods.find((x) => x.code === code);
         $$('#mSeg button').forEach((bt) => bt.setAttribute('aria-pressed', String(bt.dataset.m === code)));
         $('#payForm [name="method"]').value = code;
-        $('#mInfo').innerHTML = `<div class="card solid pad-sm row between"><div><div class="label">${h(t('send_to'))}</div><b class="num" style="font-size:1.4rem">${h(m.receiving_number)}</b>${m.account_name ? `<div class="small muted">${h(m.account_name)}</div>` : ''}</div><button class="btn btn-sm btn-glass" type="button" id="copyNum">${svg('copy')} ${h(t('copy'))}</button></div><p class="small muted" style="margin-top:8px">${h(pick(m, 'instructions'))}</p>`;
+        const merchantOnly = m.accept_send_money === false;
+        $('#mInfo').innerHTML = `${m.checkout ? `<div class="card solid pad-sm stack-sm"><button class="btn btn-primary btn-lg" type="button" id="bkPay">${svg('wallet')} ${h(t('pay_with_bkash'))}</button><p class="small muted" style="margin:0">${h(t('pay_with_bkash_d'))}</p></div><p class="label" style="margin:12px 0 6px">${h(t('or_pay_manual'))}</p>` : ''}<div class="card solid pad-sm row between"><div><div class="label">${h(t(merchantOnly ? 'merchant_no' : 'send_to'))}</div><b class="num" style="font-size:1.4rem">${h(m.receiving_number)}</b>${m.account_name ? `<div class="small muted">${h(m.account_name)}</div>` : ''}</div><button class="btn btn-sm btn-glass" type="button" id="copyNum">${svg('copy')} ${h(t('copy'))}</button></div>${merchantOnly ? `<p class="note warn" style="margin-top:8px">${svg('info')} <span><b>${h(t('payment_only'))}.</b> ${h(t('payment_only_note'))}</span></p>` : ''}<p class="small muted" style="margin-top:8px">${h(pick(m, 'instructions'))}</p>`;
+        $('#bkPay')?.addEventListener('click', async (e) => {
+          const bt = e.currentTarget; bt.disabled = true;
+          try { const out = await api.post(`/api/bookings/${encodeURIComponent(ref)}/bkash`, { amount: +$('#amt').value }); location.href = out.url; }
+          catch (err) { toast(err.message, 'err'); bt.disabled = false; }
+        });
         $('#copyNum').addEventListener('click', () => navigator.clipboard?.writeText(m.receiving_number).then(() => toast(t('copied'))));
         $('#snd').closest('.field').hidden = code === 'bank';
       };
