@@ -20,3 +20,6 @@ Thumbs.db
 
 # screenshots sent with each release (kept locally, not part of the code)
 shots-*/
+
+# every released version, downloadable (added on purpose, see VERSIONS.md)
+!versions/*.zip
