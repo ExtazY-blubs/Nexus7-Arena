@@ -13,6 +13,7 @@ point, so you can download or go back to it at any time.
 
 | Version | What changed | Get it |
 |---|---|---|
+| **v5.2** | bKash merchant payments: merchant 01631607484 (Payment only, Send Money not accepted), editable account type/rules/wording, optional bKash checkout API (off until keys + live test) | [Download zip](https://github.com/ExtazY-blubs/nexus7-arena/archive/f88ed630cc0718bcabf0f0f68b044b9cfb438e82.zip) · [View code](https://github.com/ExtazY-blubs/nexus7-arena/tree/f88ed630cc0718bcabf0f0f68b044b9cfb438e82) |
 | **v5.1.2** | Keep every version: release command, VERSIONS.md list, CLAUDE.md rules | [Download zip](https://github.com/ExtazY-blubs/nexus7-arena/archive/46b18e9abc9e80840ba7cb3d517aa531b62e53bf.zip) · [View code](https://github.com/ExtazY-blubs/nexus7-arena/tree/46b18e9abc9e80840ba7cb3d517aa531b62e53bf) |
 | **v5.1.1** | Fix: Staff login goes straight to the login page | [Download zip](https://github.com/ExtazY-blubs/nexus7-arena/archive/f7e53cbd26701f3eb2302ef080f3d378ad4ece8c.zip) · [View code](https://github.com/ExtazY-blubs/nexus7-arena/tree/f7e53cbd26701f3eb2302ef080f3d378ad4ece8c) |
 | **v5.1** | Richer motion (word reveals, photo wipes, layered hero, marquee) + colourful admin | [Download zip](https://github.com/ExtazY-blubs/nexus7-arena/archive/2efa8d26dd9bad758d1f6b1c486ded056d6662b3.zip) · [View code](https://github.com/ExtazY-blubs/nexus7-arena/tree/2efa8d26dd9bad758d1f6b1c486ded056d6662b3) |
