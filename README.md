@@ -143,6 +143,10 @@ Plain `http` on Wi-Fi is fine for testing on your own private network only.
 
 ## 6. Put it online with Cloudflare Tunnel (no router changes)
 
+**Easiest:** double-click `go-online-windows.bat` (or `npm run online`) — it opens a free HTTPS address, sets
+`PUBLIC_BASE_URL`, `COOKIE_SECURE` and `TRUST_PROXY` for you and prints a QR code. Free hosting options: see **HOSTING.md**.
+Manual steps:
+
 1. Install `cloudflared`: https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/
 2. Quick test address (changes every run): `cloudflared tunnel --url http://localhost:3000` → prints `https://something.trycloudflare.com`.
 3. Permanent address on your domain (domain must use Cloudflare DNS):

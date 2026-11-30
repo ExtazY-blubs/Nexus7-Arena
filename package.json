@@ -1,10 +1,11 @@
 {
   "name": "nexus7",
-  "version": "5.7.0",
+  "version": "5.7.1",
   "description": "Nexus7 Arena turf & facility booking platform",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
+    "online": "node scripts/online.js",
     "migrate": "node scripts/migrate.js",
     "create-admin": "node scripts/create-superadmin.js",
     "backup": "node scripts/backup.js",
