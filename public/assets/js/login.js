@@ -3,13 +3,19 @@
 (async function () {
   'use strict';
   const { t, h, $, $$, api, svg, picture, qs, toast } = NX7;
-  await NX7.info().catch(() => {}); // media slots + brand before the first picture()
+  const inf = await NX7.info().catch(() => null); // media slots + brand before the first picture()
+  // Facts for the photo panel come from the real facilities, so they stay true when sports or hours change.
+  const acts = ((inf && inf.activities) || []).filter((a) => a.active);
+  const lastClose = acts.length ? Math.max(...acts.map((a) => a.close_minute)) : null;
+  const chips = [acts.length ? [svg('bolt'), t('auth_chip1', { n: NX7.digits(acts.length) })] : null,
+    lastClose != null ? [svg('clock'), t('auth_chip2', { t: NX7.fmtMinute(lastClose) })] : null,
+    [svg('qr'), t('auth_chip3')]].filter(Boolean);
   const main = $('#main');
   main.innerHTML = `<section class="auth"><div class="auth-card">
     <aside class="auth-art" aria-hidden="true">${picture('auth-bg', { fallback: 'football', sizes: '(max-width: 900px) 100vw, 46vw' })}
       <div class="auth-art-body"><p class="auth-eyebrow">${h(t('auth_eyebrow'))}</p><h2 class="auth-headline">${h(t('auth_title'))}</h2><p class="auth-lead">${h(t('auth_sub'))}</p>
-        <div class="auth-chips"><span>${svg('bolt')} ${h(t('auth_chip1'))}</span><span>${svg('clock')} ${h(t('auth_chip2'))}</span><span>${svg('qr')} ${h(t('auth_chip3'))}</span></div></div>
-      <div class="auth-float"><span class="af-ico">${svg('check')}</span><div><b>${h(t('auth_float_t'))}</b><small>${h(t('auth_float_d'))}</small></div></div></aside>
+        <div class="auth-chips">${chips.map(([ic, tx]) => `<span>${ic} ${h(tx)}</span>`).join('')}</div></div>
+      <div class="auth-float"><span class="af-ico">${svg('cal')}</span><div><b>${h(t('auth_float_t'))}</b><small>${h(t('auth_float_d'))}</small></div></div></aside>
     <div class="auth-panel"><div class="auth-top"><a class="brand" href="/" data-logo></a><a class="auth-back" href="/">${svg('back')} ${h(t('back_to_site'))}</a></div>
       <div class="tabs auth-tabs" role="tablist" id="tabs">
       <button role="tab" data-tab="login" aria-selected="true">${h(t('login'))}</button><button role="tab" data-tab="register">${h(t('register'))}</button><button role="tab" data-tab="guest">${h(t('guest_mode'))}</button></div>
