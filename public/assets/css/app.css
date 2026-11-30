@@ -1251,7 +1251,7 @@ html.lenis-on, html.lenis-on body { height: auto; }
 .hero { min-height: 100svh; display: flex; align-items: center; overflow: hidden; }
 .hero .slides { will-change: transform; }
 /* Slower, softer reveals for everything that fades in */
-.reveal { transition-duration: 1.1s !important; transition-timing-function: cubic-bezier(.16, 1, .3, 1) !important; }
+.reveal { transition-duration: .6s !important; transition-timing-function: cubic-bezier(.16, 1, .3, 1) !important; }  /* v5.7.4: was 1.1s */
 /* Image expansion: a framed photo opens to full screen while the section scrolls past */
 .cine-expand { position: relative; margin: clamp(24px, 4vw, 64px) 0; }
 .cine-expand .ce-sticky { position: relative; height: 100svh; min-height: 560px; display: grid; place-items: center; overflow: hidden; }
@@ -1354,8 +1354,8 @@ html.lenis-on, html.lenis-on body { height: auto; }
 @keyframes nx-page-out { to { transform: scale(.94); filter: brightness(.45); border-radius: 24px; } }
 @keyframes nx-page-in { from { transform: translateY(42%); clip-path: inset(0 round 28px 28px 0 0); box-shadow: 0 -30px 60px rgba(0, 0, 0, .45); }
   to { transform: none; clip-path: inset(0 round 0); box-shadow: none; } }
-html:not(.theme-wipe)::view-transition-old(root) { animation: nx-page-out .7s cubic-bezier(.65, 0, .35, 1) both; transform-origin: 50% 30%; overflow: hidden; }
-html:not(.theme-wipe)::view-transition-new(root) { animation: nx-page-in .7s cubic-bezier(.7, 0, .2, 1) both; }
+html:not(.theme-wipe)::view-transition-old(root) { animation: nx-page-out .38s cubic-bezier(.65, 0, .35, 1) both; transform-origin: 50% 30%; overflow: hidden; }
+html:not(.theme-wipe)::view-transition-new(root) { animation: nx-page-in .42s cubic-bezier(.33, 1, .68, 1) both; }
 /* The header travels with its page (a scrolled page and a fresh page put it in different places). */
 .site-head { view-transition-name: none; }
 html:not(.theme-wipe)::view-transition-group(root) { background: var(--bg-2, #0B0907); }
@@ -1475,4 +1475,55 @@ body.admin .auth .auth-headline, body.admin .auth .auth-h1 { font-family: var(--
   body:not(.admin) .site-head .brand img[data-lockup] { height: 27px; }    /* 30px × 0.9 */
   body:not(.admin) .site-head .icon-btn { width: 36px; height: 36px; }      /* 40px × 0.9 */
   body:not(.admin) .site-head .btn-book { height: 38px; padding: 0 16px; }  /* 42px × 0.9 */
+}
+/* v5.7.4 speed: the "বাং" language button uses the phone's own font on English pages, so three Bangla font files
+   (≈216 KB) are only downloaded when the page is actually in Bangla. */
+html:not([lang="bn"]) .lang-btn { font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans Bengali", sans-serif !important; }
+
+/* ================================================================ v5.7.4 phone layout tidy-up (desktop unchanged)
+   Everything below applies only up to 760px wide. */
+@media (max-width: 760px) {
+  /* Test-mode bar: two short lines instead of three. */
+  .testbar { font-size: 11px; line-height: 1.35; padding: 5px 0; }
+  .testbar svg { width: 14px; height: 14px; }
+
+  /* Home hero: equal full-width buttons; info chips in one tidy swipeable row. */
+  .hero-ctas { display: grid; grid-template-columns: 1fr; gap: 10px; }
+  .hero-ctas .btn { width: 100%; justify-content: center; }
+  .hero-meta { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; margin-right: calc(-1 * var(--gutter)); padding-right: var(--gutter); }
+  .hero-meta::-webkit-scrollbar { display: none; }
+  .hero-meta .chip { flex: none; }
+
+  /* Page banners (Book, Shop, Availability…): shorter, so the content starts on the first screen. */
+  body:not(.admin) .page-hero.has-photo { min-height: 40svh; }
+  body:not(.admin) .page-hero h1 { font-size: clamp(2.1rem, 9vw, 2.8rem); }
+
+  /* Facility cards: each price on its own line (no stray "·"), and the same footer layout on every card. */
+  .fac-card .fac-rates span { display: block; }
+  .fac-card .fac-rates i { display: none; }
+  body .fac-card .fac-foot { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 8px 12px; }
+  body .fac-card .fac-foot .fac-next { grid-column: 1 / -1; order: -1; width: auto; }
+  body .fac-card .fac-foot .fac-next:empty { display: none; }
+  body .fac-card .fac-foot .btn { margin-left: 0; }
+
+  /* Call-to-action buttons inside dark bands: equal width, stacked. */
+  .cta-band .btn { width: 100%; justify-content: center; }
+
+  /* Shop + home menu: two products per row with compact text, instead of one huge card per screen. */
+  .grid:has(> .prod-card) { grid-template-columns: 1fr 1fr !important; gap: 10px; }
+  .prod-card { padding: 8px !important; }
+  .prod-card h3 { font-size: .9rem !important; line-height: 1.25; }
+  .prod-card .row.between { flex-wrap: wrap; gap: 4px; }
+  .prod-card .price-big { font-size: 1.15rem; }
+  .prod-card .chip { font-size: 11px; padding: 3px 8px; min-height: 0; }
+  .prod-card p { font-size: 12px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin: 0; }
+  #cats { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-right: calc(-1 * var(--gutter)); padding-right: var(--gutter); }
+  #cats::-webkit-scrollbar { display: none; }
+  #cats > * { flex: none; }
+
+  /* Time slots: four across, compact; times already over are hidden on phones (they cannot be booked anyway). */
+  .slots { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+  .slot { min-height: 50px; border-radius: 11px; padding: 4px 2px; }
+  .slot b { font-size: 12.5px; } .slot small { font-size: 10px; }
+  .slot.past { display: none; }
 }

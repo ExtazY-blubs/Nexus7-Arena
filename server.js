@@ -45,6 +45,10 @@ function createApp() {
   const fontRoot = path.join(__dirname, 'node_modules', '@fontsource');
   app.use('/fonts', express.static(fontRoot, { maxAge: '30d', immutable: true, fallthrough: false, index: false }));
   // Motion libraries (GSAP + ScrollTrigger, Lenis), self-hosted — no third-party script requests.
+  const { compressed } = require('./src/staticCompress');
+  const D30 = 30 * 86400 * 1000;
+  app.use('/vendor/gsap', compressed(path.join(__dirname, 'node_modules', 'gsap', 'dist'), { maxAge: D30 }));
+  app.use('/vendor/lenis', compressed(path.join(__dirname, 'node_modules', 'lenis', 'dist'), { maxAge: D30 }));
   app.use('/vendor/gsap', express.static(path.join(__dirname, 'node_modules', 'gsap', 'dist'), { maxAge: '30d', fallthrough: false, index: false }));
   app.use('/vendor/lenis', express.static(path.join(__dirname, 'node_modules', 'lenis', 'dist'), { maxAge: '30d', fallthrough: false, index: false }));
 
@@ -58,6 +62,7 @@ function createApp() {
   app.use('/api/sms-webhook', require('./src/routes/smsWebhook'));
 
   const api = express.Router();
+  api.use(require('./src/staticCompress').jsonCompress);
   api.use(auth.csrfProtect);
   api.use((req, res, next) => { res.setHeader('Cache-Control', 'no-store'); next(); });
   api.use('/auth', require('./src/routes/authRoutes').customer);
@@ -133,6 +138,12 @@ h1{margin:0 0 8px;font-size:1.6rem}p{margin:0;color:#DDD3C6}.dot{width:56px;heig
     res.setHeader('Content-Security-Policy', csp); res.setHeader('X-Frame-Options', 'SAMEORIGIN');
     res.sendFile(path.join(pub, 'styleguide.html'));
   });
+  // Photos whose address carries a version (?v=…) never change under that address: let browsers keep them for 30 days
+  // (a new photo gets a new ?v=, so changes still show at once). Saves a round trip per photo on every visit.
+  const imgStatic = express.static(path.join(pub, 'images'), { maxAge: '30d', immutable: true, index: false });
+  app.use('/images', (req, res, next) => (req.query.v ? imgStatic(req, res, next) : next()));
+  // Text files (CSS/JS/SVG/HTML…) compressed with Brotli/gzip: about 4–5× fewer bytes, same files.
+  app.use(compressed(pub, { maxAge: config.env === 'production' ? 3600 * 1000 : 0, html: true }));
   app.use(express.static(pub, { extensions: ['html'], maxAge: config.env === 'production' ? '1h' : 0 }));
   app.use((req, res) => res.status(404).sendFile(path.join(pub, '404.html')));
 
