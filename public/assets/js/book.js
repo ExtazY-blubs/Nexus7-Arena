@@ -77,7 +77,7 @@
     const free = st.av.slots.filter((x) => x.state === 'open').length;
     $('#slots').innerHTML = free ? groups.map(([k, a, b]) => {
       const list = st.av.slots.filter((x) => x.minute >= a && x.minute < b);
-      if (!list.length) return '';
+      if (!list.length || (matchMedia('(max-width: 760px)').matches && list.every((x) => x.state === 'past'))) return ''; // phones hide past times: no empty headings
       return `<div class="slot-group"><h3 class="group-title">${h(t('tod_' + k))}</h3><div class="slots" role="radiogroup" aria-label="${h(t('tod_' + k))}">${list.map((x) => {
         const inR = st.minute != null && x.minute > st.minute && x.minute < st.minute + st.dur;
         const cls = [x.state !== 'open' ? x.state : '', x.minute === st.minute ? 'sel' : '', inR ? 'in-range' : ''].join(' ');

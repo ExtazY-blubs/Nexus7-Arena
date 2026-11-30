@@ -41,14 +41,15 @@
   const SL = [['hero-1', 'football', 'hero1_t', 'hero1_s'], ['hero-2', 'football', 'hero2_t', 'hero2_s'], ['hero-3', 'cricket', 'hero3_t', 'hero3_s'], ['hero-4', 'pool_8ball', 'hero4_t', 'hero4_s'], ['hero-5', 'badminton', 'hero5_t', 'hero5_s']];
   $('#slides').innerHTML = SL.map(([slot, fb], i) => `<div class="slide ${i === 0 ? 'on' : ''}" aria-hidden="${i ? 'true' : 'false'}">${picture(slot, { eager: i === 0, fallback: fb, sizes: '100vw' })}</div>`).join('');
   $('#heroDots').innerHTML = SL.map((_, i) => `<button type="button" role="tab" aria-label="${h(t('slide_n', { n: digits(i + 1) }))}" aria-selected="${i === 0}" class="${i === 0 ? 'on' : ''}"><span><i></i></span></button>`).join('');
+  $('#heroTitle').innerHTML = SL.map(([, , tk], i) => `<span class="ht${i === 0 ? ' on' : ''}" aria-hidden="${i ? 'true' : 'false'}">${t(tk).replace(/\*(.+?)\*/, '<em>$1</em>')}</span>`).join('');
+  $('#heroSub').innerHTML = SL.map(([, , , sk], i) => `<span class="ht${i === 0 ? ' on' : ''}" aria-hidden="${i ? 'true' : 'false'}">${h(t(sk))}</span>`).join('');
   $('#heroEyebrow').textContent = [pick(s, 'business_city') || '', t('live_booking')].filter(Boolean).join(' · ');
   let cur = 0, timer = null, paused = NX7.reducedMotion();
   const show = (i) => {
     cur = (i + SL.length) % SL.length;
     $$('#slides .slide').forEach((el, j) => { el.classList.toggle('on', j === cur); el.setAttribute('aria-hidden', j === cur ? 'false' : 'true'); });
-    $$('#heroDots button').forEach((b, j) => { b.classList.remove('on'); b.setAttribute('aria-selected', String(j === cur)); if (j === cur) { void b.offsetWidth; b.classList.add('on'); } });
-    const [, , tk, sk] = SL[cur];
-    $('#heroTitle').innerHTML = t(tk).replace(/\*(.+?)\*/, '<em>$1</em>'); $('#heroSub').textContent = t(sk);
+    $$('#heroDots button').forEach((b, j) => { b.classList.remove('on'); b.setAttribute('aria-selected', String(j === cur)); if (j === cur) requestAnimationFrame(() => requestAnimationFrame(() => b.classList.add('on'))); });
+    for (const box of [$('#heroTitle'), $('#heroSub')]) [...box.children].forEach((el, j) => { el.classList.toggle('on', j === cur); el.setAttribute('aria-hidden', j === cur ? 'false' : 'true'); });
   };
   const play = () => { clearInterval(timer); if (!paused) timer = setInterval(() => show(cur + 1), 6000); $('#heroPause').innerHTML = svg(paused ? 'arrow' : 'clock'); $('#heroPause').setAttribute('aria-label', t(paused ? 'play_slides' : 'pause_slides')); };
   $$('#heroDots button').forEach((b, i) => b.addEventListener('click', () => { show(i); play(); }));

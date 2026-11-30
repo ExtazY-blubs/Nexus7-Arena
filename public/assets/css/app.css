@@ -646,7 +646,8 @@ body:not(.admin) .site-head + * { margin-top: 0; }
   .card, .glass, .bnav, .drawer, .modal, .toast, body:not(.admin) .site-head, .photo-edit-panel, .photo-edit-fab { background: var(--surface-solid); -webkit-backdrop-filter: none; backdrop-filter: none; }
   body::before { display: none; }
 }
-.lite .card, .lite .glass, .lite .bnav, .lite .drawer, .lite .modal, .lite .toast, .lite body:not(.admin) .site-head, .lite .icon-btn, .lite .btn-glass, .lite .chip, .lite .slot, .lite .day, .lite .unit {
+/* Lite look: plain backgrounds, no blur. Low priority (:where) so selected chips, times, dates and areas keep their colour. */
+.lite :where(.card, .glass, .bnav, .drawer, .modal, .toast, .icon-btn, .btn-glass, .chip, .slot, .day, .unit), .lite body:not(.admin) .site-head {
   background: var(--surface-solid); -webkit-backdrop-filter: none; backdrop-filter: none; }
 .lite body::before { animation: none; }
 [data-motion="reduced"] body::before { animation: none; }
@@ -1720,4 +1721,38 @@ html.acc-lock, html.acc-lock body { overflow: hidden; }
   .modal-foot .btn { flex: 1 1 0; min-width: 0; }
   .modal .form-grid { grid-template-columns: 1fr; }
   .modal .field input, .modal .field select, .modal .input { min-height: 48px; }
+}
+
+/* v5.9.3 smoothness on phones: one quick fade-rise for the whole view instead of every card animating separately,
+   and the "leaving" state uses opacity only (no scaling of a big layer). */
+@media (max-width: 760px), (pointer: coarse) {
+  .swap-host.view-leave { transform: none; }
+  .swap-host.view-enter > * { animation-duration: .32s; animation-delay: 0s !important; }
+  .swap-host.view-enter :is(.grid, .g-kpi, .stack-sm) > * { animation: none; }
+}
+
+/* v5.9.3 hero headline: every slide's text shares one cell, so the hero never changes height (no jump). */
+#heroTitle, #heroSub { display: grid; }
+#heroTitle > .ht, #heroSub > .ht { grid-area: 1 / 1; opacity: 0; transition: opacity .5s ease; }
+#heroTitle > .ht.on, #heroSub > .ht.on { opacity: 1; }
+#heroTitle > .ht:not(.on), #heroSub > .ht:not(.on) { visibility: hidden; transition: opacity .5s ease, visibility 0s linear .5s; }
+
+/* v5.9.3 fix: the selected date chip lost its orange background to a later glass rule (dark text on dark = invisible). */
+.days .day[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
+.days .day[aria-pressed="true"] small, .days .day[aria-pressed="true"] b { color: var(--accent-ink); }
+
+/* v5.9.3 phone tidy-up */
+@media (max-width: 1023px) {
+  /* Account: the three-dot bar already says "My account" — no second eyebrow under it. */
+  body[data-page="account"] .view-head .eyebrow { display: none; }
+}
+@media (max-width: 760px) {
+  /* Account number cards: icon beside the number (half the height). */
+  body[data-page="account"] .g-kpi { gap: 10px; }
+  body[data-page="account"] .g-kpi .kpi { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto auto; column-gap: 12px; row-gap: 2px; align-items: center; padding: 14px; min-height: 0; }
+  body[data-page="account"] .g-kpi .kpi .k-icon { grid-row: 1 / 3; width: 40px; height: 40px; margin: 0; }
+  body[data-page="account"] .g-kpi .kpi .k-val { font-size: 1.55rem; line-height: 1; margin: 0; }
+  body[data-page="account"] .g-kpi .kpi .k-lbl { font-size: .8rem; line-height: 1.2; margin: 0; }
+  /* Home numbers: a tidy 2 x 2 grid instead of 3 + 1. */
+  .stat-strip { display: grid !important; grid-template-columns: 1fr 1fr; gap: 14px 18px; }
 }

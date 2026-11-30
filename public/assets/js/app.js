@@ -414,7 +414,7 @@
       if (entered || !live()) return;
       entered = true; clearTimeout(skT); mo.disconnect();
       el.classList.remove('view-leave', 'view-loading');
-      if (!rm) { void el.offsetWidth; el.classList.add('view-enter'); clearTimeout(el._enterT); el._enterT = setTimeout(() => el.classList.remove('view-enter'), 900); }
+      if (!rm) { el.classList.add('view-enter'); clearTimeout(el._enterT); el._enterT = setTimeout(() => el.classList.remove('view-enter'), 900); }
     }
     mo.observe(el, { childList: true });
     skT = setTimeout(() => {
@@ -714,15 +714,16 @@
   }
   try { LS.set('nx7_views', String(+(LS.get('nx7_views') || 0) + 1)); } catch { /* storage blocked */ }
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+    let wantUpdate = false; // set only by the "Update now" button
     addEventListener('load', () => navigator.serviceWorker.register('/sw.js').then((reg) => {
       // A new version was downloaded in the background: offer a one-tap refresh (like an app update).
       const offer = (w) => { if (!w || !navigator.serviceWorker.controller) return; const tb = document.createElement('div'); tb.className = 'update-bar'; tb.setAttribute('role', 'status');
         tb.innerHTML = `${svg('refresh')}<span>${h(t('update_ready'))}</span><button class="btn btn-sm btn-primary" type="button">${h(t('update_now'))}</button>`;
-        tb.querySelector('button').addEventListener('click', () => { w.postMessage('skipWaiting'); }); document.body.appendChild(tb); };
+        tb.querySelector('button').addEventListener('click', () => { wantUpdate = true; w.postMessage('skipWaiting'); }); document.body.appendChild(tb); };
       if (reg.waiting) offer(reg.waiting);
       reg.addEventListener('updatefound', () => { const w = reg.installing; w && w.addEventListener('statechange', () => { if (w.state === 'installed') offer(w); }); });
       let reloaded = false;
-      navigator.serviceWorker.addEventListener('controllerchange', () => { if (!reloaded) { reloaded = true; location.reload(); } });
+      navigator.serviceWorker.addEventListener('controllerchange', () => { if (wantUpdate && !reloaded) { reloaded = true; location.reload(); } });
       maybeOfferInstall(); // iPhone has no install event: the sheet shows the Share → Add to Home Screen steps instead
     }).catch(() => {}));
   }
@@ -820,6 +821,7 @@
   /** Cinematic motion (GSAP + ScrollTrigger + Lenis): public site only (not the admin or the customer dashboard), skipped for reduced motion and low-end ("lite") devices. */
   function loadMotion() {
     if (document.body.classList.contains('admin') || document.body.dataset.page === 'account' || reducedMotion() || root.classList.contains('lite') || window.NX7Motion) return;
+    if (matchMedia('(pointer: coarse)').matches || innerWidth < 900) return;
     const add = (src) => new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = no; document.head.appendChild(s); });
     add('/vendor/gsap/gsap.min.js').then(() => add('/vendor/gsap/ScrollTrigger.min.js')).then(() => add('/vendor/lenis/lenis.min.js')).then(() => add('/assets/js/motion.js?v=10'))
       .catch(() => { /* motion is optional: the site works fully without it */ });

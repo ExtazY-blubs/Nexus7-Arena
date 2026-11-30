@@ -8,5 +8,7 @@
   // Installed app (home-screen icon): Android/desktop "standalone" display mode, or iOS navigator.standalone.
   var app = (window.matchMedia && (matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: minimal-ui)').matches)) || window.navigator.standalone === true;
   if (app) r.classList.add('app-mode');
-  if ((navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 2) || (navigator.deviceMemory && navigator.deviceMemory <= 1) || ls('nx7_lite') === '1') r.classList.add('lite');
+  // Lite look (no blur, fewer effects) for older / weaker phones and Data Saver, so scrolling stays above 40 fps.
+  var touch = window.matchMedia && matchMedia('(pointer: coarse)').matches, c = navigator.connection || {};
+  if ((navigator.hardwareConcurrency && navigator.hardwareConcurrency <= (touch ? 4 : 2)) || (navigator.deviceMemory && navigator.deviceMemory <= 2) || c.saveData || ls('nx7_lite') === '1') r.classList.add('lite');
 })();
