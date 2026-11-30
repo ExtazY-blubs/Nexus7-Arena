@@ -20,6 +20,11 @@ router.delete('/items/categories/:id', P('products.edit'), (req, res) => { shop.
 router.get('/items/products', P('products.view'), (req, res) => res.json({ products: shop.listProducts(req.query) }));
 router.post('/items/products', P('products.edit'), (req, res) => res.status(201).json({ product: shop.saveProduct(null, req.body || {}, req.staff, req.ip) }));
 router.patch('/items/products/:id', P('products.edit'), (req, res) => res.json({ product: shop.saveProduct(int(req.params.id), req.body || {}, req.staff, req.ip) }));
+router.post('/items/products/remove-sample', P('products.edit'), (req, res) => {
+  const ids = db.get().prepare('SELECT id FROM products WHERE is_sample = 1 AND deleted_at IS NULL').all().map((r) => r.id);
+  db.immediate(() => ids.forEach((id) => shop.deleteProduct(id, req.staff, req.ip)));
+  res.json({ removed: ids.length });
+});
 router.delete('/items/products/:id', P('products.edit'), (req, res) => { shop.deleteProduct(int(req.params.id), req.staff, req.ip); res.json({ ok: true }); });
 /** Product image: raw image body, optional crop in headers. Stored as WebP sizes under /images/uploads. */
 router.post('/items/products/:id/image', P('products.edit'), raw, asyncH(async (req, res) => {

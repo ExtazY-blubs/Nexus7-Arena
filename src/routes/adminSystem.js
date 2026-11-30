@@ -411,8 +411,8 @@ router.patch('/security', P('security.manage'), (req, res) => {
     audit.log(actor(req), 'security.login_alert_email', 'settings', 'staff_login_alert_email', { email: la.mask(before) }, { email: la.mask(em) }, null, req.ip);
   }
   if (ch.go_live === true && !old.go_live) {
-    const sample = db.get().prepare('SELECT 1 FROM bookings WHERE is_sample = 1 UNION SELECT 1 FROM customers WHERE is_sample = 1 UNION SELECT 1 FROM products WHERE is_sample = 1 LIMIT 1').get();
-    if (sample && !b.confirm_sample) fail(409, 'sample_data', 'The database still contains SAMPLE data. Run "npm run reset:clean" before going live, or confirm to go live anyway.');
+    const sample = db.get().prepare('SELECT 1 FROM bookings WHERE is_sample = 1 UNION SELECT 1 FROM customers WHERE is_sample = 1 UNION SELECT 1 FROM products WHERE is_sample = 1 AND deleted_at IS NULL LIMIT 1').get();
+    if (sample && !b.confirm_sample) fail(409, 'sample_data', 'Some SAMPLE data is still in the database (e.g. the SAMPLE Sports Gear items: Products → "Remove SAMPLE items"). Remove it first, or confirm to go live anyway.');
   }
   for (const [k, v] of Object.entries(ch)) settings.set(k, v, req.staff.id);
   audit.log(actor(req), 'security.update', 'settings', 'security', Object.fromEntries(Object.keys(ch).map((k) => [k, old[k]])), ch, str(b.reason, 300) || null, req.ip);

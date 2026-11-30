@@ -45,7 +45,7 @@
     const k = d.kpis;
     const showMoney = k.today_revenue !== undefined;
     const range = +(A.LS_range || 14);
-    v.innerHTML = `${d.sample_data ? `<p class="note warn" style="margin-bottom:16px">${svg('warn')}<span>This database contains SAMPLE data for trying the system. Before going live run <code class="k">npm run reset:clean</code> (see README).</span></p>` : ''}
+    v.innerHTML = `${d.sample_data ? `<p class="note warn" style="margin-bottom:16px">${svg('warn')}<span>Some SAMPLE data is still here (shown with a SAMPLE tag). Before going live remove it: SAMPLE shop items with <a href="#/items/products" style="text-decoration:underline;text-underline-offset:3px">Products → Remove SAMPLE items</a>; a fully sample database is wiped with <code class="k">npm run reset:clean</code> (see README).</span></p>` : ''}
       <h1 class="sr-only">Dashboard</h1>
       <div class="grid g-kpi">
         ${tile('Total Bookings', h(num(k.total_bookings)), { href: '#/bookings' })}${tile("Today's Bookings", h(num(k.today_bookings)), { href: '#/calendar' })}

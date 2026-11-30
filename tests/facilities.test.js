@@ -63,3 +63,29 @@ test('shop products carry a section: Food & Drinks or Sports Gear (gear items ar
   assert.ok(gear.every((p) => p.is_sample || /Socks/.test(p.name_en)));
   assert.ok(d.categories.some((c) => c.section === 'gear' && c.name_en === 'Equipment'));
 });
+
+test('before launch: "Remove SAMPLE items" clears the demo gear so the go-live check passes (own items stay)', async () => {
+  const boss = await T.newStaff('super_admin');
+  const own = await boss.post('/api/admin/items/products', { name_en: 'Own Item Test', selling_price: 99 });
+  assert.equal(own.status, 201);
+  let ov = await boss.get('/api/admin/overview');
+  const before = ov.data.sample_data;
+  const r = await boss.post('/api/admin/items/products/remove-sample');
+  assert.equal(r.status, 200); assert.ok(r.data.removed >= 9);
+  const left = (await boss.get('/api/admin/items/products')).data.products;
+  assert.ok(left.every((p) => !p.is_sample)); assert.ok(left.some((p) => p.name_en === 'Own Item Test'));
+  const pub = (await new T.Client().get('/api/public/products')).data.products;
+  assert.ok(!pub.some((p) => p.is_sample));
+  ov = await boss.get('/api/admin/overview');
+  assert.equal(before, true); assert.equal(ov.data.sample_data, false);
+  // a role without products.edit cannot do it
+  const desk = await T.newStaff('booking_staff');
+  assert.equal((await desk.post('/api/admin/items/products/remove-sample')).status, 403);
+});
+
+test('launch safety: placeholder Nagad / Rocket / Bank numbers are never offered to customers; real bKash stays', async () => {
+  const d = (await new T.Client().get('/api/public/info')).data;
+  const shown = JSON.stringify(d.payment_methods);
+  for (const fake of ['01800777007', '01900777007', '1041070098211']) assert.ok(!shown.includes(fake), fake + ' is shown');
+  assert.ok(shown.includes('01989388088'), 'real bKash merchant number missing');
+});

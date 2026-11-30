@@ -97,7 +97,7 @@ function dashboard() {
   const fin14 = financial(time.addDays(today, -13), today);
   const byFacility = d.prepare(`SELECT activity, COUNT(*) n FROM bookings WHERE booking_status IN ('approved','completed','pending') AND booking_date BETWEEN ? AND ? GROUP BY activity`).all(time.addDays(today, -29), today);
   return {
-    today, sample_data: !!d.prepare('SELECT 1 FROM bookings WHERE is_sample = 1 UNION SELECT 1 FROM customers WHERE is_sample = 1 UNION SELECT 1 FROM products WHERE is_sample = 1 LIMIT 1').get(),
+    today, sample_data: !!d.prepare('SELECT 1 FROM bookings WHERE is_sample = 1 UNION SELECT 1 FROM customers WHERE is_sample = 1 UNION SELECT 1 FROM products WHERE is_sample = 1 AND deleted_at IS NULL LIMIT 1').get(),
     kpis: {
       total_bookings: d.prepare(`SELECT COUNT(*) n FROM bookings WHERE booking_status NOT IN ('expired')`).get().n,
       today_bookings: d.prepare(`SELECT COUNT(*) n FROM bookings WHERE booking_date = ? AND booking_status IN ('pending','on_hold','approved','completed')`).get(today).n,
