@@ -194,6 +194,7 @@ customer.post('/guest/start', rl.perIp('guest_otp', 15, 3600), asyncH(async (req
   const name = str(req.body?.name, 80);
   if (!mobile) fail(400, 'validation', 'Enter a valid Bangladeshi mobile number (01XXXXXXXXX).', { fields: { mobile: 'Invalid number.' } });
   if (req.body?.purpose !== 'track' && name.length < 2) fail(400, 'validation', 'Enter your name.', { fields: { name: 'Required.' } });
+  if (!require('./public').deliverySettings().guest_booking_enabled) fail(409, 'guest_unavailable', 'Booking without an account is not available right now. Create a free account (it takes a minute) or call the venue.');
   res.json(otp.issue('guest', mobile, { ip: req.ip }));
 }));
 customer.post('/guest/verify', rl.perIp('guest_verify', 30, 3600), (req, res) => {

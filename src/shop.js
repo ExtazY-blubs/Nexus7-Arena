@@ -262,6 +262,7 @@ function sell(b, staff, ip) {
       const p = product(l.product_id);
       if (!p || p.status === 'hidden') fail(400, 'bad_product', 'A product in the cart is not available.');
       if (p.status === 'unavailable') fail(409, 'unavailable', `${p.name_en} is marked unavailable.`);
+      if (!p.selling_price) fail(409, 'no_price', `Set the price of ${p.name_en} first (Products).`);
       const gross = p.selling_price * l.qty;
       const disc = Math.min(gross, l.discount);
       subtotal += gross - disc; cost += p.purchase_price * l.qty;

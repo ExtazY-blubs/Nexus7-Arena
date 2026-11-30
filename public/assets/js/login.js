@@ -80,7 +80,17 @@
       });
     },
     async forgot() {
-      $('#pane').innerHTML = `<form id="f" class="stack" novalidate><h1 style="font-size:var(--fs-h2)">${h(t('forgot_password'))}</h1><p class="muted">${h(t('forgot_intro'))}</p>
+      // Only offer a code that can really arrive: by SMS once SMS works, by e-mail once e-mail works; otherwise the
+      // venue resets it (staff can create a one-time reset link).
+      const st = NX7.settingsNow();
+      if (!st.sms_ready && !st.email_ready) {
+        const tel = String(st.business_phone || '').replace(/[^\d+]/g, '');
+        $('#pane').innerHTML = `<div class="stack"><h1 style="font-size:var(--fs-h2)">${h(t('forgot_password'))}</h1><p class="note">${svg('info')} ${h(t('forgot_contact'))}</p>
+          <div class="row" style="gap:10px;flex-wrap:wrap">${tel ? `<a class="btn btn-primary" href="tel:${h(tel)}">${svg('phone')} ${h(st.business_phone)}</a>` : ''}${st.whatsapp_number ? `<a class="btn btn-glass" href="${h(NX7.waLink(st.whatsapp_number))}" target="_blank" rel="noopener">WhatsApp</a>` : ''}</div>
+          <button class="linkbtn" type="button" data-go="login">${h(t('back_to_login'))}</button></div>`;
+        return;
+      }
+      $('#pane').innerHTML = `<form id="f" class="stack" novalidate><h1 style="font-size:var(--fs-h2)">${h(t('forgot_password'))}</h1><p class="muted">${h(t(NX7.settingsNow().sms_ready ? 'forgot_intro' : 'forgot_email_only'))}</p>
         <div class="field"><label for="id">${h(t('mobile_or_email'))}</label><input id="id" name="identifier" class="input" autocomplete="username" required></div><div id="hc"></div>
         <button class="btn btn-primary btn-lg btn-block" type="submit">${h(t('send_code'))}</button><p class="form-err" hidden></p><button class="linkbtn" type="button" data-go="login">${h(t('back_to_login'))}</button></form>`;
       const human = await NX7.humanCheck($('#hc'));

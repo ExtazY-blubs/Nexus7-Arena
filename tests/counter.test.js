@@ -8,7 +8,7 @@ const db = require('../src/db');
 before(async () => { await T.start(); });
 after(() => T.stop());
 
-const productId = () => db.get().prepare(`SELECT id FROM products WHERE deleted_at IS NULL AND status = 'available' AND track_stock = 0 LIMIT 1`).get().id;
+const productId = () => db.get().prepare(`SELECT id FROM products WHERE deleted_at IS NULL AND status = 'available' AND selling_price > 0 AND (track_stock = 0 OR stock_qty > 5) LIMIT 1`).get().id;
 
 test('counter staff can take an order and cancel only their own order of today — nothing else', async () => {
   const c = await T.newStaff('counter_staff');

@@ -26,7 +26,7 @@ Nothing secret (passwords, Gmail App Password, keys) is ever written in this fil
 - [ ] Remember: a TrxID alone never confirms a payment — staff verify it, then approve the booking.
 
 ## 5. Shop
-- [ ] Products → **Remove SAMPLE items** (the demo Sports Gear), then add your real gear with real prices.
+- [ ] Sports Gear shows "Price at the counter" until you set a price (Products → each item). The counter cannot sell an item without a price.
 - [ ] Check the Food & Drinks prices and stock.
 
 ## 6. Staff
@@ -47,7 +47,7 @@ Nothing secret (passwords, Gmail App Password, keys) is ever written in this fil
 - [ ] Security → **Backup now**. Set `BACKUP_COPY_DIR=C:\Nexus7-offsite` in `.env` and sync that folder with Google Drive (see HOSTING.md).
 
 ## 10. Go live
-- [ ] Security → **Go live**. The yellow "Test mode" bar disappears. (It warns if SAMPLE data is still there.)
+- [ ] A new install is already **live** (no "Test mode" bar). If you loaded SAMPLE data earlier, remove it, then Security → **Go live**.
 - [ ] For the laptop server (always on, starts by itself): run `laptop-server-windows.bat` as administrator once (HOSTING.md part C).
 - [ ] Public address: `go-online-windows.bat` (free temporary link) or your domain via Cloudflare (HOSTING.md part B).
 

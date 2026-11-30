@@ -268,7 +268,7 @@ test('sample:reset loads labelled SAMPLE data and reset:clean empties the databa
   assert.match(out, /SAMPLE data loaded/);
   const Database = require('better-sqlite3');
   let d = new Database(env.DB_PATH, { readonly: true });
-  const notSample = d.prepare('SELECT (SELECT COUNT(*) FROM bookings WHERE is_sample = 0) + (SELECT COUNT(*) FROM customers WHERE is_sample = 0) + (SELECT COUNT(*) FROM staff WHERE is_sample = 0) + (SELECT COUNT(*) FROM products WHERE is_sample = 0 AND IFNULL(source, ?) <> ?) n').get('', 'ai_studio').n;
+  const notSample = d.prepare('SELECT (SELECT COUNT(*) FROM bookings WHERE is_sample = 0) + (SELECT COUNT(*) FROM customers WHERE is_sample = 0) + (SELECT COUNT(*) FROM staff WHERE is_sample = 0) + (SELECT COUNT(*) FROM products WHERE is_sample = 0 AND IFNULL(source, ?) <> ? AND IFNULL(sku, ?) NOT LIKE ?) n').get('', 'ai_studio', '', 'GEAR-%').n;
   const counts = d.prepare('SELECT (SELECT COUNT(*) FROM bookings) b, (SELECT COUNT(*) FROM sales) s, (SELECT COUNT(*) FROM tournaments) t').get();
   d.close();
   assert.equal(notSample, 0, 'every sample row is flagged');

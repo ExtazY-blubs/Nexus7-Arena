@@ -31,7 +31,7 @@
     const q = $('#q').value.trim().toLowerCase();
     const list = all.filter((p) => secOf(p) === section && (!cat || p.category_id === cat) && (!q || `${p.name_en} ${p.name_bn || ''}`.toLowerCase().includes(q)));
     $('#list').innerHTML = list.length ? list.map((p) => `<article class="card pad-sm prod-card reveal"><div class="media ${p.availability === 'sold_out' ? 'sold' : ''}" data-label="${h(t('s_sold_out'))}">${p.image ? `<img src="${h(p.image)}" alt="${h(pick(p, 'name'))}" loading="lazy" width="480" height="480">${p.image.startsWith('/assets/menu/') && NX7.settingsNow().photos_are_stock === true ? `<span class="photo-tag">${h(t('stock_photo'))}</span>` : ''}` : NX7.productArt(p)}</div>
-      <div class="stack-sm" style="margin-top:10px"><div class="row between"><h3 style="font-size:1.05rem;margin:0">${h(pick(p, 'name'))} ${sampleTag(p.is_sample)}</h3><span class="price-big">${h(money(p.selling_price))}</span></div>
+      <div class="stack-sm" style="margin-top:10px"><div class="row between"><h3 style="font-size:1.05rem;margin:0">${h(pick(p, 'name'))} ${sampleTag(p.is_sample)}</h3><span class="price-big">${p.selling_price ? h(money(p.selling_price)) : `<small>${h(t('price_at_counter'))}</small>`}</span></div>
       <div class="row between"><span class="chip">${h(pick(p, 'category') || t('others'))}</span>${badge(p.availability)}</div>${pick(p, 'description') ? `<p class="small muted" style="margin:0">${h(pick(p, 'description'))}</p>` : ''}</div></article>`).join('')
       : emptyState({ icon: 'coffee', title: all.length ? t('no_match') : t('no_products'), text: all.length ? t('try_other_search') : t('no_products_d') });
     reveal();

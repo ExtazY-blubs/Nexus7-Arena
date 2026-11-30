@@ -52,7 +52,7 @@
     const d = await api.get('/api/me/overview');
     const kpi = (ic, val, lbl, href, isMoney) => `<a class="card kpi card-hover" href="${href}"><span class="k-icon">${svg(ic)}</span><span class="k-val" data-count="${val}" ${isMoney ? 'data-money="1"' : ''}>0</span><span class="k-lbl">${h(lbl)}</span></a>`;
     view.innerHTML = head(t('welcome_name', { n: me.full_name.split(' ')[0] }), t('dash_sub'), `<a class="btn btn-primary" href="/book.html">${svg('plus')} ${h(t('quick_book'))}</a>`) +
-      `${!me.mobile_verified ? `<p class="note warn" style="margin-bottom:16px">${svg('info')} ${h(t('verify_mobile_prompt'))} <a href="#/settings">${h(t('verify_now'))}</a></p>` : ''}
+      `${!me.mobile_verified && S.sms_ready ? `<p class="note warn" style="margin-bottom:16px">${svg('info')} ${h(t('verify_mobile_prompt'))} <a href="#/settings">${h(t('verify_now'))}</a></p>` : ''}
       <div class="grid g-kpi">${kpi('cal', d.upcoming.length, t('upcoming'), '#/bookings')}${kpi('clock', d.pending.length, t('pending'), '#/bookings?tab=pending')}${kpi('wallet', d.due_total, t('total_due'), '#/payments', true)}
         ${d.loyalty.enabled ? kpi('gift', d.loyalty.balance, d.loyalty.tier ? pick(d.loyalty.tier, 'name') : t('loyalty_points'), '#/loyalty') : ''}${kpi('repeat', d.recurring, t('recurring_active'), '#/recurring')}${kpi('bell', d.unread, t('unread'), '#/notifications')}</div>
       <div class="split" style="margin-top:20px"><div class="stack">
@@ -252,8 +252,8 @@
       <div class="field"><label for="lg">${h(t('language'))}</label><select id="lg" name="language" class="input"><option value="en" ${who.language === 'en' ? 'selected' : ''}>English</option><option value="bn" ${who.language === 'bn' ? 'selected' : ''}>বাংলা</option></select></div>
       <button class="btn btn-primary" type="submit">${h(t('save'))}</button><p class="form-err" hidden></p></form>
       <div class="stack"><div class="card stack"><h2 style="font-size:var(--fs-h3)">${h(t('verification'))}</h2>
-        <div class="row between"><span>${svg('phone')} ${h(t('mobile'))}</span>${who.mobile_verified ? badge('verified') : `<button class="btn btn-sm btn-primary" type="button" data-verify="mobile">${h(t('verify_now'))}</button>`}</div>
-        <div class="row between"><span>${svg('mail')} ${h(t('email'))}</span>${!who.email ? `<span class="muted small">${h(t('no_email'))}</span>` : who.email_verified ? badge('verified') : `<button class="btn btn-sm btn-glass" type="button" data-verify="email">${h(t('verify_now'))}</button>`}</div>
+        <div class="row between"><span>${svg('phone')} ${h(t('mobile'))}</span>${who.mobile_verified ? badge('verified') : S.sms_ready ? `<button class="btn btn-sm btn-primary" type="button" data-verify="mobile">${h(t('verify_now'))}</button>` : `<span class="muted small">—</span>`}</div>
+        <div class="row between"><span>${svg('mail')} ${h(t('email'))}</span>${!who.email ? `<span class="muted small">${h(t('no_email'))}</span>` : who.email_verified ? badge('verified') : S.email_ready ? `<button class="btn btn-sm btn-glass" type="button" data-verify="email">${h(t('verify_now'))}</button>` : `<span class="muted small">—</span>`}</div>
         <div id="vbox"></div><button class="btn btn-glass" type="button" id="linkG">${svg('repeat')} ${h(t('link_guest'))}</button><p class="small muted">${h(t('link_guest_d'))}</p></div>
         <div class="card stack pw-card"><div class="row between"><h2 style="font-size:var(--fs-h3);margin:0">${h(t('password'))}</h2><button class="btn btn-glass" type="button" id="pwOpen" aria-expanded="false" aria-controls="pw">${svg('lock')} ${h(t('change_password'))}</button></div>
         <form class="stack pw-form" id="pw" novalidate hidden><div class="field"><label for="c0">${h(t('current_password'))}</label><input id="c0" name="current_password" type="password" class="input" autocomplete="current-password"></div>

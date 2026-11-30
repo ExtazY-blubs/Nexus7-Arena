@@ -36,6 +36,17 @@ function activityList(includeInactive = true) {
   }));
 }
 
+/** Public settings plus what can really be delivered now: phone codes need a tested SMS provider (or test mode,
+ *  where the code is shown on screen); e-mail codes need tested e-mail. Guest booking needs a phone code. */
+function deliverySettings() {
+  const s = settings.publicSettings();
+  const st = require('../messaging').providerStatus();
+  const shown = !settings.get('go_live') && settings.get('otp_test_mode') !== false;
+  const sms = shown || (st.sms.configured && st.sms.tested_ok);
+  const email = shown || (st.email.configured && st.email.tested_ok);
+  return { ...s, sms_ready: sms, email_ready: email, guest_booking_enabled: !!s.guest_booking_enabled && sms };
+}
+
 function activeActivity(code) {
   const a = bookings.getActivity(String(code || ''));
   if (!a) fail(404, 'bad_activity', 'Choose an available facility.');
@@ -50,7 +61,7 @@ router.get('/public/reviews', (req, res) => res.json(require('../reviews').publi
 
 router.get('/public/info', (req, res) => {
   res.json({
-    settings: settings.publicSettings(),
+    settings: deliverySettings(),
     activities: activityList(true),
     payment_methods: payments.publicMethods(),
     images: media.publicList(),
@@ -305,4 +316,4 @@ router.get('/public/community', (req, res) => res.json({
 // ---------------------------------------------------------------- recurring preview (open to logged-in customers)
 router.post('/recurring/preview', auth.requireCustomer, (req, res) => res.json(recurring.preview(req.body || {})));
 
-module.exports = { router, activityList, loadOwnedBooking };
+module.exports = { router, activityList, loadOwnedBooking, deliverySettings };

@@ -36,9 +36,9 @@
     let q = '';
     const paintGrid = () => {
       const list = d.products.filter((p) => secOf(p) === sec && (!q || p.name_en.toLowerCase().includes(q)));
-      $('#cog').innerHTML = list.length ? list.map((p) => { const out = (p.track_stock && p.stock_qty <= 0) || p.status === 'unavailable'; const n = cart.get(p.id)?.qty || 0;
+      $('#cog').innerHTML = list.length ? list.map((p) => { const out = (p.track_stock && p.stock_qty <= 0) || p.status === 'unavailable' || !p.selling_price; const n = cart.get(p.id)?.qty || 0;
         return `<button type="button" class="co-item" data-p="${p.id}" ${out ? 'disabled' : ''}>${p.image ? `<img src="${h(p.image)}" alt="" loading="lazy">` : `<span class="co-art">${svg('box')}</span>`}
-          ${n ? `<span class="co-n">${n}</span>` : ''}<span class="co-tx"><b>${h(p.name_en)}</b><span class="num">${money(p.selling_price)}</span>${out ? '<small>Sold out</small>' : ''}</span></button>`; }).join('') : A.empty('search', 'No items here');
+          ${n ? `<span class="co-n">${n}</span>` : ''}<span class="co-tx"><b>${h(p.name_en)}</b><span class="num">${money(p.selling_price)}</span>${!p.selling_price ? '<small>Set price in Products</small>' : out ? '<small>Sold out</small>' : ''}</span></button>`; }).join('') : A.empty('search', 'No items here');
     };
     const paintCart = () => {
       const lines = [...cart.values()], total = lines.reduce((a, l) => a + l.p.selling_price * l.qty, 0);
@@ -97,7 +97,7 @@
     const paintCats = () => { $('#pc').innerHTML = [[0, 'All'], ...d.categories.map((c) => [c.id, c.name_en])].map(([id, n]) => `<button type="button" class="chip ${id === cat ? 'on' : ''}" data-c="${id}">${h(n)}</button>`).join(''); };
     const paintGrid = () => {
       const list = d.products.filter((p) => (!cat || p.category_id === cat) && (!q || p.name_en.toLowerCase().includes(q)));
-      $('#pg').innerHTML = list.map((p) => { const out = p.track_stock && p.stock_qty <= 0; const cid = d.categories.find((c) => c.id === p.category_id);
+      $('#pg').innerHTML = list.map((p) => { const out = (p.track_stock && p.stock_qty <= 0) || !p.selling_price; const cid = d.categories.find((c) => c.id === p.category_id);
         return `<button type="button" class="pos-item" data-p="${p.id}" ${out || p.status === 'unavailable' ? 'disabled' : ''}>${p.image ? `<img src="${h(p.image)}" alt="">` : `<span class="pi-art">${svg(ICON[cid && cid.icon] || 'box')}</span>`}<b>${h(p.name_en)}</b><span class="row between"><span class="num">${money(p.selling_price)}</span><small class="muted">${p.track_stock ? `${p.stock_qty} ${h(p.unit)}` : '∞'}</small></span></button>`; }).join('') || A.empty('coffee', 'No products', 'Add products first.', A.can('products.edit') ? '<a class="btn btn-primary" href="#/items/products">Products</a>' : '');
     };
     const paintCart = () => {
