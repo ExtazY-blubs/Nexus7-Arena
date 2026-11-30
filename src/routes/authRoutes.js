@@ -255,6 +255,7 @@ staff.post('/login', rl.perIp('admin_login', 10, 900), asyncH(async (req, res) =
   auth.createSession(res, req, 'staff', s.id);
   db.get().prepare('UPDATE staff SET last_login_at = ? WHERE id = ?').run(db.now(), s.id);
   audit.log({ type: 'staff', id: s.id }, 'staff.login', 'staff', s.id, null, null, null, req.ip);
+  require('../loginAlert').staffSignedIn(s, req);
   res.json({ staff: staffMe(s) });
 }));
 

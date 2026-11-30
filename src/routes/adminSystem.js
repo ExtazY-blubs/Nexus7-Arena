@@ -312,6 +312,9 @@ router.get('/security', P('security.manage'), (req, res) => {
   res.json({
     settings: Object.fromEntries(['go_live', 'staff_2fa_required', 'staff_session_hours', 'customer_session_days', 'password_min_length', 'login_attempts_limit', 'otp_test_mode', 'otp_per_hour_per_number', 'otp_per_hour_per_ip', 'human_check', 'turnstile_site_key'].map((k) => [k, s[k]])),
     turnstile_secret_set: !!messaging.secret('turnstile_secret'),
+    login_alert: { email: settings.get('staff_login_alert_email') || '', from_env: !settings.get('staff_login_alert_email') && !!process.env.STAFF_LOGIN_ALERT_EMAIL,
+      email_provider: messaging.providerStatus().email,
+      recent: db.get().prepare(`SELECT status, created_at, sent_at, error FROM outbox_messages WHERE purpose = 'staff_login_alert' ORDER BY id DESC LIMIT 5`).all() },
     admin_url: require('../adminGate').entranceUrl(), admin_path_from_env: require('../adminGate').fromEnv(),
     sessions: db.get().prepare(`SELECT s.id_hash, s.subject_type, s.subject_id, s.created_at, s.last_seen_at, s.expires_at, s.ip, s.user_agent, COALESCE(st.full_name, c.full_name) AS name
       FROM sessions s LEFT JOIN staff st ON s.subject_type = 'staff' AND st.id = s.subject_id LEFT JOIN customers c ON s.subject_type = 'customer' AND c.id = s.subject_id
@@ -331,6 +334,16 @@ router.patch('/security', P('security.manage'), (req, res) => {
   if (b.human_check !== undefined) { if (!['builtin', 'turnstile', 'off'].includes(b.human_check)) fail(400, 'validation', 'Unknown bot check.'); ch.human_check = b.human_check; }
   if (b.turnstile_site_key !== undefined) ch.turnstile_site_key = str(b.turnstile_site_key, 120);
   if (b.turnstile_secret !== undefined) settings.set('turnstile_secret', str(b.turnstile_secret, 200), req.staff.id);
+  if (b.login_alert_email !== undefined) {
+    const raw = str(b.login_alert_email, 200).trim();
+    const em = raw ? normEmail(raw) : '';
+    if (raw && !em) fail(400, 'validation', 'Enter a valid e-mail address for sign-in alerts.');
+    const la = require('../loginAlert');
+    const before = settings.get('staff_login_alert_email') || '';
+    settings.set('staff_login_alert_email', em, req.staff.id);
+    // The address is private: the audit log only keeps a masked form.
+    audit.log(actor(req), 'security.login_alert_email', 'settings', 'staff_login_alert_email', { email: la.mask(before) }, { email: la.mask(em) }, null, req.ip);
+  }
   if (ch.go_live === true && !old.go_live) {
     const sample = db.get().prepare('SELECT 1 FROM bookings WHERE is_sample = 1 UNION SELECT 1 FROM customers WHERE is_sample = 1 UNION SELECT 1 FROM products WHERE is_sample = 1 LIMIT 1').get();
     if (sample && !b.confirm_sample) fail(409, 'sample_data', 'The database still contains SAMPLE data. Run "npm run reset:clean" before going live, or confirm to go live anyway.');

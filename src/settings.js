@@ -50,6 +50,8 @@ const DEFAULTS = {
   auto_approve_after_verified: false,
   sms_webhook_token_hash: '',
   // ---- bKash checkout API (v5.2): off until keys are in .env, a live test passed and an admin switches it on
+  // ---- staff sign-in alerts (v5.6): every staff sign-in e-mails this private address (Super Admin only; never public)
+  staff_login_alert_email: '',
   bkash_api_enabled: false,
   bkash_api_test: null,
   // ---- reviews & community
@@ -135,7 +137,7 @@ function set(key, value, staffId = null) {
 }
 
 // Keys never returned by the generic settings API and never editable through it.
-const SECRET_KEYS = ['admin_path', 'nightly_last', 'sms_webhook_token_hash', 'sms_api_key', 'email_api_key', 'turnstile_secret'];
+const SECRET_KEYS = ['admin_path', 'nightly_last', 'sms_webhook_token_hash', 'sms_api_key', 'email_api_key', 'turnstile_secret', 'staff_login_alert_email'];
 const SMS_KEYS = ['sms_auto_match_enabled', 'sms_sender_allowlist', 'sms_auto_verify_limit', 'auto_approve_after_verified', 'sms_webhook_token_hash'];
 // Keys only the Super Admin (security.manage / brand.manage) may change through dedicated screens.
 const RESTRICTED_KEYS = ['go_live', 'staff_2fa_required', 'staff_session_hours', 'customer_session_days', 'password_min_length', 'login_attempts_limit',

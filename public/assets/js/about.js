@@ -19,7 +19,7 @@
       <li><span class="ico-circle">${svg('pin')}</span><span>${h(pick(s, 'business_address') || t('address_not_set'))}</span></li>
       <li><span class="ico-circle">${svg('phone')}</span>${s.business_phone ? `<a href="tel:${h(s.business_phone)}">${h(s.business_phone)}</a>` : `<span class="muted">${h(t('phone_not_set'))}</span>`}</li>
       <li><span class="ico-circle">${svg('mail')}</span>${s.business_email ? `<a href="mailto:${h(s.business_email)}">${h(s.business_email)}</a>` : `<span class="muted">${h(t('email_not_set'))}</span>`}</li>
-      ${s.whatsapp_number ? `<li><span class="ico-circle">${svg('wa')}</span><a href="https://wa.me/88${h(s.whatsapp_number)}" target="_blank" rel="noopener">WhatsApp ${h(s.whatsapp_number)}</a></li>` : ''}</ul></div>
+      ${s.whatsapp_number ? `<li><span class="ico-circle">${svg('wa')}</span><a href="${h(NX7.waLink(s.whatsapp_number))}" target="_blank" rel="noopener">WhatsApp ${h(s.whatsapp_number)}</a></li>` : ''}</ul></div>
       <div class="card"><h3>${h(t('quick_links'))}</h3><div class="stack-sm"><a class="btn btn-primary btn-block" href="/book.html">${h(t('book_now'))}</a><a class="btn btn-glass btn-block" href="/availability.html">${h(t('see_availability'))}</a><a class="btn btn-glass btn-block" href="/track.html">${h(t('nav_track'))}</a></div></div></div></div></section>`;
   NX7.reveal();
 })();

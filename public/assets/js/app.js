@@ -303,6 +303,11 @@
     });
   }
 
+  /** WhatsApp chat link from any way of writing a Bangladeshi number (01…, 8801…, +880 1…). */
+  function waLink(n) {
+    const d = String(n || '').replace(/\D/g, '');
+    return 'https://wa.me/' + (d.startsWith('880') ? d : d.startsWith('0') ? '88' + d : d);
+  }
   // ---------------------------------------------------------------- login fun: the button that won't be caught
   /**
    * dodge(btn, { fields, hint }): until every field in `fields` has a value, the submit button is a small pill that
@@ -795,7 +800,7 @@
   window.NX7 = {
     productArt, facCard, facSizes, settingsNow: () => settings || {}, t, lang, h, $, $$, qs, api, info, me: () => me, whoami, money, num, digits, pick, fmtTime, fmtDate, fmtDay, fmtMinute, fmtDateTime, ago, toEpoch,
     svg, actIcon, art, emptyArt, picture, hasPhoto, toast, modal, confirmBox, askReason, showErr, formData, bindForm, skeleton, emptyState, errorState, load,
-    badge, sampleTag, reveal, counters, swap, themeWipe, dodge, pwToggle, confetti, slideTo, tabs, barChart, donut, logoHtml, paintLogos, setTheme, toggleTheme, setLang, setMotion, reducedMotion,
+    badge, sampleTag, reveal, counters, swap, themeWipe, dodge, pwToggle, waLink, confetti, slideTo, tabs, barChart, donut, logoHtml, paintLogos, setTheme, toggleTheme, setLang, setMotion, reducedMotion,
     install, shell, onboarding, humanCheck, otpInputs, applyI18n, LS, settings: () => settings, media: () => media, ICON: P,
   };
 })();

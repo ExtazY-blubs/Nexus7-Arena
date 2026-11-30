@@ -2,9 +2,11 @@
    forgot password (one-time code), reset (code or staff link), guest mode (§8). Customer and admin logins are separate. */
 (async function () {
   'use strict';
-  const { t, h, $, $$, api, svg, picture, qs, toast } = NX7;
+  const { t, h, $, $$, api, svg, picture, qs, toast, pick } = NX7;
   const inf = await NX7.info().catch(() => null); // media slots + brand before the first picture()
   // Facts for the photo panel come from the real facilities, so they stay true when sports or hours change.
+  const st = (inf && inf.settings) || {};
+  const place = [st.business_name || 'Nexus 7 Arena', [pick(st, 'business_area'), pick(st, 'business_city')].filter(Boolean).join(', ')].filter(Boolean).join(' · ');
   const acts = ((inf && inf.activities) || []).filter((a) => a.active);
   const lastClose = acts.length ? Math.max(...acts.map((a) => a.close_minute)) : null;
   const chips = [acts.length ? [svg('bolt'), t('auth_chip1', { n: NX7.digits(acts.length) })] : null,
@@ -13,7 +15,7 @@
   const main = $('#main');
   main.innerHTML = `<section class="auth"><div class="auth-card">
     <aside class="auth-art" aria-hidden="true">${picture('auth-bg', { fallback: 'football', sizes: '(max-width: 900px) 100vw, 46vw' })}
-      <div class="auth-art-body"><p class="auth-eyebrow">${h(t('auth_eyebrow'))}</p><h2 class="auth-headline">${h(t('auth_title'))}</h2><p class="auth-lead">${h(t('auth_sub'))}</p>
+      <div class="auth-art-body"><p class="auth-eyebrow">${h(place)}</p><h2 class="auth-headline">${h(t('auth_title'))}</h2><p class="auth-lead">${h(t('auth_sub'))}</p>
         <div class="auth-chips">${chips.map(([ic, tx]) => `<span>${ic} ${h(tx)}</span>`).join('')}</div></div>
       <div class="auth-float"><span class="af-ico">${svg('cal')}</span><div><b>${h(t('auth_float_t'))}</b><small>${h(t('auth_float_d'))}</small></div></div></aside>
     <div class="auth-panel"><div class="auth-top"><a class="brand" href="/" data-logo></a><a class="auth-back" href="/">${svg('back')} ${h(t('back_to_site'))}</a></div>

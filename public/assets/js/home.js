@@ -140,7 +140,7 @@
     <li><span class="ico-circle">${svg('pin')}</span><div><b>${h(t('address'))}</b><div class="muted">${h(pick(s, 'business_address') || t('address_not_set'))}</div></div></li>
     <li><span class="ico-circle">${svg('clock')}</span><div><b>${h(t('opening_hours'))}</b><div class="muted">${h(t('hours_line'))}</div></div></li>
     <li><span class="ico-circle">${svg('phone')}</span><div><b>${h(t('phone'))}</b><div class="muted">${s.business_phone ? `<a href="tel:${h(s.business_phone)}">${h(s.business_phone)}</a>` : h(t('phone_not_set'))}</div></div></li>
-    ${s.whatsapp_number ? `<li><span class="ico-circle">${svg('wa')}</span><div><b>WhatsApp</b><div><a href="https://wa.me/88${h(s.whatsapp_number)}" target="_blank" rel="noopener">${h(s.whatsapp_number)}</a></div></div></li>` : ''}</ul>
+    ${s.whatsapp_number ? `<li><span class="ico-circle">${svg('wa')}</span><div><b>WhatsApp</b><div><a href="${h(NX7.waLink(s.whatsapp_number))}" target="_blank" rel="noopener">${h(s.whatsapp_number)}</a></div></div></li>` : ''}</ul>
     <div class="row">${lat && lng ? `<a class="btn btn-primary" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=${h(lat)},${h(lng)}">${svg('map')} ${h(t('directions'))}</a>` : ''}${s.map_url ? `<a class="btn btn-glass" target="_blank" rel="noopener" href="${h(s.map_url)}">${svg('pin')} ${h(t('open_map'))}</a>` : ''}<a class="btn btn-glass" href="/about.html">${h(t('more_info'))}</a></div>`;
   $('#mapBox').innerHTML = lat && lng
     ? `<iframe class="map-frame" title="${h(t('map'))}" loading="lazy" referrerpolicy="no-referrer-when-downgrade" src="https://www.google.com/maps?q=${encodeURIComponent(lat + ',' + lng)}&z=16&output=embed"></iframe>`

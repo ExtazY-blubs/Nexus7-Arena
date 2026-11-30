@@ -209,6 +209,17 @@
 
   // ---- Security
     // Hidden admin address (Security page): copy it, or generate a new one (Super Admin).
+  // Staff sign-in alerts: a private Super Admin e-mail; every staff sign-in queues an alert to it.
+  const loginAlertCard = (d) => {
+    const la = d.login_alert || {}; const ep = la.email_provider || {};
+    return `<form class="card stack" style="margin-bottom:16px" id="laF" novalidate><div class="row between"><h2 style="margin:0;font-size:var(--fs-h3)">${svg('mail')} Staff sign-in alerts</h2>${la.email || la.from_env ? A.badge('active', 'On') : A.badge('disabled', 'Off')}</div>
+      <p class="small muted" style="margin:0">Every time a staff member signs in, an e-mail with their name, time, IP address and device goes to this <b>private</b> address. It is never shown on the website or to other staff.</p>
+      <div class="field"><label for="laE">Send alerts to</label><input id="laE" name="login_alert_email" type="email" class="input" autocomplete="email" placeholder="${la.from_env ? 'Set in the server .env file' : 'owner@example.com'}" value="${h(la.email || '')}"></div>
+      ${ep.configured ? (ep.tested_ok ? `<p class="note ok">${svg('check')} E-mail is connected and tested — alerts are delivered.</p>` : `<p class="note warn">${svg('info')} E-mail is set up but not tested yet (Settings → Notifications → Send test).</p>`)
+        : `<p class="note warn">${svg('info')} E-mail sending is <b>not connected yet</b>, so alerts are kept in the outbox but not delivered. Connect an e-mail provider in Settings → Notifications.</p>`}
+      ${(la.recent || []).length ? `<p class="small muted" style="margin:0">Last alerts: ${la.recent.map((x) => `${h(A.dt(x.created_at))} · ${h(String(x.status).replace(/_/g, ' '))}`).join(' — ')}</p>` : ''}
+      <div class="row"><button class="btn btn-primary btn-sm" type="submit">Save</button></div><p class="form-err" hidden></p></form>`;
+  };
   const adminAddressCard = (d) => `<div class="card stack" style="margin-bottom:16px" id="admAddr"><div class="row between"><h2 style="margin:0;font-size:var(--fs-h3)">${svg('lock')} Hidden admin address</h2>${A.badge('active', 'Hidden')}</div>
     <p class="small muted" style="margin:0">The admin panel is invisible to the public: <code class="k">/admin</code> and the admin API answer "page not found" unless someone opens this secret link (or is already signed in). Share it only with staff. Bookmark it.</p>
     <div class="row nowrap"><input class="input" id="admUrl" readonly value="${h(d.admin_url)}" aria-label="Admin address"><button class="btn btn-glass" type="button" id="admCopy">${svg('copy')} Copy</button></div>
@@ -228,7 +239,7 @@
       { name: 'password_min_length', label: 'Minimum password length', type: 'number', value: s.password_min_length }, { name: 'login_attempts_limit', label: 'Failed logins before lock (15 min)', type: 'number', value: s.login_attempts_limit },
       { name: 'otp_per_hour_per_number', label: 'Codes per number per hour', type: 'number', value: s.otp_per_hour_per_number }, { name: 'otp_per_hour_per_ip', label: 'Codes per IP per hour', type: 'number', value: s.otp_per_hour_per_ip },
       { name: 'human_check', label: 'Bot check on code requests', type: 'select', options: [['builtin', 'Built-in question'], ['turnstile', 'Cloudflare Turnstile'], ['off', 'Off']], value: s.human_check }, { name: 'turnstile_site_key', label: 'Turnstile site key', value: s.turnstile_site_key }, { name: 'turnstile_secret', label: d.turnstile_secret_set ? 'Turnstile secret (saved — leave empty to keep)' : 'Turnstile secret', type: 'password' }, { name: 'reason', label: 'Reason (audit)', full: true }];
-    v.innerHTML = A.head('Security settings', `${d.failed_24h} failed login(s) in 24 h`) + adminAddressCard(d) + `<div class="split"><form class="card stack" id="secF" novalidate>${s.go_live ? `<p class="note ok">${svg('check')} Live mode.</p>` : `<p class="note warn">${svg('warn')} Test mode: the website shows a banner and one-time codes may be shown on screen.</p>`}${A.fields(f)}<button class="btn btn-primary" type="submit">Save security settings</button><p class="form-err" hidden></p></form>
+    v.innerHTML = A.head('Security settings', `${d.failed_24h} failed login(s) in 24 h`) + adminAddressCard(d) + loginAlertCard(d) + `<div class="split"><form class="card stack" id="secF" novalidate>${s.go_live ? `<p class="note ok">${svg('check')} Live mode.</p>` : `<p class="note warn">${svg('warn')} Test mode: the website shows a banner and one-time codes may be shown on screen.</p>`}${A.fields(f)}<button class="btn btn-primary" type="submit">Save security settings</button><p class="form-err" hidden></p></form>
       <div class="stack"><div class="card"><h3>Two-factor status</h3><ul class="list">${d.staff_2fa.map((x) => `<li><b style="flex:1">${h(x.full_name)}</b><span class="small muted">${h(A.label(x.role))}</span>${x.totp_enabled ? A.badge('verified', 'On') : A.badge('pending', 'Off')}</li>`).join('')}</ul></div></div></div>
       <div class="card" style="margin-top:16px"><h3>Active sessions</h3>${A.table([['Who', (x) => `${h(x.name || '')} <span class="small muted">${x.subject_type}</span>`], ['IP', (x) => h(x.ip || '')], ['Device', (x) => `<span class="small">${h((x.user_agent || '').slice(0, 60))}</span>`], ['Last seen', (x) => A.dt(x.last_seen_at)], ['', (x) => `<button class="btn btn-sm btn-danger" type="button" data-rv="${x.id_hash}">End</button>`, { cls: 'actions' }]], d.sessions)}</div>
       <div class="card" style="margin-top:16px"><h3>Login history</h3>${A.table([['When', (x) => A.dt(x.created_at)], ['Who', (x) => `${h(x.identifier)} <span class="small muted">${x.subject_type}</span>`], ['IP', (x) => h(x.ip || '')], ['Result', (x) => A.badge(x.success ? 'verified' : 'failed', x.success ? 'Success' : 'Failed')]], d.logins)}</div>`;
@@ -239,6 +250,7 @@
       toast('Security settings saved'); A.reload();
     });
     $$('[data-rv]', v).forEach((b) => b.addEventListener('click', () => A.act$(() => api.post('/api/admin/security/sessions/revoke', { id: b.dataset.rv }), 'Session ended')));
+    NX7.bindForm($('#laF'), async () => { await api.patch('/api/admin/security', { login_alert_email: $('#laE').value.trim() }); toast('Sign-in alerts saved'); A.reload(); });
   } });
   A.page('audit', { title: 'Audit logs', perm: 'audit.view', async render(v, p, q) {
     const page = +(q.get('page') || 1);
