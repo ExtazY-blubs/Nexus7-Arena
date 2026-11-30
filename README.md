@@ -1,5 +1,7 @@
 # Nexus7 Arena — v3.1 (installable app, merged with the AI Studio site)
 
+> **Versions:** every release is tagged on GitHub — see [VERSIONS.md](VERSIONS.md) to download or go back to any earlier version.
+
 Bilingual (English / বাংলা), installable web app (PWA) for one sports venue in Bangladesh: online booking for Football, Cricket,
 Mini Bar Football, Badminton, 8-Ball Pool and Swimming, plus a complete admin panel (bookings, payments, recurring bookings,
 vouchers, shop/POS, tournaments, player community, discounts & loyalty, finance, staff & roles, notifications, reports, security,
