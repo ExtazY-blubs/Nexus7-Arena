@@ -5,7 +5,7 @@
   'use strict';
   const { t, h, $, $$, api, svg, money, pick, actIcon, fmtDay, fmtDateTime, fmtMinute, digits, badge, toast, emptyState, sampleTag, ago } = NX7;
   const main = $('#main');
-  main.innerHTML = `<div class="app"><aside class="side" id="side" aria-label="${h(t('nav_account'))}"></aside><div class="app-main"><div class="row" id="quick" style="margin-bottom:16px;overflow-x:auto;flex-wrap:nowrap"></div><div id="view"></div></div></div>`;
+  main.innerHTML = `<div class="app"><aside class="side" id="side" aria-label="${h(t('nav_account'))}"></aside><div class="app-main"><div class="row" id="quick" style="margin-bottom:16px;overflow-x:auto;flex-wrap:nowrap"></div><div id="view" class="view"></div></div></div>`;
   const r = await NX7.shell({ active: '/account/' });
   if (!r.me.customer) { location.replace('/login.html?next=' + encodeURIComponent('/account/' + location.hash)); return; }
   const me = r.me.customer, S = r.info ? r.info.settings : {}, acts = r.info ? r.info.activities : [];
@@ -48,9 +48,12 @@
   // ------------------------------------------------ bookings
   V.bookings = async (q) => {
     const tab = q.get('tab') || 'upcoming';
+    // The first list is fetched before the page is drawn, so the page arrives complete (no empty list, then a skeleton).
+    let first = await api.get(`/api/me/bookings?tab=${tab}&page=1`);
     view.innerHTML = head(t('nav_my_bookings'), '', `<a class="btn btn-primary" href="/book.html">${svg('plus')} ${h(t('book_now'))}</a>`) + `<div class="tabs" role="tablist" id="bt">${['upcoming', 'pending', 'history', 'all'].map((k) => `<button role="tab" data-tab="${k}" aria-selected="${k === tab}">${h(t('tab_' + k))}</button>`).join('')}</div><div id="bl"></div>`;
-    const loadTab = (k, page = 1) => NX7.load($('#bl'), async () => {
-      const d = await api.get(`/api/me/bookings?tab=${k}&page=${page}`);
+    const loadTab = (k, page = 1) => NX7.swap($('#bl'), async () => {
+      const d = first || await api.get(`/api/me/bookings?tab=${k}&page=${page}`);
+      first = null;
       $('#bl').innerHTML = d.bookings.length ? `<div class="stack-sm">${d.bookings.map((b) => `${bookingRow(b)}${b.can_review ? `<div class="row end"><button class="btn btn-sm btn-glass" type="button" data-review="${h(b.reference)}">${svg('star')} ${h(t('write_review'))}</button></div>` : b.review ? `<p class="small muted" style="text-align:right">${'★'.repeat(b.review.rating)} ${h(t('reviewed'))}</p>` : ''}`).join('')}</div>
         <div class="row between" style="margin-top:12px">${page > 1 ? `<button class="btn btn-glass btn-sm" type="button" data-pg="${page - 1}">${h(t('previous'))}</button>` : '<span></span>'}${d.has_more ? `<button class="btn btn-glass btn-sm" type="button" data-pg="${page + 1}">${h(t('next'))}</button>` : ''}</div>`
         : emptyState({ icon: 'cal', title: t('no_bookings_' + k), text: t('no_bookings_d'), action: `<a class="btn btn-primary" href="/book.html">${h(t('book_now'))}</a>` });
@@ -264,10 +267,9 @@
     const key = V[k] ? k : '';
     $$('[data-k]').forEach((a) => a.setAttribute('aria-current', a.dataset.k === key ? 'page' : 'false'));
     $(`#quick [data-k="${key}"]`)?.scrollIntoView({ block: 'nearest', inline: 'center' });
-    view.className = 'view'; void view.offsetWidth;
-    await NX7.load(view, () => V[key](new URLSearchParams(query || ''), rest.join('/')), { skel: NX7.skeleton(3) });
-    NX7.reveal(view);
-    window.scrollTo({ top: 0, behavior: 'auto' });
+    if (window.scrollY > 0) window.scrollTo({ top: 0, behavior: 'auto' }); // before the change, so nothing jumps afterwards
+    if (!(await NX7.swap(view, () => V[key](new URLSearchParams(query || ''), rest.join('/')), { skel: NX7.skeleton(3) }))) return;
+    view.querySelectorAll('.reveal').forEach((e) => e.classList.add('in')); // dashboard pages show at once — no scroll-reveal gaps
   }
   addEventListener('hashchange', route);
   route();

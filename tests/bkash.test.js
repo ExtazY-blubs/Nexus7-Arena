@@ -68,6 +68,9 @@ before(async () => {
 after(() => { noKeys(); mock.close(); T.stop(); });
 
 test('bKash is the merchant number 01631607484, Payment only, and it stays editable', async () => {
+  // v5.3: the SMS bot is off after upgrading (bKash checkout and staff TrxID checks remain).
+  assert.equal(settings.get('sms_auto_match_enabled'), false);
+  assert.ok(db.get().prepare(`SELECT 1 FROM audit_logs WHERE entity_id = 'sms_auto_match_enabled' AND reason LIKE '%turned off%'`).get());
   const m = db.get().prepare(`SELECT * FROM payment_methods WHERE code = 'bkash'`).get();
   assert.equal(m.receiving_number, '01631607484');
   assert.equal(m.account_type, 'merchant');

@@ -315,6 +315,49 @@
     el.innerHTML = skel;
     try { await fn(); } catch (e) { if (e.status === 401 && e.code !== 'guest_verify') return; errorState(el, e, () => load(el, fn, { skel })); }
   }
+  /**
+   * swap(el, fn): page change inside a dashboard without gaps. The old page softly dims while the next one loads
+   * (no blank flash), a skeleton appears only if loading takes longer than 600 ms, and the new page rises in once,
+   * slightly staggered. A newer swap cancels an older one. Reduced motion = plain instant swap.
+   * Resolves true when this swap is still the current one.
+   */
+  async function swap(el, fn, { skel = skeleton(3) } = {}) {
+    const rm = reducedMotion();
+    const token = (el._swap = (el._swap || 0) + 1);
+    const live = () => el._swap === token;
+    el.classList.add('swap-host');
+    let entered = false;
+    el.classList.remove('view-enter', 'view-loading');
+    if (el.childElementCount && !rm) el.classList.add('view-leave');
+    const mo = new MutationObserver(() => enter());
+    let skT = null;
+    function enter() {
+      if (entered || !live()) return;
+      entered = true; clearTimeout(skT); mo.disconnect();
+      el.classList.remove('view-leave', 'view-loading');
+      if (!rm) { void el.offsetWidth; el.classList.add('view-enter'); clearTimeout(el._enterT); el._enterT = setTimeout(() => el.classList.remove('view-enter'), 900); }
+    }
+    mo.observe(el, { childList: true });
+    skT = setTimeout(() => {
+      if (entered || !live()) return;
+      el.innerHTML = skel; mo.takeRecords(); // the skeleton is not "the new page"
+      el.classList.remove('view-leave'); el.classList.add('view-loading');
+    }, el.childElementCount ? 600 : 0);
+    try { await fn(); }
+    catch (e) { if (!live()) return false; enter(); if (e.status === 401 && e.code !== 'guest_verify') return false; errorState(el, e, () => swap(el, fn, { skel })); }
+    finally { if (live()) enter(); mo.disconnect(); }
+    return live();
+  }
+  /** Theme change as a soft circular wipe from the button that was pressed (View Transitions; instant fallback). */
+  function themeWipe(ev, apply) {
+    if (!document.startViewTransition || reducedMotion()) return apply();
+    const b = ev && ev.currentTarget && ev.currentTarget.getBoundingClientRect ? ev.currentTarget.getBoundingClientRect() : null;
+    const x = b ? b.left + b.width / 2 : innerWidth - 40, y = b ? b.top + b.height / 2 : 40;
+    const r = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
+    const vt = document.startViewTransition(apply);
+    vt.ready.then(() => document.documentElement.animate({ clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${r}px at ${x}px ${y}px)`] },
+      { duration: 650, easing: 'cubic-bezier(.22, 1, .36, 1)', pseudoElement: '::view-transition-new(root)' })).catch(() => {});
+  }
 
   // ---------------------------------------------------------------- status badges (text + icon + colour)
   const BADGE = {
@@ -452,7 +495,7 @@
 
   // ---------------------------------------------------------------- theme / language / motion
   function setTheme(th) { root.dataset.theme = th; LS.set('nx7_theme', th); paintLogos(); $$('[data-theme-ico]').forEach((b) => { b.innerHTML = svg(th === 'dark' ? 'sun' : 'moon'); }); }
-  const toggleTheme = () => setTheme(root.dataset.theme === 'dark' ? 'light' : 'dark');
+  const toggleTheme = (ev) => { const next = root.dataset.theme === 'dark' ? 'light' : 'dark'; themeWipe(ev, () => setTheme(next)); };
   function setLang(l) { LS.set('nx7_lang', l); location.reload(); }
   function setMotion(reduced) { if (reduced) { root.dataset.motion = 'reduced'; LS.set('nx7_motion', 'reduced'); } else { delete root.dataset.motion; LS.del('nx7_motion'); } }
 
@@ -592,9 +635,9 @@
     return { info: inf, me: who };
   }
 
-  /** Cinematic motion (GSAP + ScrollTrigger + Lenis): public site only, skipped for reduced motion and low-end ("lite") devices. */
+  /** Cinematic motion (GSAP + ScrollTrigger + Lenis): public site only (not the admin or the customer dashboard), skipped for reduced motion and low-end ("lite") devices. */
   function loadMotion() {
-    if (document.body.classList.contains('admin') || reducedMotion() || root.classList.contains('lite') || window.NX7Motion) return;
+    if (document.body.classList.contains('admin') || document.body.dataset.page === 'account' || reducedMotion() || root.classList.contains('lite') || window.NX7Motion) return;
     const add = (src) => new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = no; document.head.appendChild(s); });
     add('/vendor/gsap/gsap.min.js').then(() => add('/vendor/gsap/ScrollTrigger.min.js')).then(() => add('/vendor/lenis/lenis.min.js')).then(() => add('/assets/js/motion.js?v=8'))
       .catch(() => { /* motion is optional: the site works fully without it */ });
@@ -676,7 +719,7 @@
   window.NX7 = {
     productArt, facCard, facSizes, settingsNow: () => settings || {}, t, lang, h, $, $$, qs, api, info, me: () => me, whoami, money, num, digits, pick, fmtTime, fmtDate, fmtDay, fmtMinute, fmtDateTime, ago, toEpoch,
     svg, actIcon, art, emptyArt, picture, hasPhoto, toast, modal, confirmBox, askReason, showErr, formData, bindForm, skeleton, emptyState, errorState, load,
-    badge, sampleTag, reveal, counters, confetti, slideTo, tabs, barChart, donut, logoHtml, paintLogos, setTheme, toggleTheme, setLang, setMotion, reducedMotion,
+    badge, sampleTag, reveal, counters, swap, themeWipe, confetti, slideTo, tabs, barChart, donut, logoHtml, paintLogos, setTheme, toggleTheme, setLang, setMotion, reducedMotion,
     install, shell, onboarding, humanCheck, otpInputs, applyI18n, LS, settings: () => settings, media: () => media, ICON: P,
   };
 })();

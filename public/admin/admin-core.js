@@ -203,11 +203,13 @@
     const view = $('#view');
     if (page.perm && !ADM.can(page.perm)) { view.innerHTML = ADM.empty('lock', 'No access', `Your role (${ADM.me.role_label}) does not include this module. Ask the Super Admin if you need it.`); return; }
     document.title = `${page.title || 'Admin'} · Nexus7 Arena Admin`;
-    view.className = 'view'; void view.offsetWidth;
     const silent = route.silent; route.silent = false;
     const scrollY = window.scrollY;
-    await NX7.load(view, async () => { await page.render(view, params, q); NX7.counters(view); view.querySelectorAll('.reveal').forEach((e) => e.classList.add('in')); bindTabs(view); }, silent ? { skel: view.innerHTML } : { skel: `<div class="skel" style="height:60px;margin-bottom:16px"></div>${NX7.skeleton(3)}` });
-    if (silent) window.scrollTo(0, scrollY); else { view.focus({ preventScroll: true }); window.scrollTo(0, 0); }
+    const body = async () => { await page.render(view, params, q); NX7.counters(view); view.querySelectorAll('.reveal').forEach((e) => e.classList.add('in')); bindTabs(view); };
+    if (silent) { await NX7.load(view, body, { skel: view.innerHTML }); window.scrollTo(0, scrollY); return; }
+    if (window.scrollY > 0) window.scrollTo(0, 0);
+    if (!(await NX7.swap(view, body, { skel: `<div class="skel" style="height:60px;margin-bottom:16px"></div>${NX7.skeleton(3)}` }))) return;
+    view.focus({ preventScroll: true });
   }
   function bindTabs(view) { $$('[data-tabs]', view).forEach((el) => { const ind = document.createElement('span'); ind.className = 'ind'; el.appendChild(ind); requestAnimationFrame(() => NX7.slideTo(el, $('[aria-selected="true"]', el), ind)); }); }
   ADM.reload = () => route();
@@ -232,7 +234,7 @@
         + (['super_admin', 'admin'].includes(me.role) ? `<a class="adm-btn" href="/api/admin/export/codebase" download title="Download the complete source code as one Markdown file">${svg('log')}<span>Download code</span></a>` : '');
     }
     // The admin keeps its own theme (light studio by default), separate from the public site's choice.
-    $('#themeBtn').addEventListener('click', () => { const th = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'; document.documentElement.dataset.theme = th; try { localStorage.setItem('nx7_admin_theme', th); } catch {} $('#themeBtn').innerHTML = svg(th === 'dark' ? 'sun' : 'moon'); });
+    $('#themeBtn').addEventListener('click', (ev) => { const th = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'; NX7.themeWipe(ev, () => { document.documentElement.dataset.theme = th; try { localStorage.setItem('nx7_admin_theme', th); } catch {} $('#themeBtn').innerHTML = svg(th === 'dark' ? 'sun' : 'moon'); }); });
     const closeNav = () => { $('#aside').classList.remove('on'); $('#asideBack').hidden = true; $('#navBtn').setAttribute('aria-expanded', 'false'); };
     $('#navBtn').addEventListener('click', () => { const on = !$('#aside').classList.contains('on'); $('#aside').classList.toggle('on', on); $('#asideBack').hidden = !on; $('#navBtn').setAttribute('aria-expanded', String(on)); });
     $('#asideBack').addEventListener('click', closeNav);

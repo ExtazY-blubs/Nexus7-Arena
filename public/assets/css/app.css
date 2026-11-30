@@ -464,7 +464,20 @@ a.kpi { color: inherit; text-decoration: none !important; }
 .view-head h1 { font-size: var(--fs-h2); margin: 0; }
 .toolbar { display: flex; gap: var(--s2); flex-wrap: wrap; align-items: center; margin-bottom: var(--s4); }
 .toolbar .input, .toolbar select { width: auto; min-width: 150px; flex: 1 1 160px; max-width: 280px; }
-.view { animation: view-in var(--t-med) var(--ease-out); }
+/* Dashboard page changes (customer account + admin), driven by NX7.swap(): old page dims, new page rises in once. */
+.swap-host { transition: opacity .18s ease, transform .18s ease; }
+.swap-host.view-leave { opacity: .4; transform: scale(.996); pointer-events: none; }
+.swap-host.view-loading { opacity: 1; }
+.swap-host.view-enter > * { animation: view-rise .52s cubic-bezier(.22, 1, .36, 1) both; }
+.swap-host.view-enter > :nth-child(2) { animation-delay: .04s; } .swap-host.view-enter > :nth-child(3) { animation-delay: .08s; }
+.swap-host.view-enter > :nth-child(4) { animation-delay: .12s; } .swap-host.view-enter > :nth-child(n+5) { animation-delay: .16s; }
+.swap-host.view-enter :is(.grid, .g-kpi, .stack-sm) > * { animation: view-rise .52s cubic-bezier(.22, 1, .36, 1) both; animation-delay: .06s; }
+.swap-host.view-enter :is(.grid, .g-kpi, .stack-sm) > :nth-child(2) { animation-delay: .1s; }
+.swap-host.view-enter :is(.grid, .g-kpi, .stack-sm) > :nth-child(3) { animation-delay: .14s; }
+.swap-host.view-enter :is(.grid, .g-kpi, .stack-sm) > :nth-child(n+4) { animation-delay: .18s; }
+.view .reveal { opacity: 1; transform: none; transition: none; }
+::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
+::view-transition-new(root) { z-index: 2; }
 
 /* ---------------------------------------------------------------- keyframes */
 @keyframes spin { to { transform: rotate(360deg); } }
@@ -476,6 +489,7 @@ a.kpi { color: inherit; text-decoration: none !important; }
 @keyframes bounce-in { 0% { transform: scale(.9); } 60% { transform: scale(1.1); } 100% { transform: scale(1.04); } }
 @keyframes rise { from { opacity: 0; transform: translateY(16px); } }
 @keyframes view-in { from { opacity: 0; transform: translateY(10px); } }
+@keyframes view-rise { from { opacity: 0; transform: translateY(12px); } }
 @keyframes float { 0%, 100% { transform: translate(0, 0); } 50% { transform: translate(30px, -24px); } }
 @keyframes fill-x { from { transform: scaleX(0); } to { transform: scaleX(1); } }
 @keyframes grow-y { from { transform: scaleY(0); } }
