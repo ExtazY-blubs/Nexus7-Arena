@@ -38,8 +38,35 @@ cloudflared tunnel route dns nexus7 nexus7arena.com
 In `.env` set `PUBLIC_BASE_URL=https://nexus7arena.com`, then start with `npm run online -- --name nexus7`.
 Same PC, same data — only the address becomes permanent. No data moves.
 
-## C. Before real customers
+## C. Laptop as the 24/7 server (your plan: buy only the domain)
+
+A low-end laptop is enough: the app uses about 100–200 MB of memory, and a 256 GB SSD holds many years of bookings.
+
+1. Do part B once (domain on Cloudflare). For the permanent connection use the dashboard way: Zero Trust → Networks →
+   Tunnels → Create → run its `cloudflared.exe service install …` command as administrator → Public Hostname
+   `nexus7arena.com` → `HTTP localhost:3000`. It then starts with Windows by itself.
+2. In `.env`: `PUBLIC_BASE_URL=https://nexus7arena.com`, `COOKIE_SECURE=true`, `TRUST_PROXY=1`,
+   and (recommended) `BACKUP_COPY_DIR=C:\Nexus7-offsite` for an off-laptop copy: in **Google Drive for desktop** →
+   Preferences → *My Computer* → *Add folder* → `C:\Nexus7-offsite` → *Sync with Google Drive*. (Use a C:\ folder, not the
+   G:\ drive: the site starts before anyone signs in, when G:\ does not exist yet.)
+3. Right-click **`laptop-server-windows.bat` → Run as administrator** (once). It sets: no sleep / hibernate while plugged in,
+   lid closed keeps running, and Nexus7 starts at power-on (before sign-in) and restarts itself if it stops.
+   Check any time: `node scripts/laptop-server.js status`. Undo: `node scripts/laptop-server.js off`.
+
+**Checklist for a laptop that never switches off**
+
+| Risk | What to do |
+|---|---|
+| Power cuts / load-shedding | The laptop battery covers the laptop; put the **Wi-Fi router on a small mini-UPS** (cheap, common in BD) or the site drops with the router. After a long cut the site starts again by itself. |
+| Internet outage | Keep a phone hotspot as a backup connection; the site comes back as soon as the internet does. |
+| Heat | Keep it on a hard surface or a cooling pad, vents free; lid can stay closed. |
+| Battery wear | If the laptop's own app offers "battery charge limit / conservation mode" (Lenovo, ASUS, Dell, HP…), set it to ~60–80 %. |
+| Windows Update restarts | Settings → Windows Update → Active hours (Windows allows up to 18 h): e.g. 8 AM – 2 AM. A restart is fine — the site starts again by itself — just not during the busy evening. |
+| Theft / loss | Windows sign-in password + BitLocker (if available); off-laptop backup copy (step 2). |
+| Someone switching it off | A note on it: "Booking server — do not switch off". |
+
+## D. Before real customers
 
 - Admin → Security → **Backup now**, and keep a weekly copy off the PC (Google Drive / USB).
-- Windows: stop the PC from sleeping (Settings → System → Power → Sleep: Never) while it hosts the site.
+- Windows: the laptop setup (part C) stops sleep while plugged in; without it, set Settings → System → Power → Sleep: Never.
 - The yellow "Test mode" banner stays until you switch **Go live** in Admin → Security.

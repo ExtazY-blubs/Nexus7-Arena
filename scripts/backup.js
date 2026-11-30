@@ -29,10 +29,25 @@ function run({ dbPath = config.dbPath, dir = config.backupDir, keep = config.bac
   if (ok !== 'ok') throw new Error(`Backup integrity check failed: ${ok}`);
   const files = fs.readdirSync(dir).filter((f) => /^nexus7-\d{8}-\d{6}\.db$/.test(f)).sort();
   for (const f of files.slice(0, Math.max(0, files.length - keep))) fs.unlinkSync(path.join(dir, f));
+  copyOff(target, keep);
   return target;
 }
 
-if (require.main === module) {
-  try { console.log('Backup written:', run()); } catch (e) { console.error(e.message); process.exit(1); }
+// Second copy (BACKUP_COPY_DIR). A problem here never spoils the main backup; it is reported in lastCopy.
+let lastCopy = null;
+function copyOff(file, keep) {
+  const to = config.backupCopyDir;
+  if (!to) { lastCopy = null; return; }
+  try {
+    fs.mkdirSync(to, { recursive: true });
+    fs.copyFileSync(file, path.join(to, path.basename(file)));
+    const copies = fs.readdirSync(to).filter((f) => /^nexus7-\d{8}-\d{6}\.db$/.test(f)).sort();
+    for (const f of copies.slice(0, Math.max(0, copies.length - keep))) fs.unlinkSync(path.join(to, f));
+    lastCopy = { ok: true, dir: to };
+  } catch (e) { lastCopy = { ok: false, dir: to, error: e.message }; console.error('Second backup copy failed:', e.message); }
 }
-module.exports = { run };
+
+if (require.main === module) {
+  try { console.log('Backup written:', run()); const c = lastCopy; if (c) console.log(c.ok ? `Second copy: ${c.dir}` : `Second copy FAILED (${c.dir}): ${c.error}`); } catch (e) { console.error(e.message); process.exit(1); }
+}
+module.exports = { run, lastCopy: () => lastCopy };

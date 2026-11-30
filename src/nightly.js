@@ -34,7 +34,9 @@ function run({ reason = 'nightly' } = {}) {
   check('Backup', () => {
     if (!config.backupDaily && reason === 'nightly') return 'skipped (BACKUP_DAILY is off in .env)';
     const f = require('../scripts/backup').run();
-    return `${path.basename(f)} (${(fs.statSync(f).size / 1024 / 1024).toFixed(2)} MB, verified)`;
+    const c = require('../scripts/backup').lastCopy();
+    if (c && !c.ok) throw new Error(`backup ${path.basename(f)} is fine, but the second copy failed: ${c.error}`);
+    return `${path.basename(f)} (${(fs.statSync(f).size / 1024 / 1024).toFixed(2)} MB, verified)${c ? ' + second copy' : ''}`;
   }, results);
   check('Tidy up', () => {
     const t = db.now();

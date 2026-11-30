@@ -18,6 +18,8 @@ const config = {
   backupDir: abs(process.env.BACKUP_DIR, './backups'),
   backupKeep: parseInt(process.env.BACKUP_KEEP || '30', 10),
   backupDaily: process.env.BACKUP_DAILY === 'true',
+  // Optional second copy of every backup, off this machine's disk (e.g. a Google Drive for desktop folder).
+  backupCopyDir: process.env.BACKUP_COPY_DIR ? path.resolve(process.env.BACKUP_COPY_DIR) : '',
   uploadDir: abs(process.env.UPLOAD_DIR, './storage/uploads'),
   smsWebhookToken: process.env.SMS_WEBHOOK_TOKEN || '',
 };
