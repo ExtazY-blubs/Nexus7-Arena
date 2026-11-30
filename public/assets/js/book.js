@@ -36,7 +36,7 @@
 
   // ------------------------------------------------ step 1: facility
   $('#acts').innerHTML = inf.activities.map((a) => `<button type="button" class="unit card-hover" aria-pressed="false" data-a="${a.code}" ${a.active ? '' : 'disabled'} style="display:flex;gap:12px;align-items:center">
-    <span class="ico-circle">${actIcon(a.code)}</span><span><b>${h(pick(a, 'name'))}</b><br><small class="muted">${a.active ? (a.rates.price_set ? `${h(t('from'))} ${money(a.rates.from)}/${h(t('hr'))}` : h(t('price_not_set'))) : h(t('temporarily_closed'))}</small></span></button>`).join('');
+    <span class="ico-circle">${actIcon(a.code)}</span><span><b>${h(pick(a, 'name'))}</b><br><small class="muted">${a.active ? (a.rates.price_set ? `${h(t('from'))} ${money(a.rates.from)}/${h(t('hr'))}` : h(t('price_not_set'))) : h(NX7.facState(a)[1])}</small></span></button>`).join('');
   $('#acts').addEventListener('click', (e) => { const b = e.target.closest('[data-a]'); if (b && !b.disabled) pickAct(b.dataset.a); });
 
   async function pickAct(code, keep = {}) {

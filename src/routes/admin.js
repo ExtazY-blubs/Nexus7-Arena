@@ -106,7 +106,7 @@ router.post('/facilities/:code/quick-rates', P('pricing.edit'), (req, res) => {
       else { ins.run(a.code, 'peak', `Peak ${ps}:00–24:00`, pk, ps * 60, 1440, 127, 10, t, t); ins.run(a.code, 'peak', `Peak 00:00–${pe - 24}:00`, pk, 0, (pe - 24) * 60, 127, 10, t, t); }
     }
     if (a.unit_mode === 'capacity' && int(b.capacity) > 0) db.get().prepare('UPDATE resources SET capacity = ? WHERE kind = ? AND bookable = 1').run(Math.min(500, int(b.capacity)), a.unit_kind);
-    if (b.active !== undefined) db.get().prepare('UPDATE activities SET active = ? WHERE code = ?').run(b.active ? 1 : 0, a.code);
+    if (b.active !== undefined) db.get().prepare(`UPDATE activities SET active = ?, status = CASE WHEN ? = 1 THEN 'available' WHEN status = 'coming_soon' THEN status ELSE 'on_hold' END WHERE code = ?`).run(b.active ? 1 : 0, b.active ? 1 : 0, a.code);
   });
   audit.log(actor(req), 'pricing.quick_rates', 'activity', a.code, null, { normal: n, peak: pk, peak_start: ps, peak_end: pe, weekend: wk, capacity: int(b.capacity) || null, active: b.active }, null, req.ip);
   res.json({ ok: true });
@@ -522,6 +522,45 @@ router.patch('/resources/:code', P('facilities.edit'), (req, res) => {
   res.json({ ok: true });
 });
 
+const STATUSES = ['available', 'on_hold', 'coming_soon'];
+const ICONS = ['football', 'cricket', 'minibar', 'badminton', 'pool', 'swim'];
+
+// Add a new facility. It starts as "Coming soon" (visible, not bookable) so the owner can add photos and rates first,
+// then switch it to Available. Areas: N separate courts/tables/boards (one booking each) or one shared space with a capacity.
+router.post('/activities', P('facilities.edit'), (req, res) => {
+  const b = req.body || {};
+  const name_en = str(b.name_en, 60), name_bn = str(b.name_bn, 60) || name_en;
+  if (name_en.length < 2) fail(400, 'validation', 'Enter the facility name.', { fields: { name_en: 'Required.' } });
+  const code = name_en.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 30);
+  if (!/^[a-z][a-z0-9_]{1,29}$/.test(code)) fail(400, 'validation', 'Use English letters in the name (e.g. "Table Tennis").', { fields: { name_en: 'English letters, please.' } });
+  if (bookings.getActivity(code) || db.get().prepare('SELECT 1 FROM resources WHERE kind = ?').get(code)) fail(409, 'validation', 'A facility with that name already exists.', { fields: { name_en: 'Already exists.' } });
+  const mode = b.unit_mode === 'capacity' ? 'capacity' : 'one_unit';
+  const units = mode === 'one_unit' ? int(b.units) || 1 : 1;
+  const capacity = mode === 'capacity' ? int(b.capacity) || 0 : 1;
+  if (mode === 'one_unit' && (units < 1 || units > 20)) fail(400, 'validation', 'Areas must be 1–20.', { fields: { units: '1–20' } });
+  if (mode === 'capacity' && (capacity < 1 || capacity > 1000)) fail(400, 'validation', 'Capacity must be 1–1000 people.', { fields: { capacity: '1–1000' } });
+  const unitLabel = str(b.unit_label, 30) || (mode === 'capacity' ? name_en : 'Court');
+  const icon = ICONS.includes(b.icon) ? b.icon : 'badminton';
+  const ref = db.get().prepare('SELECT open_minute, close_minute FROM activities ORDER BY sort LIMIT 1').get() || { open_minute: 360, close_minute: 1620 };
+  const t = db.now();
+  db.immediate(() => {
+    const sort = (db.get().prepare('SELECT MAX(sort) m FROM activities').get().m || 0) + 1;
+    db.get().prepare(`INSERT INTO activities(code, name_en, name_bn, unit_mode, unit_kind, open_minute, close_minute, slot_minutes, min_minutes, max_minutes,
+        description_en, description_bn, active, sort, icon, closed_reason, booking_mode, status) VALUES (?, ?, ?, ?, ?, ?, ?, 60, 60, 180, ?, ?, 0, ?, ?, 'Coming soon', ?, 'coming_soon')`)
+      .run(code, name_en, name_bn, mode, code, ref.open_minute, ref.close_minute, str(b.description_en, 600) || null, str(b.description_bn, 600) || null, sort, icon, 'both');
+    const insR = db.get().prepare('INSERT INTO resources(code, name_en, name_bn, kind, capacity, bookable, active, sort) VALUES (?, ?, ?, ?, ?, 1, 1, ?)');
+    for (let i = 1; i <= units; i++) {
+      const nm = mode === 'capacity' ? unitLabel : `${unitLabel} ${String(i).padStart(2, '0')}`;
+      insR.run(mode === 'capacity' ? code : `${code}_${i}`, nm, nm, code, capacity, i);
+    }
+    db.get().prepare(`INSERT OR IGNORE INTO media_slots(slot, group_name, label, usage, aspect, is_placeholder, updated_at) VALUES (?, 'Facility cards', ?, 'Facility card, facility page, booking', '4:3', 1, ?)`)
+      .run(`activity-${code}`, name_en, t);
+    audit.log(actor(req), 'activity.create', 'activity', code, null, { name_en, unit_mode: mode, units, capacity, status: 'coming_soon' }, null, req.ip);
+  });
+  require('../media').invalidate();
+  res.status(201).json({ ok: true, code });
+});
+
 router.patch('/activities/:code', P('facilities.edit'), (req, res) => {
   const a = bookings.getActivity(String(req.params.code));
   if (!a) fail(404, 'not_found', 'Unknown activity.');
@@ -532,15 +571,21 @@ router.patch('/activities/:code', P('facilities.edit'), (req, res) => {
   if (b.name_en !== undefined) { n.name_en = str(b.name_en, 60); if (n.name_en.length < 2) fail(400, 'validation', 'Enter a name.'); }
   if (b.name_bn !== undefined) n.name_bn = str(b.name_bn, 60) || n.name_bn;
   if (b.booking_mode !== undefined && ['both', 'individual', 'group'].includes(b.booking_mode)) n.booking_mode = b.booking_mode;
-  if (b.active !== undefined) n.active = b.active ? 1 : 0;
+  if (b.active !== undefined) { n.active = b.active ? 1 : 0; n.status = n.active ? 'available' : (a.status === 'coming_soon' ? 'coming_soon' : 'on_hold'); }
+  if (b.status !== undefined) {
+    if (!STATUSES.includes(b.status)) fail(400, 'validation', 'Status must be Available, On hold or Coming soon.');
+    n.status = b.status; n.active = b.status === 'available' ? 1 : 0;
+    if (b.status === 'coming_soon' && b.closed_reason === undefined) n.closed_reason = 'Coming soon';
+    if (b.status === 'on_hold' && a.status === 'coming_soon' && b.closed_reason === undefined) n.closed_reason = null;
+  }
   if (n.open_minute == null || n.close_minute == null || n.open_minute < 0 || n.close_minute > 30 * 60 || n.close_minute <= n.open_minute) fail(400, 'validation', 'Invalid opening hours.');
   if (!n.min_minutes || !n.max_minutes || n.min_minutes % a.slot_minutes || n.max_minutes % a.slot_minutes || n.max_minutes < n.min_minutes) fail(400, 'validation', 'Durations must be whole slots.');
-  if (!n.active && !n.closed_reason && a.active) n.closed_reason = 'Temporarily closed';
+  if (!n.active && !n.closed_reason) n.closed_reason = n.status === 'coming_soon' ? 'Coming soon' : 'Temporarily closed';
   if (n.active) n.closed_reason = null;
   db.get().prepare(`UPDATE activities SET name_en=?, name_bn=?, open_minute=?, close_minute=?, min_minutes=?, max_minutes=?, players_min=?, players_max=?, field_info_en=?, field_info_bn=?, description_en=?, description_bn=?,
-      features_en=?, features_bn=?, rules_en=?, rules_bn=?, closed_reason=?, booking_mode=?, active=? WHERE code=?`)
+      features_en=?, features_bn=?, rules_en=?, rules_bn=?, closed_reason=?, booking_mode=?, active=?, status=? WHERE code=?`)
     .run(n.name_en, n.name_bn, n.open_minute, n.close_minute, n.min_minutes, n.max_minutes, n.players_min, n.players_max, n.field_info_en, n.field_info_bn, n.description_en, n.description_bn,
-      n.features_en, n.features_bn, n.rules_en, n.rules_bn, n.closed_reason, n.booking_mode, n.active, a.code);
+      n.features_en, n.features_bn, n.rules_en, n.rules_bn, n.closed_reason, n.booking_mode, n.active, n.status, a.code);
   audit.log(actor(req), 'activity.update', 'activity', a.code, a, n, null, req.ip);
   res.json({ ok: true });
 });

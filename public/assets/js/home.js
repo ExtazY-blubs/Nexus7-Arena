@@ -87,7 +87,7 @@
   // ---------------------------------------------------------------- facility cards (+ next free slot)
   // Popular sports strip (tall photo tiles straight into booking).
   $('#sportStrip').innerHTML = acts.map((a) => `<a class="sport-tile" data-tone="${h(a.code)}" href="${a.active ? `/book.html?activity=${a.code}` : `/facility.html?code=${a.code}`}">${picture('activity-' + a.code, { fallback: a.code, sizes: '(max-width: 700px) 45vw, 16vw' })}
-    <span class="st-name">${h(pick(a, 'name'))}</span><span class="st-from">${a.rates && a.rates.price_set ? `${h(t('from'))} ${h(money(a.rates.from))}` : h(t('price_not_set'))}</span></a>`).join('');
+    <span class="st-name">${h(pick(a, 'name'))}</span><span class="st-from">${a.rates && a.rates.price_set ? `${h(t('from'))} ${h(money(a.rates.from))}` : h(t('price_not_set'))}</span></a>`).join('') + NX7.foodTile();
   // Colourful sports band (slow marquee; speeds up and leans with scroll when motion is on).
   const mqItems = acts.map((a, i) => `<span class="mq-item c${i % 6}">${h(pick(a, 'name'))}</span><span class="mq-dot">✦</span>`).join('');
   $('#mq').innerHTML = `<div class="mq-run">${mqItems}</div><div class="mq-run">${mqItems}</div>`;

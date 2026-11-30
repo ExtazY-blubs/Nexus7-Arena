@@ -320,11 +320,36 @@
   } });
 
   // =============================================================== C. Facility Management
+  // Facility status: Available (bookable) · On hold (shown as closed, with a reason) · Coming soon (shown, not bookable).
+  const FAC_STATUS = [['available', 'Available'], ['on_hold', 'On hold'], ['coming_soon', 'Coming soon']];
+  const facStatus = (a) => a.status || (a.active ? 'available' : 'on_hold');
+  const facBadge = (a) => A.badge(facStatus(a) === 'available' ? 'open' : facStatus(a), FAC_STATUS.find((x) => x[0] === facStatus(a))[1]);
+  async function setFacStatus(a, st) {
+    if (st === facStatus(a)) return;
+    if (st === 'on_hold') {
+      const r = await A.reason('Put ' + a.name_en + ' on hold', { text: 'Customers see this reason. Existing bookings are not cancelled automatically.', cls: 'btn-danger' });
+      if (r == null) return A.reload();
+      return A.act$(() => api.patch('/api/admin/activities/' + a.code, { status: st, closed_reason: r || 'Temporarily closed' }), 'On hold');
+    }
+    A.act$(() => api.patch('/api/admin/activities/' + a.code, { status: st }), st === 'available' ? 'Open for booking' : 'Marked coming soon');
+  }
   A.page('facilities', { title: 'Facilities', perm: 'facilities.view', async render(v) {
     const d = await api.get('/api/admin/facilities');
-    v.innerHTML = A.head('Facility management', 'Football, Cricket, Mini Bar, Swimming Pool, Badminton, 8-Ball Pool') + `<div class="grid g3">${d.activities.map((a) => `<a class="card fac-card card-hover card-link" href="#/facilities/${a.code}"><div class="media wide">${NX7.picture('activity-' + a.code, { fallback: a.code })}<div class="fac-badges">${A.badge(a.active ? 'open' : 'closed', a.active ? 'Open' : 'Closed')}</div><span class="fac-icon">${actIcon(a.code)}</span></div>
-      <div class="body"><h3>${h(a.name_en)}</h3><p class="small muted" style="margin:0">${NX7.fmtMinute(a.open_minute)} – ${NX7.fmtMinute(a.close_minute)} · ${a.units.length} unit(s) · ${a.rates.price_set ? 'from ' + money(a.rates.from) : 'price not set'}</p>
-      ${A.can('pricing.edit') ? `<button class="btn btn-sm" type="button" data-rates="${a.code}" style="margin-top:10px">${svg('edit')} Rates & capacity</button>` : ''}</div></a>`).join('')}</div>`;
+    const can = A.can('facilities.edit');
+    v.innerHTML = A.head('Facility management', '<span data-status-text>Set each facility Available, On hold or Coming soon.</span> Add new facilities any time.', can ? `<button class="btn btn-primary" type="button" id="addFac">${svg('plus')} Add facility</button>` : '') + `<div class="grid g3">${d.activities.map((a) => `<div class="card fac-card card-hover"><a class="media wide" href="#/facilities/${a.code}" aria-label="${h(a.name_en)}">${NX7.picture('activity-' + a.code, { fallback: a.code })}<div class="fac-badges">${facBadge(a)}</div><span class="fac-icon">${actIcon(a.code)}</span></a>
+      <div class="body"><h3><a href="#/facilities/${a.code}">${h(a.name_en)}</a></h3><p class="small muted" style="margin:0">${NX7.fmtMinute(a.open_minute)} – ${NX7.fmtMinute(a.close_minute)} · ${a.units.length} unit(s) · ${a.rates.price_set ? 'from ' + money(a.rates.from) : 'price not set'}</p>
+      <div class="row" style="margin-top:10px;gap:8px;flex-wrap:wrap">${can ? `<label class="sr-only" for="st-${a.code}">Status of ${h(a.name_en)}</label><select class="input fac-status" id="st-${a.code}" data-status="${a.code}">${FAC_STATUS.map(([k, l]) => `<option value="${k}" ${k === facStatus(a) ? 'selected' : ''}>${l}</option>`).join('')}</select>` : ''}
+      ${A.can('pricing.edit') ? `<button class="btn btn-sm" type="button" data-rates="${a.code}">${svg('edit')} Rates & capacity</button>` : ''}</div></div></div>`).join('')}</div>`;
+    $$('[data-status]', v).forEach((s) => s.addEventListener('change', () => setFacStatus(d.activities.find((x) => x.code === s.dataset.status), s.value)));
+    $('#addFac')?.addEventListener('click', () => A.form({ title: 'Add a new facility',
+      intro: '<p class="small muted">It starts as <b>Coming soon</b>: customers see it but cannot book yet. Add its photo (Media) and price (Rates), then set it to Available.</p>',
+      fields: [{ name: 'name_en', label: 'Name (English)', required: true, hint: 'e.g. Table Tennis' }, { name: 'name_bn', label: 'Name (Bangla)' },
+        { name: 'unit_mode', label: 'How is it booked?', type: 'select', options: [['one_unit', 'Separate courts / tables / boards (one booking each)'], ['capacity', 'One shared space with a number of people']], value: 'one_unit' },
+        { name: 'units', label: 'Number of courts / tables', type: 'number', value: 1, hint: 'For separate courts. 1–20.' }, { name: 'unit_label', label: 'Name for each one', value: 'Court', hint: 'e.g. Court, Table, Board, Lane' },
+        { name: 'capacity', label: 'People at a time', type: 'number', value: '', hint: 'For a shared space only.' },
+        { name: 'icon', label: 'Icon', type: 'select', options: [['badminton', 'Racket'], ['football', 'Football'], ['cricket', 'Cricket'], ['minibar', 'Small goals'], ['pool', 'Pool / board'], ['swim', 'Swimming']] },
+        { name: 'description_en', label: 'Short description (English)', type: 'textarea', full: true }],
+      submit: async (f) => { const r = await api.post('/api/admin/activities', f); toast('Facility added — coming soon'); A.go('#/facilities/' + r.code); } }));
     // Quick rates (from the AI Studio admin): normal, peak window, weekend (Fri & Sat), capacity, open/closed — one form.
     $$('[data-rates]', v).forEach((b) => b.addEventListener('click', async (e) => {
       e.preventDefault(); e.stopPropagation();
@@ -351,15 +376,13 @@
       { name: 'rules_en', label: 'Booking rules (English)', type: 'textarea', full: true, value: a.rules_en }, { name: 'rules_bn', label: 'Booking rules (Bangla)', type: 'textarea', full: true, value: a.rules_bn }];
     v.innerHTML = A.head(a.name_en, `${A.label(a.unit_mode)} · units: ${a.units.map((u) => u.name_en).join(', ')}`, `<a class="btn btn-glass" href="#/pricing?activity=${a.code}">${svg('cash')} Pricing</a><a class="btn btn-glass" href="/facility.html?code=${a.code}" target="_blank">${svg('eye')} View page</a>`) +
       `<div class="split"><form class="card stack" id="ff" novalidate>${A.fields(fields)}${can ? '<button class="btn btn-primary" type="submit">Save facility</button>' : ''}<p class="form-err" hidden></p></form>
-      <div class="stack"><div class="card stack"><h3>Open / temporarily close</h3><p class="muted">${a.active ? 'Open for booking.' : `Closed: ${h(a.closed_reason || '')}`}</p>${can ? `<button class="btn ${a.active ? 'btn-danger' : 'btn-primary'}" type="button" id="tog">${a.active ? 'Temporarily close' : 'Re-open'}</button>` : ''}</div>
+      <div class="stack"><div class="card stack"><h3>Status</h3><p class="muted">${facStatus(a) === 'available' ? 'Available — open for booking.' : facStatus(a) === 'coming_soon' ? 'Coming soon — shown to customers, not bookable yet.' : `On hold: ${h(a.closed_reason || '')}`}</p>
+        ${can ? `<div class="row" style="gap:8px;flex-wrap:wrap" role="group" aria-label="Facility status">${FAC_STATUS.map(([k, l]) => `<button class="btn btn-sm ${k === facStatus(a) ? 'btn-primary' : 'btn-glass'}" type="button" data-st="${k}" aria-pressed="${k === facStatus(a)}">${l}</button>`).join('')}</div>` : facBadge(a)}</div>
       <div class="card"><h3>Units</h3><ul class="list">${a.units.map((u) => `<li>${actIcon(a.code)} <b style="flex:1">${h(u.name_en)}</b>${a.unit_mode === 'capacity' ? `<span class="chip">capacity ${u.capacity}</span>` : ''}</li>`).join('')}</ul><a href="#/resources">Manage resources</a></div>
       <div class="card"><h3>Photos</h3><p class="muted small">Card photo and gallery are managed in <a href="#/media">Media</a>.</p><div class="media wide">${NX7.picture('activity-' + a.code, { fallback: a.code })}</div></div></div></div>`;
     if (can) NX7.bindForm($('#ff'), async () => { const f = A.read($('#ff'), fields); await api.patch('/api/admin/activities/' + code, f); toast('Facility saved'); A.reload(); });
     else $$('#ff input, #ff select, #ff textarea').forEach((x) => (x.disabled = true));
-    $('#tog')?.addEventListener('click', async () => {
-      if (a.active) { const r = await A.reason('Temporarily close ' + a.name_en, { text: 'Customers see this reason. Existing bookings are not cancelled automatically.', cls: 'btn-danger' }); if (r == null) return; A.act$(() => api.patch('/api/admin/activities/' + code, { active: false, closed_reason: r }), 'Facility closed'); }
-      else A.act$(() => api.patch('/api/admin/activities/' + code, { active: true }), 'Facility open');
-    });
+    $$('[data-st]', v).forEach((b) => b.addEventListener('click', () => setFacStatus(a, b.dataset.st)));
   } });
   A.page('resources', { title: 'Resources', perm: 'facilities.view', async render(v) {
     const d = await api.get('/api/admin/facilities');

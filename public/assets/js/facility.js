@@ -16,9 +16,9 @@
   const feats = (pick(a, 'features') || '').split('·').map((x) => x.trim()).filter(Boolean);
   main.innerHTML = `<header class="page-hero has-photo"><div class="bg">${picture('activity-' + a.code, { sizes: '100vw', eager: true, fallback: a.code })}</div><div class="wrap">
       <nav class="crumbs"><a href="/">${h(t('nav_home'))}</a> / <a href="/facilities.html">${h(t('nav_facilities'))}</a> / <span>${h(pick(a, 'name'))}</span></nav>
-      <div class="row"><span class="fac-icon" style="position:static;width:56px;height:56px;border-radius:18px;display:grid;place-items:center;background:var(--grad-accent);color:var(--accent-ink)">${actIcon(a.code)}</span>${badge(a.active ? 'open' : 'closed', a.active ? t('open_for_booking') : t('temporarily_closed'))}</div>
+      <div class="row"><span class="fac-icon" style="position:static;width:56px;height:56px;border-radius:18px;display:grid;place-items:center;background:var(--grad-accent);color:var(--accent-ink)">${actIcon(a.code)}</span>${badge(...NX7.facState(a))}</div>
       <h1 style="margin-top:12px">${h(pick(a, 'name'))}</h1><p class="lead">${h(pick(a, 'description'))}</p>
-      <div class="hero-ctas">${a.active ? `<a class="btn btn-primary btn-lg" href="/book.html?activity=${a.code}">${svg('plus')} ${h(t('book_now'))}</a>` : `<span class="note warn">${svg('warn')} ${h(a.closed_reason || t('temporarily_closed'))}</span>`}<a class="btn btn-glass btn-lg" href="/availability.html?activity=${a.code}">${svg('cal')} ${h(t('see_availability'))}</a></div></div></header>
+      <div class="hero-ctas">${a.active ? `<a class="btn btn-primary btn-lg" href="/book.html?activity=${a.code}">${svg('plus')} ${h(t('book_now'))}</a>` : `<span class="note warn">${svg('warn')} ${h(a.status === 'coming_soon' ? t('coming_soon') : a.closed_reason || t('temporarily_closed'))}</span>`}<a class="btn btn-glass btn-lg" href="/availability.html?activity=${a.code}">${svg('cal')} ${h(t('see_availability'))}</a></div></div></header>
     <section class="band"><div class="wrap split"><div class="stack-lg">
       <div class="gallery">${[1, 2].map((i) => `<div class="media wide reveal">${picture(`gallery-${a.code}-${i}`, { fallback: a.code })}</div>`).join('')}</div>
       <div class="card reveal"><h2>${h(t('pricing'))}</h2>${rt.price_set ? `<div class="grid g3" style="margin-top:12px">

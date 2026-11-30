@@ -24,7 +24,7 @@
       const d = await api.get('/api/public/board?date=' + date);
       $('#events').innerHTML = d.events.filter((e) => e.date === date).map((e) => `<p class="note ${e.kind === 'closed' ? 'bad' : 'warn'}" style="margin-top:12px">${svg('flag')} ${h(pick(e, 'name'))} — ${h(t('day_kind_' + e.kind))}</p>`).join('');
       $('#board').innerHTML = d.facilities.map((f) => {
-        if (!f.active) return `<div class="card"><div class="row between"><h3 class="row nowrap" style="margin:0">${actIcon(f.code)} ${h(pick(f, 'name'))}</h3>${badge('closed', t('temporarily_closed'))}</div>${f.closed_reason ? `<p class="muted">${h(f.closed_reason)}</p>` : ''}</div>`;
+        if (!f.active) return `<div class="card"><div class="row between"><h3 class="row nowrap" style="margin:0">${actIcon(f.code)} ${h(pick(f, 'name'))}</h3>${badge(...NX7.facState(f))}</div>${f.closed_reason && f.status !== 'coming_soon' ? `<p class="muted">${h(f.closed_reason)}</p>` : ''}</div>`;
         const open = f.slots.filter((s) => s.state === 'open').length;
         return `<div class="card ${f.code === focus ? 'pop' : ''}" id="f-${f.code}"><div class="row between"><h3 class="row nowrap" style="margin:0">${actIcon(f.code)} ${h(pick(f, 'name'))}</h3>
           <div class="row">${f.price_set ? `<span class="chip">${svg('cash')} ${h(t('from'))} ${money(f.rates.from)}</span>` : `<span class="chip">${h(t('price_not_set'))}</span>`}<span class="chip ${open ? 'accent' : ''}">${h(t('n_free_slots', { n: digits(open) }))}</span><a class="btn btn-sm btn-primary" href="/book.html?activity=${f.code}&date=${date}">${h(t('book'))}</a></div></div>

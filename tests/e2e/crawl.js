@@ -90,7 +90,9 @@ try { ({ chromium } = require('playwright')); } catch { console.error('Playwrigh
       const offenders = over > 1 ? [...document.querySelectorAll('body *')].filter((el) => { const rc = el.getBoundingClientRect(); return rc.right > window.innerWidth + 1 && rc.width > 0 && getComputedStyle(el).position !== 'fixed'; })
         .slice(0, 3).map((el) => el.tagName.toLowerCase() + (el.id ? '#' + el.id : '') + (el.className && typeof el.className === 'string' ? '.' + el.className.trim().split(/\s+/).slice(0, 2).join('.') : '')) : [];
       const deadButtons = [...document.querySelectorAll('a[href=""], a:not([href]):not([role]):not([name]):not([id])')].filter((a) => a.offsetParent && a.textContent.trim()).length;
-      const text = document.body.innerText;
+      // "Coming soon" is a real facility status (v5.8): status badges, dropdowns and status notes are not placeholder text.
+      const stat = new Set([...document.querySelectorAll('.badge, select, option, [data-status-text]')].map((e) => e.innerText));
+      const text = [...stat].reduce((s, x) => (x ? s.split(x).join(' ') : s), document.body.innerText);
       const hrefs = [...document.querySelectorAll('a[href], link[rel="stylesheet"][href], img[src], script[src]')].map((e) => e.getAttribute('href') || e.getAttribute('src'))
         .filter((u) => u && u.startsWith('/') && !u.startsWith('//')).map((u) => u.split('#')[0]).filter(Boolean);
       // Floating chrome (tab bar, header) must be fully on screen and centred.

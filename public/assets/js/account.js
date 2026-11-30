@@ -5,7 +5,7 @@
   'use strict';
   const { t, h, $, $$, api, svg, money, pick, actIcon, fmtDay, fmtDateTime, fmtMinute, digits, badge, toast, emptyState, sampleTag, ago } = NX7;
   const main = $('#main');
-  main.innerHTML = `<div class="app"><aside class="side" id="side" aria-label="${h(t('nav_account'))}"></aside><div class="app-main"><div class="row" id="quick" style="margin-bottom:16px;overflow-x:auto;flex-wrap:nowrap"></div><div id="view" class="view"></div></div></div>`;
+  main.innerHTML = `<div class="app"><aside class="side" id="side" aria-label="${h(t('nav_account'))}"></aside><div class="app-main"><div id="quick" class="acc-bar"></div><div id="view" class="view"></div></div></div>`;
   const r = await NX7.shell({ active: '/account/' });
   if (!r.me.customer) { location.replace('/login.html?next=' + encodeURIComponent('/account/' + location.hash)); return; }
   const me = r.me.customer, S = r.info ? r.info.settings : {}, acts = r.info ? r.info.activities : [];
@@ -14,7 +14,20 @@
     ['notifications', 'bell', 'nav_notifications'], ['player', 'user', 'nav_player'], ['community', 'users', 'nav_community'], ['tournaments', 'trophy', 'nav_my_tournaments'], ['loyalty', 'gift', 'nav_loyalty'], ['settings', 'settings', 'nav_settings'], ['logout', 'logout', 'logout']];
   $('#side').innerHTML = `<div class="row nowrap" style="padding:6px 8px 14px"><span class="avatar">${me.photo ? `<img src="${h(me.photo)}" alt="">` : h(me.full_name[0])}</span><div><b>${h(me.full_name)}</b><div class="small muted num">${h(me.customer_code)}</div></div></div>` +
     NAV.map(([k, ic, l]) => `<a href="${k === 'book' ? '/book.html' : '#/' + k}" data-k="${k}">${svg(ic)} ${h(t(l))}${k === 'notifications' ? '<span class="count" id="nCount" hidden></span>' : ''}</a>`).join('');
-  $('#quick').innerHTML = NAV.filter(([k]) => !['logout'].includes(k)).map(([k, ic, l]) => `<a class="chip" style="flex:none" href="${k === 'book' ? '/book.html' : '#/' + k}" data-k="${k}">${svg(ic)} ${h(t(l))}</a>`).join('');
+  // Phones & tablets: one round three-dot button (left) opens the account menu as a tile grid that ripples out of the button.
+  $('#quick').innerHTML = `<button class="acc-dots" type="button" id="accDots" aria-expanded="false" aria-controls="accMenu" aria-label="${h(t('nav_account'))}"><i></i><i></i><i></i></button>
+    <div class="acc-cur"><small>${h(t('nav_account'))}</small><b id="accCur">${h(t('nav_dashboard'))}</b></div>
+    <div class="acc-menu" id="accMenu" hidden><div class="acc-menu-head"><span class="avatar">${me.photo ? `<img src="${h(me.photo)}" alt="">` : h(me.full_name[0])}</span><div><b>${h(me.full_name)}</b><div class="small muted num">${h(me.customer_code)}</div></div></div>
+      <div class="acc-grid">${NAV.map(([k, ic, l], i) => `<a class="acc-tile${k === 'logout' ? ' out' : ''}" style="--i:${i}" href="${k === 'book' ? '/book.html' : '#/' + k}" data-k="${k}"><span class="ic">${svg(ic)}</span><span class="lb">${h(t(l))}</span></a>`).join('')}</div></div>`;
+  const accMenu = $('#accMenu'), accDots = $('#accDots');
+  const accToggle = (open = accMenu.hidden) => {
+    accMenu.hidden = !open; accDots.setAttribute('aria-expanded', String(open)); $('#quick').classList.toggle('open', open);
+    if (open) accMenu.querySelector('[aria-current="page"]')?.focus({ preventScroll: true });
+  };
+  accDots.addEventListener('click', () => accToggle());
+  accMenu.addEventListener('click', (e) => { if (e.target.closest('a')) accToggle(false); });
+  document.addEventListener('pointerdown', (e) => { if (!accMenu.hidden && !$('#quick').contains(e.target)) accToggle(false); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !accMenu.hidden) { accToggle(false); accDots.focus(); } });
   if (matchMedia('(min-width: 1024px)').matches) $('#quick').hidden = true;
   const view = $('#view');
   const head = (title, sub = '', actions = '') => `<div class="view-head"><div><p class="eyebrow">${h(t('nav_account'))}</p><h1>${h(title)}</h1>${sub ? `<p class="muted" style="margin:0">${h(sub)}</p>` : ''}</div><div class="row">${actions}</div></div>`;
@@ -230,13 +243,15 @@
         <div class="row between"><span>${svg('phone')} ${h(t('mobile'))}</span>${who.mobile_verified ? badge('verified') : `<button class="btn btn-sm btn-primary" type="button" data-verify="mobile">${h(t('verify_now'))}</button>`}</div>
         <div class="row between"><span>${svg('mail')} ${h(t('email'))}</span>${!who.email ? `<span class="muted small">${h(t('no_email'))}</span>` : who.email_verified ? badge('verified') : `<button class="btn btn-sm btn-glass" type="button" data-verify="email">${h(t('verify_now'))}</button>`}</div>
         <div id="vbox"></div><button class="btn btn-glass" type="button" id="linkG">${svg('repeat')} ${h(t('link_guest'))}</button><p class="small muted">${h(t('link_guest_d'))}</p></div>
-        <form class="card stack" id="pw" novalidate><h2 style="font-size:var(--fs-h3)">${h(t('change_password'))}</h2><div class="field"><label for="c0">${h(t('current_password'))}</label><input id="c0" name="current_password" type="password" class="input" autocomplete="current-password"></div>
+        <div class="card stack pw-card"><div class="row between"><h2 style="font-size:var(--fs-h3);margin:0">${h(t('password'))}</h2><button class="btn btn-glass" type="button" id="pwOpen" aria-expanded="false" aria-controls="pw">${svg('lock')} ${h(t('change_password'))}</button></div>
+        <form class="stack pw-form" id="pw" novalidate hidden><div class="field"><label for="c0">${h(t('current_password'))}</label><input id="c0" name="current_password" type="password" class="input" autocomplete="current-password"></div>
           <div class="field"><label for="c1">${h(t('new_password'))}</label><input id="c1" name="new_password" type="password" class="input" autocomplete="new-password"></div><div class="field"><label for="c2">${h(t('confirm_password'))}</label><input id="c2" name="confirm_password" type="password" class="input" autocomplete="new-password"></div>
-          <button class="btn btn-primary" type="submit">${h(t('save_password'))}</button><p class="form-err" hidden></p></form>
+          <div class="row"><button class="btn btn-primary" type="submit">${h(t('save_password'))}</button><button class="btn btn-glass" type="button" id="pwCancel">${h(t('cancel'))}</button></div><p class="form-err" hidden></p></form></div>
         <div class="card stack"><h2 style="font-size:var(--fs-h3)">${h(t('preferences'))}</h2><label class="switch"><input type="checkbox" id="thm" ${document.documentElement.dataset.theme === 'light' ? 'checked' : ''}><span class="track"></span>${h(t('light_theme'))}</label>
           <label class="switch"><input type="checkbox" id="mot" ${document.documentElement.dataset.motion === 'reduced' ? 'checked' : ''}><span class="track"></span>${h(t('reduce_motion'))}</label><button class="btn btn-glass" type="button" id="langSw">${h(t('switch_lang'))}: ${NX7.lang === 'bn' ? 'English' : 'বাংলা'}</button></div></div></div>`;
     NX7.bindForm($('#prof'), async (f) => { await api.patch('/api/me/profile', f); toast(t('saved')); if (f.language !== NX7.lang) NX7.setLang(f.language); });
-    NX7.bindForm($('#pw'), async (f) => { await api.post('/api/auth/password', f); toast(t('password_saved')); $('#pw').reset(); });
+    NX7.pwPanel($('#pwOpen'), $('#pw'), $('#pwCancel'));
+    NX7.bindForm($('#pw'), async (f) => { await api.post('/api/auth/password', f); toast(t('password_saved')); $('#pwCancel').click(); });
     $('#ph').addEventListener('change', async (e) => { const file = e.target.files[0]; if (!file) return; try { const out = await api.upload('/api/me/profile/photo', file); $('#av').innerHTML = `<img src="${h(out.photo)}" alt="">`; toast(t('saved')); } catch (err) { toast(err.message, 'err'); } });
     $('#rmPh')?.addEventListener('click', async () => { await api.del('/api/me/profile/photo'); route(); });
     $('#thm').addEventListener('change', (e) => NX7.setTheme(e.target.checked ? 'light' : 'dark'));
@@ -266,7 +281,7 @@
     const [k, ...rest] = path.split('/');
     const key = V[k] ? k : '';
     $$('[data-k]').forEach((a) => a.setAttribute('aria-current', a.dataset.k === key ? 'page' : 'false'));
-    $(`#quick [data-k="${key}"]`)?.scrollIntoView({ block: 'nearest', inline: 'center' });
+    const curNav = NAV.find(([x]) => x === key); if (curNav) $('#accCur').textContent = t(curNav[2]);
     if (window.scrollY > 0) window.scrollTo({ top: 0, behavior: 'auto' }); // before the change, so nothing jumps afterwards
     if (!(await NX7.swap(view, () => V[key](new URLSearchParams(query || ''), rest.join('/')), { skel: NX7.skeleton(3) }))) return;
     view.querySelectorAll('.reveal').forEach((e) => e.classList.add('in')); // dashboard pages show at once — no scroll-reveal gaps

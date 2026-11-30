@@ -17,7 +17,7 @@
   const paint = () => {
     $('#filters').innerHTML = groups.map(([k, l]) => `<button class="chip ${g === k ? 'on' : ''}" type="button" aria-pressed="${g === k}" data-g="${k}">${h(t(l))}</button>`).join('');
     const shown = acts.filter((a) => inGroup(a, g)); const sizes = NX7.facSizes(shown.length);
-    $('#list').innerHTML = shown.map((a, i) => NX7.facCard(a, { settings: s, size: sizes[i], units: true })).join('');
+    $('#list').innerHTML = shown.map((a, i) => NX7.facCard(a, { settings: s, size: sizes[i], units: true })).join('') + (g === 'turf' ? '' : NX7.foodTile('food-card'));
     reveal();
   };
   $('#filters').addEventListener('click', (e) => { const b = e.target.closest('[data-g]'); if (b) { g = b.dataset.g; paint(); } });
@@ -26,7 +26,7 @@
     const rt = a.rates || {};
     return `<tr><td data-label="${h(t('facility'))}"><span class="row nowrap">${actIcon(a.code)} <b>${h(pick(a, 'name'))}</b></span></td><td data-label="${h(t('normal_rate'))}" class="num">${rt.price_set && rt.normal != null ? money(rt.normal) : h(t('not_set'))}</td>
       <td data-label="${h(t('peak_rate'))}" class="num">${rt.peak ? money(rt.peak) : '—'}</td><td data-label="${h(t('peak_time'))}">${(rt.peak_windows || []).map((w) => `${h(w.from)}–${h(w.to)}`).join(', ') || '—'}</td>
-      <td data-label="${h(t('status'))}">${badge(a.active ? 'open' : 'closed', a.active ? t('open_for_booking') : t('temporarily_closed'))}</td><td class="actions">${a.active ? `<a class="btn btn-sm btn-primary" href="/book.html?activity=${a.code}">${h(t('book_now'))}</a>` : ''}</td></tr>`;
+      <td data-label="${h(t('status'))}">${badge(...NX7.facState(a))}</td><td class="actions">${a.active ? `<a class="btn btn-sm btn-primary" href="/book.html?activity=${a.code}">${h(t('book_now'))}</a>` : ''}</td></tr>`;
   }).join('')}</tbody>`;
   $('#taxNote').textContent = pick(s, 'taxes_note');
 })();

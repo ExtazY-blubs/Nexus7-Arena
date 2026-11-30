@@ -27,17 +27,20 @@ function categories({ all = false } = {}) {
   return db.get().prepare(`SELECT c.*, (SELECT COUNT(*) FROM products p WHERE p.category_id = c.id AND p.deleted_at IS NULL) AS products FROM item_categories c ${all ? '' : 'WHERE active = 1'} ORDER BY sort, name_en`).all();
 }
 function saveCategory(id, b, staff, ip) {
-  const v = { name_en: str(b.name_en, 60), name_bn: str(b.name_bn, 60) || null, icon: str(b.icon, 20) || 'box', sort: int(b.sort) ?? 0, active: b.active === false || b.active === 0 ? 0 : 1 };
+  const v = { name_en: str(b.name_en, 60), name_bn: str(b.name_bn, 60) || null, icon: str(b.icon, 20) || 'box', sort: int(b.sort) ?? 0, active: b.active === false || b.active === 0 ? 0 : 1,
+    section: ['food', 'gear'].includes(b.section) ? b.section : null };
   if (v.name_en.length < 2) fail(400, 'validation', 'Enter a category name.', { fields: { name_en: 'Required.' } });
   try {
     if (id) {
       const old = category(id);
       if (!old) fail(404, 'not_found', 'Category not found.');
-      db.get().prepare('UPDATE item_categories SET name_en=@name_en, name_bn=@name_bn, icon=@icon, sort=@sort, active=@active WHERE id=@id').run({ ...v, id });
+      v.section = v.section || old.section || 'food';
+      db.get().prepare('UPDATE item_categories SET name_en=@name_en, name_bn=@name_bn, icon=@icon, sort=@sort, active=@active, section=@section WHERE id=@id').run({ ...v, id });
       audit.log(A(staff), 'category.update', 'item_category', id, old, v, null, ip);
       return category(id);
     }
-    const nid = db.get().prepare('INSERT INTO item_categories(name_en, name_bn, icon, sort, active) VALUES (@name_en, @name_bn, @icon, @sort, @active)').run(v).lastInsertRowid;
+    v.section = v.section || 'food';
+    const nid = db.get().prepare('INSERT INTO item_categories(name_en, name_bn, icon, sort, active, section) VALUES (@name_en, @name_bn, @icon, @sort, @active, @section)').run(v).lastInsertRowid;
     audit.log(A(staff), 'category.create', 'item_category', nid, null, v, null, ip);
     return category(nid);
   } catch (e) { if (String(e.message).includes('UNIQUE')) fail(409, 'validation', 'A category with that name exists.', { fields: { name_en: 'Already exists.' } }); throw e; }
@@ -55,7 +58,7 @@ function deleteCategory(id, staff, ip) {
 // ------------------------------------------------------------ products
 function productView(p, { staff = false } = {}) {
   const c = p.category_id ? category(p.category_id) : null;
-  const base = { id: p.id, sku: p.sku, name_en: p.name_en, name_bn: p.name_bn, category_id: p.category_id, category_en: c?.name_en, category_bn: c?.name_bn,
+  const base = { id: p.id, sku: p.sku, name_en: p.name_en, name_bn: p.name_bn, category_id: p.category_id, category_en: c?.name_en, category_bn: c?.name_bn, section: c?.section || 'food',
     description_en: p.description_en, description_bn: p.description_bn, image: p.image, selling_price: p.selling_price, unit: p.unit, featured: !!p.featured,
     availability: availability(p), is_sample: !!p.is_sample };
   if (!staff) return base;

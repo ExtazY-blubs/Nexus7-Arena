@@ -18,6 +18,8 @@ const PHOTOS = {
   "High-Protein Oat & Date Bar": '/assets/menu/oat-bar.webp',
   "Chicken Sandwich": '/assets/menu/chicken-sandwich.webp',
   "Grilled Chicken Turf Wrap": '/assets/menu/chicken-wrap.webp',
+  "Pro Grip Socks (Pair)": '/assets/menu/gear-socks.webp',
+  "Football Socks (pair)": '/assets/menu/gear-socks.webp',
 };
 function apply(d) {
   const up = d.prepare("UPDATE products SET image = ? WHERE name_en = ? AND (image IS NULL OR image = '')");

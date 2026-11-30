@@ -22,3 +22,15 @@ Replace any of them in Admin → Additional Items & POS → Menu & products → 
 | oat-bar.webp | High-Protein Oat & Date Bar | NordWood Themes | https://unsplash.com/photos/SRT2ECEkBR8 |
 | chicken-sandwich.webp | Chicken Sandwich | Mae Mu | https://unsplash.com/photos/GIUc-l74UT8 |
 | chicken-wrap.webp | Grilled Chicken Turf Wrap | Kashish Lamba | https://unsplash.com/photos/p-O37cSAV_4 |
+| gear-boots.webp | Turf Football Boots | Blake Guidry | https://unsplash.com/photos/TeR6g8dINRQ |
+| gear-football.webp | Training Football | Markus Spiske | https://unsplash.com/photos/KWQ2kQtxiKE |
+| gear-gk-gloves.webp | Goalkeeper Gloves | Peter Burdon | https://unsplash.com/photos/AYlc19ADodk |
+| gear-cricket-bat.webp | Cricket Bat | Village Cricket Co | https://unsplash.com/photos/KGrQ_DNABik |
+| gear-cricket-ball.webp | Cricket Ball | Alessandro Bogliari | https://unsplash.com/photos/oDs_AxeR5g4 |
+| gear-badminton-racket.webp | Badminton Racket | Allison Saeng | https://unsplash.com/photos/VRqmHMYMq1c |
+| gear-shuttlecock.webp | Shuttlecocks | Saif71.com | https://unsplash.com/photos/IHYoOsWkufQ |
+| gear-socks.webp | Grip / football socks | Carl Kho | https://unsplash.com/photos/sgKZrA7e3NQ |
+| gear-jersey.webp | Training Jersey & Shorts Set | Md Salman | https://unsplash.com/photos/tWOz2_EK5EQ |
+| gear-team-kit.webp | Team T-shirt | Keagan Henman | https://unsplash.com/photos/xPJYL0l5Ii8 |
+
+Sports Gear photos show no club, brand or sponsor logos and no people.

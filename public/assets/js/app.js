@@ -135,7 +135,7 @@
     const href = `/facility.html?code=${a.code}`;
     return `<article class="card fac-card fac-${size} reveal" data-tone="${h(a.code)}">
       <a class="media" href="${href}" tabindex="-1" aria-hidden="true">${picture('activity-' + a.code, { fallback: a.code })}
-        <div class="fac-badges"><span class="badge ${a.active ? 'b-ok' : 'b-bad'}">${h(a.active ? t('open_for_booking') : t('temporarily_closed'))}</span>${units ? `<span class="badge">${h(a.units.length)} ${h(a.units.length === 1 ? t('area') : t('areas'))}</span>` : ''}</div>
+        <div class="fac-badges">${badge(...facState(a))}${units ? `<span class="badge">${h(a.units.length)} ${h(a.units.length === 1 ? t('area') : t('areas'))}</span>` : ''}</div>
         <div class="fac-over"><span class="fac-icon">${actIcon(a.code)}</span><div><h3>${h(pick(a, 'name'))}</h3><p class="fac-rates">${rates}</p></div></div></a>
       <div class="body"><p class="fac-desc">${h(pick(a, 'description'))}</p>
         <p class="fac-meta">${svg('clock')}<span>${h(t('fac_hours'))} ${h(fmtMinute(a.open_minute))} – ${h(fmtMinute(a.close_minute))}</span>${pk ? `<span>· ${h(t('peak'))} ${h(pk.from)} – ${h(pk.to)}</span>` : ''}</p>
@@ -442,7 +442,7 @@
 
   // ---------------------------------------------------------------- status badges (text + icon + colour)
   const BADGE = {
-    pending: ['b-warn', 'clock'], temporary_hold: ['b-warn', 'clock'], pending_payment: ['b-warn', 'wallet'], pending_verification: ['b-info', 'clock'], pending_approval: ['b-info', 'clock'], on_hold: ['b-warn', 'clock'],
+    pending: ['b-warn', 'clock'], temporary_hold: ['b-warn', 'clock'], pending_payment: ['b-warn', 'wallet'], pending_verification: ['b-info', 'clock'], pending_approval: ['b-info', 'clock'], on_hold: ['b-warn', 'clock'], coming_soon: ['b-info', 'star'],
     approved: ['b-ok', 'check'], verified: ['b-ok', 'check'], paid: ['b-ok', 'check'], partially_paid: ['b-info', 'wallet'], covered_by_series: ['b-ok', 'repeat'],
     rejected: ['b-bad', 'ban'], cancelled: ['b-bad', 'ban'], expired: ['', 'ban'], no_show: ['b-bad', 'ban'], void: ['b-bad', 'ban'],
     completed: ['b-accent', 'flag'], used: ['b-accent', 'flag'], unpaid: ['b-warn', 'wallet'], refunded: ['b-info', 'refresh'], partially_refunded: ['b-info', 'refresh'],
@@ -454,6 +454,98 @@
     const [cls, icon] = BADGE[status] || ['', 'info'];
     return `<span class="badge ${cls}">${svg(icon)}${h(label || t('s_' + status) || status)}</span>`;
   }
+  // Facility state shown to customers: open (bookable), coming soon, or closed (on hold).
+  const facState = (a) => (a.active ? ['open', t('open_for_booking')] : a.status === 'coming_soon' ? ['coming_soon', t('coming_soon')] : ['closed', t('temporarily_closed')]);
+  // Phones only: Food & Drinks shown among the facilities, opening the shop's food section.
+  const foodTile = (cls = '') => `<a class="sport-tile food-tile phone-only ${cls}" href="/shop.html?section=food"><img src="/assets/menu/cold-coffee.webp" alt="" loading="lazy" decoding="async" width="640" height="640">
+    <span class="st-name">${h(t('shop_food'))}</span><span class="st-from">${h(t('food_tile_d'))}</span></a>`;
+  // "Change password" stays a single button; the fields open below it only when asked, and close again on Cancel / save.
+  function pwPanel(btn, form, cancel) {
+    if (!btn || !form) return;
+    const set = (open) => {
+      form.hidden = !open; btn.hidden = open; btn.setAttribute('aria-expanded', String(open));
+      if (open) { form.classList.remove('pw-in'); void form.offsetWidth; form.classList.add('pw-in'); form.querySelector('input')?.focus(); }
+      else { form.reset(); form.querySelectorAll('.form-err').forEach((e) => (e.hidden = true)); form.querySelectorAll('[aria-invalid]').forEach((e) => e.removeAttribute('aria-invalid')); btn.focus(); }
+    };
+    btn.addEventListener('click', () => set(true));
+    cancel?.addEventListener('click', () => set(false));
+    form.addEventListener('keydown', (e) => { if (e.key === 'Escape') set(false); });
+  }
+  // Pop-up time picker: a round clock face (12 hours), AM / PM and :00 :15 :30 :45. The field always holds a real time
+  // ("8:00 PM"), so a grey example can never be mistaken for an answer. Keyboard: Enter/Space opens, arrows move, Esc closes.
+  function timePicker(input, { value } = {}) {
+    if (!input || input.dataset.tp) return;
+    input.dataset.tp = '1';
+    const parse = (s) => { const m = /^(\d{1,2}):(\d{2})\s*([AP]M)$/i.exec(String(s || '').trim()); return m ? { h: +m[1] % 12 || 12, m: +m[2], ap: m[3].toUpperCase() } : null; };
+    const fmt = (v) => `${v.h}:${String(v.m).padStart(2, '0')} ${v.ap}`;
+    let v = parse(value) || parse(input.value);
+    if (!v) { const n = new Date(); const hr = (n.getHours() + 1) % 24; v = { h: hr % 12 || 12, m: 0, ap: hr < 12 ? 'AM' : 'PM' }; }
+    input.value = fmt(v); input.readOnly = true; input.removeAttribute('placeholder');
+    input.setAttribute('aria-haspopup', 'dialog'); input.setAttribute('aria-expanded', 'false'); input.classList.add('tp-input');
+    const wrap = document.createElement('div'); wrap.className = 'tp-wrap';
+    input.parentNode.insertBefore(wrap, input); wrap.appendChild(input);
+    const icon = document.createElement('span'); icon.className = 'tp-ico'; icon.setAttribute('aria-hidden', 'true'); icon.innerHTML = svg('clock'); wrap.appendChild(icon);
+    const pop = document.createElement('div'); pop.className = 'tp-pop'; pop.hidden = true; pop.setAttribute('role', 'dialog'); pop.setAttribute('aria-label', t('time'));
+    const place = () => {
+      const r = input.getBoundingClientRect(), pw = pop.offsetWidth, ph = pop.offsetHeight;
+      const left = Math.max(8, Math.min(r.left, innerWidth - pw - 8));
+      const below = r.bottom + 6 + ph <= innerHeight - 8 || r.top - 6 - ph < 8;
+      pop.style.left = left + 'px'; pop.style.top = Math.max(8, below ? r.bottom + 6 : r.top - 6 - ph) + 'px';
+    };
+    const paint = () => {
+      const hours = Array.from({ length: 12 }, (_, i) => i + 1).map((hr) => {
+        const a = (hr % 12) * 30 * Math.PI / 180; const x = 50 + 39 * Math.sin(a), y = 50 - 39 * Math.cos(a);
+        return `<button type="button" class="tp-h ${hr === v.h ? 'on' : ''}" data-h="${hr}" style="left:${x.toFixed(2)}%;top:${y.toFixed(2)}%" aria-pressed="${hr === v.h}" aria-label="${hr} ${v.ap}">${digits(hr)}</button>`;
+      }).join('');
+      const ang = (v.h % 12) * 30;
+      pop.innerHTML = `<div class="tp-top"><b class="tp-now num">${h(digits(fmt(v)))}</b><div class="tp-ap" role="group" aria-label="AM / PM">${['AM', 'PM'].map((x) => `<button type="button" data-ap="${x}" class="${x === v.ap ? 'on' : ''}" aria-pressed="${x === v.ap}">${x}</button>`).join('')}</div></div>
+        <div class="tp-face"><span class="tp-hand" style="transform:rotate(${ang}deg)"></span><span class="tp-pin"></span>${hours}</div>
+        <div class="tp-min" role="group" aria-label="Minutes">${[0, 15, 30, 45].map((m) => `<button type="button" data-m="${m}" class="${m === v.m ? 'on' : ''}" aria-pressed="${m === v.m}">:${digits(String(m).padStart(2, '0'))}</button>`).join('')}</div>
+        <div class="tp-foot"><button type="button" class="btn btn-primary btn-sm" data-done>${h(t('done') || 'Done')}</button></div>`;
+    };
+    const set = (k, x) => { v[k] = x; input.value = fmt(v); input.dispatchEvent(new Event('input', { bubbles: true })); input.dispatchEvent(new Event('change', { bubbles: true }));
+      input.removeAttribute('aria-invalid'); const err = wrap.closest('.field')?.querySelector('.field-err, .err'); if (err) err.textContent = ''; paint(); pop.querySelector(k === 'h' ? '.tp-h.on' : k === 'm' ? '.tp-min .on' : '.tp-ap .on')?.focus(); };
+    // The pop-up sits on the page itself (fixed, next to the field) so a dialog's scroll area can never cut it off.
+    const host = () => input.closest('dialog, .modal-back') || document.body;
+    const open = () => { if (!pop.hidden) return; paint(); host().appendChild(pop); pop.hidden = false; place(); input.setAttribute('aria-expanded', 'true'); wrap.classList.add('open');
+      addEventListener('resize', place); addEventListener('scroll', place, true); pop.querySelector('.tp-h.on')?.focus(); };
+    const close = (focus = true) => { if (pop.hidden) return; pop.hidden = true; wrap.classList.remove('open'); input.setAttribute('aria-expanded', 'false');
+      removeEventListener('resize', place); removeEventListener('scroll', place, true); if (focus) input.focus(); };
+    input.addEventListener('click', () => (pop.hidden ? open() : close()));
+    icon.addEventListener('click', () => (pop.hidden ? open() : close()));
+    input.addEventListener('keydown', (e) => { if (['Enter', ' ', 'ArrowDown'].includes(e.key)) { e.preventDefault(); open(); } });
+    pop.addEventListener('click', (e) => {
+      const b = e.target.closest('button'); if (!b) return;
+      if (b.dataset.h) set('h', +b.dataset.h); else if (b.dataset.m) set('m', +b.dataset.m); else if (b.dataset.ap) set('ap', b.dataset.ap); else if (b.hasAttribute('data-done')) close();
+    });
+    pop.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); return; }
+      if (e.target.classList.contains('tp-h') && ['ArrowRight', 'ArrowLeft', 'ArrowUp', 'ArrowDown'].includes(e.key)) {
+        e.preventDefault(); const d = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : -1; set('h', ((+e.target.dataset.h - 1 + d + 12) % 12) + 1);
+      }
+    });
+    document.addEventListener('pointerdown', (e) => { if (!wrap.contains(e.target) && !pop.contains(e.target)) close(false); });
+  }
+  async function pickGame() {
+    const inf = await info().catch(() => null);
+    const acts = (inf && inf.activities) || [];
+    if (!acts.length) { location.href = '/book.html'; return; }
+    const tile = (a) => {
+      const [st, lbl] = facState(a);
+      const sub = a.active ? (a.rates && a.rates.price_set ? `${t('from')} ${money(a.rates.from)}/${t('hr')}` : t('price_not_set')) : lbl;
+      return `<a class="pick-tile${a.active ? '' : ' off'}" ${a.active ? `href="/book.html?activity=${encodeURIComponent(a.code)}"` : 'aria-disabled="true" tabindex="-1"'} data-tone="${h(a.code)}">
+        <span class="pick-ph">${picture('activity-' + a.code, { fallback: a.code, sizes: '200px' })}</span><span class="pick-tx"><b>${h(pick(a, 'name'))}</b><small class="${st}">${h(sub)}</small></span></a>`;
+    };
+    await modal({ title: t('choose_game'), wide: true, body: `<p class="muted" style="margin:0 0 12px">${h(t('choose_game_d'))}</p><div class="pick-grid">${acts.map(tile).join('')}</div>`,
+      actions: [], onOpen: (m) => m.querySelector('.pick-tile:not(.off)')?.focus() });
+  }
+  document.addEventListener('click', (e) => {
+    const a = e.target.closest && e.target.closest('a[href]');
+    if (!a || e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || a.target === '_blank') return;
+    let u; try { u = new URL(a.href, location.href); } catch { return; }
+    if (u.origin !== location.origin || u.pathname !== '/book.html' || u.search || location.pathname === '/book.html' || document.body.classList.contains('admin')) return;
+    e.preventDefault(); pickGame();
+  });
   const sampleTag = (on) => (on ? `<span class="sample-tag" title="${h(t('sample_hint'))}">${h(t('sample'))}</span>` : '');
 
   // ---------------------------------------------------------------- motion helpers
@@ -697,7 +789,7 @@
     $$('a', mn).forEach((a) => a.addEventListener('mouseenter', () => slideTo(mn, a, pill)));
     mn.addEventListener('mouseleave', () => slideTo(mn, curA, pill));
     // bottom nav
-    if (bnav) {
+    if (bnav && !cust) {
       const items = [['/', 'nav_home', 'home'], ['/facilities.html', 'nav_facilities', 'grid'], ['/book.html', 'book_now', 'plus', 'book'], ['/availability.html', 'nav_slots', 'cal'], [cust ? '/account/' : '/login.html', cust ? 'nav_account' : 'login', 'user']];
       const bn = document.createElement('nav'); bn.className = 'bnav'; bn.setAttribute('aria-label', t('nav_bottom'));
       bn.innerHTML = `<span class="pill" aria-hidden="true"></span>` + items.map(([href, k, ic, cls]) => cls === 'book'
@@ -708,7 +800,16 @@
       const idx = items.findIndex(([href]) => cur(href));
       const pl = $('.pill', bn);
       if (idx >= 0 && idx !== 2) pl.style.transform = `translateX(${idx * 100}%)`; else pl.style.opacity = '0';
-    }
+      let lastY = scrollY, ticking = false;
+      addEventListener('scroll', () => {
+        if (ticking) return; ticking = true;
+        requestAnimationFrame(() => {
+          const y = scrollY, dy = y - lastY;
+          if (y < 60 || dy < -6) bn.classList.remove('bnav-hide'); else if (dy > 6) bn.classList.add('bnav-hide');
+          if (Math.abs(dy) > 6 || y < 60) lastY = y; ticking = false;
+        });
+      }, { passive: true });
+    } else document.body.classList.add('no-bnav');
     footer(s);
     paintLogos(); applyI18n(); reveal(); offlineWatch(); photoEditor();
     loadMotion();
@@ -812,7 +913,7 @@
   window.NX7 = {
     productArt, facCard, facSizes, settingsNow: () => settings || {}, t, lang, h, $, $$, qs, api, info, me: () => me, whoami, money, num, digits, pick, fmtTime, fmtDate, fmtDay, fmtMinute, fmtDateTime, ago, toEpoch,
     svg, actIcon, art, emptyArt, picture, hasPhoto, toast, modal, confirmBox, askReason, showErr, formData, bindForm, skeleton, emptyState, errorState, load,
-    badge, sampleTag, reveal, counters, swap, themeWipe, dodge, pwToggle, waLink, confetti, slideTo, tabs, barChart, donut, logoHtml, paintLogos, setTheme, toggleTheme, setLang, setMotion, reducedMotion,
+    badge, facState, foodTile, pwPanel, timePicker, pickGame, sampleTag, reveal, counters, swap, themeWipe, dodge, pwToggle, waLink, confetti, slideTo, tabs, barChart, donut, logoHtml, paintLogos, setTheme, toggleTheme, setLang, setMotion, reducedMotion,
     install, shell, onboarding, humanCheck, captcha, otpInputs, applyI18n, LS, settings: () => settings, media: () => media, ICON: P,
   };
 })();

@@ -26,7 +26,7 @@ const router = express.Router();
 function activityList(includeInactive = true) {
   const rows = db.get().prepare(`SELECT * FROM activities ${includeInactive ? '' : 'WHERE active = 1'} ORDER BY sort`).all();
   return rows.map((a) => ({
-    code: a.code, name_en: a.name_en, name_bn: a.name_bn, active: !!a.active, closed_reason: a.closed_reason, unit_mode: a.unit_mode, unit_kind: a.unit_kind, icon: a.icon,
+    code: a.code, name_en: a.name_en, name_bn: a.name_bn, active: !!a.active, status: a.status || (a.active ? 'available' : 'on_hold'), closed_reason: a.closed_reason, unit_mode: a.unit_mode, unit_kind: a.unit_kind, icon: a.icon,
     players_min: a.players_min, players_max: a.players_max, open_minute: a.open_minute, close_minute: a.close_minute,
     slot_minutes: a.slot_minutes, min_minutes: a.min_minutes, max_minutes: a.max_minutes, booking_mode: a.booking_mode,
     field_info_en: a.field_info_en, field_info_bn: a.field_info_bn, description_en: a.description_en, description_bn: a.description_bn,
