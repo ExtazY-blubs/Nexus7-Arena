@@ -1829,3 +1829,38 @@ html.tm :is(.btn, .chip, .sport-tile, .fac-card, .prod-card, .pick-tile, .acc-ro
 [data-motion="reduced"].tm .twi { transform: none !important; }
 /* phones: the header switches look instantly when you start scrolling (no colour/shadow transition on the main thread). */
 html.tm body:not(.admin) .site-head { transition: none; }
+
+/* ================================================================ v5.10 phone bottom bar (raised Book orb + gliding hump)
+   Dark bar in dark mode, warm light bar in light mode. Only transform/opacity animate. */
+.bnav.bnav3 { --bn-bg: #161311; --bn-raise: #24201C; --bn-ink: #F3EDE4; --bn-muted: #9C938A; --bn-line: rgba(255, 255, 255, .07); --bn-shadow: 0 18px 40px rgba(0, 0, 0, .55), 0 2px 0 rgba(255, 255, 255, .04) inset;
+  display: flex; align-items: stretch; gap: 0; padding: 0 6px 0 0; height: 68px; border-radius: 34px; background: var(--bn-bg); border: 1px solid var(--bn-line); box-shadow: var(--bn-shadow);
+  -webkit-backdrop-filter: none; backdrop-filter: none; overflow: visible; width: min(460px, calc(100% - 20px)); }
+[data-theme="light"] .bnav.bnav3 { --bn-bg: #FBF8F4; --bn-raise: #FFFFFF; --bn-ink: #1C1714; --bn-muted: #7A7067; --bn-line: rgba(28, 23, 20, .08); --bn-shadow: 0 18px 40px rgba(60, 35, 15, .18), 0 1px 0 #fff inset; }
+.bnav.bnav3 .pill { display: none; }
+/* Book orb: raised circle with the N7 mark */
+.bnav3 .bn-book { flex: none; width: 76px; display: grid; place-items: center; padding: 0; min-height: 0; text-decoration: none !important; }
+.bnav3 .bn-orb { position: relative; width: 56px; height: 56px; border-radius: 50%; display: grid; place-items: center; background: radial-gradient(120% 120% at 30% 20%, #2E2924, #12100E);
+  box-shadow: 0 8px 18px rgba(0, 0, 0, .55), inset 0 1px 0 rgba(255, 255, 255, .08), 0 0 0 1px rgba(var(--brand-accent-rgb) / .35); transition: transform .18s cubic-bezier(.2, .8, .2, 1); }
+[data-theme="light"] .bnav3 .bn-orb { background: radial-gradient(120% 120% at 30% 20%, #FFFFFF, #EFE8E0); box-shadow: 0 8px 18px rgba(60, 35, 15, .2), inset 0 1px 0 #fff, 0 0 0 1px rgba(var(--brand-accent-rgb) / .35); }
+.bnav3 .bn-orb img { width: 30px; height: 30px; }
+.bnav3 .bn-plus { position: absolute; right: -2px; top: -2px; width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; background: rgb(var(--brand-accent-rgb)); color: #fff; box-shadow: 0 0 0 3px var(--bn-bg); }
+.bnav3 .bn-plus svg { width: 12px; height: 12px; stroke-width: 3; }
+.bnav3 .bn-book:active .bn-orb { transform: scale(.9) rotate(-8deg); }
+/* Tabs + gliding hump */
+.bnav3 .bn-tabs { position: relative; flex: 1; display: grid; grid-template-columns: repeat(var(--n, 5), 1fr); }
+.bnav3 .bn-hump { position: absolute; z-index: 0; top: -9px; bottom: 0; left: -14px; width: calc(100% / var(--n, 5) + 28px); pointer-events: none;
+  transform: translate3d(calc(var(--i) * (100% - 28px)), 0, 0); transition: transform .45s cubic-bezier(.34, 1.3, .5, 1); filter: drop-shadow(0 -4px 10px rgba(var(--brand-accent-rgb) / .22)); }
+.bnav3 .bn-hump svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.bnav3 .bn-hump-fill { fill: var(--bn-raise); }
+.bnav3 a.bn-tab { position: relative; z-index: 1; display: grid; justify-items: center; align-content: center; gap: 3px; padding: 6px 0 4px; min-height: 0; color: var(--bn-muted); font: 700 10.5px/1 var(--font-body); letter-spacing: .01em; text-decoration: none !important; transition: color .2s; }
+.bnav3 a.bn-tab svg { width: 22px; height: 22px; transition: transform .35s cubic-bezier(.34, 1.56, .64, 1); }
+.bnav3 a.bn-tab span { white-space: nowrap; }
+.bnav3 .bn-dot { width: 4px; height: 4px; border-radius: 50%; background: rgb(var(--brand-accent-rgb)); transform: scale(0); transition: transform .3s cubic-bezier(.34, 1.56, .64, 1); }
+.bnav3 a.bn-tab[aria-current="page"] { color: var(--bn-ink); }
+.bnav3 a.bn-tab[aria-current="page"] svg { color: rgb(var(--brand-accent-rgb)); transform: translateY(-5px); }
+.bnav3 a.bn-tab[aria-current="page"] .bn-dot { transform: scale(1); }
+.bnav3 a.bn-tab:active svg { transform: scale(.86); }
+.bnav3 a:focus-visible { outline: 3px solid rgb(var(--brand-accent-rgb)); outline-offset: -3px; border-radius: 16px; }
+@media (prefers-reduced-motion: reduce) { .bnav3 .bn-hump, .bnav3 a.bn-tab svg, .bnav3 .bn-dot { transition: none; } }
+.bnav3 a.bn-tab span { font: 600 11px/1 var(--font-body); text-transform: none; letter-spacing: 0; }
+.bnav3 a.bn-tab[aria-current="page"] span { font-weight: 800; }

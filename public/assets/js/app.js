@@ -792,16 +792,18 @@
     mn.addEventListener('mouseleave', () => slideTo(mn, curA, pill));
     // bottom nav
     if (bnav && !cust) {
-      const items = [['/', 'nav_home', 'home'], ['/facilities.html', 'nav_facilities', 'grid'], ['/book.html', 'book_now', 'plus', 'book'], ['/availability.html', 'nav_slots', 'cal'], [cust ? '/account/' : '/login.html', cust ? 'nav_account' : 'login', 'user']];
-      const bn = document.createElement('nav'); bn.className = 'bnav'; bn.setAttribute('aria-label', t('nav_bottom'));
-      bn.innerHTML = `<span class="pill" aria-hidden="true"></span>` + items.map(([href, k, ic, cls]) => cls === 'book'
-        ? `<a href="${href}" class="book"${cur(href)}><span class="fab">${svg(ic)}</span><small>${h(t(k))}</small></a>`
-        : `<a href="${href}"${cur(href)}>${svg(ic)}<span>${h(t(k))}</span></a>`).join('');
+      // v5.10 bottom bar: raised round "Book" button with the N7 mark on the left, five tabs, and a curved raised
+      // panel with an orange edge that glides to the current tab (transform only).
+      const items = [['/', 'nav_home', 'home'], ['/facilities.html', 'nav_facilities', 'grid'], ['/shop.html', 'nav_shop', 'store'], ['/availability.html', 'nav_slots', 'cal'], ['/login.html', 'login', 'user']];
+      const bn = document.createElement('nav'); bn.className = 'bnav bnav3'; bn.setAttribute('aria-label', t('nav_bottom'));
+      const idx = items.findIndex(([href]) => cur(href));
+      bn.style.setProperty('--n', String(items.length));
+      bn.innerHTML = `<a class="bn-book" href="/book.html" aria-label="${h(t('book_now'))}"><span class="bn-orb"><img src="/brand/logo-mark.svg?v=${(brand && brand.version) || 1}" width="30" height="30" alt=""><span class="bn-plus" aria-hidden="true">${svg('plus')}</span></span></a>
+        <div class="bn-tabs"><span class="bn-hump" aria-hidden="true" style="--i:${Math.max(0, idx)};${idx < 0 ? 'opacity:0' : ''}"><svg viewBox="0 0 120 64" preserveAspectRatio="none"><defs><linearGradient id="bnEdge" x1="0" x2="1"><stop offset="0" stop-color="rgb(var(--brand-accent-rgb))" stop-opacity="0"/><stop offset=".22" stop-color="rgb(var(--brand-accent-rgb))"/><stop offset=".78" stop-color="rgb(var(--brand-accent-rgb))"/><stop offset="1" stop-color="rgb(var(--brand-accent-rgb))" stop-opacity="0"/></linearGradient></defs>
+          <path class="bn-hump-fill" d="M0 64 C14 64 16 6 32 4 L88 4 C104 6 106 64 120 64 Z"/><path class="bn-hump-edge" d="M0 63 C14 63 16 6 32 4 L88 4 C104 6 106 63 120 63" fill="none" stroke="url(#bnEdge)" stroke-width="2.2" vector-effect="non-scaling-stroke"/></svg></span>
+        ${items.map(([href, k, ic], i) => `<a href="${href}" class="bn-tab"${i === idx ? ' aria-current="page"' : ''}>${svg(ic)}<i class="bn-dot" aria-hidden="true"></i><span>${h(t(k))}</span></a>`).join('')}</div>`;
       document.body.appendChild(bn);
       bn.classList.add('dock');
-      const idx = items.findIndex(([href]) => cur(href));
-      const pl = $('.pill', bn);
-      if (idx >= 0 && idx !== 2) pl.style.transform = `translateX(${idx * 100}%)`; else pl.style.opacity = '0';
       let lastY = scrollY, ticking = false;
       addEventListener('scroll', () => {
         if (ticking) return; ticking = true;
