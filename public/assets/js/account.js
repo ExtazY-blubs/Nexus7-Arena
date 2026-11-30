@@ -17,17 +17,29 @@
   // Phones & tablets: one round three-dot button (left) opens the account menu as a tile grid that ripples out of the button.
   $('#quick').innerHTML = `<button class="acc-dots" type="button" id="accDots" aria-expanded="false" aria-controls="accMenu" aria-label="${h(t('nav_account'))}"><i></i><i></i><i></i></button>
     <div class="acc-cur"><small>${h(t('nav_account'))}</small><b id="accCur">${h(t('nav_dashboard'))}</b></div>
-    <div class="acc-menu" id="accMenu" hidden><div class="acc-menu-head"><span class="avatar">${me.photo ? `<img src="${h(me.photo)}" alt="">` : h(me.full_name[0])}</span><div><b>${h(me.full_name)}</b><div class="small muted num">${h(me.customer_code)}</div></div></div>
-      <div class="acc-grid">${NAV.map(([k, ic, l], i) => `<a class="acc-tile${k === 'logout' ? ' out' : ''}" style="--i:${i}" href="${k === 'book' ? '/book.html' : '#/' + k}" data-k="${k}"><span class="ic">${svg(ic)}</span><span class="lb">${h(t(l))}</span></a>`).join('')}</div></div>`;
-  const accMenu = $('#accMenu'), accDots = $('#accDots');
+    <div class="acc-scrim" id="accScrim" hidden></div>
+    <aside class="acc-menu" id="accMenu" aria-label="${h(t('nav_account'))}" hidden><div class="acc-menu-top"><a class="acc-brand" href="/" data-logo aria-label="Nexus7 Arena"></a><button class="acc-x" type="button" id="accX" aria-label="${h(t('close'))}">${svg('x')}</button></div>
+      <nav class="acc-list">${[['acc_sec_play', ['', 'book', 'bookings', 'recurring']], ['acc_sec_money', ['payments', 'vouchers', 'loyalty']], ['acc_sec_social', ['notifications', 'player', 'community', 'tournaments']], ['acc_sec_general', ['settings', 'logout']]]
+        .map(([sec, keys], si) => `<p class="acc-sec">${h(t(sec))}</p>${keys.map((k, i) => { const [, ic, l] = NAV.find(([x]) => x === k); return `<a class="acc-row${k === 'logout' ? ' out' : ''}" style="--i:${si * 4 + i}" href="${k === 'book' ? '/book.html' : '#/' + k}" data-k="${k}">${svg(ic)}<span>${h(t(l))}</span>${k === 'notifications' ? '<b class="acc-count" id="accN" hidden></b>' : ''}</a>`; }).join('')}`).join('')}</nav>
+      <a class="acc-me" href="#/profile"><span class="avatar">${me.photo ? `<img src="${h(me.photo)}" alt="">` : h(me.full_name[0])}</span><span><b>${h(me.full_name)}</b><small class="num">${h(me.customer_code)}</small></span>${svg('chev')}</a></aside>`;
+  document.body.append($('#accScrim'), $('#accMenu')); // outside the page layout, so it covers the header too
+  NX7.paintLogos();
+  const accMenu = $('#accMenu'), accDots = $('#accDots'), accScrim = $('#accScrim');
+  // Side panel: slides in from the left over a dimmed page; the page behind does not scroll while it is open.
   const accToggle = (open = accMenu.hidden) => {
-    accMenu.hidden = !open; accDots.setAttribute('aria-expanded', String(open)); $('#quick').classList.toggle('open', open);
-    if (open) accMenu.querySelector('[aria-current="page"]')?.focus({ preventScroll: true });
+    accDots.setAttribute('aria-expanded', String(open)); $('#quick').classList.toggle('open', open);
+    document.documentElement.classList.toggle('acc-lock', open);
+    if (open) { accMenu.hidden = false; accScrim.hidden = false; requestAnimationFrame(() => { accMenu.classList.add('in'); accScrim.classList.add('in'); }); accMenu.querySelector('[aria-current="page"]')?.focus({ preventScroll: true }); }
+    else { accMenu.classList.remove('in'); accScrim.classList.remove('in'); setTimeout(() => { if (!accMenu.classList.contains('in')) { accMenu.hidden = true; accScrim.hidden = true; } }, 320); }
   };
   accDots.addEventListener('click', () => accToggle());
+  $('#accX').addEventListener('click', () => { accToggle(false); accDots.focus(); });
+  accScrim.addEventListener('click', () => accToggle(false));
   accMenu.addEventListener('click', (e) => { if (e.target.closest('a')) accToggle(false); });
-  document.addEventListener('pointerdown', (e) => { if (!accMenu.hidden && !$('#quick').contains(e.target)) accToggle(false); });
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !accMenu.hidden) { accToggle(false); accDots.focus(); } });
+  let sx = null; // swipe left to close
+  accMenu.addEventListener('touchstart', (e) => { sx = e.touches[0].clientX; }, { passive: true });
+  accMenu.addEventListener('touchend', (e) => { if (sx != null && e.changedTouches[0].clientX - sx < -60) accToggle(false); sx = null; }, { passive: true });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && accMenu.classList.contains('in')) { accToggle(false); accDots.focus(); } });
   if (matchMedia('(min-width: 1024px)').matches) $('#quick').hidden = true;
   const view = $('#view');
   const head = (title, sub = '', actions = '') => `<div class="view-head"><div><p class="eyebrow">${h(t('nav_account'))}</p><h1>${h(title)}</h1>${sub ? `<p class="muted" style="margin:0">${h(sub)}</p>` : ''}</div><div class="row">${actions}</div></div>`;
@@ -288,5 +300,5 @@
   }
   addEventListener('hashchange', route);
   route();
-  api.get('/api/me/notifications').then((d) => { const n = d.notifications.filter((x) => !x.read_at).length; if (n) { $('#nCount').hidden = false; $('#nCount').textContent = digits(n); } }).catch(() => {});
+  api.get('/api/me/notifications').then((d) => { const n = d.notifications.filter((x) => !x.read_at).length; if (n) { $('#nCount').hidden = false; $('#nCount').textContent = digits(n); $('#accN').hidden = false; $('#accN').textContent = digits(n); } }).catch(() => {});
 })();
