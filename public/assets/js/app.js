@@ -664,7 +664,7 @@
   }
   // The header floats over photo heroes, where the light-on-dark logo is used in both themes.
   const overPhoto = () => !!document.querySelector('#main > .hero:first-child, #main > .page-hero.has-photo:first-child');
-  function paintLogos() { $$('[data-logo]').forEach((el) => { el.innerHTML = logoHtml({ mark: el.dataset.logo === 'mark', onDark: (!!el.closest('body:not(.admin) .site-head') && overPhoto()) || !!el.closest('.acc-menu') }); if (!el.getAttribute('href') && el.tagName === 'A') el.href = '/'; }); }
+  function paintLogos() { $$('[data-logo]').forEach((el) => { el.innerHTML = logoHtml({ mark: el.dataset.logo === 'mark', onDark: (!!el.closest('body:not(.admin) .site-head') && overPhoto()) || (!!el.closest('.acc-menu') && root.dataset.theme !== 'light') }); if (!el.getAttribute('href') && el.tagName === 'A') el.href = '/'; }); }
 
   // ---------------------------------------------------------------- theme / language / motion
   function setTheme(th) { root.dataset.theme = th; LS.set('nx7_theme', th); paintLogos(); $$('[data-theme-ico]').forEach((b) => { b.innerHTML = svg(th === 'dark' ? 'sun' : 'moon'); }); }
