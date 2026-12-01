@@ -15,7 +15,7 @@ the Admin panel or `.env` on the server machine — never into code, chat, the z
 | Player community | `src/social.js` (friends, chat, posts, booking teams), `src/realtime.js` (WebSocket), `public/assets/js/community.js` (4-tab hub) |
 | Admin (hidden) | `public/admin/` (`admin-core.js` nav/router, `admin-ops.js`, `admin-biz.js`, `admin-system.js`, `admin.css`) |
 | Server | `server.js`, `src/` (business logic), `src/routes/` (`public.js`, `authRoutes.js`, `admin*.js`) |
-| Database changes | `db/migrations/` — run in filename order, once each. Latest: `021_player_social.js`. A new change = a **new** numbered file; never edit an old one |
+| Database changes | `db/migrations/` — run in filename order, once each. Latest: `023_push_subscriptions.js`. A new change = a **new** numbered file; never edit an old one |
 | Tests | `tests/*.test.js` (unit, `npm test`), `tests/e2e/*.js` (browser suites) |
 | Release history | `VERSIONS.md` (one row per version), zips in `versions/`, local tags `vX.Y` |
 | Owner guides | `LAUNCH.md` (launch-day checklist), `HOSTING.md` (laptop server, Cloudflare, domain), `README.md`, `STATUS.md` (older, v3.2-era overview) |
@@ -30,7 +30,7 @@ the Admin panel or `.env` on the server machine — never into code, chat, the z
   adds the `VERSIONS.md` row and `versions/nexus7-vX.Y.zip`) → `git push origin main` (tags are not pushed).
 - **All 7 suites must pass before a release:** `npm test`, `npm run test:flow`, `test:ui`, `test:contrast`, `test:a11y`,
   `test:pwa`, `test:perf` (`test:perf` also runs `tests/e2e/smooth.js`: older-phone ≥ 40 fps, animations transform/opacity
-  only, no layout jumps, no surprise reload). Last full run at v6.0: 100 unit tests + all 6 browser suites green.
+  only, no layout jumps, no surprise reload). Last full run at v6.1: 110 unit tests + all 6 browser suites green.
 - **When front-end files change:** bump `VERSION` in `public/sw.js` (now `nx7-shell-v51`) so phones get the new files.
 - **Deliver to the owner:** a runnable zip (`git ls-files -z ':!versions' | xargs -0 zip -q -X nexus7-vX.Y.zip`) plus
   screenshots of what changed. Don't ask about routine choices — decide, do, test, push.
@@ -62,6 +62,15 @@ booking-time match team (friends only; teammates get a notification and a **read
 voucher, cancel or hold timer; they can leave the team). Live updates over the WebSocket `/ws` (same-origin + session
 cookie only, 8 sockets per player, rate-limited); pages fall back to fetching when it is down. Sample data includes
 SAMPLE posts, friendships and a short chat.
+
+**New in v6.1:** on phones (≤ 760 px) every page except Home is drawn at 70 % (`zoom: .7` on `html`; screen-height
+sizes are divided by .7 so chats still fill the screen; admin unchanged). Messenger-style chat: emoji picker (recent
+emojis remembered), photo messages, reply with quote (swipe right on phones), emoji reactions, delete for everyone (own,
+1 hour), ✓ / ✓✓ / blue ✓✓, last seen, date separators, search, jump-to-latest, per-player look (wallpaper, bubble —
+default white **glass**, text size, Enter to send) and privacy (last seen / read receipts, symmetric). Device notifications
+(Web Push, `web-push`, VAPID keys created on first use and stored in the DB as a secret setting): every in-app notice also
+goes to the player's phones/computers that allowed it — incl. the game reminder 30 min before, also for match-team
+friends. Needs https (Cloudflare Tunnel is fine); iPhone needs the site on the Home Screen (iOS 16.4+). Migrations 022–023.
 
 ### Before v5.13 (v5.12)
 
