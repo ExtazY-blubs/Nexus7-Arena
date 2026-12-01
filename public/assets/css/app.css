@@ -1975,7 +1975,8 @@ body.chat-open .chat-fab { opacity: 0; pointer-events: none; transform: scale(.8
 .cm-img { border-radius: 16px; overflow: hidden; aspect-ratio: 4 / 3; background: var(--surface-2); }
 .cm-img img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .cm-stars { color: #FFB547; letter-spacing: 2px; font-size: 1.05rem; }
-.cm-stars i { font-style: normal; color: var(--line-2); }
+.cm-stars i { font-style: normal; color: var(--muted); opacity: .45; }
+[data-theme="light"] .cm-stars { color: #8A5300; }
 .cm-actions { display: flex; gap: 6px; border-top: 1px solid var(--line); padding-top: 8px; }
 .cm-act { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 14px; border: 0; border-radius: 12px; background: transparent; color: var(--muted); font: 700 .9rem var(--font-body); cursor: pointer; transition: transform var(--t-fast) var(--ease-out); }
 .cm-act:hover, .cm-act:focus-visible { background: var(--surface-2); color: var(--ink); }

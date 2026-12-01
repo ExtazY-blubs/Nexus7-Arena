@@ -183,6 +183,8 @@ h1{margin:0 0 8px;font-size:1.6rem}p{margin:0;color:#DDD3C6}.dot{width:56px;heig
     console.error(new Date().toISOString(), req.method, req.originalUrl, err);
     res.status(500).json({ error: 'server_error', message: 'Something went wrong. Please try again.' });
   });
+  // app.listen() → plain HTTP server with the live (WebSocket) endpoint /ws attached.
+  app.listen = function listen(...args) { const s = require('http').createServer(app); require('./src/realtime').attach(s); return s.listen(...args); };
   return app;
 }
 
@@ -225,7 +227,6 @@ if (require.main === module) {
     const tok = require('./src/sms/token').status();
     console.log(`  SMS webhook:        ${tok.configured ? 'token set' : 'no token set (webhook refuses calls)'}`);
   });
-  require('./src/realtime').attach(httpServer); // live chat, presence and notifications at /ws
 }
 
 module.exports = { createApp };

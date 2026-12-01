@@ -44,8 +44,8 @@
         <span class="row" style="gap:6px"><span class="chip">${h(t('post_cat_' + p.category))}</span>${p.sport ? `<span class="chip">${actIcon(p.sport)} ${h(actName(p.sport))}</span>` : ''}</span></header>
       ${p.rating ? stars(p.rating) : ''}<p class="cm-body">${h(p.body).replace(/\n/g, '<br>')}</p>
       ${p.image ? `<div class="cm-img"><img src="${h(p.image)}" alt="${h(t('post_photo'))}" loading="lazy" decoding="async"></div>` : ''}
-      <footer class="cm-actions"><button type="button" class="cm-act${p.liked ? ' on' : ''}" data-like aria-pressed="${p.liked}" aria-label="${h(t('like'))} (${h(digits(p.likes))})">${svg('heart')}<span>${h(digits(p.likes))}</span></button>
-        <button type="button" class="cm-act" data-cm aria-expanded="false" aria-label="${h(t('comments'))} (${h(digits(p.comments))})">${svg('chat')}<span>${h(digits(p.comments))}</span></button>
+      <footer class="cm-actions"><button type="button" class="cm-act${p.liked ? ' on' : ''}" data-like aria-pressed="${p.liked}">${svg('heart')}<i class="sr-only">${h(t('like'))}</i><span>${h(digits(p.likes))}</span></button>
+        <button type="button" class="cm-act" data-cm aria-expanded="false">${svg('chat')}<i class="sr-only">${h(t('comments'))}</i><span>${h(digits(p.comments))}</span></button>
         ${p.mine ? `<button type="button" class="cm-act cm-del" data-del aria-label="${h(t('post_delete'))}">${svg('trash')}</button>` : ''}</footer>
       <div class="cm-comments" hidden></div></article>`;
   async function loadFeed(append = false) {
@@ -177,7 +177,7 @@
         el.disabled = true;
         const d = await api.post(`/api/me/posts/${card.dataset.post}/like`);
         el.classList.toggle('on', d.liked); el.setAttribute('aria-pressed', String(d.liked)); $('span', el).textContent = digits(d.likes);
-        el.setAttribute('aria-label', `${t('like')} (${digits(d.likes)})`); el.disabled = false;
+        el.disabled = false;
       } else if (card && el.matches('[data-del]')) {
         if (!(await NX7.confirmBox(t('post_delete'), t('post_delete_q'), t('post_delete'), 'btn-danger'))) return;
         await api.del(`/api/me/posts/${card.dataset.post}`);

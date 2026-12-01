@@ -10,6 +10,8 @@ const config = require('./config');
 
 const sockets = new Map(); // customerId -> Set<ws>
 let wss = null;
+const attached = new WeakSet();
+let timers = null;
 
 const isOnline = (id) => (sockets.get(id)?.size || 0) > 0;
 function send(ws, type, data) { if (ws.readyState === 1) { try { ws.send(JSON.stringify({ type, data })); } catch { /* closed */ } } }
@@ -40,8 +42,9 @@ function friendsOf(id) { return require('./social').friendIds(id); }
 function presence(id, online) { for (const f of friendsOf(id)) toCustomer(f, 'presence:update', { id, online }); }
 
 function attach(server) {
-  if (wss) return wss;
-  wss = new WebSocketServer({ noServer: true, maxPayload: 4096, perMessageDeflate: false });
+  if (attached.has(server)) return wss;
+  attached.add(server);
+  if (!wss) wss = new WebSocketServer({ noServer: true, maxPayload: 4096, perMessageDeflate: false });
   server.on('upgrade', (req, socket, head) => {
     let url;
     try { url = new URL(req.url, 'http://x'); } catch { socket.destroy(); return; }
@@ -73,18 +76,18 @@ function attach(server) {
       ws.on('error', () => {});
     });
   });
-  // Drop dead connections (phones that went to sleep) and refill the per-socket message budget.
-  const beat = setInterval(() => {
-    for (const set of sockets.values()) for (const ws of set) {
-      ws.budget = 20;
-      if (!ws.alive) { ws.terminate(); continue; }
-      ws.alive = false; try { ws.ping(); } catch { /* closed */ }
-    }
-  }, 25000);
-  beat.unref();
-  const refill = setInterval(() => { for (const set of sockets.values()) for (const ws of set) ws.budget = 20; }, 5000);
-  refill.unref();
-  server.on('close', () => { clearInterval(beat); clearInterval(refill); for (const set of sockets.values()) for (const ws of set) ws.terminate(); sockets.clear(); wss = null; });
+  // Drop dead connections (phones that went to sleep) and refill the per-socket message budget (one set of timers).
+  if (!timers) {
+    const beat = setInterval(() => {
+      for (const set of sockets.values()) for (const ws of set) {
+        if (!ws.alive) { ws.terminate(); continue; }
+        ws.alive = false; try { ws.ping(); } catch { /* closed */ }
+      }
+    }, 25000);
+    const refill = setInterval(() => { for (const set of sockets.values()) for (const ws of set) ws.budget = 20; }, 5000);
+    beat.unref(); refill.unref(); timers = [beat, refill];
+  }
+  server.on('close', () => { for (const set of sockets.values()) for (const ws of set) ws.terminate(); });
   return wss;
 }
 
