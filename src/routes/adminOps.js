@@ -146,7 +146,8 @@ router.post('/recurring', P('recurring.manage'), (req, res) => {
   const s = recurring.create(req.body || {}, { customerId: c.id, actor: actor(req), ip: req.ip, staffId: req.staff.id });
   res.status(201).json({ series: recurring.view(s, { staff: true }) });
 });
-router.post('/recurring/:id/:action(approve|reject|cancel)', P('recurring.manage'), (req, res) => {
+router.post('/recurring/:id/:action', P('recurring.manage'), (req, res, next) => {
+  if (!['approve', 'reject', 'cancel'].includes(req.params.action)) return next();
   res.json(recurring.decide(int(req.params.id), req.params.action, { staff: req.staff, reason: str(req.body?.reason, 300) || null, ip: req.ip }));
 });
 router.post('/recurring/:id/advance', P('recurring.manage'), (req, res) => res.json({ series: recurring.setAdvance(int(req.params.id), req.body?.amount, { staff: req.staff, ip: req.ip }) }));
@@ -184,7 +185,8 @@ router.post('/tournaments/:id/winner', P('tournaments.manage'), (req, res) => re
 
 // ---------------------------------------------------------------- player community (§20 J)
 router.get('/community/requests', P('community.view'), (req, res) => res.json({ requests: community.listRequests({ staff: true, includeClosed: true }) }));
-router.post('/community/requests/:id/:action(hide|approve|close|reopen)', P('community.moderate'), (req, res) => { community.moderate(int(req.params.id), req.params.action, str(req.body?.reason, 300), req.staff, req.ip); res.json({ ok: true }); });
+router.post('/community/requests/:id/:action', P('community.moderate'), (req, res, next) => {
+  if (!['hide', 'approve', 'close', 'reopen'].includes(req.params.action)) return next(); community.moderate(int(req.params.id), req.params.action, str(req.body?.reason, 300), req.staff, req.ip); res.json({ ok: true }); });
 router.get('/community/profiles', P('community.view'), (req, res) => res.json({ profiles: community.staffProfiles() }));
 router.post('/community/profiles/:cid/visibility', P('community.moderate'), (req, res) => { community.moderateProfile(int(req.params.cid), !!req.body?.hide, req.staff, req.ip); res.json({ ok: true }); });
 router.get('/community/ratings', P('community.view'), (req, res) => res.json({ enabled: !!require('../settings').get('player_ratings_enabled'), ratings: community.ratings() }));
@@ -279,7 +281,8 @@ router.post('/rewards/:id/redeem', P('loyalty.manage'), (req, res) => {
 });
 
 // ---------------------------------------------------------------- vouchers manage (§20 G)
-router.post('/vouchers/:bookingId/:action(cancel|reissue)', P('vouchers.manage'), (req, res) => {
+router.post('/vouchers/:bookingId/:action', P('vouchers.manage'), (req, res, next) => {
+  if (!['cancel', 'reissue'].includes(req.params.action)) return next();
   const b = bookings.byId(int(req.params.bookingId));
   if (!b) fail(404, 'not_found', 'Booking not found.');
   const reason = str(req.body?.reason, 300);

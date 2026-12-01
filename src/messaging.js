@@ -11,11 +11,12 @@ function secret(key) {
 
 function providerStatus() {
   const s = settings.getAll();
-  const smsConfigured = s.sms_provider === 'http' && !!s.sms_http_url;
+  const smsModule = s.sms_module_enabled === true;
+  const smsConfigured = smsModule && s.sms_provider === 'http' && !!s.sms_http_url;
   const emailConfigured = (s.email_provider === 'http' && !!s.email_http_url)
     || (s.email_provider === 'smtp' && !!s.email_smtp_host && !!s.email_smtp_user && !!secret('email_smtp_pass'));
   return {
-    sms: { configured: smsConfigured, tested_ok: !!(s.sms_last_test && s.sms_last_test.ok), last_test: s.sms_last_test },
+    sms: { module_enabled: smsModule, configured: smsConfigured, tested_ok: !!(s.sms_last_test && s.sms_last_test.ok), last_test: s.sms_last_test },
     email: { configured: emailConfigured, tested_ok: !!(s.email_last_test && s.email_last_test.ok), last_test: s.email_last_test },
     whatsapp: { configured: false, tested_ok: false, last_test: null },
   };

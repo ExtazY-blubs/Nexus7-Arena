@@ -306,7 +306,7 @@ router.get('/messaging', P('notifications.view'), (req, res) => {
     config: { sms_provider: s.sms_provider, sms_http_url: s.sms_http_url, sms_http_method: s.sms_http_method, sms_http_body: s.sms_http_body, sms_sender_id: s.sms_sender_id,
       sms_api_key_set: !!messaging.secret('sms_api_key'), email_provider: s.email_provider, email_http_url: s.email_http_url, email_from: s.email_from, email_api_key_set: !!messaging.secret('email_api_key'),
       email_smtp_host: s.email_smtp_host, email_smtp_port: s.email_smtp_port, email_smtp_user: s.email_smtp_user, email_from_name: s.email_from_name, email_smtp_pass_set: !!messaging.secret('email_smtp_pass'),
-      reminder_minutes_before: s.reminder_minutes_before },
+      reminder_minutes_before: s.reminder_minutes_before, sms_module_enabled: s.sms_module_enabled === true },
     outbox: db.get().prepare('SELECT * FROM outbox_messages ORDER BY id DESC LIMIT 200').all().map((m) => ({ ...m, body: m.sensitive && !superAdmin ? m.body.replace(/\b\d{6}\b/g, '••••••').replace(/(reset|invite)=[\w-]+/g, '$1=•••') : m.body })),
     can_manage: auth.can(req, 'notifications.manage'),
   });
@@ -314,6 +314,7 @@ router.get('/messaging', P('notifications.view'), (req, res) => {
 router.patch('/messaging', P('notifications.manage'), (req, res) => {
   const b = req.body || {};
   const set = (k, v) => settings.set(k, v, req.staff.id);
+  if (b.sms_module_enabled !== undefined) set('sms_module_enabled', b.sms_module_enabled === true);
   if (b.sms_provider !== undefined) set('sms_provider', b.sms_provider === 'http' ? 'http' : 'none');
   if (b.email_provider !== undefined) set('email_provider', ['http', 'smtp'].includes(b.email_provider) ? b.email_provider : 'none');
   if (b.email_smtp_host !== undefined) { const v = str(b.email_smtp_host, 120).toLowerCase(); if (v && !/^[a-z0-9.-]+\.[a-z]{2,}$/.test(v)) fail(400, 'validation', 'Enter a mail server name like smtp.gmail.com'); set('email_smtp_host', v || 'smtp.gmail.com'); }
@@ -461,6 +462,29 @@ router.post('/me/password', asyncH(async (req, res) => {
   res.json({ ok: true });
 }));
 
+/**
+ * Signed-in staff who forgot their current password: a one-hour reset link goes to their Gmail (or, for staff without
+ * Gmail, the Super Admin's default Gmail). Before go-live with no e-mail connected, the link is shown on screen (test mode).
+ */
+router.post('/me/forgot-password', require('../ratelimit').perIp('staff_self_forgot', 5, 3600), (req, res) => {
+  const s = db.get().prepare('SELECT id, email, role FROM staff WHERE id = ?').get(req.staff.id);
+  const to = s.email || (s.role !== 'super_admin' ? settings.get('staff_default_email') : '') || '';
+  const emailReady = messaging.providerStatus().email.configured;
+  const testMode = !settings.get('go_live');
+  if (!to && !testMode) fail(409, 'no_email', 'There is no Gmail on your account. Ask the Super Admin to reset your password from Staff & Roles.');
+  if (!emailReady && !testMode) fail(409, 'email_off', 'E-mail is not connected yet, so no link can be sent. Ask the Super Admin to reset your password from Staff & Roles.');
+  const token = randomToken(24);
+  db.get().prepare('INSERT INTO password_resets(token_hash, subject_type, subject_id, created_by, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?)').run(sha256(token), 'staff', s.id, 'self', db.now(), db.now() + 3600);
+  const link = `${require('../adminGate').entranceUrl('login.html')}#reset=${token}`;
+  audit.log(actor(req), 'staff.forgot_self', 'staff', s.id, null, null, null, req.ip);
+  if (emailReady && to) {
+    messaging.send('email', to, `Reset your staff password: ${link} (valid 1 hour). If you did not ask for this, ignore this e-mail.`, { subject: 'Password reset', purpose: 'staff_reset', sensitive: true });
+    const [u, d] = to.split('@');
+    return res.json({ ok: true, sent: true, to_hint: `${u.slice(0, 2)}***@${d}` });
+  }
+  res.json({ ok: true, sent: false, test_mode: true, test_link: link });
+});
+
 // ---------------------------------------------------------------- backup & recovery
 const backupFiles = () => (fs.existsSync(config.backupDir) ? fs.readdirSync(config.backupDir).filter((f) => /^nexus7-\d{8}-\d{6}\.db$/.test(f)).sort().reverse() : [])
   .map((f) => { const st = fs.statSync(path.join(config.backupDir, f)); return { file: f, size: st.size, created_at: Math.floor(st.mtimeMs / 1000) }; });
@@ -525,7 +549,8 @@ router.patch('/media/:slot', P('media.manage'), (req, res) => {
   audit.log(actor(req), 'media.alt', 'media_slot', req.params.slot, null, null, null, req.ip);
   res.json({ ok: true });
 });
-router.post('/media/:slot/:action(restore|clear)', P('media.manage'), (req, res) => {
+router.post('/media/:slot/:action', P('media.manage'), (req, res, next) => {
+  if (!['restore', 'clear'].includes(req.params.action)) return next();
   if (req.params.action === 'restore') media.restoreDefault(String(req.params.slot), req.staff.id); else media.clearSlot(String(req.params.slot), req.staff.id);
   audit.log(actor(req), `media.${req.params.action}`, 'media_slot', req.params.slot, null, null, null, req.ip);
   res.json({ ok: true });

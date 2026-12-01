@@ -177,7 +177,7 @@ button.chip[aria-pressed="true"], button.chip.on { background: var(--accent); co
 .switch-row { display: flex; align-items: center; gap: 10px; }
 
 /* ---------------------------------------------------------------- forms */
-.field { display: grid; gap: 6px; }
+.field { display: grid; gap: 6px; align-content: start; }
 .field > label, .label { font-size: var(--fs-sm); font-weight: 800; color: var(--ink-2); }
 .input, .field input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]), .field select, .field textarea, select.input, textarea.input {
   width: 100%; min-height: 48px; padding: 11px 14px; border-radius: var(--r-md); border: 1px solid var(--line-2); background: var(--surface-solid); color: var(--ink);
@@ -189,7 +189,7 @@ button.chip[aria-pressed="true"], button.chip.on { background: var(--accent); co
 .field .hint { font-size: var(--fs-xs); color: var(--muted); }
 .field .err, .form-err { font-size: var(--fs-sm); color: var(--bad); font-weight: 700; }
 .field.invalid input, .field.invalid select, .field.invalid textarea { border-color: var(--bad); }
-.form-grid { display: grid; gap: var(--s4); grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); }
+.form-grid { display: grid; gap: var(--s4); grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); align-items: start; }
 .form-grid .full { grid-column: 1 / -1; }
 .check { display: flex; align-items: flex-start; gap: 10px; min-height: 44px; cursor: pointer; font-weight: 600; padding-top: 10px; }
 .check input { width: 20px; height: 20px; accent-color: var(--accent); flex: none; margin-top: 2px; }
@@ -1870,3 +1870,27 @@ html.tm body:not(.admin) .site-head { transition: none; }
 .help-steps summary { cursor: pointer; font-weight: 700; display: flex; align-items: center; gap: 8px; }
 .help-steps summary svg { width: 18px; height: 18px; }
 .help-steps ol { margin: 10px 0; padding-left: 20px; display: grid; gap: 6px; }
+
+/* v5.13 — notification pop-up (bell): small panel, not a full page. Transform/opacity only. */
+.notif-pop { position: fixed; z-index: 70; top: calc(var(--header-h) + 22px); right: max(12px, calc((100vw - 1240px) / 2 + 8px)); width: min(380px, calc(100vw - 24px)); max-height: min(70vh, 560px);
+  display: flex; flex-direction: column; border-radius: 22px; background: var(--surface-solid); border: 1px solid var(--line-2); box-shadow: var(--shadow-2); overflow: hidden;
+  opacity: 0; transform: translateY(-8px) scale(.98); transform-origin: top right; transition: opacity .18s var(--ease-out), transform .18s var(--ease-out); }
+.notif-pop.on { opacity: 1; transform: none; }
+.np-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 14px 16px 10px; border-bottom: 1px solid var(--line); }
+.np-head b { font: 800 1.05rem var(--font-display); }
+.np-list { list-style: none; margin: 0; padding: 6px; overflow-y: auto; overscroll-behavior: contain; }
+.np-list a { display: flex; gap: 12px; align-items: flex-start; padding: 10px; border-radius: 14px; color: var(--ink); text-decoration: none; position: relative; min-height: 48px; }
+.np-list a:hover, .np-list a:focus-visible { background: var(--surface-2); }
+.np-list a.unread { background: var(--accent-soft); }
+.np-ico { width: 36px; height: 36px; flex: none; border-radius: 12px; display: grid; place-items: center; background: var(--surface-2); color: var(--accent-text); }
+.np-ico svg { width: 18px; height: 18px; }
+.np-tx { display: grid; gap: 2px; min-width: 0; }
+.np-tx b { font-size: .92rem; line-height: 1.25; }
+.np-tx small { color: var(--muted); font-size: .8rem; line-height: 1.35; overflow-wrap: anywhere; }
+.np-tx .np-ago { font-size: .72rem; }
+.np-dot { position: absolute; right: 12px; top: 14px; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+.np-empty { margin: 0; padding: 28px 16px; text-align: center; color: var(--muted); display: grid; justify-items: center; gap: 8px; }
+.np-all { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 48px; border-top: 1px solid var(--line); font-weight: 800; color: var(--accent-text); text-decoration: none; }
+.np-all svg { width: 16px; height: 16px; }
+@media (max-width: 560px) { .notif-pop { left: 12px; right: 12px; width: auto; top: calc(var(--header-h) + 18px); transform-origin: top center; } }
+.bnav3 .bn-tab span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

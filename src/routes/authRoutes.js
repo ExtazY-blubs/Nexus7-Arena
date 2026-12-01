@@ -142,9 +142,17 @@ customer.post('/forgot', rl.perIp('forgot', 10, 3600), asyncH(async (req, res) =
   const mobile = normMobile(ident), email = normEmail(ident);
   const c = mobile ? db.get().prepare('SELECT * FROM customers WHERE mobile = ?').get(mobile) : email ? db.get().prepare('SELECT * FROM customers WHERE email = ?').get(email) : null;
   // Same answer whether or not the account exists (no account discovery).
+  // Gmail first: the code goes to the account's e-mail; SMS only when the SIM SMS module is on and the account has no e-mail.
+  const ch = otp.channels();
+  const via = ch.email ? 'email' : ch.sms ? 'sms' : 'none';
   let out = { sent: false, delivery: 'unknown' };
-  if (c && c.password_hash) out = otp.issue('reset', c.mobile, { ip: req.ip, channel: mobile || !email ? 'sms' : 'email' });
-  res.json({ ok: true, ...out, target_hint: mobile ? mobile.slice(0, 3) + '*****' + mobile.slice(-3) : null });
+  if (c && c.password_hash) {
+    if (ch.email && c.email) out = otp.issue('reset', c.mobile, { ip: req.ip, channel: 'email', deliverTo: c.email });
+    else if (ch.sms) out = otp.issue('reset', c.mobile, { ip: req.ip, channel: 'sms' });
+  }
+  // Identical answer for real and unknown accounts (the on-screen test code exists only in test mode, before go-live).
+  res.json({ ok: true, via, expires_in: 600, target_hint: via === 'sms' && mobile ? mobile.slice(0, 3) + '*****' + mobile.slice(-3) : null,
+    ...(out.test_code ? { test_code: out.test_code, test_mode: true } : {}) });
 }));
 customer.post('/reset', rl.perIp('reset', 20, 3600), asyncH(async (req, res) => {
   const b = req.body || {};
@@ -195,7 +203,14 @@ customer.post('/guest/start', rl.perIp('guest_otp', 15, 3600), asyncH(async (req
   if (!mobile) fail(400, 'validation', 'Enter a valid Bangladeshi mobile number (01XXXXXXXXX).', { fields: { mobile: 'Invalid number.' } });
   if (req.body?.purpose !== 'track' && name.length < 2) fail(400, 'validation', 'Enter your name.', { fields: { name: 'Required.' } });
   if (!require('./public').deliverySettings().guest_booking_enabled) fail(409, 'guest_unavailable', 'Booking without an account is not available right now. Create a free account (it takes a minute) or call the venue.');
-  res.json(otp.issue('guest', mobile, { ip: req.ip }));
+  // Gmail first (free): the code is keyed to the mobile number but delivered to the guest's e-mail.
+  const ch = otp.channels();
+  const email = normEmail(req.body?.email);
+  if (req.body?.email && !email) fail(400, 'validation', 'Enter a valid e-mail address.', { fields: { email: 'Invalid e-mail.' } });
+  if (ch.email && email) return res.json({ ...otp.issue('guest', mobile, { ip: req.ip, channel: 'email', deliverTo: email }), via: 'email' });
+  // (test mode shows the code on screen, so no address is needed there)
+  if (ch.sms || otp.canShowCode()) return res.json({ ...otp.issue('guest', mobile, { ip: req.ip, channel: 'sms' }), via: ch.sms ? 'sms' : 'screen' });
+  fail(400, 'validation', 'Enter your e-mail (Gmail) to receive a free one-time code.', { fields: { email: 'Required.' } });
 }));
 customer.post('/guest/verify', rl.perIp('guest_verify', 30, 3600), (req, res) => {
   const mobile = normMobile(req.body?.mobile);

@@ -134,15 +134,16 @@
   async function guestFlow() {
     const box = $('#guestBox');
     box.innerHTML = `<form class="card solid pad-sm stack" id="gForm" novalidate style="margin-top:12px"><div class="form-grid"><div class="field"><label for="gn">${h(t('full_name'))}</label><input id="gn" name="name" class="input" autocomplete="name" required></div>
-      <div class="field"><label for="gm">${h(t('mobile'))}</label><input id="gm" name="mobile" class="input" inputmode="tel" autocomplete="tel" placeholder="01XXXXXXXXX" required></div></div><div id="hc"></div>
-      <button class="btn btn-primary" type="submit">${svg('phone')} ${h(t('send_code'))}</button><p class="form-err" hidden></p></form>`;
+      <div class="field"><label for="gm">${h(t('mobile'))}</label><input id="gm" name="mobile" class="input" inputmode="tel" autocomplete="tel" placeholder="01XXXXXXXXX" required></div>
+      <div class="field full"><label for="ge">${h(t('gmail_for_code'))}</label><input id="ge" name="email" type="email" class="input" inputmode="email" autocomplete="email" placeholder="name@gmail.com" ${NX7.settingsNow().sms_ready ? '' : 'required'}><span class="hint">${h(t('gmail_code_hint'))}</span></div></div><div id="hc"></div>
+      <button class="btn btn-primary" type="submit">${svg('mail')} ${h(t('send_code'))}</button><p class="form-err" hidden></p></form>`;
     const human = await NX7.humanCheck($('#hc', box));
     NX7.bindForm($('#gForm'), async (d) => {
       const out = await api.post('/api/auth/guest/start', { ...d, ...human() });
-      box.innerHTML = `<div class="card solid pad-sm stack" style="margin-top:12px"><p>${h(t('enter_code_sent', { m: d.mobile }))}</p>${out.test_code ? `<div class="testcode">${h(t('test_code_label'))} <b>${h(out.test_code)}</b><br><small>${h(t('test_code_note'))}</small></div>` : ''}<div id="otp"></div><p class="form-err" hidden></p><button class="btn btn-primary" type="button" id="vBtn">${h(t('verify'))}</button></div>`;
+      box.innerHTML = `<div class="card solid pad-sm stack" style="margin-top:12px"><p>${h(out.via === 'email' ? t('enter_code_emailed', { e: d.email }) : t('enter_code_sent', { m: d.mobile }))}</p>${out.test_code ? `<div class="testcode">${h(t('test_code_label'))} <b>${h(out.test_code)}</b><br><small>${h(t('test_code_note'))}</small></div>` : ''}<div id="otp"></div><p class="form-err" hidden></p><button class="btn btn-primary" type="button" id="vBtn">${h(t('verify'))}</button></div>`;
       const otp = NX7.otpInputs($('#otp', box), () => verify());
       async function verify() {
-        try { await api.post('/api/auth/guest/verify', { mobile: d.mobile, name: d.name, code: otp.value() }); r.me.guest_verified_mobile = d.mobile; await paintWho(); if ($('#gname')) $('#gname').value = d.name; toast(t('mobile_verified')); summary(); }
+        try { await api.post('/api/auth/guest/verify', { mobile: d.mobile, name: d.name, code: otp.value() }); r.me.guest_verified_mobile = d.mobile; await paintWho(); if ($('#gname')) $('#gname').value = d.name; if ($('#gemail') && d.email) $('#gemail').value = d.email; toast(t('mobile_verified')); summary(); }
         catch (e) { NX7.showErr(box, e); otp.clear(); }
       }
       $('#vBtn', box).addEventListener('click', verify); otp.focus();

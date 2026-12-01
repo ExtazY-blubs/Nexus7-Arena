@@ -56,7 +56,7 @@ async function verifyHuman(input, ip) {
 }
 
 /** Issue a code. Returns { sent, delivery, test_code? }. */
-function issue(purpose, target, { ip, channel = 'sms' } = {}) {
+function issue(purpose, target, { ip, channel = 'sms', deliverTo = null } = {}) {
   const s = settings.getAll();
   rl.hit(`otp:target:${target}`, s.otp_per_hour_per_number || 5, 3600);
   rl.hit(`otp:ip:${ip}`, s.otp_per_hour_per_ip || 15, 3600);
@@ -72,7 +72,7 @@ function issue(purpose, target, { ip, channel = 'sms' } = {}) {
   db.get().prepare('INSERT INTO otp_codes(purpose, target, code_hash, created_at, expires_at, ip) VALUES (?, ?, ?, ?, ?, ?)')
     .run(purpose, target, sha256(`${purpose}:${target}:${code}`), t, t + TTL, ip || null);
   const name = s.business_name || 'Nexus7';
-  const out = messaging.send(channel, target, `${name}: your verification code is ${code}. It expires in 10 minutes. Do not share it.`,
+  const out = messaging.send(channel, deliverTo || target, `${name}: your verification code is ${code}. It expires in 10 minutes. Do not share it.`,
     { subject: `${name} verification code`, purpose: `otp:${purpose}`, sensitive: true });
   return { sent: out.status === 'queued', delivery: out.status, expires_in: TTL, ...(canShowCode() ? { test_code: code, test_mode: true } : {}) };
 }
@@ -92,4 +92,13 @@ function verify(purpose, target, code) {
   return true;
 }
 
-module.exports = { issue, verify, challenge, verifyHuman, canShowCode };
+/** Which ways a code can really reach people right now. Gmail (free) comes first; SMS only while the SIM SMS module is on. */
+function channels() {
+  const st = messaging.providerStatus();
+  const shown = canShowCode();
+  const email = shown || (st.email.configured && st.email.tested_ok);
+  const sms = st.sms.module_enabled && (shown || (st.sms.configured && st.sms.tested_ok));
+  return { email, sms };
+}
+
+module.exports = { issue, verify, challenge, verifyHuman, canShowCode, channels };

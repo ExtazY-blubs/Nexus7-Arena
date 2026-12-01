@@ -102,7 +102,8 @@ test('launch safety: placeholder Nagad / Rocket / Bank numbers are never offered
 test('live without SMS: no guest code is promised, verification and reset follow what can really be delivered', async () => {
   const settings = require('../src/settings');
   let s = (await new Client().get('/api/public/info')).data.settings;
-  assert.equal(s.sms_ready, true); assert.equal(s.guest_booking_enabled, true); // test mode: codes shown on screen
+  // test mode: codes shown on screen; Gmail is the main channel and SIM SMS stays off until switched on in Admin
+  assert.equal(s.sms_ready, false); assert.equal(s.email_ready, true); assert.equal(s.otp_channel, 'email'); assert.equal(s.guest_booking_enabled, true);
   const hc = settings.get('human_check');
   settings.set('go_live', true, null); settings.set('human_check', 'off', null);
   try {

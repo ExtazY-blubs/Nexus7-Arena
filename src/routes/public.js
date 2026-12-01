@@ -40,11 +40,9 @@ function activityList(includeInactive = true) {
  *  where the code is shown on screen); e-mail codes need tested e-mail. Guest booking needs a phone code. */
 function deliverySettings() {
   const s = settings.publicSettings();
-  const st = require('../messaging').providerStatus();
-  const shown = !settings.get('go_live') && settings.get('otp_test_mode') !== false;
-  const sms = shown || (st.sms.configured && st.sms.tested_ok);
-  const email = shown || (st.email.configured && st.email.tested_ok);
-  return { ...s, sms_ready: sms, email_ready: email, guest_booking_enabled: !!s.guest_booking_enabled && sms };
+  // Gmail first (free); SMS only once the SIM SMS module is switched on in Admin and its provider is tested.
+  const { sms, email } = require('../otp').channels();
+  return { ...s, sms_ready: sms, email_ready: email, otp_channel: email ? 'email' : sms ? 'sms' : 'none', guest_booking_enabled: !!s.guest_booking_enabled && (sms || email) };
 }
 
 function activeActivity(code) {

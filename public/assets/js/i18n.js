@@ -4,6 +4,12 @@
   'use strict';
   const R = [
     // ---- core / shell
+    ['nav_acct_short', 'Account', 'অ্যাকাউন্ট'],
+    ['gmail_for_code', 'Your Gmail (free code)', 'আপনার Gmail (ফ্রি কোড)'], ['gmail_code_hint', 'We e-mail you a free one-time code. No SMS needed.', 'আমরা ইমেইলে একটি ফ্রি ওয়ান-টাইম কোড পাঠাব। এসএমএস লাগবে না।'],
+    ['enter_code_emailed', 'Enter the 6-digit code we e-mailed to {e}. Check Spam if you don\'t see it.', '{e} ঠিকানায় পাঠানো ৬ সংখ্যার কোড লিখুন। না পেলে Spam ফোল্ডার দেখুন।'],
+    ['email_not_sent', 'The e-mail service is not connected yet, so the code could not be sent. Please call the venue.', 'ইমেইল সেবা এখনো সংযুক্ত নয়, তাই কোড পাঠানো যায়নি। ভেন্যুতে কল করুন।'],
+    ['forgot_email_first', 'Enter your mobile number or e-mail. We e-mail a free one-time code to the e-mail on your account.', 'মোবাইল নম্বর বা ইমেইল লিখুন। আপনার অ্যাকাউন্টের ইমেইলে একটি ফ্রি ওয়ান-টাইম কোড পাঠাব।'],
+    ['reset_code_emailed', 'If the account has an e-mail, a code was sent to it (check Spam too). No e-mail on your account? Call the venue.', 'অ্যাকাউন্টে ইমেইল থাকলে সেখানে কোড পাঠানো হয়েছে (Spam-ও দেখুন)। ইমেইল না থাকলে ভেন্যুতে কল করুন।'],
     ['offers_eyebrow', 'Offers & promo codes', 'অফার ও প্রোমো কোড'], ['offers_title', 'Active Arena Offers', 'সক্রিয় ডিসকাউন্ট ও প্রোমো কোড'],
     ['offers_lead', 'Enter a code when you book — the server checks it and shows the discount before you pay.', 'বুকিংয়ের সময় কোড দিন — সার্ভার যাচাই করে পেমেন্টের আগেই ছাড় দেখাবে।'],
     ['copy_code', 'Copy code', 'কোড কপি করুন'], ['code_copied', 'Code copied', 'কোড কপি হয়েছে'], ['valid_until', 'Valid until {d}', '{d} পর্যন্ত বৈধ'], ['off', 'off', 'ছাড়'], ['min_spend', 'Min. {a}', 'সর্বনিম্ন {a}'],

@@ -95,6 +95,7 @@ const DEFAULTS = {
   whatsapp_provider: 'none',
   reminder_minutes_before: 30,
   notify_events: {},               // { event: false } turns an event off
+  sms_module_enabled: false,       // SIM SMS (sending codes/messages by SMS + SMS inbox & auto-match) stays hidden until the owner switches it on
   otp_test_mode: true,             // until an SMS provider is connected, codes are shown on screen in test mode only
   otp_per_hour_per_number: 5,
   otp_per_hour_per_ip: 15,

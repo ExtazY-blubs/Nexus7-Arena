@@ -69,7 +69,19 @@
   api.upload = (u, file, headers = {}) => api('POST', u, file, { headers });
 
   let infoP = null;
-  const info = () => (infoP ||= api.get('/api/public/info').then((d) => { infoData = d; media = d.images || {}; brand = d.brand; settings = d.settings; return d; }));
+  const INFO_KEY = 'nx7_info_v1', INFO_TTL = 60e3;
+  const useInfo = (d) => { infoData = d; media = d.images || {}; brand = d.brand; settings = d.settings; return d; };
+  const freshInfo = () => api.get('/api/public/info').then((d) => { try { sessionStorage.setItem(INFO_KEY, JSON.stringify({ at: Date.now(), lang, d })); } catch { /* storage full or blocked */ } return d; });
+  // A copy kept for one minute in this tab (never across tabs or days) makes page switches start drawing at once;
+  // it is refreshed in the background so the next page has the latest prices and photos.
+  const info = () => (infoP ||= (() => {
+    try {
+      const c = JSON.parse(sessionStorage.getItem(INFO_KEY) || 'null');
+      if (c && c.lang === lang && c.d && Date.now() - c.at < INFO_TTL && !location.pathname.startsWith('/admin')) { freshInfo().catch(() => {}); return Promise.resolve(useInfo(c.d)); }
+    } catch { /* bad copy: fetch */ }
+    return freshInfo().then(useInfo);
+  })());
+  const dropInfoCache = () => { try { sessionStorage.removeItem(INFO_KEY); } catch { /* blocked */ } };
   let media = {}, brand = null, settings = {}, infoData = null;
 
   // ---------------------------------------------------------------- icons (24px stroke set drawn for this project)
@@ -219,7 +231,7 @@
       const slot = target;
       $$(`[data-slot="${slot}"]`).forEach((el) => el.closest('.has-slot-edit, .slide, .media, .bg')?.classList.add('pe-busy'));
       try {
-        const out = await api.upload('/api/admin/media/' + encodeURIComponent(slot), f, { 'X-Filename': encodeURIComponent(f.name) });
+        const out = await api.upload('/api/admin/media/' + encodeURIComponent(slot), f, { 'X-Filename': encodeURIComponent(f.name) }); dropInfoCache();
         const im = out.slot.image;
         media[slot] = { ...im, placeholder: false };
         $$(`[data-slot="${slot}"]`).forEach((el) => {
@@ -380,6 +392,21 @@
     const b = document.createElement('button'); b.type = 'button'; b.className = 'pw-eye'; b.setAttribute('aria-label', t('show_password')); b.setAttribute('aria-pressed', 'false');
     b.innerHTML = svg('eye'); wrap.appendChild(b);
     b.addEventListener('click', () => { const show = input.type === 'password'; input.type = show ? 'text' : 'password'; b.setAttribute('aria-pressed', String(show)); b.setAttribute('aria-label', t(show ? 'hide_password' : 'show_password')); b.classList.toggle('on', show); input.focus(); });
+  }
+
+  // Any password box anywhere (forms, pop-ups, admin screens) gets the eye automatically, including ones added later.
+  function attachPwToggles(root = document) {
+    if (root.nodeType !== 1 && root !== document) return;
+    if (root.matches && root.matches('input[type="password"]')) pwToggle(root);
+    root.querySelectorAll && root.querySelectorAll('input[type="password"]:not([data-eye])').forEach(pwToggle);
+  }
+  if (typeof MutationObserver === 'function') {
+    const startPw = () => {
+      attachPwToggles();
+      new MutationObserver((list) => { for (const m of list) for (const n of m.addedNodes) if (n.nodeType === 1) attachPwToggles(n); })
+        .observe(document.body, { childList: true, subtree: true });
+    };
+    if (document.body) startPw(); else document.addEventListener('DOMContentLoaded', startPw, { once: true });
   }
 
   // ---------------------------------------------------------------- states
@@ -750,7 +777,7 @@
       <nav class="mainnav" aria-label="${h(t('nav_main'))}"><span class="navpill" aria-hidden="true"></span>${NAV.map(([href, k]) => `<a href="${href}"${cur(href)}>${h(t(k))}</a>`).join('')}</nav>
       <div class="head-actions">
         <button class="icon-btn" type="button" data-install hidden aria-label="${h(t('install_title'))}">${svg('install')}</button>
-        <button class="icon-btn lang-btn" type="button" id="langBtn" aria-label="${h(t('switch_lang'))}">${lang === 'bn' ? 'EN' : 'বাং'}</button>
+        <button class="icon-btn lang-btn" type="button" id="langBtn" aria-label="${lang === 'bn' ? 'EN' : 'বাং'} – ${h(t('switch_lang'))}">${lang === 'bn' ? 'EN' : 'বাং'}</button>
         <button class="icon-btn" type="button" data-theme-ico id="themeBtn" aria-label="${h(t('switch_theme'))}">${svg(root.dataset.theme === 'dark' ? 'sun' : 'moon')}</button>
         ${cust ? `<a class="icon-btn" href="/account/#/notifications" aria-label="${h(t('nav_notifications'))}" id="bellBtn">${svg('bell')}</a>` : ''}
         <a class="btn btn-primary btn-sm btn-book" href="/book.html">${svg('plus')}<span>${h(t('book_now'))}</span></a>
@@ -791,10 +818,10 @@
     $$('a', mn).forEach((a) => a.addEventListener('mouseenter', () => slideTo(mn, a, pill)));
     mn.addEventListener('mouseleave', () => slideTo(mn, curA, pill));
     // bottom nav
-    if (bnav && !cust) {
+    if (bnav && !String(active).startsWith('/account/')) {
       // v5.10 bottom bar: raised round "Book" button with the N7 mark on the left, five tabs, and a curved raised
       // panel with an orange edge that glides to the current tab (transform only).
-      const items = [['/', 'nav_home', 'home'], ['/facilities.html', 'nav_facilities', 'grid'], ['/shop.html', 'nav_shop', 'store'], ['/availability.html', 'nav_slots', 'cal'], ['/login.html', 'login', 'user']];
+      const items = [['/', 'nav_home', 'home'], ['/facilities.html', 'nav_facilities', 'grid'], ['/shop.html', 'nav_shop', 'store'], ['/availability.html', 'nav_slots', 'cal'], cust ? ['/account/', 'nav_acct_short', 'user'] : ['/login.html', 'login', 'user']];
       const bn = document.createElement('nav'); bn.className = 'bnav bnav3'; bn.setAttribute('aria-label', t('nav_bottom'));
       const idx = items.findIndex(([href]) => cur(href));
       bn.style.setProperty('--n', String(items.length));
@@ -817,9 +844,56 @@
     footer(s);
     paintLogos(); applyI18n(); reveal(); offlineWatch(); photoEditor();
     loadMotion(); touchMotion();
-    if (cust) api.get('/api/me/notifications').then((d) => { const n = d.notifications.filter((x) => !x.read_at).length; if (n) $('#bellBtn')?.insertAdjacentHTML('beforeend', `<span class="dot">${h(digits(n))}</span>`); }).catch(() => {});
+    if (cust) notifBell($('#bellBtn'));
     return { info: inf, me: who };
   }
+
+  // ---------------------------------------------------------------- notification pop-up (v5.13)
+  // The bell opens a small panel (latest 8) instead of leaving the page; the link still works without JavaScript.
+  function notifBell(bell) {
+    if (!bell) return;
+    let items = [], pop = null;
+    const icon = (ev) => svg(String(ev).startsWith('payment') ? 'wallet' : String(ev).startsWith('tournament') ? 'trophy' : String(ev).startsWith('loyalty') ? 'gift' : String(ev).startsWith('friend') || String(ev).startsWith('chat') ? 'users' : 'bell');
+    const badgeOut = () => {
+      const n = items.filter((x) => !x.read_at).length;
+      bell.querySelector('.dot')?.remove();
+      if (n) bell.insertAdjacentHTML('beforeend', `<span class="dot" aria-hidden="true">${h(digits(n > 99 ? '99+' : n))}</span>`);
+      bell.setAttribute('aria-label', n ? `${digits(n > 99 ? '99+' : n)} ${t('nav_notifications')}` : t('nav_notifications'));
+    };
+    const fetchAll = () => api.get('/api/me/notifications').then((d) => { items = d.notifications || []; badgeOut(); if (pop && !pop.hidden) paint(); }).catch(() => {});
+    const paint = () => {
+      const list = items.slice(0, 8);
+      pop.innerHTML = `<div class="np-head"><b id="npTitle">${h(t('nav_notifications'))}</b>${items.some((x) => !x.read_at) ? `<button class="linkbtn small" type="button" data-np-all>${h(t('mark_all_read'))}</button>` : ''}</div>
+        ${list.length ? `<ul class="np-list">${list.map((n) => `<li><a href="${h(n.link || '/account/#/notifications')}" data-np="${n.id}" class="${n.read_at ? '' : 'unread'}"><span class="np-ico">${icon(n.event)}</span><span class="np-tx"><b>${h(pick(n, 'title'))}</b><small>${h(pick(n, 'body'))}</small><small class="np-ago">${h(ago(n.created_at))}</small></span>${n.read_at ? '' : '<i class="np-dot" aria-hidden="true"></i>'}</a></li>`).join('')}</ul>`
+          : `<p class="np-empty">${svg('bell')} ${h(t('no_notifications'))}</p>`}
+        <a class="np-all" href="/account/#/notifications">${h(t('view_all'))} ${svg('arrow')}</a>`;
+    };
+    const close = (focusBell) => { if (!pop || pop.hidden) return; pop.classList.remove('on'); bell.setAttribute('aria-expanded', 'false'); setTimeout(() => { if (!pop.classList.contains('on')) pop.hidden = true; }, 180); if (focusBell) bell.focus(); };
+    const open = () => {
+      if (!pop) {
+        pop = document.createElement('div'); pop.className = 'notif-pop'; pop.id = 'notifPop'; pop.hidden = true;
+        pop.setAttribute('role', 'dialog'); pop.setAttribute('aria-labelledby', 'npTitle');
+        document.body.appendChild(pop);
+        pop.addEventListener('click', async (e) => {
+          if (e.target.closest('[data-np-all]')) { await api.post('/api/me/notifications/read').catch(() => {}); items.forEach((x) => { x.read_at = x.read_at || 1; }); badgeOut(); paint(); return; }
+          const a = e.target.closest('[data-np]');
+          if (a) { const it = items.find((x) => String(x.id) === a.dataset.np); if (it && !it.read_at) { e.preventDefault(); await api.post('/api/me/notifications/read', { id: it.id }).catch(() => {}); location.href = a.getAttribute('href'); } }
+        });
+      }
+      paint(); pop.style.top = Math.max(12, Math.round(bell.getBoundingClientRect().bottom + 10)) + 'px'; pop.hidden = false; bell.setAttribute('aria-expanded', 'true');
+      requestAnimationFrame(() => pop.classList.add('on'));
+      (pop.querySelector('a, button') || pop).focus({ preventScroll: true });
+      fetchAll();
+    };
+    bell.setAttribute('aria-haspopup', 'dialog'); bell.setAttribute('aria-expanded', 'false'); bell.setAttribute('aria-controls', 'notifPop');
+    bell.addEventListener('click', (e) => { e.preventDefault(); if (pop && !pop.hidden) close(); else open(); });
+    document.addEventListener('click', (e) => { if (pop && !pop.hidden && !pop.contains(e.target) && !bell.contains(e.target)) close(); });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && pop && !pop.hidden) close(true); });
+    NX7Bus.on('notifications', fetchAll);
+    fetchAll();
+  }
+  // Tiny in-page event bus (realtime updates, read state changes from other screens).
+  const NX7Bus = (() => { const m = new Map(); return { on: (k, f) => { if (!m.has(k)) m.set(k, new Set()); m.get(k).add(f); }, emit: (k, v) => (m.get(k) || []).forEach((f) => { try { f(v); } catch { /* listener error */ } }) }; })();
 
   /** Cinematic motion (GSAP + ScrollTrigger + Lenis): public site only (not the admin or the customer dashboard), skipped for reduced motion and low-end ("lite") devices. */
   // ---------------------------------------------------------------- phone motion (v5.9.4)
@@ -957,7 +1031,7 @@
   }
 
   window.NX7 = {
-    productArt, facCard, facSizes, settingsNow: () => settings || {}, t, lang, h, $, $$, qs, api, info, me: () => me, whoami, money, num, digits, pick, fmtTime, fmtDate, fmtDay, fmtMinute, fmtDateTime, ago, toEpoch,
+    bus: NX7Bus, attachPwToggles, productArt, facCard, facSizes, settingsNow: () => settings || {}, t, lang, h, $, $$, qs, api, info, me: () => me, whoami, money, num, digits, pick, fmtTime, fmtDate, fmtDay, fmtMinute, fmtDateTime, ago, toEpoch,
     svg, actIcon, art, emptyArt, picture, hasPhoto, toast, modal, confirmBox, askReason, showErr, formData, bindForm, skeleton, emptyState, errorState, load,
     badge, facState, foodTile, pwPanel, timePicker, pickGame, tmScan, sampleTag, reveal, counters, swap, themeWipe, dodge, pwToggle, waLink, confetti, slideTo, tabs, barChart, donut, logoHtml, paintLogos, setTheme, toggleTheme, setLang, setMotion, reducedMotion,
     install, shell, onboarding, humanCheck, captcha, otpInputs, applyI18n, LS, settings: () => settings, media: () => media, ICON: P,

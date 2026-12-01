@@ -141,8 +141,12 @@
       ['#/security', 'Security', 'security.manage'], ['#/audit', 'Audit log', 'audit.view'], ['#/backups', 'Backup & recovery', 'backup.manage'], ['#/me', 'My account', null]]],
   ];
   ADM.modules = MODULES;
+  // SIM SMS (SMS inbox + auto-match) stays hidden until the owner switches it on in Notifications → Automated messages.
+  const smsOn = () => !!(ADM.meta && ADM.meta.settings && ADM.meta.settings.sms_module_enabled);
+  const tabOk = ([hsh, , p]) => (!p || ADM.can(p)) && (smsOn() || !/^#\/sms(\/|$)/.test(hsh));
+  ADM.smsOn = smsOn;
   // Every navigable section (used by the module tabs and by the automated crawl).
-  ADM.routes = () => [...new Set(MODULES.flatMap(([, , , , tabs]) => tabs.filter(([, , p]) => !p || ADM.can(p)).map(([hsh]) => hsh)))];
+  ADM.routes = () => [...new Set(MODULES.flatMap(([, , , , tabs]) => tabs.filter(tabOk).map(([hsh]) => hsh)))];
   const norm = (hsh) => (hsh || '#/').replace(/\/$/, '') || '#';
   // Which module + tab does the current address belong to? Exact match wins, then the longest path prefix.
   function locate(cur) {
@@ -175,12 +179,12 @@
     const { mod, tab } = locate(cur);
     $('#admNav').innerHTML = MODULES.map((m) => {
       const [key, label, icon, bk, tabs] = m;
-      const first = tabs.find(([, , p]) => !p || ADM.can(p));
+      const first = tabs.find(tabOk);
       if (!first) return '';
       const n = bk && badges[bk] ? badges[bk] : 0;
       return `<a href="${first[0]}" class="${m === mod ? 'on' : ''}" ${m === mod ? 'aria-current="page"' : ''} data-mod="${key}">${svg(icon)}<span>${h(label)}</span>${n ? `<b class="adm-badge ${bk === 'notifications' ? 'warn' : ''}">${n > 99 ? '99+' : n}</b>` : ''}</a>`;
     }).join('');
-    const vis = mod[4].filter(([, , p]) => !p || ADM.can(p));
+    const vis = mod[4].filter(tabOk);
     const tabsEl = $('#modTabs');
     tabsEl.hidden = vis.length < 2;
     tabsEl.innerHTML = vis.map(([hsh, l]) => `<a href="${hsh}" ${hsh === tab ? 'aria-current="page"' : ''}>${h(l)}</a>`).join('');
@@ -213,6 +217,7 @@
     $('#aside').classList.remove('on'); $('#asideBack').hidden = true; $('#navBtn').setAttribute('aria-expanded', 'false');
     document.body.classList.remove('adm-nav-open');
     const view = $('#view');
+    if (/^sms(\/|$)/.test(key) && !smsOn()) { view.innerHTML = ADM.empty('phone', 'SIM SMS is switched off', 'The SMS inbox and SMS auto-match are hidden while you use Gmail only. Switch SIM SMS on in Notifications → Automated messages when you are ready.') + `<p style="text-align:center"><a class="btn btn-primary" href="#/messaging">Open notification settings</a></p>`; return; }
     if (page.perm && !ADM.can(page.perm)) { view.innerHTML = ADM.empty('lock', 'No access', `Your role (${ADM.me.role_label}) does not include this module. Ask the Super Admin if you need it.`); return; }
     document.title = `${page.title || 'Admin'} · Nexus7 Arena Admin`;
     const silent = route.silent; route.silent = false;

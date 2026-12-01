@@ -54,7 +54,13 @@ function customer(event, booking) {
   if (booking.customer_id) insert('customer', booking.customer_id, event, te, tb, be, bb, `/account/#/bookings/${booking.reference}`, { bookingId: booking.id });
   if (SMS_EVENTS.has(event)) {
     const mobile = booking.customer_id ? db.get().prepare('SELECT mobile FROM customers WHERE id = ?').get(booking.customer_id)?.mobile : booking.guest_mobile;
-    if (mobile) require('./messaging').send('sms', mobile, `${settings.get('business_name') || 'Nexus7'}: ${be}`, { purpose: event });
+    const messaging = require('./messaging');
+    const text = `${settings.get('business_name') || 'Nexus7'}: ${be}`;
+    const st = messaging.providerStatus();
+    const email = booking.customer_id ? db.get().prepare('SELECT email FROM customers WHERE id = ?').get(booking.customer_id)?.email : booking.guest_email;
+    // Gmail first (free); SMS only while the SIM SMS module is switched on.
+    if (st.email.configured && email) messaging.send('email', email, text, { subject: te, purpose: event });
+    else if (st.sms.module_enabled && mobile) messaging.send('sms', mobile, text, { purpose: event });
   }
 }
 

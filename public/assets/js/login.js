@@ -72,12 +72,13 @@
       if (g) { $('#pane').innerHTML = `<div class="stack"><div class="note ok">${svg('check')} ${h(t('guest_verified_as', { m: g }))}</div><a class="btn btn-primary btn-lg" href="/book.html">${h(t('book_now'))}</a><a class="btn btn-glass" href="/track.html">${h(t('nav_track'))}</a></div>`; return; }
       $('#pane').innerHTML = `<form id="f" class="stack" novalidate><h1 style="font-size:var(--fs-h2)">${h(t('guest_mode'))}</h1><p class="muted">${h(t('guest_intro'))}</p>
         <div class="field"><label for="gn">${h(t('full_name'))}</label><input id="gn" name="name" class="input" autocomplete="name" required></div>
-        <div class="field"><label for="gm">${h(t('mobile'))}</label><input id="gm" name="mobile" class="input" inputmode="tel" autocomplete="tel" placeholder="01XXXXXXXXX" required></div><div id="hc"></div>
-        <button class="btn btn-primary btn-lg btn-block" type="submit">${svg('phone')} ${h(t('send_code'))}</button><p class="form-err" hidden></p></form>`;
+        <div class="field"><label for="gm">${h(t('mobile'))}</label><input id="gm" name="mobile" class="input" inputmode="tel" autocomplete="tel" placeholder="01XXXXXXXXX" required></div>
+        <div class="field"><label for="ge">${h(t('gmail_for_code'))}</label><input id="ge" name="email" type="email" class="input" inputmode="email" autocomplete="email" placeholder="name@gmail.com" ${NX7.settingsNow().sms_ready ? '' : 'required'}><span class="hint">${h(t('gmail_code_hint'))}</span></div><div id="hc"></div>
+        <button class="btn btn-primary btn-lg btn-block" type="submit">${svg('mail')} ${h(t('send_code'))}</button><p class="form-err" hidden></p></form>`;
       const human = await NX7.humanCheck($('#hc'));
       NX7.bindForm($('#f'), async (d) => {
         const out = await api.post('/api/auth/guest/start', { ...d, ...human() });
-        codeStep(t('enter_code_sent', { m: d.mobile }), out, async (code) => { await api.post('/api/auth/guest/verify', { mobile: d.mobile, name: d.name, code }); toast(t('mobile_verified')); location.href = qs('next') || '/book.html'; });
+        codeStep(out.via === 'email' ? t('enter_code_emailed', { e: d.email }) : t('enter_code_sent', { m: d.mobile }), out, async (code) => { await api.post('/api/auth/guest/verify', { mobile: d.mobile, name: d.name, code }); toast(t('mobile_verified')); location.href = qs('next') || '/book.html'; });
       });
     },
     async forgot() {
@@ -91,7 +92,7 @@
           <button class="linkbtn" type="button" data-go="login">${h(t('back_to_login'))}</button></div>`;
         return;
       }
-      $('#pane').innerHTML = `<form id="f" class="stack" novalidate><h1 style="font-size:var(--fs-h2)">${h(t('forgot_password'))}</h1><p class="muted">${h(t(NX7.settingsNow().sms_ready ? 'forgot_intro' : 'forgot_email_only'))}</p>
+      $('#pane').innerHTML = `<form id="f" class="stack" novalidate><h1 style="font-size:var(--fs-h2)">${h(t('forgot_password'))}</h1><p class="muted">${h(t(NX7.settingsNow().email_ready ? 'forgot_email_first' : 'forgot_intro'))}</p>
         <div class="field"><label for="id">${h(t('mobile_or_email'))}</label><input id="id" name="identifier" class="input" autocomplete="username" required></div><div id="hc"></div>
         <button class="btn btn-primary btn-lg btn-block" type="submit">${h(t('send_code'))}</button><p class="form-err" hidden></p><button class="linkbtn" type="button" data-go="login">${h(t('back_to_login'))}</button></form>`;
       const human = await NX7.humanCheck($('#hc'));
@@ -131,14 +132,14 @@
     document.head.appendChild(sc);
   }
   function codeStep(msg, out, onCode) {
-    $('#pane').innerHTML = `<div class="stack"><p>${h(msg)}</p>${out.test_code ? `<div class="testcode">${h(t('test_code_label'))} <b>${h(out.test_code)}</b><br><small>${h(t('test_code_note'))}</small></div>` : out.delivery === 'queued' ? '' : `<p class="note warn">${svg('info')} ${h(t('sms_not_connected'))}</p>`}<div id="otp"></div><p class="form-err" hidden></p><button class="btn btn-primary btn-block" type="button" id="vb">${h(t('verify'))}</button></div>`;
+    $('#pane').innerHTML = `<div class="stack"><p>${h(msg)}</p>${out.test_code ? `<div class="testcode">${h(t('test_code_label'))} <b>${h(out.test_code)}</b><br><small>${h(t('test_code_note'))}</small></div>` : out.delivery === 'queued' ? '' : `<p class="note warn">${svg('info')} ${h(t(out.via === 'email' ? 'email_not_sent' : 'sms_not_connected'))}</p>`}<div id="otp"></div><p class="form-err" hidden></p><button class="btn btn-primary btn-block" type="button" id="vb">${h(t('verify'))}</button></div>`;
     const otp = NX7.otpInputs($('#otp'), () => go());
     async function go() { try { await onCode(otp.value()); } catch (e) { NX7.showErr($('#pane'), e); otp.clear(); } }
     $('#vb').addEventListener('click', go); otp.focus();
   }
   function resetStep(ctx, out) {
     $('#pane').innerHTML = `<form id="f" class="stack" novalidate><h1 style="font-size:var(--fs-h2)">${h(t('set_new_password'))}</h1>
-      ${ctx.token ? `<p class="muted">${h(t('reset_link_ok'))}</p>` : `<p class="muted">${h(t('reset_code_sent'))}</p>${out && out.test_code ? `<div class="testcode">${h(t('test_code_label'))} <b>${h(out.test_code)}</b><br><small>${h(t('test_code_note'))}</small></div>` : out && out.delivery !== 'queued' && !out.test_code ? `<p class="note warn">${svg('info')} ${h(t('reset_no_sms'))}</p>` : ''}<div class="field"><label>${h(t('otp_code'))}</label><div id="otp"></div></div>`}
+      ${ctx.token ? `<p class="muted">${h(t('reset_link_ok'))}</p>` : `<p class="muted">${h(t(out && out.via === 'email' ? 'reset_code_emailed' : 'reset_code_sent'))}</p>${out && out.test_code ? `<div class="testcode">${h(t('test_code_label'))} <b>${h(out.test_code)}</b><br><small>${h(t('test_code_note'))}</small></div>` : out && out.via === 'none' && !out.test_code ? `<p class="note warn">${svg('info')} ${h(t('reset_no_sms'))}</p>` : ''}<div class="field"><label>${h(t('otp_code'))}</label><div id="otp"></div></div>`}
       <div class="field"><label for="np">${h(t('new_password'))}</label><input id="np" name="new_password" type="password" class="input" autocomplete="new-password" required></div>
       <div class="field"><label for="cp">${h(t('confirm_password'))}</label><input id="cp" name="confirm_password" type="password" class="input" autocomplete="new-password" required></div>
       <button class="btn btn-primary btn-lg btn-block" type="submit">${h(t('save_password'))}</button><p class="form-err" hidden></p></form>`;

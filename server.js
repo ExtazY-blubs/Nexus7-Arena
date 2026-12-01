@@ -28,15 +28,38 @@ function createApp() {
         'img-src': ["'self'", 'data:', 'blob:'],
         'frame-src': ['https://www.google.com', 'https://maps.google.com', 'https://challenges.cloudflare.com', 'https://accounts.google.com/gsi/'],
         'font-src': ["'self'"],
-        'connect-src': ["'self'", 'https://accounts.google.com/gsi/'],
+        'connect-src': ["'self'", 'https://accounts.google.com/gsi/', ...(config.cookieSecure ? ['wss:'] : ['ws:', 'wss:'])],
+        'object-src': ["'none'"],
+        'base-uri': ["'self'"],
+        'script-src-attr': ["'none'"],
+        'worker-src': ["'self'"],
+        'manifest-src': ["'self'"],
         'frame-ancestors': ["'none'"],
         'form-action': ["'self'"],
         'upgrade-insecure-requests': config.cookieSecure ? [] : null,
       },
     },
-    strictTransportSecurity: config.cookieSecure,
+    strictTransportSecurity: config.cookieSecure ? { maxAge: 31536000, includeSubDomains: true } : false,
     crossOriginEmbedderPolicy: false,
+    // Google sign-in opens a pop-up that must be able to answer this page.
+    crossOriginOpenerPolicy: { policy: 'same-origin-allow-popups' },
+    referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
   }));
+  // Browser features the site never uses are switched off (camera stays on for the staff QR gate check-in).
+  const PERMISSIONS = 'camera=(self), microphone=(), geolocation=(), payment=(), usb=(), serial=(), bluetooth=(), hid=(), midi=(), magnetometer=(), gyroscope=(), accelerometer=(), browsing-topics=(), interest-cohort=()';
+  app.use((req, res, next) => { res.setHeader('Permissions-Policy', PERMISSIONS); next(); });
+
+  // Instant page switches: the browser prepares a public page as soon as a finger touches (or a mouse rests on) a link.
+  // Same pages, same animations — they are just ready before the tap ends. Never for admin, API, account or logout.
+  const SPEC_RULES = JSON.stringify({
+    prerender: [{ source: 'document', where: { and: [{ href_matches: '/*' }, { not: { href_matches: ['/admin*', '/api/*', '/account*', '/v/*', '/voucher*', '/booking*', '/*\\?*logout*'] } }, { not: { selector_matches: '[data-logout], [target=_blank], [download], [rel~=nofollow]' } }] }, eagerness: 'moderate' }],
+    prefetch: [{ source: 'document', where: { and: [{ href_matches: '/*' }, { not: { href_matches: ['/admin*', '/api/*', '/v/*'] } }, { not: { selector_matches: '[data-logout]' } }] }, eagerness: 'moderate' }],
+  });
+  app.get('/speculation-rules.json', (req, res) => { res.type('application/speculationrules+json'); res.setHeader('Cache-Control', 'public, max-age=3600'); res.send(SPEC_RULES); });
+  app.use((req, res, next) => {
+    if (req.method === 'GET' && !req.path.startsWith('/api/') && !req.path.startsWith('/admin') && (req.path === '/' || /\.html$|^\/[a-z-]+$/.test(req.path) || req.path.startsWith('/account'))) res.setHeader('Speculation-Rules', '"/speculation-rules.json"');
+    next();
+  });
 
   app.use(express.json({ limit: '256kb' }));
   app.use(auth.attach);

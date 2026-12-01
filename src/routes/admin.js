@@ -736,7 +736,7 @@ router.get('/meta', (req, res) => {
     units: db.get().prepare('SELECT code, name_en, name_bn, kind, bookable, capacity FROM resources WHERE active = 1 ORDER BY sort').all(),
     roles: Object.fromEntries(perms.roles().map((r) => [r.code, r.name])),
     payment_methods: payments.methods().map((m) => ({ code: m.code, name_en: m.name_en, enabled: !!m.enabled })),
-    settings: { business_name: settings.get('business_name'), go_live: settings.get('go_live'), brand_version: settings.get('brand_version'), loyalty_enabled: settings.get('loyalty_enabled'), player_ratings_enabled: settings.get('player_ratings_enabled') },
+    settings: { business_name: settings.get('business_name'), go_live: settings.get('go_live'), brand_version: settings.get('brand_version'), loyalty_enabled: settings.get('loyalty_enabled'), player_ratings_enabled: settings.get('player_ratings_enabled'), sms_module_enabled: settings.get('sms_module_enabled') === true },
     today: time.businessDate(),
     now: db.now(),
   });
