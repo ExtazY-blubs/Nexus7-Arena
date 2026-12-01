@@ -115,7 +115,7 @@ customer.post('/google', rl.perIp('google_login', 20, 900), asyncH(async (req, r
   res.json({ customer: customerPublic(db.get().prepare('SELECT * FROM customers WHERE id = ?').get(c.id)) });
 }));
 
-customer.post('/logout', (req, res) => { auth.destroySession(req, res, 'customer'); res.json({ ok: true }); });
+customer.post('/logout', (req, res) => { const id = req.customer?.id; auth.destroySession(req, res, 'customer'); if (id && !require('../db').get().prepare(`SELECT 1 FROM sessions WHERE subject_type = 'customer' AND subject_id = ?`).get(id)) require('../realtime').disconnect(id); res.json({ ok: true }); });
 
 customer.get('/me', (req, res) => {
   res.json({ customer: req.customer ? customerPublic(req.customer) : null, guest_bookings: (req.guestSession?.data?.bookings || []).length,

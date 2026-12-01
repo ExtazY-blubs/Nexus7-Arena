@@ -4,6 +4,25 @@
   'use strict';
   const R = [
     // ---- core / shell
+    // v6.0 player community
+    ['category', 'Category', 'ক্যাটাগরি'], ['clear', 'Clear', 'মুছুন'], ['required', 'Required.', 'প্রয়োজন।'], ['image_too_large', 'Images must be 15 MB or smaller.', 'ছবি ১৫ MB বা তার কম হতে হবে।'],
+    ['nav_messages', 'Messages', 'মেসেজ'], ['tab_feed', 'Community feed', 'কমিউনিটি ফিড'], ['tab_find', 'Find players', 'খেলোয়াড় খুঁজুন'], ['tab_friends', 'My friends', 'আমার বন্ধু'],
+    ['new_post', 'Share a post', 'পোস্ট করুন'], ['post_cat_match', 'Match', 'ম্যাচ'], ['post_cat_experience', 'Experience', 'অভিজ্ঞতা'], ['post_cat_service', 'Our service', 'আমাদের সেবা'], ['post_cat_general', 'General', 'সাধারণ'],
+    ['post_body', 'What happened? (match, experience, our service…)', 'কী হলো? (ম্যাচ, অভিজ্ঞতা, আমাদের সেবা…)'], ['post_photo', 'Photo (optional)', 'ছবি (ঐচ্ছিক)'], ['post_rating', 'Your rating (optional)', 'আপনার রেটিং (ঐচ্ছিক)'],
+    ['post_publish', 'Post', 'পোস্ট'], ['post_done', 'Posted to the community', 'কমিউনিটিতে পোস্ট হয়েছে'], ['post_delete', 'Delete post', 'পোস্ট মুছুন'], ['post_delete_q', 'Delete this post?', 'এই পোস্টটি মুছবেন?'], ['post_deleted', 'Post deleted', 'পোস্ট মুছে ফেলা হয়েছে'],
+    ['no_posts', 'No posts yet', 'এখনো কোনো পোস্ট নেই'], ['no_posts_d', 'Be the first to share your match or your visit.', 'প্রথমে আপনার ম্যাচ বা অভিজ্ঞতা শেয়ার করুন।'], ['load_more', 'Load more', 'আরও দেখুন'],
+    ['like', 'Like', 'লাইক'], ['comments', 'Comments', 'মন্তব্য'], ['write_comment', 'Write a comment…', 'মন্তব্য লিখুন…'], ['no_comments', 'No comments yet.', 'এখনো কোনো মন্তব্য নেই।'],
+    ['login_to_join', 'Log in to post, like, comment and add friends.', 'পোস্ট, লাইক, মন্তব্য ও বন্ধু যোগ করতে লগইন করুন।'], ['all_posts', 'All', 'সব'],
+    ['search_players', 'Search players by name', 'নাম দিয়ে খেলোয়াড় খুঁজুন'], ['search_players_hint', 'Type at least 2 letters.', 'অন্তত ২টি অক্ষর লিখুন।'], ['no_player_found', 'No player found with that name.', 'এই নামে কোনো খেলোয়াড় পাওয়া যায়নি।'],
+    ['add_friend', 'Add friend', 'বন্ধু যোগ করুন'], ['friend_req_sent', 'Request sent', 'অনুরোধ পাঠানো হয়েছে'], ['accept', 'Accept', 'গ্রহণ'], ['decline', 'Decline', 'বাতিল'], ['friends_label', 'Friends', 'বন্ধু'],
+    ['remove_friend', 'Remove friend', 'বন্ধু সরান'], ['remove_friend_q', 'Remove {n} from your friends?', '{n}-কে বন্ধু তালিকা থেকে সরাবেন?'], ['message', 'Message', 'মেসেজ'], ['cancel_request', 'Cancel request', 'অনুরোধ বাতিল'],
+    ['friend_requests', 'Friend requests', 'বন্ধু অনুরোধ'], ['sent_requests', 'Sent requests', 'পাঠানো অনুরোধ'], ['no_friends', 'No friends yet', 'এখনো কোনো বন্ধু নেই'], ['no_friends_d', 'Find players by name and add them as friends to chat and play together.', 'নাম দিয়ে খেলোয়াড় খুঁজে বন্ধু যোগ করুন — চ্যাট করুন, একসাথে খেলুন।'],
+    ['online', 'Online', 'অনলাইন'], ['offline', 'Offline', 'অফলাইন'], ['typing', 'typing…', 'লিখছে…'], ['seen', 'Seen', 'দেখেছে'], ['type_message', 'Type a message…', 'মেসেজ লিখুন…'],
+    ['pick_friend_chat', 'Pick a friend to start chatting.', 'চ্যাট শুরু করতে একজন বন্ধু বেছে নিন।'], ['no_messages', 'No messages yet — say hi!', 'এখনো কোনো মেসেজ নেই — হাই বলুন!'], ['older_messages', 'Older messages', 'পুরনো মেসেজ'],
+    ['open_chat', 'Open chat', 'চ্যাট খুলুন'], ['close_chat', 'Close chat', 'চ্যাট বন্ধ করুন'], ['you', 'You', 'আপনি'],
+    ['match_team', 'Match team (friends)', 'ম্যাচ টিম (বন্ধু)'], ['match_team_hint', 'Friends you add can see this booking (not payments).', 'যাদের যোগ করবেন তারা এই বুকিং দেখতে পাবে (পেমেন্ট নয়)।'], ['team_members', 'Match team', 'ম্যাচ টিম'],
+    ['team_view_only', 'You are in {n}\'s team for this booking. Payment and changes are handled by {n}.', 'আপনি এই বুকিংয়ে {n}-এর টিমে আছেন। পেমেন্ট ও পরিবর্তন {n} করবেন।'], ['leave_team', 'Leave team', 'টিম ছাড়ুন'], ['team_left', 'You left the team', 'আপনি টিম ছেড়েছেন'],
+    ['team_bookings', 'Matches with friends', 'বন্ধুদের সাথে ম্যাচ'], ['add_team', 'Add friends to team', 'টিমে বন্ধু যোগ করুন'], ['team_saved', 'Team updated', 'টিম আপডেট হয়েছে'], ['by_player', 'by {n}', '{n}-এর'],
     ['nav_acct_short', 'Account', 'অ্যাকাউন্ট'],
     ['gmail_for_code', 'Your Gmail (free code)', 'আপনার Gmail (ফ্রি কোড)'], ['gmail_code_hint', 'We e-mail you a free one-time code. No SMS needed.', 'আমরা ইমেইলে একটি ফ্রি ওয়ান-টাইম কোড পাঠাব। এসএমএস লাগবে না।'],
     ['enter_code_emailed', 'Enter the 6-digit code we e-mailed to {e}. Check Spam if you don\'t see it.', '{e} ঠিকানায় পাঠানো ৬ সংখ্যার কোড লিখুন। না পেলে Spam ফোল্ডার দেখুন।'],

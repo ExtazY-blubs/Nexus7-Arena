@@ -25,11 +25,12 @@
     const methods = d.payment_methods.filter((m) => m.available && m.code !== 'cash');
     const pend = d.payments.filter((p) => p.status === 'pending_verification').reduce((a, p) => a + p.amount, 0);
     const open = b.total - b.paid - pend;
-    const canPay = ['pending', 'on_hold', 'approved'].includes(b.booking_status) && !b.recurring_code && open > 0;
+    const owner = d.is_owner !== false; // friends in the match team see the booking, never payments or cancelling
+    const canPay = owner && ['pending', 'on_hold', 'approved'].includes(b.booking_status) && !b.recurring_code && open > 0;
     $('#box').innerHTML = `${isNew ? `<div class="success"><svg class="check-anim" viewBox="0 0 96 96" aria-hidden="true"><circle cx="48" cy="48" r="40"/><path d="M30 50l12 12 24-26"/></svg><h1 style="font-size:var(--fs-h2)">${h(t('booking_created'))}</h1><p class="lead">${h(t('booking_created_d', { n: digits(r.info?.settings?.pending_hold_minutes || 15) }))}</p></div>` : ''}
       <div class="card stack"><div class="row between"><div class="row nowrap"><span class="ico-circle">${actIcon(b.activity)}</span><div><h1 style="font-size:var(--fs-h3);margin:0">${h(pick(b, 'activity_name'))}</h1><div class="muted small num">${h(b.reference)} ${NX7.sampleTag(b.is_sample)}</div></div></div>
         <div class="row">${badge(ds)} ${badge(b.payment_status)}</div></div>
-        ${b.hold_expires_at ? `<div class="note warn"><svg class="ring" viewBox="0 0 44 44" aria-hidden="true"><circle class="bg" cx="22" cy="22" r="18"/><circle class="fg" cx="22" cy="22" r="18" stroke-dasharray="113" id="ringFg"/></svg><div><b class="timer" id="timer"></b><div>${h(t('hold_explain'))}</div></div></div>` : ''}
+        ${owner && b.hold_expires_at ? `<div class="note warn"><svg class="ring" viewBox="0 0 44 44" aria-hidden="true"><circle class="bg" cx="22" cy="22" r="18"/><circle class="fg" cx="22" cy="22" r="18" stroke-dasharray="113" id="ringFg"/></svg><div><b class="timer" id="timer"></b><div>${h(t('hold_explain'))}</div></div></div>` : ''}
         ${b.status_reason && ['rejected', 'cancelled', 'on_hold', 'no_show'].includes(b.booking_status) ? `<p class="note bad">${svg('info')} ${h(b.status_reason)}</p>` : ''}
         <ol class="steps" aria-label="${h(t('progress'))}">${stages.map(([k, done], i) => `<li class="${done ? 'done' : (stages.findIndex((x) => !x[1]) === i ? 'on' : '')}">${h(t('stage_' + k))}</li>`).join('')}</ol>
         <dl class="kv"><dt>${h(t('date'))}</dt><dd>${h(b.date_label)}</dd><dt>${h(t('time'))}</dt><dd class="num">${h(b.time_label)}</dd><dt>${h(t('resource'))}</dt><dd>${h(b.units.map((u) => pick(u, 'name')).join(', ') || b.unit_labels)}</dd>
@@ -39,8 +40,9 @@
         ${(b.discount_lines || []).map((l) => `<div class="sum-row" style="color:var(--ok)"><span>${h(l.name)}</span><span class="num">−${money(l.amount)}</span></div>`).join('')}
         <div class="sum-row total"><span>${h(t('total'))}</span><b class="num">${money(b.total)}</b></div>
         <div class="grid g3"><div class="kpi card solid"><span class="k-lbl">${h(t('advance_required'))}</span><span class="k-val">${money(b.advance)}</span></div><div class="kpi card solid"><span class="k-lbl">${h(t('paid_verified'))}</span><span class="k-val">${money(b.paid)}</span></div><div class="kpi card solid"><span class="k-lbl">${h(t('due'))}</span><span class="k-val">${money(b.due)}</span></div></div>
-        <div class="row">${b.voucher && b.voucher.status === 'approved' ? `<a class="btn btn-primary" href="/voucher.html?ref=${encodeURIComponent(b.reference)}">${svg('ticket')} ${h(t('view_voucher'))}</a>` : ''}
-          ${b.can_cancel ? `<button class="btn btn-danger" type="button" id="cancelBtn">${svg('ban')} ${h(t('cancel_booking'))}</button>` : ''}<a class="btn btn-glass" href="${r.me.customer ? '/account/#/bookings' : '/track.html'}">${h(t('back'))}</a></div></div>
+        <div class="row">${owner && b.voucher && b.voucher.status === 'approved' ? `<a class="btn btn-primary" href="/voucher.html?ref=${encodeURIComponent(b.reference)}">${svg('ticket')} ${h(t('view_voucher'))}</a>` : ''}
+          ${owner && b.can_cancel ? `<button class="btn btn-danger" type="button" id="cancelBtn">${svg('ban')} ${h(t('cancel_booking'))}</button>` : ''}<a class="btn btn-glass" href="${r.me.customer ? (owner ? '/account/#/bookings' : '/account/') : '/track.html'}">${h(t('back'))}</a></div></div>
+      ${teamCard(d, owner)}
       ${canPay ? `<div class="card stack" id="payCard"><h2 style="font-size:var(--fs-h3)">${svg('wallet')} ${h(t('pay_advance'))}</h2><p class="muted">${h(t('pay_how'))}</p>
         ${methods.length ? `<div class="seg" id="mSeg" role="radiogroup">${methods.map((m, i) => `<button type="button" aria-pressed="${i === 0}" data-m="${m.code}">${h(pick(m, 'name'))}</button>`).join('')}</div><div id="mInfo"></div>
         <form id="payForm" class="form-grid" novalidate><input type="hidden" name="method"><div class="field"><label for="amt">${h(t('amount_sent'))}</label><input id="amt" name="amount" type="number" inputmode="numeric" min="1" value="${Math.min(open, Math.max(0, b.advance - b.paid - pend)) || open}"><span class="hint">${h(t('advance_hint', { a: money(Math.max(0, b.advance - b.paid - pend)), f: money(open) }))}</span></div>
@@ -51,6 +53,7 @@
       ${d.payments.length ? `<div class="card"><h2 style="font-size:var(--fs-h3)">${h(t('payments'))}</h2><div class="table-wrap"><table class="table cards"><thead><tr><th>${h(t('method'))}</th><th>${h(t('amount'))}</th><th>TrxID</th><th>${h(t('status'))}</th><th>${h(t('receipt'))}</th></tr></thead><tbody>
         ${d.payments.map((p) => `<tr><td data-label="${h(t('method'))}">${h(p.method)}</td><td data-label="${h(t('amount'))}" class="num">${money(p.amount)}</td><td data-label="TrxID" class="num">${h(p.trx_id || '—')}</td><td data-label="${h(t('status'))}">${badge(p.status)}${p.reason ? `<div class="small muted">${h(p.reason)}</div>` : ''}</td><td data-label="${h(t('receipt'))}" class="num">${h(p.receipt_no || '—')}</td></tr>`).join('')}</tbody></table></div></div>` : ''}
       ${d.refunds.length ? `<div class="card"><h2 style="font-size:var(--fs-h3)">${h(t('refunds'))}</h2>${d.refunds.map((x) => `<div class="sum-row"><span>${badge(x.status)} ${h(x.reason)}</span><b class="num">${money(x.amount)}</b></div>`).join('')}</div>` : ''}`;
+    wireTeam(d, owner);
     const payRes = qs('pay');
     if (payRes && ['paid', 'cancelled', 'failed', 'pending'].includes(payRes)) {
       toast(t('pay_' + payRes), payRes === 'paid' ? undefined : 'err');
@@ -60,7 +63,7 @@
     if (isNew) { confetti(); history.replaceState(null, '', location.pathname + '?ref=' + encodeURIComponent(ref)); }
     // hold countdown
     clearInterval(tick);
-    if (b.hold_expires_at) {
+    if (owner && b.hold_expires_at) {
       const total = (r.info?.settings?.pending_hold_minutes || 15) * 60;
       const upd = () => {
         const left = b.hold_expires_at - Math.floor(Date.now() / 1000);
@@ -98,6 +101,38 @@
       const reason = await NX7.askReason(t('cancel_booking'), { text: b.paid > 0 ? (eligible ? t('cancel_refund_yes', { h: digits(d.cancellation_policy.hours) }) : t('cancel_refund_no', { h: digits(d.cancellation_policy.hours) })) : t('cancel_nothing_paid'), okLabel: t('cancel_booking'), cls: 'btn-danger', optional: true });
       if (reason == null) return;
       try { const out = await api.post(`/api/bookings/${encodeURIComponent(ref)}/cancel`, { reason }); toast(out.refund_requested ? t('cancelled_refund_requested') : t('cancelled')); load(); } catch (e) { toast(e.message, 'err'); }
+    });
+  }
+  // ---------------------------------------------------------------- match team (v6.0)
+  function teamCard(d, owner) {
+    const tm = d.team_members || [];
+    if (!r.me.customer || (!tm.length && !owner)) return '';
+    const live = ['pending', 'on_hold', 'approved'].includes(d.booking.booking_status);
+    return `<div class="card stack" id="teamCard"><div class="row between"><h2 style="font-size:var(--fs-h3);margin:0">${svg('users')} ${h(t('team_members'))}</h2>${owner && live ? `<button class="btn btn-sm btn-glass" type="button" id="teamAdd">${svg('userplus')} ${h(t('add_team'))}</button>` : ''}</div>
+      ${owner ? '' : `<p class="note">${svg('info')} ${h(t('team_view_only', { n: d.owner || '' }))}</p>`}
+      ${tm.length ? `<ul class="list">${tm.map((m) => `<li><span class="avatar">${m.photo ? `<img src="${h(m.photo)}" alt="">` : h(m.name[0])}</span><b style="flex:1">${h(m.name)}${m.id === r.me.customer.id ? ` (${h(t('you'))})` : ''}</b>
+        ${owner && live ? `<button class="btn btn-sm btn-glass" type="button" data-unteam="${m.id}" aria-label="${h(t('remove_friend'))}: ${h(m.name)}">${svg('x')}</button>` : ''}${!owner && m.id === r.me.customer.id ? `<button class="btn btn-sm btn-glass" type="button" data-unteam="${m.id}">${h(t('leave_team'))}</button>` : ''}</li>`).join('')}</ul>`
+        : `<p class="muted small" style="margin:0">${h(t('match_team_hint'))}</p>`}</div>`;
+  }
+  function wireTeam(d, owner) {
+    const card = $('#teamCard'); if (!card) return;
+    card.addEventListener('click', async (e) => {
+      const rm = e.target.closest('[data-unteam]');
+      if (rm) {
+        rm.disabled = true;
+        try { await api.del(`/api/me/bookings/${encodeURIComponent(ref)}/team/${rm.dataset.unteam}`); if (!owner) { toast(t('team_left')); location.href = '/account/'; return; } toast(t('team_saved')); load(); }
+        catch (err) { toast(err.message, 'err'); rm.disabled = false; }
+        return;
+      }
+      if (!e.target.closest('#teamAdd')) return;
+      let fr; try { fr = await api.get('/api/me/friends'); } catch (err) { toast(err.message, 'err'); return; }
+      const have = new Set((d.team_members || []).map((m) => m.id));
+      const choices = fr.friends.filter((f) => !have.has(f.id));
+      const pick = new Set();
+      await NX7.modal({ title: t('add_team'), body: choices.length ? `<p class="muted">${h(t('match_team_hint'))}</p><div class="team-pick" id="tp">${choices.map((f) => `<button type="button" class="chip" data-p="${f.id}" aria-pressed="false"><span class="avatar sm">${f.photo ? `<img src="${h(f.photo)}" alt="">` : h(f.name[0])}</span>${h(f.name)}</button>`).join('')}</div>`
+          : `${NX7.emptyState({ icon: 'users', title: t('no_friends'), text: t('no_friends_d'), action: `<a class="btn btn-primary" href="/community.html#find">${h(t('tab_find'))}</a>` })}`,
+        onOpen: (m) => $('#tp', m)?.addEventListener('click', (ev) => { const b = ev.target.closest('[data-p]'); if (!b) return; const id = +b.dataset.p; if (pick.has(id)) pick.delete(id); else pick.add(id); b.classList.toggle('on', pick.has(id)); b.setAttribute('aria-pressed', String(pick.has(id))); }),
+        actions: choices.length ? [{ label: t('cancel'), value: null }, { label: t('add_team'), cls: 'btn-primary', handler: async () => { if (!pick.size) return false; await api.post(`/api/me/bookings/${encodeURIComponent(ref)}/team`, { team_member_ids: [...pick] }); toast(t('team_saved')); load(); } }] : [{ label: t('close'), value: null }] });
     });
   }
   load();

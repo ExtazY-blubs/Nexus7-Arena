@@ -341,6 +341,23 @@
       ['', (p) => A.can('community.moderate') ? `<button class="btn btn-sm ${p.hidden_by_staff ? 'btn-ok' : 'btn-danger'}" type="button" data-h="${p.customer_id}" data-v="${p.hidden_by_staff ? 0 : 1}">${p.hidden_by_staff ? 'Show' : 'Hide'}</button>` : '', { cls: 'actions' }]], d.profiles, { empty: A.empty('user', 'No player profiles yet') })}</div>`;
     $$('[data-h]', v).forEach((b) => b.addEventListener('click', () => A.act$(() => api.post(`/api/admin/community/profiles/${b.dataset.h}/visibility`, { hide: b.dataset.v === '1' }), 'Updated')));
   } });
+  // v6.0: posts players share in the community feed. Staff hide a post with a reason (audited) or show it again;
+  // only the author can delete their own post.
+  A.page('community/posts', { title: 'Community posts', perm: 'community.view', async render(v, p, q) {
+    const st = q.get('status') || '';
+    const d = await api.get('/api/admin/community/posts' + (st ? '?status=' + st : ''));
+    v.innerHTML = A.head('Community posts', 'What players share about matches, their experience and the venue. Hide anything rude, off-topic or unsafe (a reason is required and saved in the audit log).') +
+      `<div class="tabs">${[['', 'All'], ['visible', 'Visible'], ['hidden', 'Hidden'], ['deleted', 'Deleted by author']].map(([k, l]) => `<a href="#/community/posts${k ? '?status=' + k : ''}" ${k === st ? 'aria-selected="true" class="on"' : ''}>${h(l)}</a>`).join('')}</div>
+      <div class="card pad-sm">${A.table([['Player', (x) => `<b>${h(x.author.name)}</b><div class="small muted">${A.dt(x.at)}</div>`], ['Post', (x) => `<span class="chip">${h(A.label(x.category))}</span>${x.sport ? ` <span class="chip">${h(A.act(x.sport).name_en)}</span>` : ''}${x.rating ? ` ${'★'.repeat(x.rating)}` : ''}<div style="max-width:520px;white-space:pre-wrap;overflow-wrap:anywhere">${h(x.body)}</div>${x.image ? `<a href="${h(x.image)}" target="_blank" rel="noopener" class="small">Photo</a>` : ''}`],
+        ['Likes / comments', (x) => `${x.likes} / ${x.comments}`], ['Status', (x) => `${A.badge(x.status === 'visible' ? 'active' : x.status === 'hidden' ? 'on_hold' : 'cancelled', A.label(x.status))}${x.hidden_reason ? `<div class="small muted">${h(x.hidden_reason)}</div>` : ''}`],
+        ['', (x) => A.can('community.moderate') && x.status !== 'deleted' ? `<button class="btn btn-sm ${x.status === 'hidden' ? 'btn-ok' : 'btn-danger'}" type="button" data-mod="${x.id}" data-a="${x.status === 'hidden' ? 'show' : 'hide'}">${x.status === 'hidden' ? 'Show again' : 'Hide'}</button>` : '', { cls: 'actions' }]],
+      d.posts, { empty: A.empty('users', 'No posts yet', 'Posts appear here as soon as players share them.') })}</div>`;
+    $$('[data-mod]', v).forEach((b) => b.addEventListener('click', async () => {
+      let reason = null;
+      if (b.dataset.a === 'hide') { reason = await A.reason('Hide this post', { text: 'The player and everyone else will no longer see it. Give a reason (saved in the audit log).' }); if (!reason) return; }
+      A.act$(() => api.post(`/api/admin/community/posts/${b.dataset.mod}/moderate`, { action: b.dataset.a, reason }), b.dataset.a === 'hide' ? 'Post hidden' : 'Post visible again');
+    }));
+  } });
   A.page('community/ratings', { title: 'Player ratings', perm: 'community.view', async render(v) {
     const d = await api.get('/api/admin/community/ratings');
     v.innerHTML = A.head('Player rating & review', d.enabled ? 'Enabled: players who played together can rate each other.' : 'Disabled in the first version (Blueprint §15). The system is ready; switch it on in General settings → Community.') +

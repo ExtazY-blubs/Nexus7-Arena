@@ -121,10 +121,24 @@
     const q = e.target.closest('[data-q]'); if (q) { const max = +$('#unitBox').dataset.max || 1; st.qty = Math.max(1, Math.min(max, st.qty + +q.dataset.q)); paintUnits(); requote(); }
   });
 
+  // ------------------------------------------------ match team (v6.0): friends added here can see the booking (not payments)
+  const team = new Set();
+  async function paintTeam() {
+    const box = $('#teamBox'); if (!box) return;
+    let d; try { d = await api.get('/api/me/friends'); } catch { box.innerHTML = ''; return; }
+    if (!d.friends.length) { box.innerHTML = `<p class="small muted" style="margin:12px 0 0">${svg('users')} ${h(t('match_team'))}: <a href="/community.html#find">${h(t('tab_find'))}</a></p>`; return; }
+    box.innerHTML = `<fieldset class="field" style="border:0;padding:0;margin:14px 0 0"><legend class="label">${svg('users')} ${h(t('match_team'))}</legend><div class="team-pick">${d.friends.map((f) => `<button type="button" class="chip${team.has(f.id) ? ' on' : ''}" data-team="${f.id}" aria-pressed="${team.has(f.id)}"><span class="avatar sm">${f.photo ? `<img src="${h(f.photo)}" alt="">` : h(f.name[0])}</span>${h(f.name)}</button>`).join('')}</div><span class="hint">${h(t('match_team_hint'))}</span></fieldset>`;
+  }
+  $('#who').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-team]'); if (!b) return;
+    const id = +b.dataset.team; if (team.has(id)) team.delete(id); else team.add(id);
+    b.classList.toggle('on', team.has(id)); b.setAttribute('aria-pressed', String(team.has(id)));
+  });
+
   // ------------------------------------------------ step 4: who is booking
   async function paintWho() {
     const g = r.me.guest_verified_mobile;
-    if (me) { $('#who').innerHTML = `<div class="row"><span class="avatar">${me.photo ? `<img src="${h(me.photo)}" alt="">` : h(me.full_name[0])}</span><div><b>${h(me.full_name)}</b><div class="muted small">${h(me.mobile)} · ${h(me.customer_code)}</div></div></div>`; $('#pointsField').hidden = !s.loyalty_enabled; return; }
+    if (me) { $('#who').innerHTML = `<div class="row"><span class="avatar">${me.photo ? `<img src="${h(me.photo)}" alt="">` : h(me.full_name[0])}</span><div><b>${h(me.full_name)}</b><div class="muted small">${h(me.mobile)} · ${h(me.customer_code)}</div></div></div><div id="teamBox"></div>`; $('#pointsField').hidden = !s.loyalty_enabled; paintTeam(); return; }
     if (g) { $('#who').innerHTML = `<div class="note ok">${svg('check')} ${h(t('guest_verified_as', { m: g }))}</div><div class="form-grid" style="margin-top:12px"><div class="field"><label for="gname">${h(t('full_name'))}</label><input id="gname" class="input" autocomplete="name" required></div><div class="field"><label for="gemail">${h(t('email_optional'))}</label><input id="gemail" class="input" type="email" autocomplete="email"></div></div>`; return; }
     $('#who').innerHTML = `<div class="grid g2"><a class="card pad-sm card-hover card-link" href="/login.html?next=${encodeURIComponent(location.pathname + location.search + bookQuery())}"><span class="ico-circle">${svg('login')}</span><b style="display:block;margin-top:8px">${h(t('login_or_register'))}</b><span class="small muted">${h(t('login_benefits'))}</span></a>
       ${s.guest_booking_enabled ? `<button class="card pad-sm card-hover" type="button" id="guestBtn" style="text-align:left;color:inherit;font:inherit;cursor:pointer;border:0"><span class="ico-circle">${svg('phone')}</span><b style="display:block;margin-top:8px">${h(t('continue_as_guest'))}</b><span class="small muted">${h(t('guest_benefits'))}</span></button>` : ''}</div><div id="guestBox"></div>`;
@@ -190,7 +204,7 @@
     const btn = $('#confirm'); btn.classList.add('is-loading'); btn.disabled = true;
     try {
       const body = { activity: st.act.code, date: st.date, start_minute: st.minute, duration_minutes: st.dur, unit_code: st.unit, quantity: st.qty, players: $('#players').value || null, note: $('#note').value, coupon_code: st.coupon || undefined, points: +$('#points').value || 0 };
-      if (!me) { body.name = $('#gname')?.value; body.email = $('#gemail')?.value; }
+      if (!me) { body.name = $('#gname')?.value; body.email = $('#gemail')?.value; } else if (team.size) body.team_member_ids = [...team];
       const out = await api.post('/api/bookings', body);
       NX7.confetti();
       location.href = `/booking.html?ref=${encodeURIComponent(out.booking.reference)}&new=1`;

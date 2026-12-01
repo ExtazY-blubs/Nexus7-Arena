@@ -1,0 +1,300 @@
+'use strict';
+// v6.0 Player Community social hub: player search, friends, friend-only chat, community posts (likes, comments,
+// photos) and friends added to a booking as the match team.
+// Privacy: other players only ever see a player's display name, photo, preferred sport and level — never mobile,
+// e-mail or customer code. Chat is allowed only between accepted friends. Authors (and staff) remove posts.
+const db = require('./db');
+const notify = require('./notify');
+const audit = require('./audit');
+const { fail, str, int } = require('./util');
+
+const CATEGORIES = ['match', 'experience', 'service', 'general'];
+const live = () => { try { return require('./realtime'); } catch { return null; } };
+const push = (customerId, type, data) => { const r = live(); if (r) r.toCustomer(customerId, type, data); };
+const pairKey = (a, b) => (a < b ? `${a}:${b}` : `${b}:${a}`);
+
+// ---------------------------------------------------------------- players
+const PLAYER_SQL = `SELECT c.id, c.full_name, c.photo, c.is_sample, p.display_name, p.photo AS p_photo, p.preferred_sport, p.experience, p.position,
+    COALESCE(p.visible, 1) AS visible, COALESCE(p.hidden_by_staff, 0) AS hidden_by_staff
+  FROM customers c LEFT JOIN player_profiles p ON p.customer_id = c.id`;
+/** The only player fields other players may see. */
+function card(r) {
+  if (!r) return null;
+  const online = live() ? live().isOnline(r.id) : false;
+  return { id: r.id, name: r.display_name || r.full_name, photo: r.p_photo || r.photo || null, sport: r.preferred_sport || null, level: r.experience || null,
+    position: r.position || null, is_sample: !!r.is_sample, online };
+}
+function playerRow(id) { return db.get().prepare(`${PLAYER_SQL} WHERE c.id = ? AND c.status = 'active'`).get(id); }
+/** A player others can find: active account with a password (not a walk-in record) and not hidden. */
+function findable(r) { return r && r.visible === 1 && r.hidden_by_staff === 0 && db.get().prepare('SELECT password_hash FROM customers WHERE id = ?').get(r.id)?.password_hash; }
+
+function relation(me, other) {
+  const f = db.get().prepare('SELECT * FROM friendships WHERE pair_key = ?').get(pairKey(me, other));
+  if (!f || f.status === 'declined') return { status: 'none' };
+  if (f.status === 'accepted') return { status: 'friends', id: f.id };
+  return { status: f.requester_id === me ? 'sent' : 'received', id: f.id };
+}
+
+function searchPlayers(me, { q = '', sport = '' } = {}) {
+  const term = str(q, 60).toLowerCase();
+  const sp = str(sport, 40);
+  if (term.length < 2 && !sp) return [];
+  const like = `%${term.replace(/[%_\\]/g, (c) => '\\' + c)}%`;
+  const rows = db.get().prepare(`${PLAYER_SQL}
+    WHERE c.status = 'active' AND c.password_hash IS NOT NULL AND c.id <> ? AND COALESCE(p.visible, 1) = 1 AND COALESCE(p.hidden_by_staff, 0) = 0
+      AND (? = '' OR lower(COALESCE(p.display_name, '')) LIKE ? ESCAPE '\\' OR lower(c.full_name) LIKE ? ESCAPE '\\')
+      AND (? = '' OR p.preferred_sport = ?)
+    ORDER BY (lower(COALESCE(p.display_name, c.full_name)) LIKE ? ESCAPE '\\') DESC, COALESCE(p.display_name, c.full_name) LIMIT 30`)
+    .all(me, term, like, like, sp, sp, `${term.replace(/[%_\\]/g, (c) => '\\' + c)}%`);
+  return rows.map((r) => ({ ...card(r), relation: relation(me, r.id).status }));
+}
+
+// ---------------------------------------------------------------- friends
+function requestFriend(me, otherId) {
+  const other = int(otherId);
+  if (!other || other === me.id) fail(400, 'validation', 'Choose another player.');
+  const r = playerRow(other);
+  if (!findable(r)) fail(404, 'not_found', 'Player not found.');
+  const d = db.get(), t = db.now(), key = pairKey(me.id, other);
+  const f = d.prepare('SELECT * FROM friendships WHERE pair_key = ?').get(key);
+  const countToday = d.prepare('SELECT COUNT(*) n FROM friendships WHERE requester_id = ? AND created_at > ?').get(me.id, t - 86400).n;
+  if (countToday >= 50) fail(429, 'too_many', 'You sent many friend requests today. Try again tomorrow.');
+  if (f && f.status === 'accepted') return { status: 'friends' };
+  if (f && f.status === 'pending') {
+    if (f.requester_id === me.id) return { status: 'sent' };
+    // They already asked me: asking back accepts.
+    return respond(me, f.id, true);
+  }
+  if (f) d.prepare(`UPDATE friendships SET requester_id = ?, addressee_id = ?, status = 'pending', created_at = ?, responded_at = NULL WHERE id = ?`).run(me.id, other, t, f.id);
+  else d.prepare(`INSERT INTO friendships(requester_id, addressee_id, pair_key, status, created_at) VALUES (?, ?, ?, 'pending', ?)`).run(me.id, other, key, t);
+  const name = card(playerRow(me.id)).name;
+  notify.toCustomer(other, 'friend_request', 'New friend request', 'নতুন বন্ধু অনুরোধ', `${name} wants to be your friend.`, `${name} আপনার বন্ধু হতে চান।`, '/community.html#friends');
+  push(other, 'friend:request', { from: card(playerRow(me.id)) });
+  return { status: 'sent' };
+}
+
+function respond(me, friendshipId, accept) {
+  const d = db.get();
+  const f = d.prepare('SELECT * FROM friendships WHERE id = ?').get(int(friendshipId));
+  if (!f || f.addressee_id !== me.id || f.status !== 'pending') fail(404, 'not_found', 'Friend request not found.');
+  d.prepare('UPDATE friendships SET status = ?, responded_at = ? WHERE id = ?').run(accept ? 'accepted' : 'declined', db.now(), f.id);
+  if (accept) {
+    const name = card(playerRow(me.id)).name;
+    notify.toCustomer(f.requester_id, 'friend_accepted', 'Friend request accepted', 'বন্ধু অনুরোধ গৃহীত', `${name} accepted your friend request. Say hi!`, `${name} আপনার বন্ধু অনুরোধ গ্রহণ করেছেন।`, `/account/#/messages/${me.id}`);
+    push(f.requester_id, 'friend:accepted', { friend: card(playerRow(me.id)) });
+  }
+  return { status: accept ? 'friends' : 'none' };
+}
+
+function removeFriend(me, otherId) {
+  const other = int(otherId);
+  const f = db.get().prepare('SELECT * FROM friendships WHERE pair_key = ?').get(pairKey(me.id, other));
+  if (!f) fail(404, 'not_found', 'Not in your friends.');
+  // Removing (or cancelling a sent request) marks the row declined; messages already sent stay (history is kept).
+  db.get().prepare(`UPDATE friendships SET status = 'declined', responded_at = ? WHERE id = ?`).run(db.now(), f.id);
+  return { status: 'none' };
+}
+
+const areFriends = (a, b) => !!db.get().prepare(`SELECT 1 FROM friendships WHERE pair_key = ? AND status = 'accepted'`).get(pairKey(a, b));
+function friendIds(me) {
+  return db.get().prepare(`SELECT CASE WHEN requester_id = ? THEN addressee_id ELSE requester_id END AS id FROM friendships WHERE status = 'accepted' AND (requester_id = ? OR addressee_id = ?)`)
+    .all(me, me, me).map((r) => r.id);
+}
+
+function listFriends(me) {
+  const d = db.get();
+  const unread = Object.fromEntries(d.prepare('SELECT sender_id, COUNT(*) n FROM chat_messages WHERE recipient_id = ? AND read_at IS NULL GROUP BY sender_id').all(me.id).map((r) => [r.sender_id, r.n]));
+  const last = (other) => d.prepare(`SELECT body, sender_id, created_at FROM chat_messages WHERE (sender_id = ? AND recipient_id = ?) OR (sender_id = ? AND recipient_id = ?) ORDER BY id DESC LIMIT 1`).get(me.id, other, other, me.id) || null;
+  const friends = friendIds(me.id).map((id) => playerRow(id)).filter(Boolean).map((r) => {
+    const l = last(r.id);
+    return { ...card(r), unread: unread[r.id] || 0, last: l ? { body: l.body.slice(0, 120), mine: l.sender_id === me.id, at: l.created_at } : null };
+  }).sort((a, b) => (b.last?.at || 0) - (a.last?.at || 0) || a.name.localeCompare(b.name));
+  const pend = (col, other) => d.prepare(`SELECT id, ${other} AS pid, created_at FROM friendships WHERE ${col} = ? AND status = 'pending' ORDER BY id DESC`).all(me.id)
+    .map((f) => { const r = playerRow(f.pid); return r ? { request_id: f.id, at: f.created_at, ...card(r) } : null; }).filter(Boolean);
+  return { friends, incoming: pend('addressee_id', 'requester_id'), outgoing: pend('requester_id', 'addressee_id') };
+}
+
+// ---------------------------------------------------------------- chat (friends only)
+function mustBeFriends(me, other) { if (!areFriends(me, other)) fail(403, 'not_friends', 'You can only chat with friends. Send a friend request first.'); }
+const msgView = (m, me) => ({ id: m.id, from: m.sender_id, to: m.recipient_id, mine: m.sender_id === me, body: m.body, booking_id: m.booking_id, at: m.created_at, read_at: m.read_at });
+
+function listMessages(me, otherId, { before = 0 } = {}) {
+  const other = int(otherId);
+  const r = playerRow(other);
+  if (!r) fail(404, 'not_found', 'Player not found.');
+  mustBeFriends(me.id, other);
+  const rows = db.get().prepare(`SELECT * FROM chat_messages WHERE ((sender_id = ? AND recipient_id = ?) OR (sender_id = ? AND recipient_id = ?)) AND (? = 0 OR id < ?) ORDER BY id DESC LIMIT 60`)
+    .all(me.id, other, other, me.id, int(before) || 0, int(before) || 0).reverse();
+  return { friend: card(r), messages: rows.map((m) => msgView(m, me.id)), more: rows.length === 60 };
+}
+
+function sendMessage(me, otherId, { body, booking_ref } = {}) {
+  const other = int(otherId);
+  mustBeFriends(me.id, other);
+  const text = String(body ?? '').replace(/\r/g, '').trim().slice(0, 2000);
+  if (!text) fail(400, 'validation', 'Type a message.', { fields: { body: 'Required.' } });
+  const d = db.get(), t = db.now();
+  if (d.prepare('SELECT COUNT(*) n FROM chat_messages WHERE sender_id = ? AND created_at > ?').get(me.id, t - 60).n >= 30) fail(429, 'too_fast', 'You are sending messages too fast. Wait a moment.');
+  let bookingId = null;
+  if (booking_ref) {
+    const b = d.prepare('SELECT id, customer_id FROM bookings WHERE reference = ?').get(str(booking_ref, 40));
+    if (b && (b.customer_id === me.id || isBookingTeamMember(b.id, me.id))) bookingId = b.id;
+  }
+  const id = Number(d.prepare('INSERT INTO chat_messages(sender_id, recipient_id, body, booking_id, created_at) VALUES (?, ?, ?, ?, ?)').run(me.id, other, text, bookingId, t).lastInsertRowid);
+  const m = msgView(d.prepare('SELECT * FROM chat_messages WHERE id = ?').get(id), me.id);
+  const rt = live();
+  rt?.toCustomer(other, 'chat:message', { ...m, mine: false, sender: card(playerRow(me.id)) });
+  rt?.toCustomer(me.id, 'chat:message', m);
+  // Not online right now: leave one in-app notice (not one per message — at most one per friend per 10 minutes).
+  if (!rt || !rt.isOnline(other)) {
+    const recent = d.prepare(`SELECT 1 FROM notifications WHERE recipient_type = 'customer' AND recipient_id = ? AND event = 'chat_message' AND link = ? AND created_at > ?`).get(other, `/account/#/messages/${me.id}`, t - 600);
+    if (!recent) { const name = card(playerRow(me.id)).name; notify.toCustomer(other, 'chat_message', `Message from ${name}`, `${name} এর বার্তা`, text.slice(0, 140), text.slice(0, 140), `/account/#/messages/${me.id}`); }
+  }
+  return m;
+}
+
+function markRead(me, otherId) {
+  const other = int(otherId);
+  const n = db.get().prepare('UPDATE chat_messages SET read_at = ? WHERE recipient_id = ? AND sender_id = ? AND read_at IS NULL').run(db.now(), me.id, other).changes;
+  if (n) push(other, 'chat:read', { by: me.id, at: db.now() });
+  return { read: n };
+}
+const unreadChat = (me) => db.get().prepare('SELECT COUNT(*) n FROM chat_messages WHERE recipient_id = ? AND read_at IS NULL').get(me).n;
+const pendingFriends = (me) => db.get().prepare(`SELECT COUNT(*) n FROM friendships WHERE addressee_id = ? AND status = 'pending'`).get(me).n;
+
+// ---------------------------------------------------------------- community posts
+const UPLOAD_RE = /^\/images\/uploads\/post-[a-z0-9]+-[a-f0-9]{6}-\d+\.webp$/;
+function postView(p, viewer) {
+  const d = db.get();
+  return {
+    id: p.id, category: p.category, sport: p.sport, rating: p.rating, body: p.body, image: p.image, at: p.created_at, status: p.status,
+    author: card(playerRow(p.customer_id)) || { id: p.customer_id, name: 'Player', photo: null },
+    likes: d.prepare('SELECT COUNT(*) n FROM community_post_likes WHERE post_id = ?').get(p.id).n,
+    comments: d.prepare(`SELECT COUNT(*) n FROM community_post_comments WHERE post_id = ? AND status = 'visible'`).get(p.id).n,
+    liked: viewer ? !!d.prepare('SELECT 1 FROM community_post_likes WHERE post_id = ? AND customer_id = ?').get(p.id, viewer) : false,
+    mine: viewer === p.customer_id,
+  };
+}
+
+function listPosts({ viewer = null, category = '', sport = '', before = 0, author = 0, limit = 20 } = {}) {
+  const cat = CATEGORIES.includes(category) ? category : '';
+  const rows = db.get().prepare(`SELECT p.* FROM community_posts p JOIN customers c ON c.id = p.customer_id
+    WHERE p.status = 'visible' AND c.status = 'active' AND (? = '' OR p.category = ?) AND (? = '' OR p.sport = ?) AND (? = 0 OR p.id < ?) AND (? = 0 OR p.customer_id = ?)
+    ORDER BY p.id DESC LIMIT ?`).all(cat, cat, str(sport, 40), str(sport, 40), int(before) || 0, int(before) || 0, int(author) || 0, int(author) || 0, Math.min(50, int(limit) || 20));
+  return rows.map((p) => postView(p, viewer));
+}
+
+function createPost(me, b = {}) {
+  const body = String(b.body ?? '').replace(/\r/g, '').trim().slice(0, 2000);
+  if (body.length < 2) fail(400, 'validation', 'Write something about your match or visit.', { fields: { body: 'Required.' } });
+  const category = CATEGORIES.includes(b.category) ? b.category : 'general';
+  const sport = b.sport ? str(b.sport, 40) : null;
+  if (sport && !db.get().prepare('SELECT 1 FROM activities WHERE code = ?').get(sport)) fail(400, 'validation', 'Choose a sport from the list.', { fields: { sport: 'Invalid.' } });
+  const rating = b.rating == null || b.rating === '' ? null : int(b.rating);
+  if (rating != null && (rating < 1 || rating > 5)) fail(400, 'validation', 'Rating is 1 to 5 stars.', { fields: { rating: 'Invalid.' } });
+  const image = b.image ? String(b.image) : null;
+  if (image && !UPLOAD_RE.test(image)) fail(400, 'validation', 'Upload the photo again.', { fields: { image: 'Invalid.' } });
+  const d = db.get(), t = db.now();
+  if (d.prepare('SELECT COUNT(*) n FROM community_posts WHERE customer_id = ? AND created_at > ?').get(me.id, t - 3600).n >= 10) fail(429, 'too_many', 'You posted a lot in the last hour. Try again later.');
+  const id = Number(d.prepare(`INSERT INTO community_posts(customer_id, category, sport, rating, body, image, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)`)
+    .run(me.id, category, sport, rating, body, image, t).lastInsertRowid);
+  return postView(d.prepare('SELECT * FROM community_posts WHERE id = ?').get(id), me.id);
+}
+
+function visiblePost(id) {
+  const p = db.get().prepare(`SELECT * FROM community_posts WHERE id = ? AND status = 'visible'`).get(int(id));
+  if (!p) fail(404, 'not_found', 'Post not found.');
+  return p;
+}
+
+function deletePost(me, id) {
+  const p = db.get().prepare(`SELECT * FROM community_posts WHERE id = ? AND status <> 'deleted'`).get(int(id));
+  if (!p) fail(404, 'not_found', 'Post not found.');
+  if (p.customer_id !== me.id) fail(403, 'forbidden', 'Only the player who posted this can delete it.');
+  db.get().prepare(`UPDATE community_posts SET status = 'deleted', updated_at = ? WHERE id = ?`).run(db.now(), p.id);
+  return { ok: true };
+}
+
+function toggleLike(me, id) {
+  const p = visiblePost(id);
+  const d = db.get();
+  const had = d.prepare('DELETE FROM community_post_likes WHERE post_id = ? AND customer_id = ?').run(p.id, me.id).changes;
+  if (!had) d.prepare('INSERT INTO community_post_likes(post_id, customer_id, created_at) VALUES (?, ?, ?)').run(p.id, me.id, db.now());
+  return { liked: !had, likes: d.prepare('SELECT COUNT(*) n FROM community_post_likes WHERE post_id = ?').get(p.id).n };
+}
+
+function listComments(postId, viewer = null) {
+  const p = visiblePost(postId);
+  return db.get().prepare(`SELECT * FROM community_post_comments WHERE post_id = ? AND status = 'visible' ORDER BY id LIMIT 200`).all(p.id)
+    .map((c) => ({ id: c.id, body: c.body, at: c.created_at, author: card(playerRow(c.customer_id)) || { id: c.customer_id, name: 'Player' }, mine: viewer === c.customer_id }));
+}
+
+function addComment(me, postId, body) {
+  const p = visiblePost(postId);
+  const text = String(body ?? '').replace(/\r/g, '').trim().slice(0, 600);
+  if (!text) fail(400, 'validation', 'Write a comment.', { fields: { body: 'Required.' } });
+  const d = db.get(), t = db.now();
+  if (d.prepare('SELECT COUNT(*) n FROM community_post_comments WHERE customer_id = ? AND created_at > ?').get(me.id, t - 60).n >= 10) fail(429, 'too_fast', 'Slow down a little before commenting again.');
+  d.prepare('INSERT INTO community_post_comments(post_id, customer_id, body, created_at) VALUES (?, ?, ?, ?)').run(p.id, me.id, text, t);
+  if (p.customer_id !== me.id) {
+    const name = card(playerRow(me.id)).name;
+    notify.toCustomer(p.customer_id, 'post_comment', 'New comment on your post', 'আপনার পোস্টে নতুন মন্তব্য', `${name}: ${text.slice(0, 120)}`, `${name}: ${text.slice(0, 120)}`, '/community.html#feed');
+  }
+  return listComments(p.id, me.id);
+}
+
+// ---------------------------------------------------------------- staff moderation
+function staffPosts({ status = '' } = {}) {
+  const st = ['visible', 'hidden', 'deleted'].includes(status) ? status : '';
+  return db.get().prepare(`SELECT * FROM community_posts WHERE (? = '' OR status = ?) ORDER BY id DESC LIMIT 200`).all(st, st).map((p) => ({ ...postView(p, null), hidden_reason: p.hidden_reason }));
+}
+function moderatePost(staff, id, action, reason, ip) {
+  const p = db.get().prepare('SELECT * FROM community_posts WHERE id = ?').get(int(id));
+  if (!p || p.status === 'deleted') fail(404, 'not_found', 'Post not found.');
+  if (action === 'hide') {
+    if (!str(reason, 300)) fail(400, 'validation', 'Give a reason for hiding the post.');
+    db.get().prepare(`UPDATE community_posts SET status = 'hidden', hidden_reason = ?, hidden_by = ?, updated_at = ? WHERE id = ?`).run(str(reason, 300), staff.id, db.now(), p.id);
+  } else if (action === 'show') db.get().prepare(`UPDATE community_posts SET status = 'visible', hidden_reason = NULL, hidden_by = NULL, updated_at = ? WHERE id = ?`).run(db.now(), p.id);
+  else fail(400, 'validation', 'Unknown action.');
+  audit.log({ type: 'staff', id: staff.id }, `community.post_${action}`, 'community_post', p.id, { status: p.status }, { status: action === 'hide' ? 'hidden' : 'visible' }, str(reason, 300) || null, ip);
+  return { ok: true };
+}
+
+// ---------------------------------------------------------------- booking-time team
+/** Attach accepted friends to a booking the customer owns (max 30). Returns the team. */
+function addBookingTeam(me, bookingId, ids = []) {
+  const want = [...new Set((Array.isArray(ids) ? ids : []).map(int).filter((x) => x && x !== me.id))].slice(0, 30);
+  const d = db.get();
+  const b = d.prepare('SELECT * FROM bookings WHERE id = ?').get(bookingId);
+  if (!b || b.customer_id !== me.id) fail(404, 'not_found', 'Booking not found.');
+  const bad = want.filter((id) => !areFriends(me.id, id));
+  if (bad.length) fail(400, 'validation', 'You can only add friends to your team.', { fields: { team_member_ids: 'Friends only.' } });
+  const ins = d.prepare('INSERT OR IGNORE INTO booking_team_members(booking_id, customer_id, added_by, created_at) VALUES (?, ?, ?, ?)');
+  const name = card(playerRow(me.id)).name;
+  for (const id of want) {
+    if (ins.run(b.id, id, me.id, db.now()).changes) {
+      notify.toCustomer(id, 'team_booking_invite', 'You are in a match team', 'আপনি একটি ম্যাচ টিমে আছেন', `${name} added you to the team for booking ${b.reference}.`, `${name} আপনাকে ${b.reference} বুকিংয়ের টিমে যোগ করেছেন।`, `/booking.html?ref=${b.reference}`, { bookingId: b.id });
+    }
+  }
+  return bookingTeam(b.id);
+}
+function bookingTeam(bookingId) {
+  return db.get().prepare('SELECT customer_id FROM booking_team_members WHERE booking_id = ? ORDER BY created_at, customer_id').all(bookingId)
+    .map((r) => card(playerRow(r.customer_id))).filter(Boolean);
+}
+const isBookingTeamMember = (bookingId, customerId) => !!db.get().prepare('SELECT 1 FROM booking_team_members WHERE booking_id = ? AND customer_id = ?').get(bookingId, customerId);
+function removeFromTeam(me, bookingId, memberId) {
+  const b = db.get().prepare('SELECT * FROM bookings WHERE id = ?').get(bookingId);
+  if (!b) fail(404, 'not_found', 'Booking not found.');
+  // The owner removes anyone; a teammate can leave the team.
+  if (b.customer_id !== me.id && int(memberId) !== me.id) fail(403, 'forbidden', 'Only the booking owner can change the team.');
+  db.get().prepare('DELETE FROM booking_team_members WHERE booking_id = ? AND customer_id = ?').run(b.id, int(memberId));
+  return bookingTeam(b.id);
+}
+
+module.exports = {
+  CATEGORIES, card, playerRow, searchPlayers, relation, requestFriend, respond, removeFriend, areFriends, friendIds, listFriends,
+  listMessages, sendMessage, markRead, unreadChat, pendingFriends,
+  listPosts, createPost, deletePost, toggleLike, listComments, addComment, staffPosts, moderatePost, UPLOAD_RE,
+  addBookingTeam, bookingTeam, isBookingTeamMember, removeFromTeam,
+};

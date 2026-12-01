@@ -11,16 +11,16 @@
   const me = r.me.customer, S = r.info ? r.info.settings : {}, acts = r.info ? r.info.activities : [];
   const actName = (c) => pick(acts.find((a) => a.code === c) || { name_en: c }, 'name');
   const NAV = [['', 'home', 'nav_dashboard'], ['book', 'plus', 'book_now'], ['bookings', 'cal', 'nav_my_bookings'], ['recurring', 'repeat', 'nav_recurring'], ['payments', 'wallet', 'nav_payments'], ['vouchers', 'ticket', 'nav_vouchers'],
-    ['notifications', 'bell', 'nav_notifications'], ['player', 'user', 'nav_player'], ['community', 'users', 'nav_community'], ['tournaments', 'trophy', 'nav_my_tournaments'], ['loyalty', 'gift', 'nav_loyalty'], ['settings', 'settings', 'nav_settings'], ['logout', 'logout', 'logout']];
+    ['notifications', 'bell', 'nav_notifications'], ['messages', 'chat', 'nav_messages'], ['player', 'user', 'nav_player'], ['community', 'users', 'nav_community'], ['tournaments', 'trophy', 'nav_my_tournaments'], ['loyalty', 'gift', 'nav_loyalty'], ['settings', 'settings', 'nav_settings'], ['logout', 'logout', 'logout']];
   $('#side').innerHTML = `<div class="row nowrap" style="padding:6px 8px 14px"><span class="avatar">${me.photo ? `<img src="${h(me.photo)}" alt="">` : h(me.full_name[0])}</span><div><b>${h(me.full_name)}</b><div class="small muted num">${h(me.customer_code)}</div></div></div>` +
-    NAV.map(([k, ic, l]) => `<a href="${k === 'book' ? '/book.html' : '#/' + k}" data-k="${k}">${svg(ic)} ${h(t(l))}${k === 'notifications' ? '<span class="count" id="nCount" hidden></span>' : ''}</a>`).join('');
+    NAV.map(([k, ic, l]) => `<a href="${k === 'book' ? '/book.html' : '#/' + k}" data-k="${k}">${svg(ic)} ${h(t(l))}${k === 'notifications' ? '<span class="count" id="nCount" hidden></span>' : k === 'messages' ? '<span class="count" id="mCount" hidden></span>' : ''}</a>`).join('');
   // Phones & tablets: one round three-dot button (left) opens the account menu as a tile grid that ripples out of the button.
   $('#quick').innerHTML = `<button class="acc-dots" type="button" id="accDots" aria-expanded="false" aria-controls="accMenu" aria-label="${h(t('nav_account'))}"><i></i><i></i><i></i></button>
     <div class="acc-cur"><small>${h(t('nav_account'))}</small><b id="accCur">${h(t('nav_dashboard'))}</b></div>
     <div class="acc-scrim" id="accScrim" hidden></div>
     <aside class="acc-menu" id="accMenu" aria-label="${h(t('nav_account'))}" hidden><div class="acc-menu-top"><a class="acc-brand" href="/" data-logo aria-label="Nexus7 Arena"></a><button class="acc-x" type="button" id="accX" aria-label="${h(t('close'))}">${svg('x')}</button></div>
-      <nav class="acc-list">${[['acc_sec_play', ['', 'book', 'bookings', 'recurring']], ['acc_sec_money', ['payments', 'vouchers', 'loyalty']], ['acc_sec_social', ['notifications', 'player', 'community', 'tournaments']], ['acc_sec_general', ['settings', 'logout']]]
-        .map(([sec, keys], si) => `<p class="acc-sec">${h(t(sec))}</p>${keys.map((k, i) => { const [, ic, l] = NAV.find(([x]) => x === k); return `<a class="acc-row${k === 'logout' ? ' out' : ''}" style="--i:${si * 4 + i}" href="${k === 'book' ? '/book.html' : '#/' + k}" data-k="${k}">${svg(ic)}<span>${h(t(l))}</span>${k === 'notifications' ? '<b class="acc-count" id="accN" hidden></b>' : ''}</a>`; }).join('')}`).join('')}</nav>
+      <nav class="acc-list">${[['acc_sec_play', ['', 'book', 'bookings', 'recurring']], ['acc_sec_money', ['payments', 'vouchers', 'loyalty']], ['acc_sec_social', ['notifications', 'messages', 'player', 'community', 'tournaments']], ['acc_sec_general', ['settings', 'logout']]]
+        .map(([sec, keys], si) => `<p class="acc-sec">${h(t(sec))}</p>${keys.map((k, i) => { const [, ic, l] = NAV.find(([x]) => x === k); return `<a class="acc-row${k === 'logout' ? ' out' : ''}" style="--i:${si * 4 + i}" href="${k === 'book' ? '/book.html' : '#/' + k}" data-k="${k}">${svg(ic)}<span>${h(t(l))}</span>${k === 'notifications' ? '<b class="acc-count" id="accN" hidden></b>' : k === 'messages' ? '<b class="acc-count" id="accM" hidden></b>' : ''}</a>`; }).join('')}`).join('')}</nav>
       <a class="acc-me" href="#/profile"><span class="avatar">${me.photo ? `<img src="${h(me.photo)}" alt="">` : h(me.full_name[0])}</span><span><b>${h(me.full_name)}</b><small class="num">${h(me.customer_code)}</small></span>${svg('chev')}</a></aside>`;
   document.body.append($('#accScrim'), $('#accMenu')); // outside the page layout, so it covers the header too
   NX7.paintLogos();
@@ -64,6 +64,8 @@
         <div class="card"><div class="row nowrap"><span class="avatar lg">${me.photo ? `<img src="${h(me.photo)}" alt="">` : h(me.full_name[0])}</span><div><b>${h(me.full_name)}</b><div class="small muted num">${h(me.customer_code)}</div><div class="small muted">${h(me.mobile)} ${me.mobile_verified ? badge('verified') : ''}</div></div></div>
           <div class="stat-strip" style="margin-top:16px"><div class="s"><b>${h(digits(d.stats.total))}</b><span>${h(t('bookings'))}</span></div><div class="s"><b>${h(digits(d.stats.completed || 0))}</b><span>${h(t('played'))}</span></div><div class="s"><b>${h(money(d.stats.spent))}</b><span>${h(t('spent'))}</span></div></div></div>
         <div class="card"><div class="row between"><h3 style="margin:0">${h(t('recent_vouchers'))}</h3><a href="#/vouchers">${h(t('view_all'))}</a></div>${d.vouchers.length ? `<ul class="list">${d.vouchers.map((v) => `<li><span class="ico-circle">${svg('ticket')}</span><a href="/voucher.html?ref=${encodeURIComponent(v.booking.reference)}" style="flex:1"><b class="num">${h(v.voucher_no)}</b><br><small class="muted">${h(v.booking.date_label)}</small></a>${badge(v.status)}</li>`).join('')}</ul>` : `<p class="muted">${h(t('no_vouchers'))}</p>`}</div>
+        ${d.team_bookings && d.team_bookings.length ? `<div class="card"><h3>${svg('users')} ${h(t('team_bookings'))}</h3><ul class="list">${d.team_bookings.map((b) => `<li><span class="ico-circle">${actIcon(b.activity)}</span><a href="/booking.html?ref=${encodeURIComponent(b.reference)}" style="flex:1"><b>${h(actName(b.activity))}</b><br><small class="muted">${h(fmtDateTime(b.start_at))} · ${h(t('by_player', { n: b.owner }))}</small></a>${badge(b.status)}</li>`).join('')}</ul></div>` : ''}
+        <a class="card card-hover card-link" href="#/messages"><div class="row between"><span class="row nowrap"><span class="ico-circle">${svg('chat')}</span><b>${h(t('nav_messages'))}</b></span>${d.unread_chat ? `<span class="chip accent">${h(digits(d.unread_chat))} ${h(t('unread'))}</span>` : ''}${d.pending_friends ? `<span class="chip">${svg('userplus')} ${h(digits(d.pending_friends))}</span>` : ''}</div></a>
         ${d.tournaments.length ? `<div class="card"><h3>${h(t('nav_my_tournaments'))}</h3><ul class="list">${d.tournaments.map((x) => `<li><span class="ico-circle">${svg('trophy')}</span><a href="/tournament.html?code=${h(x.code)}" style="flex:1"><b>${h(x.name_en)}</b><br><small class="muted">${h(x.team)}</small></a>${badge(x.status)}</li>`).join('')}</ul></div>` : ''}
         <div class="card"><div class="row between"><h3 style="margin:0">${h(t('nav_notifications'))}</h3><a href="#/notifications">${h(t('view_all'))}</a></div>${d.notifications.length ? `<ul class="list">${d.notifications.map((n) => `<li><span class="ico-circle">${svg('bell')}</span><div><b>${h(pick(n, 'title'))}</b><div class="small muted">${h(pick(n, 'body'))}</div></div></li>`).join('')}</ul>` : `<p class="muted">${h(t('no_notifications'))}</p>`}</div>
       </div></div>`;
@@ -285,6 +287,20 @@
     }));
   };
 
+  // ------------------------------------------------ messages (v6.0): friends on the left, conversation on the right
+  // (phones: the list, then the conversation with a back button).
+  let chatParts = [];
+  const chatCleanup = () => { chatParts.forEach((p) => p && p.destroy()); chatParts = []; };
+  addEventListener('hashchange', () => { if (!/^#\/messages/.test(location.hash)) chatCleanup(); });
+  V.messages = async (q, rest) => {
+    chatCleanup();
+    const fid = Number(rest) || null;
+    view.innerHTML = head(t('nav_messages'), '', `<a class="btn btn-glass" href="/community.html#find">${svg('userplus')} ${h(t('tab_find'))}</a>`) +
+      `<div class="chat-page${fid ? ' has-thread' : ''}"><div class="card pad-0 chat-side" id="chList"></div><div class="card pad-0 chat-main" id="chMain">${fid ? '' : `<div class="ch-empty">${svg('chat')}<p>${h(t('pick_friend_chat'))}</p></div>`}</div></div>`;
+    chatParts.push(NX7Chat.friends($('#chList'), { activeId: fid, onPick: (f) => { location.hash = '#/messages/' + f.id; } }));
+    if (fid) chatParts.push(NX7Chat.thread($('#chMain'), fid, { onBack: () => { location.hash = '#/messages'; } }));
+  };
+
   V.logout = async () => { await api.post('/api/auth/logout'); location.href = '/'; };
 
   async function route() {
@@ -300,5 +316,8 @@
   }
   addEventListener('hashchange', route);
   route();
+  NX7Chat.dock(); // floating chat box on every Player Profile page
+  const chatCount = () => api.get('/api/me/overview').then((d) => { for (const id of ['mCount', 'accM']) { const el = $('#' + id); if (el) { el.hidden = !d.unread_chat; el.textContent = digits(d.unread_chat); } } }).catch(() => {});
+  NX7.realtime.on('chat:message', chatCount); NX7.bus.on('chat:readlocal', chatCount); chatCount();
   api.get('/api/me/notifications').then((d) => { const n = d.notifications.filter((x) => !x.read_at).length; if (n) { $('#nCount').hidden = false; $('#nCount').textContent = digits(n); $('#accN').hidden = false; $('#accN').textContent = digits(n); } }).catch(() => {});
 })();

@@ -206,7 +206,7 @@ if (require.main === module) {
   require('./scripts/import-stock').ensureRegistered();
   const app = createApp();
   startMaintenanceTimers();
-  app.listen(config.port, config.host, () => {
+  const httpServer = app.listen(config.port, config.host, () => {
     console.log(`${require('./src/settings').get('business_name') || 'Nexus7'} running.`);
     console.log(`  On this PC:        http://localhost:${config.port}`);
     if (config.host === '0.0.0.0') {
@@ -225,6 +225,7 @@ if (require.main === module) {
     const tok = require('./src/sms/token').status();
     console.log(`  SMS webhook:        ${tok.configured ? 'token set' : 'no token set (webhook refuses calls)'}`);
   });
+  require('./src/realtime').attach(httpServer); // live chat, presence and notifications at /ws
 }
 
 module.exports = { createApp };

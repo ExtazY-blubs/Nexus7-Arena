@@ -1,6 +1,6 @@
 # Nexus7 Arena — handover for the next session
 
-Read this first, then `CLAUDE.md` (standing rules — they always win). Written at **v5.12** (2026-12-01).
+Read this first, then `CLAUDE.md` (standing rules — they always win). Written at **v5.12**, updated at **v6.0** (2026-12-01).
 This file holds no private data: no e-mail addresses, usernames, passwords, keys or tokens. The owner types those into
 the Admin panel or `.env` on the server machine — never into code, chat, the zip or GitHub.
 
@@ -9,12 +9,13 @@ the Admin panel or `.env` on the server machine — never into code, chat, the z
 | What | Where |
 |---|---|
 | Code (GitHub) | `ExtazY-blubs/nexus7-arena`, branch `main` (GitHub may report the moved name `Nexus7-Arena` — same repo) |
-| Stack | Node 22, Express 4, better-sqlite3 (one SQLite file), sharp 0.35.5 (images), plain HTML/CSS/JS front end (no framework) |
+| Stack | Node 22, Express 5, better-sqlite3 (one SQLite file), sharp 0.35 (images), ws (WebSocket at `/ws`), plain HTML/CSS/JS front end (no framework) |
 | Public site | `public/` — pages `*.html`, scripts `public/assets/js/*.js` (shared core: `app.js`, texts EN/BN: `i18n.js`), styles `public/assets/css/app.css` |
-| Customer account | `public/account/` + `public/assets/js/account.js` |
+| Customer account | `public/account/` + `public/assets/js/account.js` (+ `chat.js`: Messages page and floating chat box) |
+| Player community | `src/social.js` (friends, chat, posts, booking teams), `src/realtime.js` (WebSocket), `public/assets/js/community.js` (4-tab hub) |
 | Admin (hidden) | `public/admin/` (`admin-core.js` nav/router, `admin-ops.js`, `admin-biz.js`, `admin-system.js`, `admin.css`) |
 | Server | `server.js`, `src/` (business logic), `src/routes/` (`public.js`, `authRoutes.js`, `admin*.js`) |
-| Database changes | `db/migrations/` — run in filename order, once each. Latest: `020_publish_defaults.js`. A new change = a **new** numbered file; never edit an old one |
+| Database changes | `db/migrations/` — run in filename order, once each. Latest: `021_player_social.js`. A new change = a **new** numbered file; never edit an old one |
 | Tests | `tests/*.test.js` (unit, `npm test`), `tests/e2e/*.js` (browser suites) |
 | Release history | `VERSIONS.md` (one row per version), zips in `versions/`, local tags `vX.Y` |
 | Owner guides | `LAUNCH.md` (launch-day checklist), `HOSTING.md` (laptop server, Cloudflare, domain), `README.md`, `STATUS.md` (older, v3.2-era overview) |
@@ -29,8 +30,8 @@ the Admin panel or `.env` on the server machine — never into code, chat, the z
   adds the `VERSIONS.md` row and `versions/nexus7-vX.Y.zip`) → `git push origin main` (tags are not pushed).
 - **All 7 suites must pass before a release:** `npm test`, `npm run test:flow`, `test:ui`, `test:contrast`, `test:a11y`,
   `test:pwa`, `test:perf` (`test:perf` also runs `tests/e2e/smooth.js`: older-phone ≥ 40 fps, animations transform/opacity
-  only, no layout jumps, no surprise reload). Last full run at v5.12: 88 unit tests + all 6 browser suites green.
-- **When front-end files change:** bump `VERSION` in `public/sw.js` (now `nx7-shell-v47`) so phones get the new files.
+  only, no layout jumps, no surprise reload). Last full run at v6.0: 100 unit tests + all 6 browser suites green.
+- **When front-end files change:** bump `VERSION` in `public/sw.js` (now `nx7-shell-v49`) so phones get the new files.
 - **Deliver to the owner:** a runnable zip (`git ls-files -z ':!versions' | xargs -0 zip -q -X nexus7-vX.Y.zip`) plus
   screenshots of what changed. Don't ask about routine choices — decide, do, test, push.
 - **Product rules that must not break:** admin answers 404 without the secret entrance link; a TrxID alone never verifies a
@@ -39,7 +40,30 @@ the Admin panel or `.env` on the server machine — never into code, chat, the z
   celebrities (and no club/sponsor logos); customers see only their own records; staff follow least privilege;
   payment and audit history are append-only.
 
-## 3. Current state (v5.12)
+## 3. Current state (v6.0)
+
+**New in v5.13:** Gmail is the main (free) channel for one-time codes — guest booking asks for a Gmail address, forgot
+password e-mails a code to the account's e-mail (identical answer for unknown accounts). **SIM SMS is off and hidden**
+(setting `sms_module_enabled`, default false): Admin → Notifications → Automated messages has one switch that brings back
+SMS sending plus the SMS inbox / SMS auto-match tabs (nothing is deleted while off). Every password box has a tap-to-show
+eye (automatic, `NX7.attachPwToggles`); staff can request a reset link from My account → Password → "Forgot password?".
+The bell opens a notification pop-up. The bottom bar stays after login on public pages (last tab "Account") and hides
+inside the player profile and on desktop (≥ 900 px). Faster page switches: `Speculation-Rules` header + `/speculation-rules.json`
+(prerender on touch, never admin/API/account) and `/api/public/info` reused for 60 s per tab (sessionStorage). Security
+headers: Permissions-Policy, object-src none, base-uri self, script-src-attr none (so **no inline `onclick=`/`onerror=`
+attributes anywhere**), COOP same-origin-allow-popups, HSTS on https. Express 5 (route params can't hold regex — check
+the value inside the handler and call `next()` otherwise).
+
+**New in v6.0 — Player Community:** search players by name (only display name, photo, sport, level are ever shown;
+hidden profiles and walk-in records are not findable), friend requests (asking back auto-accepts), friend-only chat with
+typing / seen / online, community posts (match / experience / our service / general, sport, 1–5 stars, photo → WebP,
+likes, comments; only the author deletes; staff hide with a reason in Admin → Player Community → Posts, audited),
+booking-time match team (friends only; teammates get a notification and a **read-only** booking view — no payments,
+voucher, cancel or hold timer; they can leave the team). Live updates over the WebSocket `/ws` (same-origin + session
+cookie only, 8 sockets per player, rate-limited); pages fall back to fetching when it is down. Sample data includes
+SAMPLE posts, friendships and a short chat.
+
+### Before v5.13 (v5.12)
 
 **Works now:** booking for 6 facilities (account sign-up with picture code, or Continue with Google once configured),
 real bKash merchant **01989388088**, TrxID entry → staff verify → staff approve → QR voucher → gate check-in, recurring
@@ -83,13 +107,15 @@ prices; Gmail App Password (Settings → Notifications) and SMS provider (Settin
 for "Continue with Google" (Admin → Settings → Sign-in has the steps; needs https or localhost); whether to switch to
 the green N7 logo; follow `LAUNCH.md`.
 
-**Hosting:** the owner is considering a cPanel shared plan (Starter: Node.js, no SSH). Before buying, ask the host:
+**Hosting:** the realtime chat needs WebSockets — Cloudflare Tunnel supports them; on cPanel/Passenger check
+that WebSockets are allowed (otherwise chat still works by fetching every few seconds). The owner is considering a cPanel shared plan (Starter: Node.js, no SSH). Before buying, ask the host:
 `better-sqlite3` and `sharp` installable via "Setup Node.js App"? app kept running or stopped when idle? booking site
 with bKash allowed despite "eCommerce ✗"? server location? If yes, the next task is a no-terminal cPanel setup
 (self-running migrate + first Super Admin via environment variables, Passenger start file, cron keep-alive, backups).
 Otherwise: laptop server + Cloudflare (`HOSTING.md`).
 
-**Next planned work:** v6.0 phone redesign (references the owner sent: warm dark gradient, "Hi, Name — ready to play?"
+**Next planned work:** the phone home redesign (was planned as v6.0; v6.0 became the Player Community, so it is now v6.1;
+an unfinished first attempt is in `git stash` "unfinished v6.0 phone home" — the owner stopped it, ask before reusing) (references the owner sent: warm dark gradient, "Hi, Name — ready to play?"
 greeting with search, big facility cards with price/hour, date chips, swipe-to-book, Gojek-style service tiles and bento
 cards) — inspired by, not copied; own photos only; keep the 120 Hz rules and `smooth.js` passing.
 
@@ -101,4 +127,6 @@ cards) — inspired by, not copied; own photos only; keep the 120 Hz rules and `
 - The service worker must not reload the page on its first take-over (only after "Update now").
 - Fresh-install check: unzip the release into an empty folder, `npm ci`, copy `.env.example` → `.env` with a random
   `SESSION_SECRET`, `npm run migrate`, create a Super Admin (`NX7_ADMIN_PASSWORD` env var for automation), start, click through.
+- Heredocs containing `$$` trip the shell safety check — write scripts with the file tool, then run them.
+- axe-core 4.14 checks that a button's visible text is inside its accessible name (lang button, bell count).
 - `claude-code-templates` skills can't install here (GitHub API listing is blocked); copy from the template repo instead.

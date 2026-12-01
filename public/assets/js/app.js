@@ -86,6 +86,10 @@
 
   // ---------------------------------------------------------------- icons (24px stroke set drawn for this project)
   const P = {
+    chat: 'M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.4A8 8 0 1 1 21 12z', send: 'M22 2L11 13M22 2l-7 20-4-9-9-4z',
+    heart: 'M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.6a5.5 5.5 0 0 0 0-7.8z',
+    userplus: 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM19 8v6M22 11h-6',
+    usercheck: 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM16 11l2 2 4-4',
     home: 'M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z', cal: 'M3 5h18v16H3zM3 10h18M8 3v4M16 3v4', plus: 'M12 5v14M5 12h14', minus: 'M5 12h14',
     ticket: 'M3 8a2 2 0 0 0 2-2h14a2 2 0 0 0 2 2v2a2 2 0 0 0 0 4v2a2 2 0 0 0-2 2H5a2 2 0 0 0-2-2v-2a2 2 0 0 0 0-4zM14 6v12', user: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c1.5-4 4.5-6 8-6s6.5 2 8 6',
     users: 'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21c1-3.5 3.6-5.5 7-5.5s6 2 7 5.5M16 3.5a4 4 0 0 1 0 7.5M18 15c2 .7 3.4 2.6 4 5', trophy: 'M8 4h8v5a4 4 0 0 1-8 0zM8 6H4a3 3 0 0 0 4 4M16 6h4a3 3 0 0 1-4 4M12 13v4M8 21h8M9 17h6',
@@ -844,7 +848,15 @@
     footer(s);
     paintLogos(); applyI18n(); reveal(); offlineWatch(); photoEditor();
     loadMotion(); touchMotion();
-    if (cust) notifBell($('#bellBtn'));
+    if (cust) {
+      notifBell($('#bellBtn'));
+      realtime.start();
+      // A friend's message while you are elsewhere on the site: a short note you can tap.
+      NX7Bus.on('chat:message', (m) => {
+        if (m.mine || window.__nx7ChatWith === m.from) return;
+        toast(`${(m.sender && m.sender.name) || t('nav_messages')}: ${String(m.body).slice(0, 80)}`);
+      });
+    }
     return { info: inf, me: who };
   }
 
@@ -892,8 +904,41 @@
     NX7Bus.on('notifications', fetchAll);
     fetchAll();
   }
+  // ---------------------------------------------------------------- realtime (v6.0)
+  // One WebSocket per signed-in tab: live chat, typing, read receipts, friends online and new notifications.
+  // Reconnects with back-off; waits while the page is only being prepared in the background (prerender).
+  const realtime = (() => {
+    let ws = null, tries = 0, want = false, timer = null; const online = new Set();
+    const connect = () => {
+      if (!want || ws) return;
+      if (document.prerendering) { document.addEventListener('prerenderingchange', connect, { once: true }); return; }
+      try { ws = new WebSocket(`${location.protocol === 'https:' ? 'wss:' : 'ws:'}//${location.host}/ws`); } catch { ws = null; retry(); return; }
+      ws.onopen = () => { tries = 0; NX7Bus.emit('rt:open'); };
+      ws.onmessage = (e) => {
+        let m; try { m = JSON.parse(e.data); } catch { return; }
+        if (!m || typeof m.type !== 'string') return;
+        if (m.type === 'presence:list') { online.clear(); (m.data.online || []).forEach((x) => online.add(x)); }
+        else if (m.type === 'presence:update') { if (m.data.online) online.add(m.data.id); else online.delete(m.data.id); }
+        NX7Bus.emit(m.type, m.data);
+        if (m.type === 'notification:new') NX7Bus.emit('notifications');
+      };
+      ws.onclose = (e) => { ws = null; NX7Bus.emit('rt:close'); if (e.code === 4001) { want = false; return; } retry(); };
+      ws.onerror = () => {};
+    };
+    const retry = () => { if (!want) return; clearTimeout(timer); timer = setTimeout(connect, Math.min(30000, 1000 * 2 ** tries++) + Math.random() * 600); };
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && want && !ws) { tries = 0; connect(); } });
+    addEventListener('online', () => { if (want && !ws) { tries = 0; connect(); } });
+    return {
+      start() { if (want) return; want = true; connect(); },
+      send(type, data = {}) { if (ws && ws.readyState === 1) { ws.send(JSON.stringify({ type, ...data })); return true; } return false; },
+      connected: () => !!ws && ws.readyState === 1,
+      isOnline: (id) => online.has(Number(id)),
+      on: (k, f) => NX7Bus.on(k, f), off: (k, f) => NX7Bus.off(k, f),
+    };
+  })();
+
   // Tiny in-page event bus (realtime updates, read state changes from other screens).
-  const NX7Bus = (() => { const m = new Map(); return { on: (k, f) => { if (!m.has(k)) m.set(k, new Set()); m.get(k).add(f); }, emit: (k, v) => (m.get(k) || []).forEach((f) => { try { f(v); } catch { /* listener error */ } }) }; })();
+  const NX7Bus = (() => { const m = new Map(); return { on: (k, f) => { if (!m.has(k)) m.set(k, new Set()); m.get(k).add(f); }, off: (k, f) => { m.get(k)?.delete(f); }, emit: (k, v) => (m.get(k) || []).forEach((f) => { try { f(v); } catch { /* listener error */ } }) }; })();
 
   /** Cinematic motion (GSAP + ScrollTrigger + Lenis): public site only (not the admin or the customer dashboard), skipped for reduced motion and low-end ("lite") devices. */
   // ---------------------------------------------------------------- phone motion (v5.9.4)
@@ -1031,7 +1076,7 @@
   }
 
   window.NX7 = {
-    bus: NX7Bus, attachPwToggles, productArt, facCard, facSizes, settingsNow: () => settings || {}, t, lang, h, $, $$, qs, api, info, me: () => me, whoami, money, num, digits, pick, fmtTime, fmtDate, fmtDay, fmtMinute, fmtDateTime, ago, toEpoch,
+    bus: NX7Bus, realtime, attachPwToggles, productArt, facCard, facSizes, settingsNow: () => settings || {}, t, lang, h, $, $$, qs, api, info, me: () => me, whoami, money, num, digits, pick, fmtTime, fmtDate, fmtDay, fmtMinute, fmtDateTime, ago, toEpoch,
     svg, actIcon, art, emptyArt, picture, hasPhoto, toast, modal, confirmBox, askReason, showErr, formData, bindForm, skeleton, emptyState, errorState, load,
     badge, facState, foodTile, pwPanel, timePicker, pickGame, tmScan, sampleTag, reveal, counters, swap, themeWipe, dodge, pwToggle, waLink, confetti, slideTo, tabs, barChart, donut, logoHtml, paintLogos, setTheme, toggleTheme, setLang, setMotion, reducedMotion,
     install, shell, onboarding, humanCheck, captcha, otpInputs, applyI18n, LS, settings: () => settings, media: () => media, ICON: P,

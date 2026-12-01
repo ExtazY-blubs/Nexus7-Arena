@@ -16,6 +16,7 @@ const settings = require('../settings');
 const audit = require('../audit');
 const { fail, str, normEmail, int, asyncH } = require('../util');
 const { customerPublic } = require('./authRoutes');
+const social = require('../social');
 
 const router = express.Router();
 router.use(auth.requireCustomer);
@@ -45,6 +46,9 @@ router.get('/overview', (req, res) => {
     notifications: d.prepare(`SELECT id, title_en, title_bn, body_en, body_bn, link, read_at, created_at FROM notifications WHERE recipient_type = 'customer' AND recipient_id = ? ORDER BY id DESC LIMIT 4`).all(id),
     stats: d.prepare(`SELECT COUNT(*) total, SUM(booking_status = 'completed') completed, COALESCE(SUM(paid_amount),0) spent FROM bookings WHERE customer_id = ?`).get(id),
     recurring: d.prepare(`SELECT COUNT(*) n FROM recurring_bookings WHERE customer_id = ? AND status IN ('pending','approved')`).get(id).n,
+    unread_chat: social.unreadChat(id), pending_friends: social.pendingFriends(id),
+    team_bookings: d.prepare(`SELECT b.* FROM booking_team_members m JOIN bookings b ON b.id = m.booking_id WHERE m.customer_id = ? AND b.booking_status IN ('pending','on_hold','approved') AND b.end_at > ? ORDER BY b.start_at LIMIT 5`).all(id, t)
+      .map((b) => ({ reference: b.reference, activity: b.activity, start_at: b.start_at, end_at: b.end_at, status: b.booking_status, owner: social.card(social.playerRow(b.customer_id))?.name || '' })),
   });
 });
 
@@ -67,6 +71,7 @@ router.get('/bookings', (req, res) => {
     const r = rv.byBooking(b.id);
     out.review = r ? { rating: r.rating, comment: r.comment, status: r.status } : null;
     out.can_review = !r && b.booking_status === 'completed';
+    out.team_members = social.bookingTeam(b.id);
     return out;
   }), has_more: rows.length > 20, page });
 });
@@ -171,6 +176,36 @@ router.post('/recurring/:code/change', (req, res) => {
 function rlRecurring() { return require('../ratelimit').perIp('recurring_create', 10, 3600); }
 
 // ---------------------------------------------------------------- player profile & community (§15)
+// ---------------------------------------------------------------- v6.0 social: players, friends, chat, posts
+const rlSocial = (name, n, win) => require('../ratelimit').perIp(name, n, win);
+router.get('/players/search', rlSocial('player_search', 120, 600), (req, res) => res.json({ players: social.searchPlayers(req.customer.id, { q: req.query.q, sport: req.query.sport }) }));
+router.get('/friends', (req, res) => res.json(social.listFriends(req.customer)));
+router.post('/friends/request', (req, res) => res.json(social.requestFriend(req.customer, req.body?.player_id)));
+router.post('/friends/:id/respond', (req, res) => res.json(social.respond(req.customer, req.params.id, req.body?.accept === true)));
+router.delete('/friends/:id', (req, res) => res.json(social.removeFriend(req.customer, req.params.id)));
+router.get('/chat/:friendId', (req, res) => res.json(social.listMessages(req.customer, req.params.friendId, { before: req.query.before })));
+router.post('/chat/:friendId', (req, res) => res.status(201).json({ message: social.sendMessage(req.customer, req.params.friendId, req.body || {}) }));
+router.post('/chat/:friendId/read', (req, res) => res.json(social.markRead(req.customer, req.params.friendId)));
+router.get('/posts', (req, res) => res.json({ posts: social.listPosts({ viewer: req.customer.id, author: req.query.mine === '1' ? req.customer.id : 0, before: req.query.before }) }));
+router.post('/posts', rlSocial('post_create', 30, 3600), (req, res) => res.status(201).json({ post: social.createPost(req.customer, req.body || {}) }));
+router.post('/posts/image', rlSocial('post_image', 20, 3600), raw, asyncH(async (req, res) => {
+  const out = await media.processImage(req.body, { maxWidth: 1280, prefix: 'post' });
+  res.status(201).json({ image: `${out.base}-${out.sizes[out.sizes.length - 1]}.webp`, width: out.width, height: out.height });
+}));
+router.delete('/posts/:id', (req, res) => res.json(social.deletePost(req.customer, req.params.id)));
+router.post('/posts/:id/like', (req, res) => res.json(social.toggleLike(req.customer, req.params.id)));
+router.post('/posts/:id/comments', (req, res) => res.status(201).json({ comments: social.addComment(req.customer, req.params.id, req.body?.body) }));
+router.delete('/bookings/:ref/team/:memberId', (req, res) => {
+  const b = bookings.byRef(req.params.ref);
+  if (!b) fail(404, 'not_found', 'Booking not found.');
+  res.json({ team_members: social.removeFromTeam(req.customer, b.id, req.params.memberId) });
+});
+router.post('/bookings/:ref/team', (req, res) => {
+  const b = bookings.byRef(req.params.ref);
+  if (!b || b.customer_id !== req.customer.id) fail(404, 'not_found', 'Booking not found.');
+  res.json({ team_members: social.addBookingTeam(req.customer, b.id, req.body?.team_member_ids) });
+});
+
 router.get('/player', (req, res) => res.json({ profile: community.profile(req.customer.id), levels: community.EXPERIENCE }));
 router.put('/player', (req, res) => res.json({ profile: community.saveProfile(req.customer, req.body || {}) }));
 router.get('/community', (req, res) => res.json({

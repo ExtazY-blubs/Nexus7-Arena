@@ -41,6 +41,7 @@ function enabled(event) {
 function insert(recipientType, recipientId, event, titleEn, titleBn, bodyEn, bodyBn, link, { bookingId = null, tournamentId = null } = {}) {
   db.get().prepare(`INSERT INTO notifications(recipient_type, recipient_id, event, title_en, title_bn, body_en, body_bn, link, booking_id, tournament_id, channel, delivery_status, created_at)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'in_app', 'delivered', ?)`).run(recipientType, recipientId, event, titleEn, titleBn, bodyEn, bodyBn, link, bookingId, tournamentId, db.now());
+  if (recipientType === 'customer') { try { require('./realtime').toCustomer(recipientId, 'notification:new', { event, title_en: titleEn, title_bn: titleBn, body_en: bodyEn, body_bn: bodyBn, link }); } catch { /* realtime is optional */ } }
 }
 
 // Automated messages that also go out by SMS (Blueprint §23 "Automated Messages").

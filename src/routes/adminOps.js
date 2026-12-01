@@ -187,6 +187,8 @@ router.post('/tournaments/:id/winner', P('tournaments.manage'), (req, res) => re
 router.get('/community/requests', P('community.view'), (req, res) => res.json({ requests: community.listRequests({ staff: true, includeClosed: true }) }));
 router.post('/community/requests/:id/:action', P('community.moderate'), (req, res, next) => {
   if (!['hide', 'approve', 'close', 'reopen'].includes(req.params.action)) return next(); community.moderate(int(req.params.id), req.params.action, str(req.body?.reason, 300), req.staff, req.ip); res.json({ ok: true }); });
+router.get('/community/posts', P('community.view'), (req, res) => res.json({ posts: require('../social').staffPosts({ status: str(req.query.status, 20) }) }));
+router.post('/community/posts/:id/moderate', P('community.moderate'), (req, res) => res.json(require('../social').moderatePost(req.staff, req.params.id, str(req.body?.action, 10), req.body?.reason, req.ip)));
 router.get('/community/profiles', P('community.view'), (req, res) => res.json({ profiles: community.staffProfiles() }));
 router.post('/community/profiles/:cid/visibility', P('community.moderate'), (req, res) => { community.moderateProfile(int(req.params.cid), !!req.body?.hide, req.staff, req.ip); res.json({ ok: true }); });
 router.get('/community/ratings', P('community.view'), (req, res) => res.json({ enabled: !!require('../settings').get('player_ratings_enabled'), ratings: community.ratings() }));

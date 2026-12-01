@@ -209,20 +209,32 @@ router.post('/bookings', rl.perIp('booking_create', 20, 3600), (req, res) => {
     Object.assign(input, { guest_name: name, guest_mobile: g.verified_mobile, guest_email: email });
     Object.assign(ctx, { source: 'guest', guestVerified: true, actor: { type: 'guest', id: null } });
   }
+  // Friends picked as the match team are checked before anything is booked (friends only).
+  const team = req.customer && Array.isArray(body.team_member_ids) ? body.team_member_ids : [];
+  const social = require('../social');
+  if (team.some((id) => !social.areFriends(req.customer.id, int(id)))) fail(400, 'validation', 'You can only add friends to your team.', { fields: { team_member_ids: 'Friends only.' } });
   const booking = bookings.create(input, ctx);
+  const teamMembers = team.length ? social.addBookingTeam(req.customer, booking.id, team) : [];
   if (!req.customer) {
     const g = req.guestSession;
     g.data.bookings = [...new Set([...(g.data.bookings || []), booking.id])].slice(-50);
     auth.saveSessionData(g);
   }
-  res.status(201).json({ booking: bookings.publicView(booking) });
+  res.status(201).json({ booking: bookings.publicView(booking), team_members: teamMembers });
 });
 
 router.get('/bookings/:ref', (req, res) => {
   bookings.expireStale();
+  const social = require('../social');
+  // Friends added to the match team may view the booking (read-only: no payments, refunds or cancelling).
+  const tb = req.customer ? bookings.byRef(req.params.ref) : null;
+  if (tb && tb.customer_id !== req.customer.id && social.isBookingTeamMember(tb.id, req.customer.id)) {
+    return res.json({ booking: bookings.publicView(tb), is_owner: false, owner: social.card(social.playerRow(tb.customer_id))?.name || null, team_members: social.bookingTeam(tb.id),
+      payments: [], refunds: [], payment_methods: [], cancellation_policy: null });
+  }
   const b = loadOwnedBooking(req);
   res.json({
-    booking: bookings.publicView(b),
+    booking: bookings.publicView(b), is_owner: true, team_members: social.bookingTeam(b.id),
     payments: b.recurring_id ? [] : payments.forBooking(b.id).map(payments.customerView),
     refunds: db.get().prepare('SELECT amount, status, reason, created_at, decided_at FROM refunds WHERE booking_id = ? ORDER BY id').all(b.id),
     payment_methods: payments.publicMethods(),
@@ -307,9 +319,12 @@ router.get('/public/tournaments/:code', (req, res) => {
 
 // ---------------------------------------------------------------- player community (§15) — public read
 router.get('/public/community', (req, res) => res.json({
+  posts: require('../social').listPosts({ viewer: req.customer?.id || null, category: str(req.query.category, 20), sport: str(req.query.sport, 40), before: req.query.before }),
   requests: community.listRequests({ viewerId: req.customer?.id || null, sport: str(req.query.sport, 40) }),
   players: community.publicProfiles(), ratings_enabled: !!settings.get('player_ratings_enabled'),
 }));
+
+router.get('/public/community/posts/:id/comments', (req, res) => res.json({ comments: require('../social').listComments(req.params.id, req.customer?.id || null) }));
 
 // ---------------------------------------------------------------- recurring preview (open to logged-in customers)
 router.post('/recurring/preview', auth.requireCustomer, (req, res) => res.json(recurring.preview(req.body || {})));
