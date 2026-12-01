@@ -59,6 +59,7 @@ function attach(server) {
       sockets.get(cust.id).add(ws);
       send(ws, 'presence:list', { online: friendsOf(cust.id).filter(isOnline) });
       if (first) presence(cust.id, true);
+      try { require('./social').deliverPending(cust.id); } catch { /* best effort */ }
       ws.on('pong', () => { ws.alive = true; });
       ws.on('message', (raw) => {
         if (--ws.budget < 0) return; // refilled every 5 s
@@ -71,7 +72,7 @@ function attach(server) {
       });
       ws.on('close', () => {
         const set = sockets.get(cust.id);
-        if (set) { set.delete(ws); if (!set.size) { sockets.delete(cust.id); presence(cust.id, false); } }
+        if (set) { set.delete(ws); if (!set.size) { sockets.delete(cust.id); presence(cust.id, false); try { require('./social').touchLastSeen(cust.id); } catch { /* best effort */ } } }
       });
       ws.on('error', () => {});
     });

@@ -4,6 +4,20 @@
   'use strict';
   const R = [
     // ---- core / shell
+    // v6.1 chat
+    ['yesterday', 'Yesterday', 'গতকাল'], ['photo', 'Photo', 'ছবি'], ['last_seen_at', 'last seen {d} at {t}', 'সর্বশেষ দেখা {d} {t}'], ['chat_menu', 'Chat options', 'চ্যাট অপশন'],
+    ['customize_chat', 'Customize chat', 'চ্যাট সাজান'], ['search_chat', 'Search in chat', 'চ্যাটে খুঁজুন'], ['jump_latest', 'Jump to latest message', 'সর্বশেষ মেসেজে যান'],
+    ['emoji', 'Emoji', 'ইমোজি'], ['emoji_recent', 'Recent', 'সাম্প্রতিক'], ['emoji_smileys', 'Smileys', 'হাসি'], ['emoji_people', 'Gestures', 'অঙ্গভঙ্গি'], ['emoji_sports', 'Sports', 'খেলা'],
+    ['emoji_food', 'Food & drink', 'খাবার ও পানীয়'], ['emoji_nature', 'Nature', 'প্রকৃতি'], ['emoji_symbols', 'Hearts & symbols', 'হৃদয় ও চিহ্ন'], ['emoji_none_recent', 'Emojis you use appear here.', 'আপনার ব্যবহার করা ইমোজি এখানে দেখাবে।'],
+    ['send_photo', 'Send a photo', 'ছবি পাঠান'], ['sending_photo', 'Sending photo…', 'ছবি পাঠানো হচ্ছে…'], ['cancel_reply', 'Cancel reply', 'রিপ্লাই বাতিল'], ['reply', 'Reply', 'রিপ্লাই'],
+    ['msg_options', 'Message options', 'মেসেজ অপশন'], ['delete_everyone', 'Delete for everyone', 'সবার জন্য মুছুন'], ['delete_everyone_q', 'Delete this message for everyone? This cannot be undone.', 'সবার জন্য এই মেসেজ মুছবেন? আর ফেরানো যাবে না।'],
+    ['msg_deleted', 'This message was deleted', 'এই মেসেজটি মুছে ফেলা হয়েছে'], ['you_deleted', 'You deleted this message', 'আপনি এই মেসেজটি মুছেছেন'], ['sent', 'Sent', 'পাঠানো হয়েছে'], ['delivered', 'Delivered', 'পৌঁছেছে'],
+    ['wallpaper', 'Wallpaper', 'ওয়ালপেপার'], ['wallpaper_arena', 'Arena', 'অ্যারেনা'], ['wallpaper_pitch', 'Pitch', 'মাঠ'], ['wallpaper_night', 'Night', 'রাত'], ['wallpaper_sunset', 'Sunset', 'সূর্যাস্ত'], ['wallpaper_plain', 'Plain', 'সাধারণ'], ['wallpaper_paper', 'Paper', 'কাগজ'],
+    ['bubble', 'My message colour', 'আমার মেসেজের রং'], ['bubble_brand', 'Arena orange', 'অ্যারেনা কমলা'], ['bubble_green', 'Green', 'সবুজ'], ['bubble_blue', 'Blue', 'নীল'], ['bubble_purple', 'Purple', 'বেগুনি'], ['bubble_rose', 'Rose', 'গোলাপি'], ['bubble_slate', 'Slate', 'ধূসর'],
+    ['text_size', 'Text size', 'লেখার আকার'], ['size_s', 'Small', 'ছোট'], ['size_m', 'Medium', 'মাঝারি'], ['size_l', 'Large', 'বড়'], ['enter_send', 'Enter key sends (computer)', 'এন্টার চাপলে পাঠাবে (কম্পিউটার)'],
+    ['share_last_seen', 'Show my last seen', 'আমার সর্বশেষ দেখা দেখান'], ['read_receipts', 'Read receipts (blue ticks)', 'পড়ার রসিদ (নীল টিক)'],
+    ['privacy_note', 'If you hide your last seen or read receipts, you will not see other players’ either.', 'আপনি সর্বশেষ দেখা বা পড়ার রসিদ লুকালে অন্যদেরটাও দেখতে পাবেন না।'],
+    ['preview_them', 'Ready for tonight’s match? ⚽', 'আজ রাতের ম্যাচের জন্য তৈরি? ⚽'], ['preview_me', 'Yes! Booked 8 PM 🔥', 'হ্যাঁ! রাত ৮টা বুক করেছি 🔥'],
     // v6.0 player community
     ['category', 'Category', 'ক্যাটাগরি'], ['clear', 'Clear', 'মুছুন'], ['required', 'Required.', 'প্রয়োজন।'], ['image_too_large', 'Images must be 15 MB or smaller.', 'ছবি ১৫ MB বা তার কম হতে হবে।'],
     ['nav_messages', 'Messages', 'মেসেজ'], ['tab_feed', 'Community feed', 'কমিউনিটি ফিড'], ['tab_find', 'Find players', 'খেলোয়াড় খুঁজুন'], ['tab_friends', 'My friends', 'আমার বন্ধু'],

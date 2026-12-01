@@ -103,36 +103,108 @@ function friendIds(me) {
 
 function listFriends(me) {
   const d = db.get();
-  const unread = Object.fromEntries(d.prepare('SELECT sender_id, COUNT(*) n FROM chat_messages WHERE recipient_id = ? AND read_at IS NULL GROUP BY sender_id').all(me.id).map((r) => [r.sender_id, r.n]));
-  const last = (other) => d.prepare(`SELECT body, sender_id, created_at FROM chat_messages WHERE (sender_id = ? AND recipient_id = ?) OR (sender_id = ? AND recipient_id = ?) ORDER BY id DESC LIMIT 1`).get(me.id, other, other, me.id) || null;
+  const unread = Object.fromEntries(d.prepare('SELECT sender_id, COUNT(*) n FROM chat_messages WHERE recipient_id = ? AND read_at IS NULL AND deleted_at IS NULL GROUP BY sender_id').all(me.id).map((r) => [r.sender_id, r.n]));
+  const last = (other) => d.prepare(`SELECT body, image, deleted_at, sender_id, created_at FROM chat_messages WHERE (sender_id = ? AND recipient_id = ?) OR (sender_id = ? AND recipient_id = ?) ORDER BY id DESC LIMIT 1`).get(me.id, other, other, me.id) || null;
   const friends = friendIds(me.id).map((id) => playerRow(id)).filter(Boolean).map((r) => {
     const l = last(r.id);
-    return { ...card(r), unread: unread[r.id] || 0, last: l ? { body: l.body.slice(0, 120), mine: l.sender_id === me.id, at: l.created_at } : null };
+    return { ...card(r), unread: unread[r.id] || 0, last: l ? { body: l.deleted_at ? '' : l.body.slice(0, 120), photo: !l.deleted_at && !!l.image, deleted: !!l.deleted_at, mine: l.sender_id === me.id, at: l.created_at } : null };
   }).sort((a, b) => (b.last?.at || 0) - (a.last?.at || 0) || a.name.localeCompare(b.name));
   const pend = (col, other) => d.prepare(`SELECT id, ${other} AS pid, created_at FROM friendships WHERE ${col} = ? AND status = 'pending' ORDER BY id DESC`).all(me.id)
     .map((f) => { const r = playerRow(f.pid); return r ? { request_id: f.id, at: f.created_at, ...card(r) } : null; }).filter(Boolean);
   return { friends, incoming: pend('addressee_id', 'requester_id'), outgoing: pend('requester_id', 'addressee_id') };
 }
 
-// ---------------------------------------------------------------- chat (friends only)
+// ---------------------------------------------------------------- chat (friends only) — v6.1 messenger features
 function mustBeFriends(me, other) { if (!areFriends(me, other)) fail(403, 'not_friends', 'You can only chat with friends. Send a friend request first.'); }
-const msgView = (m, me) => ({ id: m.id, from: m.sender_id, to: m.recipient_id, mine: m.sender_id === me, body: m.body, booking_id: m.booking_id, at: m.created_at, read_at: m.read_at });
+const CHAT_IMG_RE = /^\/images\/uploads\/chat-[a-z0-9]+-[a-f0-9]{6}-\d+\.webp$/;
+const DELETE_WINDOW = 3600; // "delete for everyone" within one hour
+const EMOJI_RE = /^(?:\p{Extended_Pictographic}|\p{Emoji_Component}|‍|️){1,8}$/u;
+const PREF_DEFAULTS = { wallpaper: 'arena', bubble: 'brand', text_size: 'm', enter_send: true, show_last_seen: true, read_receipts: true };
+const WALLPAPERS = ['arena', 'pitch', 'night', 'sunset', 'plain', 'paper'];
+const BUBBLES = ['brand', 'green', 'blue', 'purple', 'rose', 'slate'];
+
+function prefRow(id) { return db.get().prepare('SELECT * FROM chat_prefs WHERE customer_id = ?').get(id) || null; }
+function getPrefs(id) {
+  const r = prefRow(id);
+  if (!r) return { ...PREF_DEFAULTS };
+  return { wallpaper: r.wallpaper, bubble: r.bubble, text_size: r.text_size, enter_send: !!r.enter_send, show_last_seen: !!r.show_last_seen, read_receipts: !!r.read_receipts };
+}
+function savePrefs(me, b = {}) {
+  const cur = getPrefs(me.id);
+  const v = {
+    wallpaper: WALLPAPERS.includes(b.wallpaper) ? b.wallpaper : cur.wallpaper,
+    bubble: BUBBLES.includes(b.bubble) ? b.bubble : cur.bubble,
+    text_size: ['s', 'm', 'l'].includes(b.text_size) ? b.text_size : cur.text_size,
+    enter_send: typeof b.enter_send === 'boolean' ? b.enter_send : cur.enter_send,
+    show_last_seen: typeof b.show_last_seen === 'boolean' ? b.show_last_seen : cur.show_last_seen,
+    read_receipts: typeof b.read_receipts === 'boolean' ? b.read_receipts : cur.read_receipts,
+  };
+  db.get().prepare(`INSERT INTO chat_prefs(customer_id, wallpaper, bubble, text_size, enter_send, show_last_seen, read_receipts, updated_at) VALUES (@id, @wallpaper, @bubble, @text_size, @es, @sl, @rr, @t)
+    ON CONFLICT(customer_id) DO UPDATE SET wallpaper=@wallpaper, bubble=@bubble, text_size=@text_size, enter_send=@es, show_last_seen=@sl, read_receipts=@rr, updated_at=@t`)
+    .run({ id: me.id, ...v, es: v.enter_send ? 1 : 0, sl: v.show_last_seen ? 1 : 0, rr: v.read_receipts ? 1 : 0, t: db.now() });
+  return getPrefs(me.id);
+}
+/** Called by the realtime server when a player's last tab closes. */
+function touchLastSeen(id) {
+  db.get().prepare(`INSERT INTO chat_prefs(customer_id, last_seen_at) VALUES (?, ?) ON CONFLICT(customer_id) DO UPDATE SET last_seen_at = excluded.last_seen_at`).run(id, db.now());
+}
+/** Last seen is shown only when BOTH players share it (like popular messengers). */
+function lastSeenFor(me, other) {
+  if (!getPrefs(me).show_last_seen) return null;
+  const r = prefRow(other);
+  if (r && !r.show_last_seen) return null;
+  if (r && r.last_seen_at) return r.last_seen_at;
+  return db.get().prepare(`SELECT MAX(last_seen_at) t FROM sessions WHERE subject_type = 'customer' AND subject_id = ?`).get(other)?.t || null;
+}
+const receiptsOn = (a, b) => getPrefs(a).read_receipts && getPrefs(b).read_receipts;
+
+function reactionsOf(messageId, me) {
+  const rows = db.get().prepare('SELECT emoji, customer_id FROM chat_reactions WHERE message_id = ? ORDER BY created_at').all(messageId);
+  const by = new Map();
+  for (const r of rows) { const x = by.get(r.emoji) || { emoji: r.emoji, count: 0, mine: false }; x.count++; if (r.customer_id === me) x.mine = true; by.set(r.emoji, x); }
+  return [...by.values()];
+}
+function msgView(m, me, { receipts = true } = {}) {
+  const deleted = !!m.deleted_at;
+  let reply = null;
+  if (m.reply_to) {
+    const q = db.get().prepare('SELECT id, sender_id, body, image, deleted_at FROM chat_messages WHERE id = ?').get(m.reply_to);
+    if (q) reply = { id: q.id, mine: q.sender_id === me, from: q.sender_id, body: q.deleted_at ? '' : q.body.slice(0, 160), image: !q.deleted_at && !!q.image, deleted: !!q.deleted_at };
+  }
+  const mine = m.sender_id === me;
+  return {
+    id: m.id, from: m.sender_id, to: m.recipient_id, mine, at: m.created_at, booking_id: m.booking_id,
+    body: deleted ? '' : m.body, image: deleted ? null : m.image || null, deleted, reply: deleted ? null : reply,
+    delivered_at: m.delivered_at || null, read_at: mine && !receipts ? null : m.read_at || null,
+    reactions: deleted ? [] : reactionsOf(m.id, me),
+    can_delete: mine && !deleted && db.now() - m.created_at <= DELETE_WINDOW,
+  };
+}
+const pairWhere = '((sender_id = ? AND recipient_id = ?) OR (sender_id = ? AND recipient_id = ?))';
 
 function listMessages(me, otherId, { before = 0 } = {}) {
   const other = int(otherId);
   const r = playerRow(other);
   if (!r) fail(404, 'not_found', 'Player not found.');
   mustBeFriends(me.id, other);
-  const rows = db.get().prepare(`SELECT * FROM chat_messages WHERE ((sender_id = ? AND recipient_id = ?) OR (sender_id = ? AND recipient_id = ?)) AND (? = 0 OR id < ?) ORDER BY id DESC LIMIT 60`)
+  const d = db.get();
+  // Opening the chat delivers everything waiting for me.
+  const now = db.now();
+  const nDel = d.prepare('UPDATE chat_messages SET delivered_at = ? WHERE recipient_id = ? AND sender_id = ? AND delivered_at IS NULL').run(now, me.id, other).changes;
+  if (nDel) push(other, 'chat:delivered', { by: me.id, at: now });
+  const rows = d.prepare(`SELECT * FROM chat_messages WHERE ${pairWhere} AND (? = 0 OR id < ?) ORDER BY id DESC LIMIT 60`)
     .all(me.id, other, other, me.id, int(before) || 0, int(before) || 0).reverse();
-  return { friend: card(r), messages: rows.map((m) => msgView(m, me.id)), more: rows.length === 60 };
+  const receipts = receiptsOn(me.id, other);
+  return { friend: { ...card(r), last_seen: lastSeenFor(me.id, other) }, prefs: getPrefs(me.id), messages: rows.map((m) => msgView(m, me.id, { receipts })), more: rows.length === 60 };
 }
 
-function sendMessage(me, otherId, { body, booking_ref } = {}) {
+function sendMessage(me, otherId, { body, booking_ref, reply_to, image } = {}) {
   const other = int(otherId);
   mustBeFriends(me.id, other);
   const text = String(body ?? '').replace(/\r/g, '').trim().slice(0, 2000);
-  if (!text) fail(400, 'validation', 'Type a message.', { fields: { body: 'Required.' } });
+  const img = image ? String(image) : null;
+  if (img && !CHAT_IMG_RE.test(img)) fail(400, 'validation', 'Send the photo again.', { fields: { image: 'Invalid.' } });
+  if (!text && !img) fail(400, 'validation', 'Type a message.', { fields: { body: 'Required.' } });
   const d = db.get(), t = db.now();
   if (d.prepare('SELECT COUNT(*) n FROM chat_messages WHERE sender_id = ? AND created_at > ?').get(me.id, t - 60).n >= 30) fail(429, 'too_fast', 'You are sending messages too fast. Wait a moment.');
   let bookingId = null;
@@ -140,26 +212,82 @@ function sendMessage(me, otherId, { body, booking_ref } = {}) {
     const b = d.prepare('SELECT id, customer_id FROM bookings WHERE reference = ?').get(str(booking_ref, 40));
     if (b && (b.customer_id === me.id || isBookingTeamMember(b.id, me.id))) bookingId = b.id;
   }
-  const id = Number(d.prepare('INSERT INTO chat_messages(sender_id, recipient_id, body, booking_id, created_at) VALUES (?, ?, ?, ?, ?)').run(me.id, other, text, bookingId, t).lastInsertRowid);
-  const m = msgView(d.prepare('SELECT * FROM chat_messages WHERE id = ?').get(id), me.id);
+  let replyId = null;
+  if (reply_to) {
+    const q = d.prepare(`SELECT id FROM chat_messages WHERE id = ? AND ${pairWhere}`).get(int(reply_to), me.id, other, other, me.id);
+    if (!q) fail(400, 'validation', 'The message you reply to is not in this chat.');
+    replyId = q.id;
+  }
   const rt = live();
-  rt?.toCustomer(other, 'chat:message', { ...m, mine: false, sender: card(playerRow(me.id)) });
+  const delivered = rt && rt.isOnline(other) ? t : null;
+  const id = Number(d.prepare('INSERT INTO chat_messages(sender_id, recipient_id, body, image, reply_to, booking_id, created_at, delivered_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+    .run(me.id, other, text, img, replyId, bookingId, t, delivered).lastInsertRowid);
+  const row = d.prepare('SELECT * FROM chat_messages WHERE id = ?').get(id);
+  const m = msgView(row, me.id, { receipts: receiptsOn(me.id, other) });
+  rt?.toCustomer(other, 'chat:message', { ...msgView(row, other, { receipts: receiptsOn(me.id, other) }), sender: card(playerRow(me.id)) });
   rt?.toCustomer(me.id, 'chat:message', m);
-  // Not online right now: leave one in-app notice (not one per message — at most one per friend per 10 minutes).
-  if (!rt || !rt.isOnline(other)) {
+  // Not online right now: one in-app notice per friend per 10 minutes (not one per message).
+  if (!delivered) {
     const recent = d.prepare(`SELECT 1 FROM notifications WHERE recipient_type = 'customer' AND recipient_id = ? AND event = 'chat_message' AND link = ? AND created_at > ?`).get(other, `/account/#/messages/${me.id}`, t - 600);
-    if (!recent) { const name = card(playerRow(me.id)).name; notify.toCustomer(other, 'chat_message', `Message from ${name}`, `${name} এর বার্তা`, text.slice(0, 140), text.slice(0, 140), `/account/#/messages/${me.id}`); }
+    const preview = text ? text.slice(0, 140) : '📷 Photo';
+    if (!recent) { const name = card(playerRow(me.id)).name; notify.toCustomer(other, 'chat_message', `Message from ${name}`, `${name} এর বার্তা`, preview, preview, `/account/#/messages/${me.id}`); }
   }
   return m;
 }
 
+function ownMessage(me, messageId) {
+  const m = db.get().prepare('SELECT * FROM chat_messages WHERE id = ?').get(int(messageId));
+  if (!m || (m.sender_id !== me.id && m.recipient_id !== me.id)) fail(404, 'not_found', 'Message not found.');
+  return m;
+}
+function react(me, messageId, emoji) {
+  const m = ownMessage(me, messageId);
+  if (m.deleted_at) fail(409, 'deleted', 'This message was deleted.');
+  const other = m.sender_id === me.id ? m.recipient_id : m.sender_id;
+  mustBeFriends(me.id, other);
+  const d = db.get();
+  const e = String(emoji || '').trim();
+  const had = d.prepare('SELECT emoji FROM chat_reactions WHERE message_id = ? AND customer_id = ?').get(m.id, me.id);
+  if (!e || (had && had.emoji === e)) d.prepare('DELETE FROM chat_reactions WHERE message_id = ? AND customer_id = ?').run(m.id, me.id); // same emoji again = remove
+  else {
+    if (!EMOJI_RE.test(e)) fail(400, 'validation', 'Choose an emoji.');
+    d.prepare(`INSERT INTO chat_reactions(message_id, customer_id, emoji, created_at) VALUES (?, ?, ?, ?) ON CONFLICT(message_id, customer_id) DO UPDATE SET emoji = excluded.emoji, created_at = excluded.created_at`).run(m.id, me.id, e, db.now());
+  }
+  push(other, 'chat:reaction', { id: m.id, reactions: reactionsOf(m.id, other) });
+  push(me.id, 'chat:reaction', { id: m.id, reactions: reactionsOf(m.id, me.id) });
+  return { id: m.id, reactions: reactionsOf(m.id, me.id) };
+}
+function deleteMessage(me, messageId) {
+  const m = ownMessage(me, messageId);
+  if (m.sender_id !== me.id) fail(403, 'forbidden', 'You can only delete your own messages.');
+  if (m.deleted_at) return { id: m.id, deleted: true };
+  if (db.now() - m.created_at > DELETE_WINDOW) fail(409, 'too_late', 'Messages can be deleted for everyone within one hour.');
+  const d = db.get();
+  // The text and photo are removed; the row stays as "This message was deleted".
+  d.prepare(`UPDATE chat_messages SET body = '', image = NULL, deleted_at = ? WHERE id = ?`).run(db.now(), m.id);
+  d.prepare('DELETE FROM chat_reactions WHERE message_id = ?').run(m.id);
+  push(m.recipient_id, 'chat:deleted', { id: m.id }); push(me.id, 'chat:deleted', { id: m.id });
+  return { id: m.id, deleted: true };
+}
+
 function markRead(me, otherId) {
   const other = int(otherId);
-  const n = db.get().prepare('UPDATE chat_messages SET read_at = ? WHERE recipient_id = ? AND sender_id = ? AND read_at IS NULL').run(db.now(), me.id, other).changes;
-  if (n) push(other, 'chat:read', { by: me.id, at: db.now() });
+  const t = db.now();
+  db.get().prepare('UPDATE chat_messages SET delivered_at = ? WHERE recipient_id = ? AND sender_id = ? AND delivered_at IS NULL').run(t, me.id, other);
+  const n = db.get().prepare('UPDATE chat_messages SET read_at = ? WHERE recipient_id = ? AND sender_id = ? AND read_at IS NULL').run(t, me.id, other).changes;
+  // Blue ticks only when both players keep read receipts on.
+  if (n && receiptsOn(me.id, other)) push(other, 'chat:read', { by: me.id, at: t });
   return { read: n };
 }
-const unreadChat = (me) => db.get().prepare('SELECT COUNT(*) n FROM chat_messages WHERE recipient_id = ? AND read_at IS NULL').get(me).n;
+/** Everything waiting for this player counts as delivered once one of their tabs connects. */
+function deliverPending(id) {
+  const t = db.now();
+  const senders = db.get().prepare('SELECT DISTINCT sender_id FROM chat_messages WHERE recipient_id = ? AND delivered_at IS NULL').all(id).map((r) => r.sender_id);
+  if (!senders.length) return;
+  db.get().prepare('UPDATE chat_messages SET delivered_at = ? WHERE recipient_id = ? AND delivered_at IS NULL').run(t, id);
+  for (const s of senders) push(s, 'chat:delivered', { by: id, at: t });
+}
+const unreadChat = (me) => db.get().prepare('SELECT COUNT(*) n FROM chat_messages WHERE recipient_id = ? AND read_at IS NULL AND deleted_at IS NULL').get(me).n;
 const pendingFriends = (me) => db.get().prepare(`SELECT COUNT(*) n FROM friendships WHERE addressee_id = ? AND status = 'pending'`).get(me).n;
 
 // ---------------------------------------------------------------- community posts
@@ -294,7 +422,7 @@ function removeFromTeam(me, bookingId, memberId) {
 
 module.exports = {
   CATEGORIES, card, playerRow, searchPlayers, relation, requestFriend, respond, removeFriend, areFriends, friendIds, listFriends,
-  listMessages, sendMessage, markRead, unreadChat, pendingFriends,
+  listMessages, sendMessage, markRead, unreadChat, pendingFriends, react, deleteMessage, deliverPending, getPrefs, savePrefs, touchLastSeen, CHAT_IMG_RE,
   listPosts, createPost, deletePost, toggleLike, listComments, addComment, staffPosts, moderatePost, UPLOAD_RE,
   addBookingTeam, bookingTeam, isBookingTeamMember, removeFromTeam,
 };

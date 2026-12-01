@@ -186,6 +186,14 @@ router.delete('/friends/:id', (req, res) => res.json(social.removeFriend(req.cus
 router.get('/chat/:friendId', (req, res) => res.json(social.listMessages(req.customer, req.params.friendId, { before: req.query.before })));
 router.post('/chat/:friendId', (req, res) => res.status(201).json({ message: social.sendMessage(req.customer, req.params.friendId, req.body || {}) }));
 router.post('/chat/:friendId/read', (req, res) => res.json(social.markRead(req.customer, req.params.friendId)));
+router.get('/chat-prefs', (req, res) => res.json({ prefs: social.getPrefs(req.customer.id) }));
+router.put('/chat-prefs', (req, res) => res.json({ prefs: social.savePrefs(req.customer, req.body || {}) }));
+router.post('/chat-image', rlSocial('chat_image', 40, 3600), raw, asyncH(async (req, res) => {
+  const out = await media.processImage(req.body, { maxWidth: 1280, prefix: 'chat' });
+  res.status(201).json({ image: `${out.base}-${out.sizes[out.sizes.length - 1]}.webp` });
+}));
+router.post('/chat/messages/:id/react', (req, res) => res.json(social.react(req.customer, req.params.id, req.body?.emoji)));
+router.delete('/chat/messages/:id', (req, res) => res.json(social.deleteMessage(req.customer, req.params.id)));
 router.get('/posts', (req, res) => res.json({ posts: social.listPosts({ viewer: req.customer.id, author: req.query.mine === '1' ? req.customer.id : 0, before: req.query.before }) }));
 router.post('/posts', rlSocial('post_create', 30, 3600), (req, res) => res.status(201).json({ post: social.createPost(req.customer, req.body || {}) }));
 router.post('/posts/image', rlSocial('post_image', 20, 3600), raw, asyncH(async (req, res) => {
