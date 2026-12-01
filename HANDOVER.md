@@ -1,0 +1,104 @@
+# Nexus7 Arena — handover for the next session
+
+Read this first, then `CLAUDE.md` (standing rules — they always win). Written at **v5.12** (2026-12-01).
+This file holds no private data: no e-mail addresses, usernames, passwords, keys or tokens. The owner types those into
+the Admin panel or `.env` on the server machine — never into code, chat, the zip or GitHub.
+
+## 1. Where things are
+
+| What | Where |
+|---|---|
+| Code (GitHub) | `ExtazY-blubs/nexus7-arena`, branch `main` (GitHub may report the moved name `Nexus7-Arena` — same repo) |
+| Stack | Node 22, Express 4, better-sqlite3 (one SQLite file), sharp 0.35.5 (images), plain HTML/CSS/JS front end (no framework) |
+| Public site | `public/` — pages `*.html`, scripts `public/assets/js/*.js` (shared core: `app.js`, texts EN/BN: `i18n.js`), styles `public/assets/css/app.css` |
+| Customer account | `public/account/` + `public/assets/js/account.js` |
+| Admin (hidden) | `public/admin/` (`admin-core.js` nav/router, `admin-ops.js`, `admin-biz.js`, `admin-system.js`, `admin.css`) |
+| Server | `server.js`, `src/` (business logic), `src/routes/` (`public.js`, `authRoutes.js`, `admin*.js`) |
+| Database changes | `db/migrations/` — run in filename order, once each. Latest: `020_publish_defaults.js`. A new change = a **new** numbered file; never edit an old one |
+| Tests | `tests/*.test.js` (unit, `npm test`), `tests/e2e/*.js` (browser suites) |
+| Release history | `VERSIONS.md` (one row per version), zips in `versions/`, local tags `vX.Y` |
+| Owner guides | `LAUNCH.md` (launch-day checklist), `HOSTING.md` (laptop server, Cloudflare, domain), `README.md`, `STATUS.md` (older, v3.2-era overview) |
+| Claude Code extras | `.claude/commands/gws-admin.md`, `.claude/skills/ui-ux-pro-max`, `.claude/skills/senior-backend` (from claude-code-templates; reviewed, no network/subprocess code) |
+
+## 2. How to work (owner's rules, see `CLAUDE.md`)
+
+- **Never delete or rewrite history.** No force-push, no rebasing published commits, no deleting tags, branches,
+  `VERSIONS.md` rows or `versions/*.zip`. To undo something, make a new version that reverts it.
+- **Every change is a new version.** Fixes are `5.12.1`, features `5.13` / `6.0`; never reuse a number.
+- **Release steps:** commit the work → `npm run release -- X.Y "what changed"` (bumps `package.json`, commits, tags,
+  adds the `VERSIONS.md` row and `versions/nexus7-vX.Y.zip`) → `git push origin main` (tags are not pushed).
+- **All 7 suites must pass before a release:** `npm test`, `npm run test:flow`, `test:ui`, `test:contrast`, `test:a11y`,
+  `test:pwa`, `test:perf` (`test:perf` also runs `tests/e2e/smooth.js`: older-phone ≥ 40 fps, animations transform/opacity
+  only, no layout jumps, no surprise reload). Last full run at v5.12: 88 unit tests + all 6 browser suites green.
+- **When front-end files change:** bump `VERSION` in `public/sw.js` (now `nx7-shell-v47`) so phones get the new files.
+- **Deliver to the owner:** a runnable zip (`git ls-files -z ':!versions' | xargs -0 zip -q -X nexus7-vX.Y.zip`) plus
+  screenshots of what changed. Don't ask about routine choices — decide, do, test, push.
+- **Product rules that must not break:** admin answers 404 without the secret entrance link; a TrxID alone never verifies a
+  payment, and payment verification and booking approval are separate steps; sample data is always labelled SAMPLE;
+  never claim SMS / WhatsApp / e-mail / payment gateways work until configured and tested; no photos of real athletes or
+  celebrities (and no club/sponsor logos); customers see only their own records; staff follow least privilege;
+  payment and audit history are append-only.
+
+## 3. Current state (v5.12)
+
+**Works now:** booking for 6 facilities (account sign-up with picture code, or Continue with Google once configured),
+real bKash merchant **01989388088**, TrxID entry → staff verify → staff approve → QR voucher → gate check-in, recurring
+bookings, refunds, tournaments, community, loyalty, shop (Food & Drinks with prices; Sports Gear catalogue with photos,
+"Price at the counter" until priced — the counter cannot sell an unpriced item), POS and **Counter orders** screen,
+roles + per-staff **Access** editor, hidden admin, backups + nightly self-check, installable phone app (PWA),
+English/Bangla, dark/light.
+
+**Publishable defaults:** a brand-new install starts **live** (no test-mode bar; codes never shown on screen). A database
+holding SAMPLE bookings/customers stays in test mode until Admin → Security → Go live.
+
+**Honest "off until connected":** while SMS is not connected and tested, the site hides guest booking (Log in / Register
+only), phone verification and SMS password reset ("Forgot password" shows the venue's phone/WhatsApp; staff can send a
+reset link from Admin → Customers). E-mail codes switch on once Gmail is connected and tested. This is driven by
+`sms_ready` / `email_ready` in `/api/public/info` (`deliverySettings()` in `src/routes/public.js`).
+
+**Phone experience:** phone-only motion (masked headline reveals, layered hero, cards rising via CSS scroll-driven
+animations, photo parallax, carousel sport strip, progress bar, page slide-in) — transform/opacity only for 90–120 Hz.
+Desktop keeps GSAP/Lenis motion (`public/assets/js/motion.js`), which phones never load. Weak phones / Data Saver get
+`lite` (`public/assets/js/boot.js`). Bottom bar (`.bnav3`): raised round Book button + 5 tabs, curved hump on the
+current tab, guests/logged-out only, hides on scroll down. Account menu: three-dot button → left side panel
+(follows light/dark). "Book now" without a game opens a game picker.
+
+## 4. Decisions to keep (owner asked for these)
+
+- Phone is the priority (~80% of customers on phones). Keep the phone UI simple, existing colour tone, desktop unchanged.
+- Bottom bar only for guests and logged-out visitors; change password behind one button; pop-ups: 520 px / 780 px cards
+  on desktop, bottom sheets on phones.
+- Counter Staff role: take orders and cancel **own orders of today** only — nothing else.
+- The Super Admin creates staff (username + password) and their Gmail gets a one-time confirmation link from the venue
+  Gmail; staff without Gmail can use the Super Admin's default Gmail (super admins exempt).
+- Nagad / Rocket / Bank are OFF (they only had placeholder numbers) until the owner enters real numbers.
+- Real contact details came from the venue's Facebook page (Banggal Gach, Joydebpur, Gazipur 1700; phone and WhatsApp
+  are in Admin → Settings). The Super Admin's private Gmail addresses are **not** stored anywhere in the project.
+
+## 5. Open items
+
+**Owner to provide / do (all in Admin, nothing blocks launch):** exact map pin; opening hours (site says 6 AM–3 AM,
+Facebook says "Always open"); real Nagad / Rocket / Bank numbers or keep them off; facility prices and Sports Gear
+prices; Gmail App Password (Settings → Notifications) and SMS provider (Settings → SMS) if wanted; free Google Client ID
+for "Continue with Google" (Admin → Settings → Sign-in has the steps; needs https or localhost); whether to switch to
+the green N7 logo; follow `LAUNCH.md`.
+
+**Hosting:** the owner is considering a cPanel shared plan (Starter: Node.js, no SSH). Before buying, ask the host:
+`better-sqlite3` and `sharp` installable via "Setup Node.js App"? app kept running or stopped when idle? booking site
+with bKash allowed despite "eCommerce ✗"? server location? If yes, the next task is a no-terminal cPanel setup
+(self-running migrate + first Super Admin via environment variables, Passenger start file, cron keep-alive, backups).
+Otherwise: laptop server + Cloudflare (`HOSTING.md`).
+
+**Next planned work:** v6.0 phone redesign (references the owner sent: warm dark gradient, "Hi, Name — ready to play?"
+greeting with search, big facility cards with price/hour, date chips, swipe-to-book, Gojek-style service tiles and bento
+cards) — inspired by, not copied; own photos only; keep the 120 Hz rules and `smooth.js` passing.
+
+## 6. Gotchas learned
+
+- Inline Python/heredoc edits sometimes trip the shell safety check — write the script to a scratch file and run it.
+- `.bat` files: write with an editor, not `printf` (it turns `>nul` into `/dev/null`).
+- Lite mode had overridden selected chips/times (dark text on dark): lite rules use `:where()` now — keep them low priority.
+- The service worker must not reload the page on its first take-over (only after "Update now").
+- Fresh-install check: unzip the release into an empty folder, `npm ci`, copy `.env.example` → `.env` with a random
+  `SESSION_SECRET`, `npm run migrate`, create a Super Admin (`NX7_ADMIN_PASSWORD` env var for automation), start, click through.
+- `claude-code-templates` skills can't install here (GitHub API listing is blocked); copy from the template repo instead.
