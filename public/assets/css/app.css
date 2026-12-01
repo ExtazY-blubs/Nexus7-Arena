@@ -2135,3 +2135,33 @@ body.chat-open .chat-fab { opacity: 0; pointer-events: none; transform: scale(.8
   html:has(body:not([data-page="home"]):not(.admin)) .chat-dock { height: calc(100svh / .7 - 96px); }
 }
 textarea.ch-in { field-sizing: content; min-height: 46px; max-height: 132px; resize: none; }
+
+/* v6.1 device notifications control */
+.push-ctl { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.push-ctl .push-ico { width: 40px; height: 40px; flex: none; border-radius: 12px; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent-text); }
+.push-ctl .push-ico svg { width: 20px; height: 20px; }
+.push-tx { display: grid; gap: 2px; flex: 1; min-width: 180px; }
+.push-tx small { color: var(--muted); font-size: .8rem; line-height: 1.35; }
+.push-ctl.compact { gap: 8px; } .push-ctl.compact .push-ico { width: 32px; height: 32px; }
+.np-push { padding: 10px 14px; border-top: 1px solid var(--line); }
+
+/* v6.1 glass bubbles (default): white frosted glass for my messages, clear glass for my friend's */
+.ch-thread[data-bubble="glass"], .ch-preview[data-bubble="glass"] { --bub-ink: #101318; --bub-meta: rgba(16, 19, 24, .58); }
+:is(.ch-thread, .ch-preview)[data-bubble="glass"] .ch-bub {
+  background: linear-gradient(180deg, rgba(255, 255, 255, .16), rgba(255, 255, 255, .08)); color: var(--ink);
+  border: 1px solid rgba(255, 255, 255, .16); border-radius: 6px 20px 20px 20px;
+  -webkit-backdrop-filter: blur(18px) saturate(180%); backdrop-filter: blur(18px) saturate(180%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .28), inset 0 -1px 0 rgba(0, 0, 0, .12), 0 6px 18px rgba(0, 0, 0, .18); }
+:is(.ch-thread, .ch-preview)[data-bubble="glass"] .ch-msg.mine .ch-bub {
+  background: linear-gradient(180deg, rgba(255, 255, 255, .94), rgba(255, 255, 255, .78)); color: #101318;
+  border-color: rgba(255, 255, 255, .7); border-radius: 20px 6px 20px 20px;
+  box-shadow: inset 0 1px 0 #fff, inset 0 -1px 0 rgba(16, 19, 24, .06), 0 8px 22px rgba(0, 0, 0, .22); }
+:is(.ch-thread, .ch-preview)[data-bubble="glass"] .ch-msg.mine .ch-tick.read { color: #1A73E8; }
+:is(.ch-thread, .ch-preview)[data-bubble="glass"] .ch-msg.mine .ch-quote { background: rgba(16, 19, 24, .06); border-left-color: #1A73E8; }
+:is(.ch-thread, .ch-preview)[data-bubble="glass"] .ch-msg.mine .ch-quote b { color: #1A73E8; }
+[data-theme="light"] :is(.ch-thread, .ch-preview)[data-bubble="glass"] .ch-bub { background: linear-gradient(180deg, rgba(255, 255, 255, .72), rgba(255, 255, 255, .55)); border-color: rgba(16, 19, 24, .08); box-shadow: inset 0 1px 0 #fff, 0 4px 14px rgba(16, 19, 24, .1); }
+[data-theme="light"] :is(.ch-thread, .ch-preview)[data-bubble="glass"] .ch-msg.mine .ch-bub { background: linear-gradient(180deg, #FFFFFF, rgba(255, 255, 255, .9)); border-color: rgba(16, 19, 24, .1); box-shadow: 0 6px 18px rgba(16, 19, 24, .14); }
+.bb-sw[data-k="glass"] span { background: linear-gradient(160deg, rgba(255, 255, 255, .95), rgba(255, 255, 255, .55)); box-shadow: inset 0 1px 0 #fff; }
+/* weak phones / Data Saver: same look without the costly blur */
+.lite :is(.ch-thread, .ch-preview)[data-bubble="glass"] .ch-bub { -webkit-backdrop-filter: none; backdrop-filter: none; background: var(--surface-2); }
+.lite :is(.ch-thread, .ch-preview)[data-bubble="glass"] .ch-msg.mine .ch-bub { background: #F4F5F7; }

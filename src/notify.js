@@ -41,7 +41,14 @@ function enabled(event) {
 function insert(recipientType, recipientId, event, titleEn, titleBn, bodyEn, bodyBn, link, { bookingId = null, tournamentId = null } = {}) {
   db.get().prepare(`INSERT INTO notifications(recipient_type, recipient_id, event, title_en, title_bn, body_en, body_bn, link, booking_id, tournament_id, channel, delivery_status, created_at)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'in_app', 'delivered', ?)`).run(recipientType, recipientId, event, titleEn, titleBn, bodyEn, bodyBn, link, bookingId, tournamentId, db.now());
-  if (recipientType === 'customer') { try { require('./realtime').toCustomer(recipientId, 'notification:new', { event, title_en: titleEn, title_bn: titleBn, body_en: bodyEn, body_bn: bodyBn, link }); } catch { /* realtime is optional */ } }
+  if (recipientType === 'customer') {
+    try { require('./realtime').toCustomer(recipientId, 'notification:new', { event, title_en: titleEn, title_bn: titleBn, body_en: bodyEn, body_bn: bodyBn, link }); } catch { /* realtime is optional */ }
+    // Phones and computers that allowed notifications get it even when the site is closed (game reminders etc.).
+    try {
+      const bn = db.get().prepare('SELECT language FROM customers WHERE id = ?').get(recipientId)?.language === 'bn';
+      require('./push').toCustomer(recipientId, { title: bn ? titleBn || titleEn : titleEn, body: bn ? bodyBn || bodyEn : bodyEn, url: link || '/account/#/notifications', tag: event === 'chat_message' ? 'chat-' + link : event + (bookingId ? '-' + bookingId : '') });
+    } catch { /* push is optional */ }
+  }
 }
 
 // Automated messages that also go out by SMS (Blueprint §23 "Automated Messages").
@@ -99,6 +106,11 @@ function runAutomations(nowSec = db.now()) {
     d.prepare('UPDATE bookings SET reminder_sent_at = ? WHERE id = ?').run(nowSec, b.id);
     customer('booking_reminder', b);
     if (b.due_amount > 0) customer('due_reminder', b);
+    // Friends in the match team get the same 30-minute reminder.
+    if (enabled('booking_reminder')) {
+      const [te, tb, body] = T.booking_reminder; const [be, bb] = body(b);
+      for (const m of d.prepare('SELECT customer_id FROM booking_team_members WHERE booking_id = ?').all(b.id)) insert('customer', m.customer_id, 'booking_reminder', te, tb, be, bb, `/booking.html?ref=${b.reference}`, { bookingId: b.id });
+    }
   }
   for (const b of d.prepare(`SELECT * FROM bookings WHERE booking_status IN ('approved','completed') AND thanks_sent_at IS NULL AND end_at <= ? AND end_at > ?`).all(nowSec, nowSec - 6 * 3600)) {
     d.prepare('UPDATE bookings SET thanks_sent_at = ? WHERE id = ?').run(nowSec, b.id);

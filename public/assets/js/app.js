@@ -878,7 +878,9 @@
       pop.innerHTML = `<div class="np-head"><b id="npTitle">${h(t('nav_notifications'))}</b>${items.some((x) => !x.read_at) ? `<button class="linkbtn small" type="button" data-np-all>${h(t('mark_all_read'))}</button>` : ''}</div>
         ${list.length ? `<ul class="np-list">${list.map((n) => `<li><a href="${h(n.link || '/account/#/notifications')}" data-np="${n.id}" class="${n.read_at ? '' : 'unread'}"><span class="np-ico">${icon(n.event)}</span><span class="np-tx"><b>${h(pick(n, 'title'))}</b><small>${h(pick(n, 'body'))}</small><small class="np-ago">${h(ago(n.created_at))}</small></span>${n.read_at ? '' : '<i class="np-dot" aria-hidden="true"></i>'}</a></li>`).join('')}</ul>`
           : `<p class="np-empty">${svg('bell')} ${h(t('no_notifications'))}</p>`}
-        <a class="np-all" href="/account/#/notifications">${h(t('view_all'))} ${svg('arrow')}</a>`;
+        <div class="np-push" hidden></div><a class="np-all" href="/account/#/notifications">${h(t('view_all'))} ${svg('arrow')}</a>`;
+      const np = pop.querySelector('.np-push');
+      pushNotif.state().then((st) => { if (st === 'off' && np) { np.hidden = false; pushNotif.control(np, { compact: true }); } }).catch(() => {});
     };
     const close = (focusBell) => { if (!pop || pop.hidden) return; pop.classList.remove('on'); bell.setAttribute('aria-expanded', 'false'); setTimeout(() => { if (!pop.classList.contains('on')) pop.hidden = true; }, 180); if (focusBell) bell.focus(); };
     const open = () => {
@@ -935,6 +937,59 @@
       isOnline: (id) => online.has(Number(id)),
       on: (k, f) => NX7Bus.on(k, f), off: (k, f) => NX7Bus.off(k, f),
     };
+  })();
+
+  // ---------------------------------------------------------------- device notifications (v6.1, Web Push)
+  // Game reminder 30 minutes before the start, chat and booking updates — on this phone / computer, even when the
+  // site is closed. Needs https (or localhost); iPhone needs the site on the Home Screen first (iOS 16.4+).
+  const pushNotif = (() => {
+    const isIOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+    const supported = () => window.isSecureContext && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+    const b64 = (s) => { const p = '='.repeat((4 - (s.length % 4)) % 4); const raw = atob((s + p).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from(raw, (c) => c.charCodeAt(0)); };
+    const reg = () => Promise.race([navigator.serviceWorker.ready, new Promise((_, no) => setTimeout(() => no(new Error(t('push_unsupported'))), 8000))]);
+    async function state() {
+      if (isIOS && !standalone && !supported()) return 'ios_home';
+      if (!supported()) return 'unsupported';
+      if (Notification.permission === 'denied') return 'denied';
+      try { const r = await reg(); const s = await r.pushManager.getSubscription(); return s ? 'on' : 'off'; } catch { return 'unsupported'; }
+    }
+    async function enable() {
+      if (!supported()) throw new Error(t(isIOS ? 'push_ios_hint' : 'push_unsupported'));
+      const perm = await Notification.requestPermission();
+      if (perm !== 'granted') throw new Error(t('push_denied'));
+      const r = await reg();
+      const { key } = await api.get('/api/public/push-key');
+      let s = await r.pushManager.getSubscription();
+      if (!s) s = await r.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64(key) });
+      await api.post('/api/me/push/subscribe', { subscription: s.toJSON() });
+      return 'on';
+    }
+    async function disable() {
+      try { const r = await reg(); const s = await r.pushManager.getSubscription(); if (s) { await api.post('/api/me/push/unsubscribe', { endpoint: s.endpoint }).catch(() => {}); await s.unsubscribe(); } } catch { /* nothing to undo */ }
+      return 'off';
+    }
+    /** A small control: status text + on/off button (+ test). Paints itself into el. */
+    async function control(el, { compact = false } = {}) {
+      const paint = async () => {
+        const st = await state();
+        el.innerHTML = `<div class="push-ctl${compact ? ' compact' : ''}"><span class="push-ico">${svg('bell')}</span><div class="push-tx"><b>${h(t('push_title'))}</b><small>${h(t('push_st_' + st))}</small></div>
+          ${st === 'off' ? `<button class="btn btn-sm btn-primary" type="button" data-push="on">${h(t('push_turn_on'))}</button>` : st === 'on' ? `${compact ? '' : `<button class="btn btn-sm btn-glass" type="button" data-push="test">${h(t('push_test'))}</button>`}<button class="btn btn-sm btn-glass" type="button" data-push="off">${h(t('push_turn_off'))}</button>` : ''}</div>`;
+        return st;
+      };
+      el.addEventListener('click', async (e) => {
+        const b = e.target.closest('[data-push]'); if (!b || b.disabled) return;
+        b.disabled = true;
+        try {
+          if (b.dataset.push === 'on') { await enable(); toast(t('push_enabled')); }
+          else if (b.dataset.push === 'off') { await disable(); toast(t('push_disabled')); }
+          else { await api.post('/api/me/push/test'); toast(t('push_test_sent')); }
+        } catch (err) { toast(err.message, 'err'); }
+        b.disabled = false; paint();
+      });
+      return paint();
+    }
+    return { supported, state, enable, disable, control };
   })();
 
   // Tiny in-page event bus (realtime updates, read state changes from other screens).
@@ -1076,7 +1131,7 @@
   }
 
   window.NX7 = {
-    bus: NX7Bus, realtime, attachPwToggles, productArt, facCard, facSizes, settingsNow: () => settings || {}, t, lang, h, $, $$, qs, api, info, me: () => me, whoami, money, num, digits, pick, fmtTime, fmtDate, fmtDay, fmtMinute, fmtDateTime, ago, toEpoch,
+    bus: NX7Bus, realtime, pushNotif, attachPwToggles, productArt, facCard, facSizes, settingsNow: () => settings || {}, t, lang, h, $, $$, qs, api, info, me: () => me, whoami, money, num, digits, pick, fmtTime, fmtDate, fmtDay, fmtMinute, fmtDateTime, ago, toEpoch,
     svg, actIcon, art, emptyArt, picture, hasPhoto, toast, modal, confirmBox, askReason, showErr, formData, bindForm, skeleton, emptyState, errorState, load,
     badge, facState, foodTile, pwPanel, timePicker, pickGame, tmScan, sampleTag, reveal, counters, swap, themeWipe, dodge, pwToggle, waLink, confetti, slideTo, tabs, barChart, donut, logoHtml, paintLogos, setTheme, toggleTheme, setLang, setMotion, reducedMotion,
     install, shell, onboarding, humanCheck, captcha, otpInputs, applyI18n, LS, settings: () => settings, media: () => media, ICON: P,

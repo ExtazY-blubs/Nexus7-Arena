@@ -3,7 +3,7 @@
    - Static assets (CSS, JS, fonts, icons): cache, refreshed in the background.
    - Pages: network first; if offline, the cached copy of public pages or /offline.html. */
 'use strict';
-const VERSION = 'nx7-shell-v50';
+const VERSION = 'nx7-shell-v51';
 const SHELL = [
   '/offline.html', '/assets/css/tokens.css', '/assets/css/app.css', '/assets/js/boot.js', '/assets/js/i18n.js', '/assets/js/app.js', '/assets/js/offline.js',
   '/brand/logo-mark.svg', '/brand/icon-192.png', '/brand/favicon.svg', '/brand/logo-lockup-dark.svg', '/brand/logo-lockup-light.svg',
@@ -52,4 +52,22 @@ self.addEventListener('fetch', (e) => {
       return hit || net;
     })));
   }
+});
+
+// v6.1 device notifications (game reminder 30 minutes before, chat, booking updates).
+self.addEventListener('push', (e) => {
+  let d = {};
+  try { d = e.data ? e.data.json() : {}; } catch { d = { body: e.data ? e.data.text() : '' }; }
+  e.waitUntil(self.registration.showNotification(d.title || 'Nexus7 Arena', {
+    body: d.body || '', icon: '/brand/icon-192.png', badge: '/brand/icon-192.png', tag: d.tag || undefined, renotify: !!d.tag,
+    data: { url: typeof d.url === 'string' && d.url.startsWith('/') ? d.url : '/account/' }, vibrate: [80, 40, 80],
+  }));
+});
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  const url = new URL((e.notification.data && e.notification.data.url) || '/account/', self.location.origin).href;
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
+    for (const c of list) if (c.url.startsWith(self.location.origin) && 'focus' in c) { c.navigate(url).catch(() => {}); return c.focus(); }
+    return self.clients.openWindow(url);
+  }));
 });

@@ -65,11 +65,14 @@
           <div class="stat-strip" style="margin-top:16px"><div class="s"><b>${h(digits(d.stats.total))}</b><span>${h(t('bookings'))}</span></div><div class="s"><b>${h(digits(d.stats.completed || 0))}</b><span>${h(t('played'))}</span></div><div class="s"><b>${h(money(d.stats.spent))}</b><span>${h(t('spent'))}</span></div></div></div>
         <div class="card"><div class="row between"><h3 style="margin:0">${h(t('recent_vouchers'))}</h3><a href="#/vouchers">${h(t('view_all'))}</a></div>${d.vouchers.length ? `<ul class="list">${d.vouchers.map((v) => `<li><span class="ico-circle">${svg('ticket')}</span><a href="/voucher.html?ref=${encodeURIComponent(v.booking.reference)}" style="flex:1"><b class="num">${h(v.voucher_no)}</b><br><small class="muted">${h(v.booking.date_label)}</small></a>${badge(v.status)}</li>`).join('')}</ul>` : `<p class="muted">${h(t('no_vouchers'))}</p>`}</div>
         ${d.team_bookings && d.team_bookings.length ? `<div class="card"><h3>${svg('users')} ${h(t('team_bookings'))}</h3><ul class="list">${d.team_bookings.map((b) => `<li><span class="ico-circle">${actIcon(b.activity)}</span><a href="/booking.html?ref=${encodeURIComponent(b.reference)}" style="flex:1"><b>${h(actName(b.activity))}</b><br><small class="muted">${h(fmtDateTime(b.start_at))} · ${h(t('by_player', { n: b.owner }))}</small></a>${badge(b.status)}</li>`).join('')}</ul></div>` : ''}
+        <div class="card pad-sm" id="pushCard" hidden></div>
         <a class="card card-hover card-link" href="#/messages"><div class="row between"><span class="row nowrap"><span class="ico-circle">${svg('chat')}</span><b>${h(t('nav_messages'))}</b></span>${d.unread_chat ? `<span class="chip accent">${h(digits(d.unread_chat))} ${h(t('unread'))}</span>` : ''}${d.pending_friends ? `<span class="chip">${svg('userplus')} ${h(digits(d.pending_friends))}</span>` : ''}</div></a>
         ${d.tournaments.length ? `<div class="card"><h3>${h(t('nav_my_tournaments'))}</h3><ul class="list">${d.tournaments.map((x) => `<li><span class="ico-circle">${svg('trophy')}</span><a href="/tournament.html?code=${h(x.code)}" style="flex:1"><b>${h(x.name_en)}</b><br><small class="muted">${h(x.team)}</small></a>${badge(x.status)}</li>`).join('')}</ul></div>` : ''}
         <div class="card"><div class="row between"><h3 style="margin:0">${h(t('nav_notifications'))}</h3><a href="#/notifications">${h(t('view_all'))}</a></div>${d.notifications.length ? `<ul class="list">${d.notifications.map((n) => `<li><span class="ico-circle">${svg('bell')}</span><div><b>${h(pick(n, 'title'))}</b><div class="small muted">${h(pick(n, 'body'))}</div></div></li>`).join('')}</ul>` : `<p class="muted">${h(t('no_notifications'))}</p>`}</div>
       </div></div>`;
     NX7.counters(view);
+    // Game reminders on this device: offered on the dashboard until they are on.
+    NX7.pushNotif.state().then((st) => { const c = $('#pushCard'); if (c && ['off', 'ios_home', 'denied'].includes(st)) { c.hidden = false; NX7.pushNotif.control(c); } }).catch(() => {});
   };
 
   // ------------------------------------------------ bookings
@@ -269,6 +272,7 @@
     $('#ph').addEventListener('change', async (e) => { const file = e.target.files[0]; if (!file) return; try { const out = await api.upload('/api/me/profile/photo', file); $('#av').innerHTML = `<img src="${h(out.photo)}" alt="">`; toast(t('saved')); } catch (err) { toast(err.message, 'err'); } });
     $('#rmPh')?.addEventListener('click', async () => { await api.del('/api/me/profile/photo'); route(); });
     $('#thm').addEventListener('change', (e) => NX7.setTheme(e.target.checked ? 'light' : 'dark'));
+    { const pc = document.createElement('div'); pc.className = 'card pad-sm'; pc.style.marginTop = '16px'; view.appendChild(pc); NX7.pushNotif.control(pc); }
     $('#mot').addEventListener('change', (e) => NX7.setMotion(e.target.checked));
     $('#langSw').addEventListener('click', () => NX7.setLang(NX7.lang === 'bn' ? 'en' : 'bn'));
     $('#linkG').addEventListener('click', async () => { try { const out = await api.post('/api/auth/link-guest-bookings'); toast(out.linked ? t('guest_linked', { n: digits(out.linked) }) : t('nothing_to_link')); } catch (e) { toast(e.message, 'err'); } });

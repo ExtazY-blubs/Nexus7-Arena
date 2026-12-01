@@ -4,6 +4,16 @@
   'use strict';
   const R = [
     // ---- core / shell
+    // v6.1 device notifications
+    ['push_title', 'Game reminders on this device', 'এই ডিভাইসে খেলার রিমাইন্ডার'], ['push_turn_on', 'Turn on', 'চালু করুন'], ['push_turn_off', 'Turn off', 'বন্ধ করুন'], ['push_test', 'Send a test', 'টেস্ট পাঠান'],
+    ['push_st_on', 'On — we notify you 30 minutes before your game, and about chats and bookings.', 'চালু — খেলার ৩০ মিনিট আগে এবং চ্যাট ও বুকিং নিয়ে জানাব।'],
+    ['push_st_off', 'Get a notification 30 minutes before your game, even when the site is closed.', 'সাইট বন্ধ থাকলেও খেলার ৩০ মিনিট আগে নোটিফিকেশন পান।'],
+    ['push_st_denied', 'Notifications are blocked for this site. Allow them in your browser settings, then come back.', 'এই সাইটের নোটিফিকেশন বন্ধ। ব্রাউজার সেটিংসে চালু করে আবার আসুন।'],
+    ['push_st_ios_home', 'On iPhone: tap Share → Add to Home Screen, open Nexus7 from the Home Screen, then turn reminders on.', 'আইফোনে: Share → Add to Home Screen চাপুন, হোম স্ক্রিন থেকে Nexus7 খুলে রিমাইন্ডার চালু করুন।'],
+    ['push_st_unsupported', 'This browser cannot show notifications from websites. You still get them in your account.', 'এই ব্রাউজারে ওয়েবসাইটের নোটিফিকেশন হয় না। অ্যাকাউন্টে সব দেখতে পাবেন।'],
+    ['push_ios_hint', 'Add Nexus7 to your Home Screen first (Share → Add to Home Screen).', 'আগে Nexus7 হোম স্ক্রিনে যোগ করুন (Share → Add to Home Screen)।'], ['push_unsupported', 'This browser cannot show notifications.', 'এই ব্রাউজারে নোটিফিকেশন হয় না।'],
+    ['push_denied', 'Notifications were not allowed.', 'নোটিফিকেশন অনুমতি দেওয়া হয়নি।'], ['push_enabled', 'Reminders are on for this device', 'এই ডিভাইসে রিমাইন্ডার চালু'], ['push_disabled', 'Reminders are off for this device', 'এই ডিভাইসে রিমাইন্ডার বন্ধ'],
+    ['push_test_sent', 'Test notification sent', 'টেস্ট নোটিফিকেশন পাঠানো হয়েছে'],
     // v6.1 chat
     ['yesterday', 'Yesterday', 'গতকাল'], ['photo', 'Photo', 'ছবি'], ['last_seen_at', 'last seen {d} at {t}', 'সর্বশেষ দেখা {d} {t}'], ['chat_menu', 'Chat options', 'চ্যাট অপশন'],
     ['customize_chat', 'Customize chat', 'চ্যাট সাজান'], ['search_chat', 'Search in chat', 'চ্যাটে খুঁজুন'], ['jump_latest', 'Jump to latest message', 'সর্বশেষ মেসেজে যান'],
@@ -13,7 +23,7 @@
     ['msg_options', 'Message options', 'মেসেজ অপশন'], ['delete_everyone', 'Delete for everyone', 'সবার জন্য মুছুন'], ['delete_everyone_q', 'Delete this message for everyone? This cannot be undone.', 'সবার জন্য এই মেসেজ মুছবেন? আর ফেরানো যাবে না।'],
     ['msg_deleted', 'This message was deleted', 'এই মেসেজটি মুছে ফেলা হয়েছে'], ['you_deleted', 'You deleted this message', 'আপনি এই মেসেজটি মুছেছেন'], ['sent', 'Sent', 'পাঠানো হয়েছে'], ['delivered', 'Delivered', 'পৌঁছেছে'],
     ['wallpaper', 'Wallpaper', 'ওয়ালপেপার'], ['wallpaper_arena', 'Arena', 'অ্যারেনা'], ['wallpaper_pitch', 'Pitch', 'মাঠ'], ['wallpaper_night', 'Night', 'রাত'], ['wallpaper_sunset', 'Sunset', 'সূর্যাস্ত'], ['wallpaper_plain', 'Plain', 'সাধারণ'], ['wallpaper_paper', 'Paper', 'কাগজ'],
-    ['bubble', 'My message colour', 'আমার মেসেজের রং'], ['bubble_brand', 'Arena orange', 'অ্যারেনা কমলা'], ['bubble_green', 'Green', 'সবুজ'], ['bubble_blue', 'Blue', 'নীল'], ['bubble_purple', 'Purple', 'বেগুনি'], ['bubble_rose', 'Rose', 'গোলাপি'], ['bubble_slate', 'Slate', 'ধূসর'],
+    ['bubble', 'My message colour', 'আমার মেসেজের রং'], ['bubble_glass', 'Glass (white)', 'গ্লাস (সাদা)'], ['bubble_brand', 'Arena orange', 'অ্যারেনা কমলা'], ['bubble_green', 'Green', 'সবুজ'], ['bubble_blue', 'Blue', 'নীল'], ['bubble_purple', 'Purple', 'বেগুনি'], ['bubble_rose', 'Rose', 'গোলাপি'], ['bubble_slate', 'Slate', 'ধূসর'],
     ['text_size', 'Text size', 'লেখার আকার'], ['size_s', 'Small', 'ছোট'], ['size_m', 'Medium', 'মাঝারি'], ['size_l', 'Large', 'বড়'], ['enter_send', 'Enter key sends (computer)', 'এন্টার চাপলে পাঠাবে (কম্পিউটার)'],
     ['share_last_seen', 'Show my last seen', 'আমার সর্বশেষ দেখা দেখান'], ['read_receipts', 'Read receipts (blue ticks)', 'পড়ার রসিদ (নীল টিক)'],
     ['privacy_note', 'If you hide your last seen or read receipts, you will not see other players’ either.', 'আপনি সর্বশেষ দেখা বা পড়ার রসিদ লুকালে অন্যদেরটাও দেখতে পাবেন না।'],

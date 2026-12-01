@@ -145,7 +145,7 @@ function set(key, value, staffId = null) {
 }
 
 // Keys never returned by the generic settings API and never editable through it.
-const SECRET_KEYS = ['admin_path', 'nightly_last', 'sms_webhook_token_hash', 'sms_api_key', 'email_api_key', 'turnstile_secret', 'staff_login_alert_email', 'email_smtp_pass', 'staff_default_email'];
+const SECRET_KEYS = ['push_vapid_private', 'admin_path', 'nightly_last', 'sms_webhook_token_hash', 'sms_api_key', 'email_api_key', 'turnstile_secret', 'staff_login_alert_email', 'email_smtp_pass', 'staff_default_email'];
 const SMS_KEYS = ['sms_auto_match_enabled', 'sms_sender_allowlist', 'sms_auto_verify_limit', 'auto_approve_after_verified', 'sms_webhook_token_hash'];
 // Keys only the Super Admin (security.manage / brand.manage) may change through dedicated screens.
 const RESTRICTED_KEYS = ['go_live', 'staff_2fa_required', 'staff_session_hours', 'customer_session_days', 'password_min_length', 'login_attempts_limit',

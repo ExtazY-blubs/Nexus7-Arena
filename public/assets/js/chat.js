@@ -40,7 +40,7 @@
   };
   const lastSeenText = (e) => (e ? t('last_seen_at', { d: dayKey(e) === dayKey(Math.floor(Date.now() / 1000)) ? t('today').toLowerCase() : dayLabel(e), t: NX7.fmtTime(e) }) : '');
   let prefs = null; // this player's chat look, loaded once per page
-  const loadPrefs = () => (prefs ? Promise.resolve(prefs) : api.get('/api/me/chat-prefs').then((d) => (prefs = d.prefs)).catch(() => (prefs = { wallpaper: 'arena', bubble: 'brand', text_size: 'm', enter_send: true, show_last_seen: true, read_receipts: true })));
+  const loadPrefs = () => (prefs ? Promise.resolve(prefs) : api.get('/api/me/chat-prefs').then((d) => (prefs = d.prefs)).catch(() => (prefs = { wallpaper: 'arena', bubble: 'glass', text_size: 'm', enter_send: true, show_last_seen: true, read_receipts: true })));
   const applyLook = (el) => { if (!prefs || !el) return; el.dataset.wp = prefs.wallpaper; el.dataset.bubble = prefs.bubble; el.dataset.size = prefs.text_size; };
 
   /** Friend list. onPick(friend) is called on tap. Returns { refresh(), destroy() }. */
@@ -70,7 +70,7 @@
     const fid = Number(friendId);
     let alive = true, msgs = [], friend = null, more = false, typingTimer = null, lastTyping = 0, poll = null, sending = false, replyTo = null, typing = false, newBelow = 0, searchQ = '', searchIdx = -1;
     window.__nx7ChatWith = fid;
-    el.innerHTML = `<div class="ch-thread${compact ? ' compact' : ''}" data-wp="arena" data-bubble="brand" data-size="m">
+    el.innerHTML = `<div class="ch-thread${compact ? ' compact' : ''}" data-wp="arena" data-bubble="glass" data-size="m">
       <header class="ch-head">${onBack ? `<button class="icon-btn ch-back" type="button" aria-label="${h(t('back'))}">${svg('back')}</button>` : ''}<span class="ch-who"><span class="skel" style="width:140px;height:18px;display:block"></span></span>
         <button class="icon-btn ch-menu-btn" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="${h(t('chat_menu'))}">${ICON.dots}</button>
         <div class="ch-menu" role="menu" hidden><button type="button" role="menuitem" data-menu="look">🎨 ${h(t('customize_chat'))}</button><button type="button" role="menuitem" data-menu="search">🔎 ${h(t('search_chat'))}</button></div></header>
@@ -330,7 +330,7 @@
   async function customize(applyTo) {
     await loadPrefs();
     const p = { ...prefs };
-    const WP = ['arena', 'pitch', 'night', 'sunset', 'plain', 'paper'], BB = ['brand', 'green', 'blue', 'purple', 'rose', 'slate'];
+    const WP = ['arena', 'pitch', 'night', 'sunset', 'plain', 'paper'], BB = ['glass', 'brand', 'green', 'blue', 'purple', 'rose', 'slate'];
     const sw = (name, list, cur, cls) => `<div class="ch-swatches" role="radiogroup" aria-label="${h(t(name))}">${list.map((k) => `<button type="button" role="radio" class="${cls}" data-${name}="${k}" data-k="${k}" aria-checked="${k === cur}" aria-label="${h(t(name + '_' + k))}"><span></span></button>`).join('')}</div>`;
     await NX7.modal({ title: t('customize_chat'), body: `<div class="stack">
         <div class="ch-preview" data-wp="${h(p.wallpaper)}" data-bubble="${h(p.bubble)}" data-size="${h(p.text_size)}"><div class="ch-msg"><div class="ch-bub"><p>${h(t('preview_them'))}</p></div></div><div class="ch-msg mine"><div class="ch-bub"><p>${h(t('preview_me'))}</p><span class="ch-meta"><time>9:41 PM</time><span class="ch-tick read">${ICON.ticks}</span></span></div></div></div>

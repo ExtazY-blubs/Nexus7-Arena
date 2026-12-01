@@ -186,6 +186,12 @@ router.delete('/friends/:id', (req, res) => res.json(social.removeFriend(req.cus
 router.get('/chat/:friendId', (req, res) => res.json(social.listMessages(req.customer, req.params.friendId, { before: req.query.before })));
 router.post('/chat/:friendId', (req, res) => res.status(201).json({ message: social.sendMessage(req.customer, req.params.friendId, req.body || {}) }));
 router.post('/chat/:friendId/read', (req, res) => res.json(social.markRead(req.customer, req.params.friendId)));
+// Device notifications (game reminder 30 minutes before, chat, booking updates) — v6.1
+const push = require('../push');
+router.get('/push', (req, res) => res.json({ devices: push.count(req.customer.id) }));
+router.post('/push/subscribe', rlSocial('push_sub', 30, 3600), (req, res) => res.json(push.subscribe(req.customer.id, req.body?.subscription, req.headers['user-agent'])));
+router.post('/push/unsubscribe', (req, res) => res.json(push.unsubscribe(req.customer.id, req.body?.endpoint)));
+router.post('/push/test', rlSocial('push_test', 10, 3600), (req, res) => res.json({ devices: push.toCustomer(req.customer.id, { title: 'Nexus7 Arena', body: req.customer.language === 'bn' ? 'নোটিফিকেশন চালু আছে। খেলার ৩০ মিনিট আগে মনে করিয়ে দেব।' : 'Notifications are on. We will remind you 30 minutes before your game.', url: '/account/', tag: 'test' }) }));
 router.get('/chat-prefs', (req, res) => res.json({ prefs: social.getPrefs(req.customer.id) }));
 router.put('/chat-prefs', (req, res) => res.json({ prefs: social.savePrefs(req.customer, req.body || {}) }));
 router.post('/chat-image', rlSocial('chat_image', 40, 3600), raw, asyncH(async (req, res) => {

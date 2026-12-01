@@ -119,15 +119,16 @@ function mustBeFriends(me, other) { if (!areFriends(me, other)) fail(403, 'not_f
 const CHAT_IMG_RE = /^\/images\/uploads\/chat-[a-z0-9]+-[a-f0-9]{6}-\d+\.webp$/;
 const DELETE_WINDOW = 3600; // "delete for everyone" within one hour
 const EMOJI_RE = /^(?:\p{Extended_Pictographic}|\p{Emoji_Component}|‍|️){1,8}$/u;
-const PREF_DEFAULTS = { wallpaper: 'arena', bubble: 'brand', text_size: 'm', enter_send: true, show_last_seen: true, read_receipts: true };
+const PREF_DEFAULTS = { wallpaper: 'arena', bubble: 'glass', text_size: 'm', enter_send: true, show_last_seen: true, read_receipts: true };
 const WALLPAPERS = ['arena', 'pitch', 'night', 'sunset', 'plain', 'paper'];
-const BUBBLES = ['brand', 'green', 'blue', 'purple', 'rose', 'slate'];
+const BUBBLES = ['glass', 'brand', 'green', 'blue', 'purple', 'rose', 'slate'];
 
 function prefRow(id) { return db.get().prepare('SELECT * FROM chat_prefs WHERE customer_id = ?').get(id) || null; }
 function getPrefs(id) {
   const r = prefRow(id);
   if (!r) return { ...PREF_DEFAULTS };
-  return { wallpaper: r.wallpaper, bubble: r.bubble, text_size: r.text_size, enter_send: !!r.enter_send, show_last_seen: !!r.show_last_seen, read_receipts: !!r.read_receipts };
+  // A row created only for "last seen" (never customised) still gets the default look.
+  return { wallpaper: r.wallpaper, bubble: r.updated_at ? r.bubble : PREF_DEFAULTS.bubble, text_size: r.text_size, enter_send: !!r.enter_send, show_last_seen: !!r.show_last_seen, read_receipts: !!r.read_receipts };
 }
 function savePrefs(me, b = {}) {
   const cur = getPrefs(me.id);

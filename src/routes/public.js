@@ -324,6 +324,7 @@ router.get('/public/community', (req, res) => res.json({
   players: community.publicProfiles(), ratings_enabled: !!settings.get('player_ratings_enabled'),
 }));
 
+router.get('/public/push-key', (req, res) => res.json({ key: require('../push').keys().publicKey }));
 router.get('/public/community/posts/:id/comments', (req, res) => res.json({ comments: require('../social').listComments(req.params.id, req.customer?.id || null) }));
 
 // ---------------------------------------------------------------- recurring preview (open to logged-in customers)
