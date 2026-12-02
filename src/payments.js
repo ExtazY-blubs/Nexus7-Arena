@@ -26,7 +26,7 @@ function onlineUsable(m) {
 
 function publicMethods() {
   return methods().map((m) => ({
-    code: m.code, name_en: m.name_en, name_bn: m.name_bn,
+    code: m.code, name_en: m.name_en, name_bn: m.name_bn, enabled: !!m.enabled,
     available: onlineUsable(m),
     receiving_number: onlineUsable(m) ? m.receiving_number : null,
     account_name: onlineUsable(m) ? m.account_name : null,
@@ -117,6 +117,24 @@ function submitFor(kind, id, input, { actor, source, ip }) {
   });
 }
 const submit = (booking, input, ctx) => submitFor('booking', booking.id, input, ctx);
+
+/**
+ * Customer chooses to pay the advance in HAND CASH at the counter (v6.3). Nothing is paid or verified here: the slot is
+ * kept a little longer (setting hand_cash_hold_minutes) and staff are told; staff then record the cash (recordFor),
+ * which creates a verified "Hand Cash" payment with a receipt. A TrxID / online payment stays possible meanwhile.
+ */
+function chooseHandCash(booking, { actor, ip }) {
+  const m = method('cash');
+  if (!m || !m.enabled) fail(400, 'method_unavailable', 'Hand cash is not accepted right now.');
+  if (booking.booking_status !== 'pending' || booking.recurring_id) fail(409, 'booking_closed', 'This booking cannot take a hand cash promise.');
+  if (booking.hand_cash_at) return { ok: true, hold_expires_at: booking.hold_expires_at, already: true };
+  const mins = Math.max(15, Math.min(24 * 60, int(settings.get('hand_cash_hold_minutes')) || 120));
+  const until = db.now() + mins * 60;
+  db.get().prepare('UPDATE bookings SET hand_cash_at = ?, hold_expires_at = CASE WHEN hold_expires_at IS NULL THEN NULL ELSE MAX(hold_expires_at, ?) END, updated_at = ? WHERE id = ?').run(db.now(), until, db.now(), booking.id);
+  audit.log(actor, 'payment.hand_cash_chosen', 'booking', booking.id, null, { hold_until: until }, null, ip);
+  notify.staffAlert('payment_submitted', 'Hand cash advance coming', `${booking.reference}: the customer will pay the advance (৳${booking.advance_amount}) in hand cash at the counter.`, '/admin/#/bookings/' + booking.id);
+  return { ok: true, hold_expires_at: until };
+}
 
 /** Staff decision on a pending payment. Decided payments are immutable (DB trigger). */
 function decide(paymentId, decision, { staff, reason, ip }) {
@@ -303,7 +321,7 @@ function decideRefund(refundId, action, { staff, note, ip }) {
   });
 }
 
-module.exports = {
+module.exports = { chooseHandCash,
   refundable, refundableFor, requestCustomerRefund, createRefund, teamRefund, decideRefund, methods, method, publicMethods, onlineUsable,
   submit, submitFor, decide, record, recordFor, forBooking, forPayable, customerView, byId, payable, payableOf, verifiedSum, refundedSum, receiptNo,
 };

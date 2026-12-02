@@ -372,3 +372,14 @@ body.adm-counter .adm-tabs { display: none; }
 .co-act:first-child span { background: rgb(var(--brand-accent-rgb)); }
 @media (max-width: 700px) { .co-sum { grid-template-columns: 1fr; padding: 18px; } .co-sum-acts { justify-content: space-between; } }
 .co-cart { top: 16px; }
+
+/* v6.3 gate scanner */
+.scan-box { position: relative; aspect-ratio: 1; max-height: 70vh; border-radius: 18px; overflow: hidden; background: #0B0B0C; display: grid; place-items: center; }
+.scan-box video { width: 100%; height: 100%; object-fit: cover; }
+.scan-frame { position: absolute; inset: 18%; border: 3px solid rgba(255, 255, 255, .85); border-radius: 18px; box-shadow: 0 0 0 999px rgba(0, 0, 0, .35); pointer-events: none; }
+.scan-msg { position: absolute; margin: 0; padding: 0 20px; color: #fff; text-align: center; font-weight: 700; }
+.scan-res.ok { border: 2px solid var(--ok); } .scan-res.bad { border: 2px solid var(--bad); }
+.scan-big { font-size: 1.25rem; }
+.scan-checks { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.scan-checks li.ok { color: var(--ok); } .scan-checks li.bad { color: var(--bad); }
+.scan-checks li span { color: var(--muted); }

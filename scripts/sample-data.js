@@ -125,7 +125,7 @@ async function run({ quiet = false } = {}) {
   clock = at(day(-6), 1300);
   bookings.transition(ns.id, 'no_show', { actor: staffActor(desk), staffId: desk.id, reason: 'SAMPLE: customer did not arrive', silent: true });
   clock = at(day(-8), 700);
-  const rj = mk({ activity: 'pool_8ball', date: day(-8), start_minute: 1080, duration_minutes: 60, unit_code: 'pool_table_1' }, { customerId: cust[3].id, isStaff: false, source: 'online' });
+  const rj = mk({ activity: 'pool_8ball', date: day(-8), start_minute: 1080, duration_minutes: 60, unit_code: 'pool_table_1', players: 4 }, { customerId: cust[3].id, isStaff: false, source: 'online' });
   bookings.transition(rj.id, 'rejected', { actor: staffActor(S), staffId: S.id, reason: 'SAMPLE: payment never arrived', silent: true });
 
   // Reviews on completed bookings (customer-written).
@@ -160,7 +160,7 @@ async function run({ quiet = false } = {}) {
     { actor: { type: 'customer', id: cust[4].id }, source: 'customer', ip: null });
   payments.decide(pv.id, 'verified', { staff: staff.accountant, reason: 'SAMPLE: matched with bKash statement' });
   // Guest booking on temporary hold (no payment yet).
-  up.guestHold = mk({ activity: 'pool_8ball', date: day(1), start_minute: 1260, duration_minutes: 60, unit_code: 'pool_table_2', guest_name: 'Guest Player (SAMPLE)', guest_mobile: '01900000099' },
+  up.guestHold = mk({ activity: 'pool_8ball', date: day(1), start_minute: 1260, duration_minutes: 60, unit_code: 'pool_table_2', players: 2, guest_name: 'Guest Player (SAMPLE)', guest_mobile: '01900000099' },
     { isStaff: false, source: 'guest', guestVerified: true, staffId: null });
   // Swimming (capacity) and an approved walk-in later this week.
   up.swim = approve(mk({ activity: 'swimming', date: day(3), start_minute: 600, duration_minutes: 60, quantity: 4 }, { customerId: cust[3].id, source: 'walk_in' }));

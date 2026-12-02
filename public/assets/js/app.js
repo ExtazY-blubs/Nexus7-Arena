@@ -849,6 +849,23 @@
       }, { passive: true });
     } else document.body.classList.add('no-bnav');
     footer(s);
+    // Desktop / laptop (v6.3): a fixed corner bar — back, ⋮ all sections, and back to top — always within reach,
+    // so you can switch sections without scrolling to the header. Phones keep their bottom bar.
+    {
+      const dk = document.createElement('nav'); dk.className = 'desk-dock'; dk.setAttribute('aria-label', t('quick_nav'));
+      dk.innerHTML = `<button type="button" class="icon-btn" data-dk="back" aria-label="${h(t('back'))}">${svg('back')}</button>
+        <button type="button" class="icon-btn" data-dk="menu" aria-label="${h(t('menu'))}" aria-haspopup="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg></button>
+        <button type="button" class="icon-btn" data-dk="top" aria-label="${h(t('back_to_top'))}">${svg('chev')}</button>`;
+      document.body.appendChild(dk);
+      dk.addEventListener('click', (e) => {
+        const b = e.target.closest('[data-dk]'); if (!b) return;
+        if (b.dataset.dk === 'back') { if (history.length > 1 && document.referrer && new URL(document.referrer).origin === location.origin) history.back(); else location.href = '/'; }
+        else if (b.dataset.dk === 'menu') $('#menuBtn').click();
+        else scrollTo({ top: 0, behavior: reducedMotion() ? 'auto' : 'smooth' });
+      });
+      const sync = () => dk.classList.toggle('scrolled', scrollY > 400);
+      addEventListener('scroll', sync, { passive: true }); sync();
+    }
     paintLogos(); applyI18n(); reveal(); offlineWatch(); photoEditor();
     loadMotion(); touchMotion();
     if (cust) {
@@ -941,6 +958,23 @@
       on: (k, f) => NX7Bus.on(k, f), off: (k, f) => NX7Bus.off(k, f),
     };
   })();
+
+  // ---------------------------------------------------------------- Rules & Conditions (v6.3)
+  // Built from the venue's own settings and facility rules (Admin → Settings / Facilities), so it is always current.
+  async function rulesHtml() {
+    const d = await info(); const s = d.settings || {};
+    const adv = (a) => (a.advance_amount != null ? money(a.advance_amount) : s.advance_type === 'fixed' ? money(s.advance_value) : `${digits(s.advance_value)}%`);
+    const acts = (d.activities || []).filter((a) => a.status !== 'coming_soon');
+    return `<div class="rules stack">
+      <section><h3>${h(t('rules_booking'))}</h3><ul>
+        <li>${h(t('rules_hold', { n: digits(s.pending_hold_minutes || 15) }))}</li>
+        <li>${h(t('rules_trx'))}</li><li>${h(t('rules_approval'))}</li><li>${h(t('rules_voucher'))}</li></ul></section>
+      <section><h3>${h(t('rules_advance'))}</h3><ul>${acts.map((a) => `<li><b>${h(pick(a, 'name'))}</b>: ${h(adv(a))}</li>`).join('')}</ul><p class="small muted">${h(t('rules_hand_cash'))}</p></section>
+      <section><h3>${h(t('rules_cancel'))}</h3><p>${h(pick(s, 'cancellation_policy') || '')}</p></section>
+      ${acts.filter((a) => pick(a, 'rules')).map((a) => `<section><h3>${actIcon(a.code)} ${h(pick(a, 'name'))}</h3><p style="white-space:pre-line">${h(pick(a, 'rules'))}</p></section>`).join('')}
+      <section><h3>${h(t('rules_conduct'))}</h3><ul><li>${h(t('rules_conduct1'))}</li><li>${h(t('rules_conduct2'))}</li><li>${h(t('rules_conduct3'))}</li></ul></section></div>`;
+  }
+  async function showRules() { return modal({ title: t('rules_title'), wide: true, body: await rulesHtml() }); }
 
   // ---------------------------------------------------------------- device notifications (v6.1, Web Push)
   // Game reminder 30 minutes before the start, chat and booking updates — on this phone / computer, even when the
@@ -1054,7 +1088,7 @@
     f.innerHTML = `<div class="wrap"><div class="cols">
       <div class="stack-sm"><span data-logo></span><p class="muted">${h(pick(s, 'tagline'))}</p>
         ${soc.length ? `<div class="socials">${soc.map(([k, ic, n]) => `<a href="${h(s[k])}" target="_blank" rel="noopener" aria-label="${n}">${svg(ic)}</a>`).join('')}</div>` : `<p class="small muted">${h(t('social_not_set'))}</p>`}</div>
-      <div><h2 class="foot-title">${h(t('explore'))}</h2><ul>${NAV.map(([href, k]) => `<li><a href="${href}">${h(t(k))}</a></li>`).join('')}<li><a href="/track.html">${h(t('nav_track'))}</a></li></ul></div>
+      <div><h2 class="foot-title">${h(t('explore'))}</h2><ul>${NAV.map(([href, k]) => `<li><a href="${href}">${h(t(k))}</a></li>`).join('')}<li><a href="/track.html">${h(t('nav_track'))}</a></li><li><a href="/rules.html">${h(t('rules_title'))}</a></li></ul></div>
       <div><h2 class="foot-title">${h(t('contact'))}</h2><ul>
         <li>${s.business_phone ? `<a href="tel:${h(s.business_phone)}">${svg('phone')}&nbsp;${h(s.business_phone)}</a>` : `<span class="muted small">${h(t('phone_not_set'))}</span>`}</li>
         <li>${s.business_email ? `<a href="mailto:${h(s.business_email)}">${svg('mail')}&nbsp;${h(s.business_email)}</a>` : ''}</li>
@@ -1134,7 +1168,7 @@
   }
 
   window.NX7 = {
-    bus: NX7Bus, realtime, pushNotif, attachPwToggles, productArt, facCard, facSizes, settingsNow: () => settings || {}, t, lang, h, $, $$, qs, api, info, me: () => me, whoami, money, num, digits, pick, fmtTime, fmtDate, fmtDay, fmtMinute, fmtDateTime, ago, toEpoch,
+    bus: NX7Bus, realtime, pushNotif, rulesHtml, showRules, attachPwToggles, productArt, facCard, facSizes, settingsNow: () => settings || {}, t, lang, h, $, $$, qs, api, info, me: () => me, whoami, money, num, digits, pick, fmtTime, fmtDate, fmtDay, fmtMinute, fmtDateTime, ago, toEpoch,
     svg, actIcon, art, emptyArt, picture, hasPhoto, toast, modal, confirmBox, askReason, showErr, formData, bindForm, skeleton, emptyState, errorState, load,
     badge, facState, foodTile, pwPanel, timePicker, pickGame, tmScan, sampleTag, reveal, counters, swap, themeWipe, dodge, pwToggle, waLink, confetti, slideTo, tabs, barChart, donut, logoHtml, paintLogos, setTheme, toggleTheme, setLang, setMotion, reducedMotion,
     install, shell, onboarding, humanCheck, captcha, otpInputs, applyI18n, LS, settings: () => settings, media: () => media, ICON: P,

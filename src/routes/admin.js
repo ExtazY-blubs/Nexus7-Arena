@@ -566,7 +566,8 @@ router.patch('/activities/:code', P('facilities.edit'), (req, res) => {
   if (!a) fail(404, 'not_found', 'Unknown activity.');
   const b = req.body || {};
   const n = { ...a };
-  for (const k of ['open_minute', 'close_minute', 'min_minutes', 'max_minutes', 'players_min', 'players_max']) if (b[k] !== undefined) n[k] = b[k] === null || b[k] === '' ? null : int(b[k]);
+  for (const k of ['open_minute', 'close_minute', 'min_minutes', 'max_minutes', 'players_min', 'players_max', 'advance_amount']) if (b[k] !== undefined) n[k] = b[k] === null || b[k] === '' ? null : int(b[k]);
+  if (n.advance_amount != null && (n.advance_amount < 0 || n.advance_amount > 100000)) fail(400, 'validation', 'Advance must be between ৳0 and ৳100,000 (empty = use the general rule).');
   for (const k of ['field_info_en', 'field_info_bn', 'description_en', 'description_bn', 'features_en', 'features_bn', 'rules_en', 'rules_bn', 'closed_reason']) if (b[k] !== undefined) n[k] = str(b[k], 600) || null;
   if (b.name_en !== undefined) { n.name_en = str(b.name_en, 60); if (n.name_en.length < 2) fail(400, 'validation', 'Enter a name.'); }
   if (b.name_bn !== undefined) n.name_bn = str(b.name_bn, 60) || n.name_bn;
@@ -583,22 +584,38 @@ router.patch('/activities/:code', P('facilities.edit'), (req, res) => {
   if (!n.active && !n.closed_reason) n.closed_reason = n.status === 'coming_soon' ? 'Coming soon' : 'Temporarily closed';
   if (n.active) n.closed_reason = null;
   db.get().prepare(`UPDATE activities SET name_en=?, name_bn=?, open_minute=?, close_minute=?, min_minutes=?, max_minutes=?, players_min=?, players_max=?, field_info_en=?, field_info_bn=?, description_en=?, description_bn=?,
-      features_en=?, features_bn=?, rules_en=?, rules_bn=?, closed_reason=?, booking_mode=?, active=?, status=? WHERE code=?`)
+      features_en=?, features_bn=?, rules_en=?, rules_bn=?, closed_reason=?, booking_mode=?, active=?, status=?, advance_amount=? WHERE code=?`)
     .run(n.name_en, n.name_bn, n.open_minute, n.close_minute, n.min_minutes, n.max_minutes, n.players_min, n.players_max, n.field_info_en, n.field_info_bn, n.description_en, n.description_bn,
-      n.features_en, n.features_bn, n.rules_en, n.rules_bn, n.closed_reason, n.booking_mode, n.active, n.status, a.code);
+      n.features_en, n.features_bn, n.rules_en, n.rules_bn, n.closed_reason, n.booking_mode, n.active, n.status, n.advance_amount ?? null, a.code);
   audit.log(actor(req), 'activity.update', 'activity', a.code, a, n, null, req.ip);
   res.json({ ok: true });
 });
 
 // ---------------------------------------------------------------- vouchers
 router.get('/vouchers', P('vouchers.view'), (req, res) => {
-  const s = `%${str(req.query.q, 60)}%`;
+  // Each voucher with exactly its own booking and that booking's customer (explicit columns: nothing can be mixed up),
+  // newest game first; filters run in SQL so a filter never hides vouchers behind the list limit.
+  const q = str(req.query.q, 60), s = `%${q}%`;
   const st = String(req.query.status || '');
-  const rows = db.get().prepare(`SELECT v.*, b.id AS bid, b.reference, b.activity, b.start_at, b.end_at, b.unit_labels, b.booking_status, b.payment_status, b.due_amount, b.is_sample,
-      COALESCE(c.full_name, b.guest_name) AS customer_name, COALESCE(c.mobile, b.guest_mobile) AS customer_mobile, s.full_name AS issued_by_name
-    FROM vouchers v JOIN bookings b ON b.id = v.booking_id LEFT JOIN customers c ON c.id = b.customer_id LEFT JOIN staff s ON s.id = v.issued_by
-    WHERE (v.voucher_no LIKE ? OR b.reference LIKE ? OR COALESCE(c.full_name, b.guest_name) LIKE ? OR COALESCE(c.mobile, b.guest_mobile) LIKE ?) ORDER BY v.id DESC LIMIT 300`).all(s, s, s, s);
-  const out = rows.map((v) => ({ ...v, qr_token: undefined, booking_id: v.bid, status: vouchers.effectiveStatus(v, v), when: `${time.fmtDate(v.start_at)} ${time.fmtTime(v.start_at)}` }));
+  const when = String(req.query.when || '');
+  const t = db.now(), today0 = time.toEpoch(time.businessDate(), 0);
+  const rows = db.get().prepare(`SELECT v.id AS voucher_id, v.voucher_no, v.status AS voucher_status, v.issued_at, v.used_at, v.booking_id,
+      b.reference, b.activity, b.start_at, b.end_at, b.unit_labels, b.booking_status, b.payment_status, b.total_amount, b.paid_amount, b.due_amount, b.is_sample, b.customer_id,
+      COALESCE(c.full_name, b.guest_name) AS customer_name, COALESCE(c.mobile, b.guest_mobile) AS customer_mobile, c.customer_code,
+      s.full_name AS issued_by_name, u.full_name AS used_by_name
+    FROM vouchers v JOIN bookings b ON b.id = v.booking_id LEFT JOIN customers c ON c.id = b.customer_id
+      LEFT JOIN staff s ON s.id = v.issued_by LEFT JOIN staff u ON u.id = v.used_by
+    WHERE (? = '' OR v.voucher_no LIKE ? OR b.reference LIKE ? OR COALESCE(c.full_name, b.guest_name) LIKE ? OR COALESCE(c.mobile, b.guest_mobile) LIKE ? OR c.customer_code LIKE ?)
+      AND (? = '' OR (? = 'today' AND b.start_at >= ? AND b.start_at < ?) OR (? = 'upcoming' AND b.end_at > ?) OR (? = 'past' AND b.end_at <= ?))
+    ORDER BY b.start_at DESC, v.id DESC LIMIT 500`).all(q, s, s, s, s, s, when, when, today0, today0 + 86400, when, t, when, t);
+  const out = rows.map((r) => {
+    const status = vouchers.effectiveStatus({ status: r.voucher_status }, { end_at: r.end_at });
+    return { voucher_no: r.voucher_no, booking_id: r.booking_id, reference: r.reference, activity: r.activity, unit_labels: r.unit_labels, start_at: r.start_at, end_at: r.end_at,
+      when: `${time.fmtDate(r.start_at)} ${time.fmtTime(r.start_at)} – ${time.fmtTime(r.end_at)}`, valid_until: r.end_at,
+      customer_name: r.customer_name, customer_mobile: r.customer_mobile, customer_code: r.customer_code || null, guest: !r.customer_id,
+      status, booking_status: r.booking_status, payment_status: r.payment_status, total_amount: r.total_amount, paid_amount: r.paid_amount, due_amount: r.due_amount,
+      issued_at: r.issued_at, issued_by_name: r.issued_by_name, used_at: r.used_at, used_by_name: r.used_by_name, is_sample: r.is_sample };
+  });
   res.json({ vouchers: st ? out.filter((v) => v.status === st) : out });
 });
 
@@ -616,11 +633,42 @@ router.get('/vouchers/:bookingId/pdf', P('vouchers.view'), asyncH(async (req, re
   await voucherView.pdf(res, b, v);
 }));
 
+/**
+ * Gate scanner (v6.3): everything staff need at the entrance from one QR scan — authenticity, booking, date & time,
+ * payment, validity and earlier check-in. Check-in is allowed from 60 minutes before the start until the end.
+ */
+const tokenOf = (raw) => String(raw || '').trim().split('/v/').pop().split(/[?#\s]/)[0].slice(0, 120);
+function scanResult(token) {
+  const v = db.get().prepare('SELECT * FROM vouchers WHERE qr_token = ?').get(tokenOf(token));
+  if (!v) return { found: false, ok: false, message: 'Not a valid voucher — this QR code does not belong to any booking.' };
+  const b = bookings.byId(v.booking_id);
+  const act = bookings.getActivity(b.activity);
+  const status = vouchers.effectiveStatus(v, b), t = db.now();
+  const usedBy = v.used_by ? db.get().prepare('SELECT full_name FROM staff WHERE id = ?').get(v.used_by)?.full_name : null;
+  const cust = b.customer_id ? db.get().prepare('SELECT full_name, mobile, customer_code FROM customers WHERE id = ?').get(b.customer_id) : null;
+  const timing = t < b.start_at - 3600 ? 'early' : t > b.end_at ? 'ended' : 'now';
+  const checks = [
+    { key: 'authentic', ok: true, label: 'Genuine voucher', detail: v.voucher_no },
+    { key: 'booking', ok: b.booking_status === 'approved' || b.booking_status === 'completed', label: 'Booking approved', detail: `${b.reference} · ${b.booking_status}` },
+    { key: 'time', ok: timing === 'now', label: 'Date & time', detail: `${time.fmtDate(b.start_at)} ${time.fmtTime(b.start_at)} – ${time.fmtTime(b.end_at)}${timing === 'early' ? ' (too early — check-in opens 60 min before)' : timing === 'ended' ? ' (this session has ended)' : ''}` },
+    { key: 'payment', ok: b.due_amount <= 0 || ['partially_paid', 'paid', 'covered_by_series'].includes(b.payment_status), label: 'Payment', detail: b.due_amount > 0 ? `৳${b.paid_amount} paid · ৳${b.due_amount} still due (collect at the counter)` : 'Fully paid' },
+    { key: 'valid', ok: status === 'approved', label: 'Voucher valid', detail: status === 'used' ? `Already checked in ${time.fmtDate(v.used_at)} ${time.fmtTime(v.used_at)}${usedBy ? ' by ' + usedBy : ''}` : status },
+  ];
+  const can = status === 'approved' && checks.find((c) => c.key === 'booking').ok && timing === 'now';
+  return { found: true, ok: can, can_checkin: can, voucher_no: v.voucher_no, booking_id: b.id, reference: b.reference, activity: act.name_en, area: b.unit_labels,
+    players: b.players, quantity: b.quantity, customer: cust ? `${cust.full_name} (${cust.customer_code})` : `${b.guest_name} (guest)`, mobile_tail: String(cust ? cust.mobile : b.guest_mobile || '').slice(-4),
+    due: b.due_amount, status, used_at: v.used_at, used_by: usedBy, checks,
+    message: can ? (b.due_amount > 0 ? `OK to enter — collect ৳${b.due_amount} due.` : 'OK to enter.') : status === 'used' ? 'Already checked in — do not let in again.' : timing === 'early' ? 'Too early.' : timing === 'ended' ? 'Session has ended.' : `Voucher is ${status}.` };
+}
+router.get('/vouchers/scan/:token', P('vouchers.checkin'), (req, res) => res.json(scanResult(req.params.token)));
 router.post('/vouchers/checkin/:token', P('vouchers.checkin'), (req, res) => {
-  const info = voucherView.validation(req.params.token);
-  if (!info.voucher_status) fail(404, 'not_found', 'Voucher not found.');
-  if (info.voucher_status !== 'approved') fail(409, 'not_valid', `Voucher is ${info.voucher_status}.`);
-  db.get().prepare(`UPDATE vouchers SET status = 'used', used_at = ?, used_by = ?, updated_at = ? WHERE id = ?`).run(db.now(), req.staff.id, db.now(), info._voucher_id);
+  const scan = scanResult(req.params.token);
+  if (!scan.found) fail(404, 'not_found', 'Voucher not found.');
+  if (!scan.can_checkin && !(req.body?.override === true && auth.can(req, 'vouchers.manage') && scan.status === 'approved')) fail(409, 'not_valid', scan.message);
+  const info = voucherView.validation(tokenOf(req.params.token));
+  // Only one check-in ever: the update only succeeds while the voucher is still approved (two phones scanning at once → one wins).
+  const n = db.get().prepare(`UPDATE vouchers SET status = 'used', used_at = ?, used_by = ?, updated_at = ? WHERE id = ? AND status = 'approved'`).run(db.now(), req.staff.id, db.now(), info._voucher_id).changes;
+  if (!n) fail(409, 'already_used', 'Already checked in — do not let in again.');
   audit.log(actor(req), 'voucher.checkin', 'voucher', info._voucher_id, { status: 'approved' }, { status: 'used' }, null, req.ip);
   res.json({ ok: true });
 });

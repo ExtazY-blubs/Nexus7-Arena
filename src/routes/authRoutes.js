@@ -119,7 +119,8 @@ customer.post('/logout', (req, res) => { const id = req.customer?.id; auth.destr
 
 customer.get('/me', (req, res) => {
   res.json({ customer: req.customer ? customerPublic(req.customer) : null, guest_bookings: (req.guestSession?.data?.bookings || []).length,
-    guest_verified_mobile: req.guestSession?.data?.verified_mobile || null });
+    guest_verified_mobile: req.guestSession?.data?.verified_mobile || null, guest_quick_mobile: req.guestSession?.data?.quick_mobile || null,
+    guest_name: req.guestSession?.data?.verified_name || null });
 });
 
 customer.post('/password', auth.requireCustomer, asyncH(async (req, res) => {
@@ -203,6 +204,7 @@ customer.post('/guest/start', rl.perIp('guest_otp', 15, 3600), asyncH(async (req
   if (!mobile) fail(400, 'validation', 'Enter a valid Bangladeshi mobile number (01XXXXXXXXX).', { fields: { mobile: 'Invalid number.' } });
   if (req.body?.purpose !== 'track' && name.length < 2) fail(400, 'validation', 'Enter your name.', { fields: { name: 'Required.' } });
   if (!require('./public').deliverySettings().guest_booking_enabled) fail(409, 'guest_unavailable', 'Booking without an account is not available right now. Create a free account (it takes a minute) or call the venue.');
+  { const c0 = otp.channels(); if (!c0.email && !c0.sms) fail(409, 'use_picture_code', 'No code can be sent right now — continue as a guest with the picture code instead.'); }
   // Gmail first (free): the code is keyed to the mobile number but delivered to the guest's e-mail.
   const ch = otp.channels();
   const email = normEmail(req.body?.email);
@@ -224,6 +226,25 @@ customer.post('/guest/verify', rl.perIp('guest_verify', 30, 3600), (req, res) =>
   auth.createSession(res, req, 'guest', null, data);
   audit.log({ type: 'guest', id: null }, 'guest.verified', 'guest', mobile.slice(-4), null, null, null, req.ip);
   res.json({ ok: true, mobile, bookings: data.bookings.length });
+});
+/**
+ * Guest without a one-time code (v6.3) — only while no code can be delivered (Gmail / SMS not connected): name + mobile +
+ * picture code. This session can book and see ONLY the bookings it makes itself; it never unlocks other bookings made
+ * with that number (tracking those still needs a code), and staff see the number as "not verified".
+ */
+customer.post('/guest/quick', rl.perIp('guest_quick', 15, 3600), (req, res) => {
+  if (!settings.get('guest_booking_enabled')) fail(409, 'guest_off', 'Guest booking is turned off. Please register or log in.');
+  const ch = otp.channels();
+  if (ch.email || ch.sms) fail(409, 'use_code', 'Please verify with the one-time code.');
+  require('../captcha').verify(req.body?.captcha_token, req.body?.captcha_answer);
+  const mobile = normMobile(req.body?.mobile);
+  const name = str(req.body?.name, 80);
+  if (name.length < 2) fail(400, 'validation', 'Enter your name.', { fields: { name: 'Required.' } });
+  if (!mobile) fail(400, 'validation', 'Enter a valid Bangladeshi mobile number (01XXXXXXXXX).', { fields: { mobile: 'Invalid number.' } });
+  auth.destroySession(req, res, 'guest');
+  auth.createSession(res, req, 'guest', null, { quick_mobile: mobile, verified_name: name, bookings: [], quick_at: db.now() });
+  audit.log({ type: 'guest', id: null }, 'guest.quick', 'guest', mobile.slice(-4), null, null, null, req.ip);
+  res.json({ ok: true, mobile });
 });
 customer.post('/guest/end', (req, res) => { auth.destroySession(req, res, 'guest'); res.json({ ok: true }); });
 

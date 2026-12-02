@@ -45,6 +45,12 @@
     st.minute = keep.minute ?? null; st.unit = null; st.dur = st.act.min_minutes; st.quote = null;
     $('#dateCard').hidden = false; steps(2);
     $('#playersField').hidden = st.act.unit_mode === 'capacity';
+    // A game with a set number of players (8-Ball Pool: 2, 3 or 4) shows a choice instead of a free number.
+    if (st.act.players_min) {
+      const opts = []; for (let n = st.act.players_min; n <= (st.act.players_max || st.act.players_min); n++) opts.push(n);
+      $('#playersField').innerHTML = `<label for="players">${h(t('players'))}</label><select id="players" name="players" class="input">${opts.map((n) => `<option value="${n}">${h(t('n_players', { n: digits(n) }))}</option>`).join('')}</select>`;
+    } else $('#playersField').innerHTML = `<label for="players">${h(t('players_optional'))}</label><input id="players" name="players" type="number" min="1" max="100" inputmode="numeric">`;
+    $('#players').addEventListener('change', () => summary());
     const d = await api.get('/api/public/days?activity=' + code);
     st.days = d.days;
     st.date = keep.date && d.days.some((x) => x.date === keep.date) ? keep.date : (d.days.find((x) => !x.closed) || d.days[0]).date;
@@ -137,16 +143,31 @@
 
   // ------------------------------------------------ step 4: who is booking
   async function paintWho() {
-    const g = r.me.guest_verified_mobile;
+    const g = r.me.guest_verified_mobile || r.me.guest_quick_mobile;
     if (me) { $('#who').innerHTML = `<div class="row"><span class="avatar">${me.photo ? `<img src="${h(me.photo)}" alt="">` : h(me.full_name[0])}</span><div><b>${h(me.full_name)}</b><div class="muted small">${h(me.mobile)} · ${h(me.customer_code)}</div></div></div><div id="teamBox"></div>`; $('#pointsField').hidden = !s.loyalty_enabled; paintTeam(); return; }
-    if (g) { $('#who').innerHTML = `<div class="note ok">${svg('check')} ${h(t('guest_verified_as', { m: g }))}</div><div class="form-grid" style="margin-top:12px"><div class="field"><label for="gname">${h(t('full_name'))}</label><input id="gname" class="input" autocomplete="name" required></div><div class="field"><label for="gemail">${h(t('email_optional'))}</label><input id="gemail" class="input" type="email" autocomplete="email"></div></div>`; return; }
-    $('#who').innerHTML = `<div class="grid g2"><a class="card pad-sm card-hover card-link" href="/login.html?next=${encodeURIComponent(location.pathname + location.search + bookQuery())}"><span class="ico-circle">${svg('login')}</span><b style="display:block;margin-top:8px">${h(t('login_or_register'))}</b><span class="small muted">${h(t('login_benefits'))}</span></a>
+    if (g) { $('#who').innerHTML = `<div class="note ok">${svg('check')} ${h(t(r.me.guest_verified_mobile ? 'guest_verified_as' : 'guest_as', { m: g }))}</div><div class="form-grid" style="margin-top:12px"><div class="field"><label for="gname">${h(t('full_name'))}</label><input id="gname" class="input" autocomplete="name" required></div><div class="field"><label for="gemail">${h(t('email_optional'))}</label><input id="gemail" class="input" type="email" autocomplete="email"></div></div>`; return; }
+    $('#who').innerHTML = `<div class="grid g2"><a class="card pad-sm card-hover card-link" href="${loginUrl()}" id="loginCard"><span class="ico-circle">${svg('login')}</span><b style="display:block;margin-top:8px">${h(t('login_or_register'))}</b><span class="small muted">${h(t('login_benefits'))}</span></a>
       ${s.guest_booking_enabled ? `<button class="card pad-sm card-hover" type="button" id="guestBtn" style="text-align:left;color:inherit;font:inherit;cursor:pointer;border:0"><span class="ico-circle">${svg('phone')}</span><b style="display:block;margin-top:8px">${h(t('continue_as_guest'))}</b><span class="small muted">${h(t('guest_benefits'))}</span></button>` : ''}</div><div id="guestBox"></div>`;
     $('#guestBtn')?.addEventListener('click', guestFlow);
   }
-  const bookQuery = () => st.act ? `${location.search ? '&' : '?'}activity=${st.act.code}&date=${st.date || ''}&minute=${st.minute ?? ''}` : '';
+  const bookQuery = () => (st.act ? `?${new URLSearchParams({ activity: st.act.code, date: st.date || '', minute: st.minute ?? '', dur: st.dur || '', unit: st.unit || '', qty: st.qty || '', players: $('#players') ? $('#players').value || '' : '' })}` : '');
+  const loginUrl = () => '/login.html?next=' + encodeURIComponent('/book.html' + bookQuery());
+  const guestOK = () => !!(me || r.me.guest_verified_mobile || r.me.guest_quick_mobile);
   async function guestFlow() {
     const box = $('#guestBox');
+    // No code can be sent yet (Gmail / SMS not connected): continue as a guest with the picture code.
+    if (!s.guest_needs_code) {
+      box.innerHTML = `<form class="card solid pad-sm stack" id="gForm" novalidate style="margin-top:12px"><div class="form-grid"><div class="field"><label for="gn">${h(t('full_name'))}</label><input id="gn" name="name" class="input" autocomplete="name" required></div>
+        <div class="field"><label for="gm">${h(t('mobile'))}</label><input id="gm" name="mobile" class="input" inputmode="tel" autocomplete="tel" placeholder="01XXXXXXXXX" required></div></div><div id="gcap"></div>
+        <p class="small muted" style="margin:0">${h(t('guest_quick_note'))}</p><button class="btn btn-primary" type="submit">${svg('check')} ${h(t('continue_as_guest'))}</button><p class="form-err" hidden></p></form>`;
+      const cap = await NX7.captcha($('#gcap', box));
+      NX7.bindForm($('#gForm'), async (d) => {
+        try { await api.post('/api/auth/guest/quick', { ...d, ...cap() }); } catch (e) { cap.reload().catch(() => {}); throw e; }
+        r.me.guest_quick_mobile = NX7.digits ? d.mobile : d.mobile; r.me.guest_name = d.name;
+        await paintWho(); if ($('#gname')) $('#gname').value = d.name; toast(t('guest_ready')); summary();
+      });
+      return;
+    }
     box.innerHTML = `<form class="card solid pad-sm stack" id="gForm" novalidate style="margin-top:12px"><div class="form-grid"><div class="field"><label for="gn">${h(t('full_name'))}</label><input id="gn" name="name" class="input" autocomplete="name" required></div>
       <div class="field"><label for="gm">${h(t('mobile'))}</label><input id="gm" name="mobile" class="input" inputmode="tel" autocomplete="tel" placeholder="01XXXXXXXXX" required></div>
       <div class="field full"><label for="ge">${h(t('gmail_for_code'))}</label><input id="ge" name="email" type="email" class="input" inputmode="email" autocomplete="email" placeholder="name@gmail.com" ${NX7.settingsNow().sms_ready ? '' : 'required'}><span class="hint">${h(t('gmail_code_hint'))}</span></div></div><div id="hc"></div>
@@ -185,22 +206,27 @@
   }
   function summary() {
     const q = st.quote;
-    const ok = !!(q && q.price_set && (me || r.me.guest_verified_mobile));
-    $('#confirm').disabled = !ok;
+    const ok = !!(q && q.price_set && guestOK());
+    const needLogin = !!(q && q.price_set && !guestOK());
+    $('#confirm').disabled = !ok && !needLogin;
+    $('#confirm').innerHTML = needLogin ? `${svg('login')} ${h(t('login_to_book'))}` : `${svg('check')} ${h(t('confirm_booking'))}`;
     if (!q || !q.price_set) { $('#sumBody').innerHTML = `<p class="muted">${h(st.minute == null ? t('summary_empty') : t('price_not_set'))}</p>`; $('#bookbar').classList.remove('on'); return; }
     $('#sumBody').innerHTML = `<div class="row nowrap" style="margin-bottom:10px"><span class="ico-circle">${actIcon(st.act.code)}</span><div><b>${h(pick(st.act, 'name'))}</b><div class="small muted">${h(q.date_label)} · ${h(q.time_label)}</div></div></div>
       ${(q.segments || []).map((g) => `<div class="sum-row"><span>${h(t('seg_' + g.label))} ${h(g.from)}–${h(g.to)}</span><span class="num">${money(g.amount)}</span></div>`).join('')}
       ${(q.discount_lines || []).map((l) => `<div class="sum-row" style="color:var(--ok)"><span>${h(l.name)}</span><span class="num">−${money(l.amount)}</span></div>`).join('')}
       <div class="sum-row total"><span>${h(t('total'))}</span><b class="num">${money(q.total)}</b></div>
       <div class="sum-row"><span>${h(t('advance_now'))}</span><span class="num"><b>${money(q.advance)}</b></span></div><div class="sum-row"><span>${h(t('pay_at_venue'))}</span><span class="num">${money(q.due_after_advance)}</span></div>
-      ${!me && !r.me.guest_verified_mobile ? `<p class="note warn" style="margin-top:10px">${svg('info')} ${h(t('login_or_guest_first'))}</p>` : ''}`;
+      ${st.act.players_min ? `<div class="sum-row"><span>${h(t('players'))}</span><span class="num">${h(digits($('#players').value || st.act.players_min))}</span></div>` : ''}
+      ${!guestOK() ? `<div class="sum-login"><a class="btn btn-primary btn-block" href="${loginUrl()}">${svg('login')} ${h(t('login'))}</a>${s.guest_booking_enabled ? `<button class="btn btn-glass btn-block" type="button" data-guest>${svg('user')} ${h(t('continue_as_guest'))}</button>` : ''}<p class="small muted" style="margin:0">${h(t('login_keeps_choice'))}</p></div>` : ''}`;
+    $('[data-guest]', $('#sumBody'))?.addEventListener('click', () => { const b = $('#guestBtn'); if (b) { b.scrollIntoView({ block: 'center', behavior: 'smooth' }); b.click(); } });
     $('#bbTotal').textContent = money(q.total); $('#bbSub').textContent = `${q.date_label} · ${q.time_label}`;
-    $('#bookbar').classList.toggle('on', true); $('#bbGo').disabled = !ok;
+    $('#bookbar').classList.toggle('on', true); $('#bbGo').disabled = !ok && !needLogin;
     if (ok) steps(5);
   }
   function steps(n) { $$('#steps li').forEach((li, i) => { li.classList.toggle('done', i < n - 1); li.classList.toggle('on', i === n - 1); }); }
 
   async function confirm() {
+    if (!guestOK()) { location.href = loginUrl(); return; }
     const btn = $('#confirm'); btn.classList.add('is-loading'); btn.disabled = true;
     try {
       const body = { activity: st.act.code, date: st.date, start_minute: st.minute, duration_minutes: st.dur, unit_code: st.unit, quantity: st.qty, players: $('#players').value || null, note: $('#note').value, coupon_code: st.coupon || undefined, points: +$('#points').value || 0 };
@@ -221,6 +247,10 @@
   const pre = qs('activity');
   if (pre && inf.activities.some((a) => a.code === pre && a.active)) {
     await pickAct(pre, { date: qs('date'), minute: qs('minute') != null && qs('minute') !== '' ? +qs('minute') : null });
+    if (qs('players') && $('#players')) $('#players').value = qs('players');
+    if (qs('dur') && +qs('dur') >= st.act.min_minutes && +qs('dur') <= st.act.max_minutes) st.dur = +qs('dur');
+    if (qs('unit')) st.unit = qs('unit');
+    if (qs('qty')) st.qty = Math.max(1, +qs('qty') || 1);
     if (st.minute != null) { const m = st.minute; st.minute = null; const b = $(`[data-m="${m}"]`); if (b && !b.disabled) b.click(); }
   }
 })();

@@ -50,16 +50,48 @@ function datesFor({ pattern, start_date, end_date, weekdays_mask, custom_dates }
   return out;
 }
 
+/**
+ * Occurrences (date + start time). v6.3 "Custom days": week_slots = { dow: [start minutes…] } (0 = Sunday … 6 = Saturday)
+ * between start_date and end_date — any number of days per week and several slots on the same day. Slots on one day
+ * may not overlap each other (start times at least one session apart).
+ */
+function occurrencesFor(input) {
+  const sm = int(input.start_minute), dur = int(input.duration_minutes);
+  const ws = input.week_slots && typeof input.week_slots === 'object' && !Array.isArray(input.week_slots) ? input.week_slots : null;
+  if (input.pattern !== 'custom' || !ws) return datesFor(input).map((date) => ({ date, start_minute: sm }));
+  const { start_date, end_date } = input;
+  if (!time.isValidDate(start_date) || !time.isValidDate(end_date) || end_date < start_date) fail(400, 'bad_dates', 'Choose a valid start and end date.');
+  if (!dur || dur < 15) fail(400, 'bad_duration', 'Choose how long each session is.');
+  const days = {};
+  for (const [k, v] of Object.entries(ws)) {
+    const dow = int(k);
+    if (!(dow >= 0 && dow <= 6) || !Array.isArray(v)) continue;
+    const mins = [...new Set(v.map(int).filter((m) => Number.isInteger(m) && m >= 0 && m < 48 * 60))].sort((a, b) => a - b);
+    for (let i = 1; i < mins.length; i++) if (mins[i] < mins[i - 1] + dur) fail(400, 'slots_overlap', 'Two times on the same day overlap. Pick times at least one session apart.');
+    if (mins.length) days[dow] = mins;
+  }
+  if (!Object.keys(days).length) fail(400, 'bad_dates', 'Pick at least one day and one time.');
+  const max = Math.max(200, settings.get('recurring_max_occurrences') || 60);
+  const out = [];
+  for (let d = start_date; d <= end_date; d = time.addDays(d, 1)) {
+    const dow = time.parts(time.toEpoch(d, 720)).dow;
+    for (const m of days[dow] || []) out.push({ date: d, start_minute: m });
+    if (out.length > max) fail(400, 'too_many', `At most ${max} sessions per request. Shorten the date range.`);
+  }
+  if (!out.length) fail(400, 'no_dates', 'Those days do not fall in the chosen dates.');
+  return out;
+}
+
 /** Read-only plan: every date with free/conflict state and price; totals and minimum advance. */
 function preview(input, { isStaff = false } = {}) {
   const activity = bookings.getActivity(str(input.activity, 40));
   if (!activity || !activity.active) fail(400, 'bad_activity', 'Choose an available facility.');
   if (!settings.get('recurring_enabled')) fail(409, 'recurring_off', 'Recurring booking is turned off.');
-  const dates = datesFor(input);
-  const sm = int(input.start_minute), dur = int(input.duration_minutes);
+  const occ = occurrencesFor(input);
+  const dur = int(input.duration_minutes);
   const unitCode = activity.unit_mode === 'one_unit' && input.unit_code ? String(input.unit_code) : null;
   const quantity = activity.unit_mode === 'capacity' ? Math.max(1, int(input.quantity) || 1) : 1;
-  const rows = dates.map((date) => {
+  const rows = occ.map(({ date, start_minute: sm }) => {
     try {
       const iv = bookings.resolveInterval(activity, { date, start_minute: sm, duration_minutes: dur }, { isStaff: true });
       if (iv.startAt < db.now()) return { date, ok: false, reason: 'In the past' };
@@ -67,8 +99,8 @@ function preview(input, { isStaff = false } = {}) {
       for (const u of units) if (R.freeCapacity(u.unit, iv.startAt, iv.endAt) < u.quantity) return { date, ok: false, reason: 'Already booked' };
       const q = pricing.quote({ activity: activity.code, startAt: iv.startAt, endAt: iv.endAt, unitIds: units.map((u) => u.unit_id), quantity, chargePerPerson: bookings.chargePerPerson(activity) });
       if (!q.price_set) return { date, ok: false, reason: 'Price not set' };
-      return { date, ok: true, start_at: iv.startAt, end_at: iv.endAt, price: q.subtotal, label: time.fmtDate(iv.startAt), time_label: `${time.fmtTime(iv.startAt)} – ${time.fmtTime(iv.endAt)}` };
-    } catch (e) { return { date, ok: false, reason: e.message }; }
+      return { date, start_minute: sm, ok: true, start_at: iv.startAt, end_at: iv.endAt, price: q.subtotal, label: time.fmtDate(iv.startAt), time_label: `${time.fmtTime(iv.startAt)} – ${time.fmtTime(iv.endAt)}` };
+    } catch (e) { return { date, start_minute: sm, ok: false, reason: e.message }; }
   });
   const ok = rows.filter((r) => r.ok);
   const total = ok.reduce((a, r) => a + r.price, 0);
@@ -89,12 +121,12 @@ function create(input, { customerId, actor, ip, staffId = null, isSample = false
         start_minute, duration_minutes, occurrences, skipped_dates, total_amount, advance_amount, status, payment_status, note, is_sample, created_at, updated_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', 'unpaid', ?, ?, ?, ?)`).run(
       code, customerId, pv.activity, pv.unit_code, input.pattern, int(input.weekdays_mask) || null,
-      input.pattern === 'custom' ? JSON.stringify(ok.map((r) => r.date)) : null,
-      ok[0].date, ok[ok.length - 1].date, int(input.start_minute), int(input.duration_minutes), ok.length,
+      input.pattern === 'custom' ? JSON.stringify(input.week_slots ? ok.map((r) => ({ date: r.date, start_minute: r.start_minute })) : ok.map((r) => r.date)) : null,
+      ok[0].date, ok[ok.length - 1].date, ok[0].start_minute, int(input.duration_minutes), ok.length,
       JSON.stringify(pv.rows.filter((r) => !r.ok).map((r) => ({ date: r.date, reason: r.reason }))), 0, pv.min_advance, str(input.note, 300) || null, isSample ? 1 : 0, t, t).lastInsertRowid);
     let total = 0;
     for (const r of ok) {
-      const b = bookings.create({ activity: pv.activity, date: r.date, start_minute: input.start_minute, duration_minutes: input.duration_minutes, unit_code: pv.unit_code, quantity: pv.quantity },
+      const b = bookings.create({ activity: pv.activity, date: r.date, start_minute: r.start_minute, duration_minutes: input.duration_minutes, unit_code: pv.unit_code, quantity: pv.quantity },
         { customerId, source: 'recurring', recurringId: sid, isStaff: true, staffId, actor, ip, isSample });
       total += b.total_amount;
     }
@@ -232,7 +264,10 @@ function view(s, { staff = false } = {}) {
     ...(staff ? { id: s.id, customer_id: s.customer_id, note: s.note } : {}),
     id: s.id, code: s.code, activity: s.activity, unit_code: s.unit_code, pattern: s.pattern, weekdays_mask: s.weekdays_mask,
     start_date: s.start_date, end_date: s.end_date, start_minute: s.start_minute, duration_minutes: s.duration_minutes,
-    time_label: `${time.fmtMinute(s.start_minute)} – ${time.fmtMinute(s.start_minute + s.duration_minutes)}`,
+    time_label: (() => { // several start times (custom days with more than one slot) → "6:00 PM, 8:00 PM (1 hr each)"
+      let mins = []; try { mins = [...new Set((JSON.parse(s.custom_dates || '[]') || []).filter((x) => x && typeof x === 'object').map((x) => x.start_minute))].sort((a, b) => a - b); } catch { mins = []; }
+      return mins.length > 1 ? `${mins.map((m) => time.fmtMinute(m)).join(', ')} (${s.duration_minutes / 60} hr each)` : `${time.fmtMinute(s.start_minute)} – ${time.fmtMinute(s.start_minute + s.duration_minutes)}`;
+    })(),
     occurrences: s.occurrences, skipped: JSON.parse(s.skipped_dates || '[]'), total: s.total_amount, advance: s.advance_amount, paid: s.paid_amount,
     due: Math.max(0, s.total_amount - s.paid_amount), status: s.status, payment_status: s.payment_status, status_reason: s.status_reason,
     change_request: s.change_request, created_at: s.created_at, is_sample: !!s.is_sample, sessions: occ,

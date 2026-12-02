@@ -27,7 +27,7 @@ function activityList(includeInactive = true) {
   const rows = db.get().prepare(`SELECT * FROM activities ${includeInactive ? '' : 'WHERE active = 1'} ORDER BY sort`).all();
   return rows.map((a) => ({
     code: a.code, name_en: a.name_en, name_bn: a.name_bn, active: !!a.active, status: a.status || (a.active ? 'available' : 'on_hold'), closed_reason: a.closed_reason, unit_mode: a.unit_mode, unit_kind: a.unit_kind, icon: a.icon,
-    players_min: a.players_min, players_max: a.players_max, open_minute: a.open_minute, close_minute: a.close_minute,
+    players_min: a.players_min, players_max: a.players_max, advance_amount: a.advance_amount ?? null, open_minute: a.open_minute, close_minute: a.close_minute,
     slot_minutes: a.slot_minutes, min_minutes: a.min_minutes, max_minutes: a.max_minutes, booking_mode: a.booking_mode,
     field_info_en: a.field_info_en, field_info_bn: a.field_info_bn, description_en: a.description_en, description_bn: a.description_bn,
     features_en: a.features_en, features_bn: a.features_bn, rules_en: a.rules_en, rules_bn: a.rules_bn,
@@ -42,7 +42,8 @@ function deliverySettings() {
   const s = settings.publicSettings();
   // Gmail first (free); SMS only once the SIM SMS module is switched on in Admin and its provider is tested.
   const { sms, email } = require('../otp').channels();
-  return { ...s, sms_ready: sms, email_ready: email, otp_channel: email ? 'email' : sms ? 'sms' : 'none', guest_booking_enabled: !!s.guest_booking_enabled && (sms || email) };
+  // Guest booking is always offered (v6.3): with a one-time code when one can be delivered, otherwise with the picture code.
+  return { ...s, sms_ready: sms, email_ready: email, otp_channel: email ? 'email' : sms ? 'sms' : 'none', guest_booking_enabled: !!s.guest_booking_enabled, guest_needs_code: sms || email };
 }
 
 function activeActivity(code) {
@@ -201,13 +202,14 @@ router.post('/bookings', rl.perIp('booking_create', 20, 3600), (req, res) => {
   } else {
     if (!settings.get('guest_booking_enabled')) fail(409, 'guest_off', 'Guest booking is turned off. Please register or log in.');
     const g = req.guestSession?.data || {};
-    if (!g.verified_mobile) fail(401, 'guest_verify', 'Verify your mobile number first (we send a one-time code).');
+    if (!g.verified_mobile && !g.quick_mobile) fail(401, 'guest_verify', 'Continue as a guest first (name and mobile number).');
     const name = str(body.name || g.verified_name, 80);
     const email = normEmail(body.email);
     if (name.length < 2) fail(400, 'validation', 'Enter your name.', { fields: { name: 'Required.' } });
     if (email === undefined) fail(400, 'validation', 'Enter a valid email or leave it empty.', { fields: { email: 'Invalid.' } });
-    Object.assign(input, { guest_name: name, guest_mobile: g.verified_mobile, guest_email: email });
-    Object.assign(ctx, { source: 'guest', guestVerified: true, actor: { type: 'guest', id: null } });
+    Object.assign(input, { guest_name: name, guest_mobile: g.verified_mobile || g.quick_mobile, guest_email: email });
+    // A guest who came in with the picture code (no code could be sent) is not number-verified: staff see that.
+    Object.assign(ctx, { source: 'guest', guestVerified: !!g.verified_mobile, actor: { type: 'guest', id: null } });
   }
   // Friends picked as the match team are checked before anything is booked (friends only).
   const team = req.customer && Array.isArray(body.team_member_ids) ? body.team_member_ids : [];
@@ -264,6 +266,10 @@ router.get('/pay/bkash/callback', rl.perIp('bkash_callback', 60, 600), asyncH(as
   res.redirect(303, out.booking_ref ? `/booking.html?ref=${encodeURIComponent(out.booking_ref)}&pay=${out.result}` : '/track.html?pay=failed');
 }));
 
+router.post('/bookings/:ref/hand-cash', rl.perIp('hand_cash', 20, 3600), (req, res) => {
+  const b = loadOwnedBooking(req);
+  res.json(payments.chooseHandCash(b, { actor: req.customer ? { type: 'customer', id: req.customer.id } : { type: 'guest', id: null }, ip: req.ip }));
+});
 router.post('/bookings/:ref/cancel', (req, res) => {
   const b = loadOwnedBooking(req);
   const actor = req.customer ? { type: 'customer', id: req.customer.id } : { type: 'guest', id: null };

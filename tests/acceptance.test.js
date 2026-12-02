@@ -308,7 +308,7 @@ test('pool tables are independent', async () => {
   db.get().prepare(`UPDATE activities SET active = 1 WHERE code = 'pool_8ball'`).run();
   await admin.post('/api/admin/pricing/pool_8ball/rules', { label: 'normal', rate_per_hour: 300 });
   const c = await newCustomer();
-  const p = (u) => ({ activity: 'pool_8ball', date: day(4), start_minute: H(16), duration_minutes: 60, unit_code: u });
+  const p = (u) => ({ activity: 'pool_8ball', date: day(4), start_minute: H(16), duration_minutes: 60, unit_code: u, players: 2 });
   assert.equal((await book(c, p('pool_table_1'))).status, 201);
   assert.equal((await book(c, p('pool_table_2'))).status, 201);
   assert.equal((await book(c, p('pool_table_1'))).status, 409);

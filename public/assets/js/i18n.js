@@ -4,6 +4,27 @@
   'use strict';
   const R = [
     // ---- core / shell
+    // v6.3 owner list
+    ['quick_nav', 'Quick navigation', 'দ্রুত নেভিগেশন'], ['back_to_top', 'Back to top', 'উপরে যান'], ['login_to_book', 'Log in to book', 'বুক করতে লগইন করুন'],
+    ['login_keeps_choice', 'Your date, time and choices stay selected after you log in.', 'লগইনের পর আপনার তারিখ, সময় ও পছন্দ একই থাকবে।'], ['n_players', '{n} players', '{n} জন খেলোয়াড়'],
+    ['guest_as', 'Booking as a guest: {m}', 'অতিথি হিসেবে বুকিং: {m}'], ['guest_quick_note', 'Type the letters in the picture. The venue may call this number to confirm.', 'ছবির অক্ষরগুলো লিখুন। নিশ্চিত করতে ভেন্যু এই নম্বরে কল করতে পারে।'],
+    ['guest_quick_intro', 'Book without an account: your name, mobile number and the picture code. Keep your booking ID to come back to it.', 'অ্যাকাউন্ট ছাড়াই বুক করুন: নাম, মোবাইল নম্বর আর ছবির কোড। বুকিং আইডি রেখে দিন।'],
+    ['guest_ready', 'You can book as a guest now', 'এখন অতিথি হিসেবে বুক করতে পারবেন'], ['hand_cash', 'Hand Cash', 'হাতে নগদ'],
+    ['hand_cash_d', 'Pay the advance ({a}) in cash at the counter. Staff record it and you get a receipt.', 'অগ্রিম ({a}) কাউন্টারে নগদ দিন। স্টাফ রেকর্ড করবে, আপনি রসিদ পাবেন।'],
+    ['hand_cash_chosen', 'You chose Hand Cash: pay {a} at the counter. Your slot is kept until {t}.', 'আপনি হাতে নগদ বেছেছেন: কাউন্টারে {a} দিন। {t} পর্যন্ত স্লট রাখা থাকবে।'],
+    ['hand_cash_btn', 'I will pay the advance in hand cash', 'অগ্রিম হাতে নগদ দেব'], ['hand_cash_ok', 'Noted — please pay at the counter', 'জানানো হয়েছে — কাউন্টারে পরিশোধ করুন'],
+    ['booking_ref', 'Booking', 'বুকিং'], ['payment', 'Payment', 'পেমেন্ট'], ['valid_until_lbl', 'Valid until', 'বৈধ পর্যন্ত'], ['checked_in', 'Checked in', 'চেক-ইন'], ['show_qr', 'Show QR', 'QR দেখান'],
+    ['change_or_cancel', 'Change or cancel', 'পরিবর্তন বা বাতিল'], ['vch_valid', 'Valid', 'বৈধ'], ['vch_used', 'Used', 'ব্যবহৃত'], ['vch_other', 'Expired / cancelled', 'মেয়াদোত্তীর্ণ / বাতিল'],
+    ['custom_days_title', 'Days and times (Saturday – Friday)', 'দিন ও সময় (শনিবার – শুক্রবার)'], ['custom_days_hint', 'Tap a day, then tap one or more start times for that day. Any number of days.', 'একটি দিন চাপুন, তারপর সেদিনের এক বা একাধিক সময় চাপুন। যত দিন খুশি।'],
+    ['custom_days_sum', '{d} days a week, {n} sessions per week', 'সপ্তাহে {d} দিন, প্রতি সপ্তাহে {n}টি সেশন'],
+    ['rules_title', 'Rules & Conditions', 'নিয়ম ও শর্তাবলি'], ['rules_booking', 'Booking', 'বুকিং'], ['rules_hold', 'A new booking is held for {n} minutes for the advance payment; after that the slot is released.', 'নতুন বুকিং অগ্রিম পেমেন্টের জন্য {n} মিনিট রাখা হয়; এরপর স্লট ছেড়ে দেওয়া হয়।'],
+    ['rules_trx', 'A transaction ID alone never confirms a payment — staff check that the money arrived.', 'শুধু ট্রানজ্যাকশন আইডি দিলেই পেমেন্ট নিশ্চিত হয় না — টাকা এসেছে কি না স্টাফ যাচাই করে।'],
+    ['rules_approval', 'The booking is confirmed when the venue approves it after the payment check.', 'পেমেন্ট যাচাইয়ের পর ভেন্যু অনুমোদন দিলে বুকিং নিশ্চিত হয়।'],
+    ['rules_voucher', 'Show your QR voucher at the gate. Each voucher can be used once, for its date and time.', 'গেটে QR ভাউচার দেখান। প্রতিটি ভাউচার তার তারিখ ও সময়ে একবারই ব্যবহার করা যায়।'],
+    ['rules_advance', 'Advance payment', 'অগ্রিম পেমেন্ট'], ['rules_hand_cash', 'You can also pay the advance in hand cash at the counter (Hand Cash); staff record it.', 'অগ্রিম কাউন্টারে হাতে নগদও দিতে পারেন; স্টাফ রেকর্ড করবে।'],
+    ['rules_cancel', 'Cancellation & refund', 'বাতিল ও রিফান্ড'], ['rules_conduct', 'At the venue', 'ভেন্যুতে'], ['rules_conduct1', 'Arrive on time; sessions end at the booked time.', 'সময়মতো আসুন; বুক করা সময়েই সেশন শেষ হয়।'],
+    ['rules_conduct2', 'Respect other players and staff; the venue may stop play for unsafe behaviour.', 'অন্য খেলোয়াড় ও স্টাফদের সম্মান করুন; অনিরাপদ আচরণে ভেন্যু খেলা বন্ধ করতে পারে।'],
+    ['rules_conduct3', 'Follow each facility\'s rules shown above.', 'উপরে দেখানো প্রতিটি সুবিধার নিয়ম মেনে চলুন।'],
     // v6.2 encrypted chat, inbox, info screen, reports
     ['chat_active_now', 'Active now', 'এখন সক্রিয়'], ['off_cap', 'Off', 'বন্ধ'],
     ['new_message', 'New message', 'নতুন মেসেজ'], ['now_short', 'now', 'এখন'], ['active_ago', 'Active {t} ago', '{t} আগে সক্রিয়'], ['say_hi', 'Say hi', 'হাই বলুন'],

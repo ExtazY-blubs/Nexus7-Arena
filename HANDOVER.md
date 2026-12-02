@@ -31,7 +31,7 @@ the Admin panel or `.env` on the server machine — never into code, chat, the z
 - **All 7 suites must pass before a release:** `npm test`, `npm run test:flow`, `test:ui`, `test:contrast`, `test:a11y`,
   `test:pwa`, `test:perf` (`test:perf` also runs `tests/e2e/smooth.js`: older-phone ≥ 40 fps, animations transform/opacity
   only, no layout jumps, no surprise reload). Last full run at v6.2: 116 unit tests + all 6 browser suites green.
-- **When front-end files change:** bump `VERSION` in `public/sw.js` (now `nx7-shell-v52`) so phones get the new files.
+- **When front-end files change:** bump `VERSION` in `public/sw.js` (now `nx7-shell-v53`) so phones get the new files.
 - **Deliver to the owner:** a runnable zip (`git ls-files -z ':!versions' | xargs -0 zip -q -X nexus7-vX.Y.zip`) plus
   screenshots of what changed. Don't ask about routine choices — decide, do, test, push.
 - **Product rules that must not break:** admin answers 404 without the secret entrance link; a TrxID alone never verifies a

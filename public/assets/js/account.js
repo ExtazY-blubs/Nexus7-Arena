@@ -119,7 +119,7 @@
       <div class="field"><label for="rt">${h(t('start_time'))}</label><select id="rt" name="start_minute" class="input"></select></div><div class="field"><label for="rd">${h(t('duration'))}</label><select id="rd" name="duration_minutes" class="input"></select></div>
       <div class="field" id="unitF"><label for="ru">${h(t('resource'))}</label><select id="ru" name="unit_code" class="input"></select></div>
       <div class="field full" id="wdF"><span class="label">${h(t('weekdays'))}</span><div class="row" id="wd">${[0, 1, 2, 3, 4, 5, 6].map((d) => `<button type="button" class="chip" data-wd="${d}" aria-pressed="false">${h(t('dow_' + d))}</button>`).join('')}</div></div>
-      <div class="field full" id="cdF" hidden><label for="cd">${h(t('custom_dates'))}</label><input id="cd" class="input" placeholder="2026-12-01, 2026-12-08"><span class="hint">${h(t('custom_dates_hint'))}</span></div>
+      <div class="field full" id="cdF" hidden><span class="label">${h(t('custom_days_title'))}</span><span class="hint">${h(t('custom_days_hint'))}</span><div class="wk" id="wk"></div></div>
       <div class="field full"><label for="rn">${h(t('note_optional'))}</label><input id="rn" name="note" class="input" maxlength="300"></div></div>
       <div class="row"><button class="btn btn-glass" type="button" id="prev">${svg('eye')} ${h(t('preview_schedule'))}</button></div><div id="pv"></div><p class="form-err" hidden></p></form>`;
     const sel = () => acts.find((a) => a.code === $('#ra').value);
@@ -132,13 +132,30 @@
       $('#ru').innerHTML = `<option value="">${h(t('any_free'))}</option>` + a.units.map((u) => `<option value="${u.code}">${h(pick(u, 'name'))}</option>`).join('');
       if (!$('#re').value) { const d = new Date(Date.parse(r.info.today) + 27 * 86400000); $('#re').value = d.toISOString().slice(0, 10); }
     };
-    const pat = () => { const p = $('#rp').value; $('#wdF').hidden = p !== 'weekly'; $('#cdF').hidden = p !== 'custom'; $('#endF').hidden = p === 'custom'; };
+    // Custom days (v6.3): Saturday → Friday, any number of days, several times on the same day.
+    const WEEK = [6, 0, 1, 2, 3, 4, 5];
+    const chosen = {}; // dow -> Set(start minutes)
+    const paintWeek = () => {
+      const a = sel(), dur = +$('#rd').value || a.min_minutes;
+      const times = []; for (let m = a.open_minute; m + a.min_minutes <= a.close_minute; m += a.slot_minutes) times.push(m);
+      $('#wk').innerHTML = WEEK.map((d) => { const on = !!chosen[d]; return `<div class="wk-day${on ? ' on' : ''}"><button type="button" class="chip wk-dbtn${on ? ' on' : ''}" data-day="${d}" aria-pressed="${on}">${h(t('dow_' + d))}</button>
+        ${on ? `<div class="wk-times" role="group" aria-label="${h(t('dow_' + d))}">${times.map((m) => { const sel2 = chosen[d].has(m); const clash = !sel2 && [...chosen[d]].some((x) => Math.abs(x - m) < dur); return `<button type="button" class="chip wk-t${sel2 ? ' on' : ''}" data-day="${d}" data-t="${m}" aria-pressed="${sel2}" ${clash ? 'disabled' : ''}>${h(fmtMinute(m))}</button>`; }).join('')}</div>` : ''}</div>`; }).join('')
+        + `<p class="small muted" id="wkSum">${h(t('custom_days_sum', { d: digits(Object.keys(chosen).filter((k) => chosen[k].size).length), n: digits(Object.values(chosen).reduce((x, st) => x + st.size, 0)) }))}</p>`;
+    };
+    $('#wk').addEventListener('click', (e) => {
+      const tb = e.target.closest('[data-t]'), db = e.target.closest('.wk-dbtn');
+      if (tb && !tb.disabled) { const d = +tb.dataset.day, m = +tb.dataset.t; if (chosen[d].has(m)) chosen[d].delete(m); else chosen[d].add(m); paintWeek(); return; }
+      if (db) { const d = +db.dataset.day; if (chosen[d]) delete chosen[d]; else chosen[d] = new Set(); paintWeek(); }
+    });
+    $('#rd').addEventListener('change', () => { if (!$('#cdF').hidden) { for (const d of Object.keys(chosen)) chosen[d].clear(); paintWeek(); } });
+    const pat = () => { const p = $('#rp').value; $('#wdF').hidden = p !== 'weekly'; $('#cdF').hidden = p !== 'custom'; $('#rt').closest('.field').hidden = p === 'custom'; if (p === 'custom') paintWeek(); };
+    $('#ra').addEventListener('change', () => { for (const d of Object.keys(chosen)) delete chosen[d]; if (!$('#cdF').hidden) paintWeek(); });
     $('#ra').addEventListener('change', fill); $('#rp').addEventListener('change', pat); fill(); pat();
     $('#wd').addEventListener('click', (e) => { const b = e.target.closest('[data-wd]'); if (b) { const on = b.getAttribute('aria-pressed') !== 'true'; b.setAttribute('aria-pressed', String(on)); b.classList.toggle('on', on); } });
     const body = () => {
       const f = NX7.formData($('#rf'));
       f.weekdays_mask = $$('#wd [data-wd]').filter((b) => b.getAttribute('aria-pressed') === 'true').reduce((m, b) => m | (1 << +b.dataset.wd), 0);
-      if (f.pattern === 'custom') f.custom_dates = $('#cd').value.split(/[,\s]+/).filter(Boolean);
+      if (f.pattern === 'custom') { f.week_slots = Object.fromEntries(Object.entries(chosen).filter(([, st]) => st.size).map(([d, st]) => [d, [...st].sort((x, y) => x - y)])); f.start_minute = Math.min(...Object.values(f.week_slots).flat(), 1e9); if (f.start_minute === 1e9) f.start_minute = 0; }
       f.start_minute = +f.start_minute; f.duration_minutes = +f.duration_minutes;
       return f;
     };
@@ -184,10 +201,25 @@
       ${d.refunds.length ? `<div class="card" style="margin-top:16px"><h2 style="font-size:var(--fs-h3)">${h(t('refunds'))}</h2>${d.refunds.map((x) => `<div class="sum-row"><span class="num">${h(x.reference)} ${badge(x.status)}</span><b class="num">${money(x.amount)}</b></div>`).join('')}</div>` : ''}`;
   };
 
-  V.vouchers = async () => {
+  // Vouchers (v6.3): clear cards with validity, booking reference, payment and check-in; filters; open / PDF / share.
+  V.vouchers = async (q) => {
     const d = await api.get('/api/me/vouchers');
-    view.innerHTML = head(t('nav_vouchers'), t('vouchers_sub')) + (d.vouchers.length ? `<div class="grid g2">${d.vouchers.map((v) => `<a class="ticket card-hover card-link" href="/voucher.html?ref=${encodeURIComponent(v.booking.reference)}"><div class="t-head"><span class="row nowrap">${actIcon(v.booking.activity)} <b>${h(pick(v.booking, 'activity_name'))}</b></span>${badge(v.status)}</div><div class="t-body" style="display:block"><b class="num">${h(v.voucher_no)}</b><div class="small muted">${h(v.booking.date_label)} · ${h(v.booking.time_label)}</div></div></a>`).join('')}</div>`
-      : emptyState({ icon: 'ticket', title: t('no_vouchers'), text: t('no_vouchers_d') }));
+    const f = q.get('f') || 'valid';
+    const groups = { valid: (v) => v.status === 'approved', used: (v) => v.status === 'used', other: (v) => !['approved', 'used'].includes(v.status) };
+    const list = d.vouchers.filter(groups[f] || groups.valid).sort((x, y) => (f === 'valid' ? x.booking.start_at - y.booking.start_at : y.booking.start_at - x.booking.start_at));
+    const count = (k) => d.vouchers.filter(groups[k]).length;
+    const card = (v) => { const b = v.booking; return `<article class="ticket vch">
+        <div class="t-head"><span class="row nowrap">${actIcon(b.activity)} <b>${h(pick(b, 'activity_name'))}</b></span>${badge(v.status)}</div>
+        <div class="t-body" style="display:block"><b class="num">${h(v.voucher_no)}</b>
+          <dl class="kv small"><dt>${h(t('date'))}</dt><dd>${h(b.date_label)} · ${h(b.time_label)}</dd><dt>${h(t('resource'))}</dt><dd>${h(b.unit_labels || '—')}${b.players ? ` · ${h(t('n_players', { n: digits(b.players) }))}` : ''}${b.quantity > 1 ? ` · ${h(digits(b.quantity))}` : ''}</dd>
+            <dt>${h(t('booking_ref'))}</dt><dd class="num"><a href="/booking.html?ref=${encodeURIComponent(b.reference)}">${h(b.reference)}</a></dd>
+            <dt>${h(t('payment'))}</dt><dd>${h(t('paid'))} ${money(b.paid)}${b.due > 0 ? ` · <b>${h(t('due'))} ${money(b.due)}</b>` : ''}</dd>
+            <dt>${h(t('valid_until_lbl'))}</dt><dd>${h(NX7.fmtDateTime(v.valid_until))}</dd>${v.used_at ? `<dt>${h(t('checked_in'))}</dt><dd>${h(NX7.fmtDateTime(v.used_at))}</dd>` : ''}</dl></div>
+        <div class="row" style="padding:0 16px 14px;gap:8px;flex-wrap:wrap"><a class="btn btn-sm btn-primary" href="/voucher.html?ref=${encodeURIComponent(b.reference)}">${svg('qr')} ${h(t('show_qr'))}</a>
+          <a class="btn btn-sm btn-glass" href="/api/vouchers/${encodeURIComponent(b.reference)}/pdf" target="_blank" rel="noopener">${svg('download')} PDF</a>
+          ${v.status === 'approved' ? `<a class="btn btn-sm btn-glass" href="/booking.html?ref=${encodeURIComponent(b.reference)}">${svg('edit')} ${h(t('change_or_cancel'))}</a>` : ''}</div></article>`; };
+    view.innerHTML = head(t('nav_vouchers'), t('vouchers_sub')) + `<div class="tabs" role="tablist">${[['valid', 'vch_valid'], ['used', 'vch_used'], ['other', 'vch_other']].map(([k, l]) => `<a role="tab" href="#/vouchers?f=${k}" aria-selected="${k === f}" class="${k === f ? 'on' : ''}">${h(t(l))} <span class="muted">${h(digits(count(k)))}</span></a>`).join('')}</div>` +
+      (list.length ? `<div class="grid g2">${list.map(card).join('')}</div>` : emptyState({ icon: 'ticket', title: t('no_vouchers'), text: t('no_vouchers_d') }));
   };
 
   V.notifications = async () => {

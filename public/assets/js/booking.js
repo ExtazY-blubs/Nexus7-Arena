@@ -23,6 +23,8 @@
     const isNew = qs('new') === '1';
     const stages = [['created', true], ['payment', ['pending_verification', 'pending_approval', 'approved', 'completed'].includes(ds) || b.paid > 0], ['verified', b.paid > 0 || b.payment_status === 'covered_by_series'], ['approved', ['approved', 'completed'].includes(b.booking_status)], ['voucher', !!b.voucher]];
     const methods = d.payment_methods.filter((m) => m.available && m.code !== 'cash');
+    // Hand Cash: pay the advance in cash at the counter; staff record it (it then shows as a verified "Hand Cash" payment).
+    const handCash = b.booking_status === 'pending' && !b.recurring_code && d.payment_methods.some((m) => m.code === 'cash' && m.enabled);
     const pend = d.payments.filter((p) => p.status === 'pending_verification').reduce((a, p) => a + p.amount, 0);
     const open = b.total - b.paid - pend;
     const owner = d.is_owner !== false; // friends in the match team see the booking, never payments or cancelling
@@ -49,7 +51,9 @@
           <div class="field"><label for="trx">${h(t('trx_id'))}</label><input id="trx" name="trx_id" class="input" autocomplete="off" style="text-transform:uppercase" required></div>
           <div class="field"><label for="snd">${h(t('sender_number'))}</label><input id="snd" name="sender_number" class="input" inputmode="tel" placeholder="01XXXXXXXXX"></div>
           <div class="full"><p class="note">${svg('shield')} ${h(t('trx_note'))}</p><button class="btn btn-primary btn-lg" type="submit">${svg('check')} ${h(t('submit_payment'))}</button><p class="form-err" hidden></p></div></form>`
-          : `<p class="note warn">${svg('info')} ${h(t('no_online_methods'))}</p>`}</div>` : ''}
+          : `<p class="note warn">${svg('info')} ${h(t('no_online_methods'))}</p>`}
+        ${handCash ? `<div class="card solid pad-sm stack-sm hand-cash"><div class="row nowrap">${svg('cash')}<div><b>${h(t('hand_cash'))}</b><div class="small muted">${h(t(b.hand_cash ? 'hand_cash_chosen' : 'hand_cash_d', { a: money(Math.max(0, b.advance - b.paid - pend)), t: b.hold_expires_at ? NX7.fmtTime(b.hold_expires_at) : '' }))}</div></div></div>
+          ${b.hand_cash ? '' : `<button class="btn btn-glass" type="button" id="handCash">${svg('cash')} ${h(t('hand_cash_btn'))}</button>`}</div>` : ''}</div>` : ''}
       ${d.payments.length ? `<div class="card"><h2 style="font-size:var(--fs-h3)">${h(t('payments'))}</h2><div class="table-wrap"><table class="table cards"><thead><tr><th>${h(t('method'))}</th><th>${h(t('amount'))}</th><th>TrxID</th><th>${h(t('status'))}</th><th>${h(t('receipt'))}</th></tr></thead><tbody>
         ${d.payments.map((p) => `<tr><td data-label="${h(t('method'))}">${h(p.method)}</td><td data-label="${h(t('amount'))}" class="num">${money(p.amount)}</td><td data-label="TrxID" class="num">${h(p.trx_id || '—')}</td><td data-label="${h(t('status'))}">${badge(p.status)}${p.reason ? `<div class="small muted">${h(p.reason)}</div>` : ''}</td><td data-label="${h(t('receipt'))}" class="num">${h(p.receipt_no || '—')}</td></tr>`).join('')}</tbody></table></div></div>` : ''}
       ${d.refunds.length ? `<div class="card"><h2 style="font-size:var(--fs-h3)">${h(t('refunds'))}</h2>${d.refunds.map((x) => `<div class="sum-row"><span>${badge(x.status)} ${h(x.reason)}</span><b class="num">${money(x.amount)}</b></div>`).join('')}</div>` : ''}`;
@@ -96,6 +100,10 @@
         toast(t('payment_submitted')); await load();
       });
     }
+    $('#handCash')?.addEventListener('click', async (e) => {
+      const bt = e.currentTarget; bt.disabled = true;
+      try { await api.post(`/api/bookings/${encodeURIComponent(ref)}/hand-cash`); toast(t('hand_cash_ok')); await load(); } catch (err) { toast(err.message, 'err'); bt.disabled = false; }
+    });
     $('#cancelBtn')?.addEventListener('click', async () => {
       const eligible = b.refund_eligible_if_cancelled && b.paid > 0;
       const reason = await NX7.askReason(t('cancel_booking'), { text: b.paid > 0 ? (eligible ? t('cancel_refund_yes', { h: digits(d.cancellation_policy.hours) }) : t('cancel_refund_no', { h: digits(d.cancellation_policy.hours) })) : t('cancel_nothing_paid'), okLabel: t('cancel_booking'), cls: 'btn-danger', optional: true });

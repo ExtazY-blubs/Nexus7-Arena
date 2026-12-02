@@ -16,6 +16,8 @@ const db = require('../../src/db');
 require('../../scripts/migrate')({ quiet: true });
 // Most tests assert exact weekday prices; weekend (Fri/Sat) rates are switched off here and tested on their own (v2.test.js).
 db.get().prepare(`UPDATE pricing_rules SET active = 0 WHERE label = 'weekend'`).run();
+// Most tests check the general advance rule (50%); the per-sport fixed advance (v6.3) is tested on its own (tests/owner_v63.test.js).
+db.get().prepare('UPDATE activities SET advance_amount = NULL').run();
 const { createApp } = require('../../server');
 const auth = require('../../src/auth');
 const time = require('../../src/time');

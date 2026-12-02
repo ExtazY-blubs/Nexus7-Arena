@@ -48,6 +48,7 @@
         <div class="field"><label for="p1">${h(t('password'))}</label><input id="p1" name="password" type="password" class="input" autocomplete="new-password" minlength="8" required><span class="hint">${h(t('password_hint'))}</span></div>
         <div class="field"><label for="p2">${h(t('confirm_password'))}</label><input id="p2" name="confirm_password" type="password" class="input" autocomplete="new-password" required></div></div>
         <label class="check"><input type="checkbox" name="terms"> <span>${h(t('accept_terms'))}</span></label>
+        <a class="rules-link" href="/rules.html" data-rules>${svg('list')} ${h(t('rules_title'))}</a>
         <div id="cap"></div>
         <input type="hidden" name="language" value="${NX7.lang}">
         <button class="btn btn-primary btn-lg btn-block" type="submit">${svg('user')} ${h(t('create_account'))}</button><p class="form-err" hidden></p><p class="small muted">${h(t('register_note'))}</p></form>`;
@@ -68,8 +69,21 @@
     },
     async guest() {
       if (NX7.settingsNow().guest_booking_enabled === false) return this.login(); // no code can be sent yet: account sign-in instead
-      const g = r.me.guest_verified_mobile;
-      if (g) { $('#pane').innerHTML = `<div class="stack"><div class="note ok">${svg('check')} ${h(t('guest_verified_as', { m: g }))}</div><a class="btn btn-primary btn-lg" href="/book.html">${h(t('book_now'))}</a><a class="btn btn-glass" href="/track.html">${h(t('nav_track'))}</a></div>`; return; }
+      const g = r.me.guest_verified_mobile || r.me.guest_quick_mobile;
+      if (g) { $('#pane').innerHTML = `<div class="stack"><div class="note ok">${svg('check')} ${h(t(r.me.guest_verified_mobile ? 'guest_verified_as' : 'guest_as', { m: g }))}</div><a class="btn btn-primary btn-lg" href="${h(qs('next') && qs('next').startsWith('/book') ? qs('next') : '/book.html')}">${h(t('book_now'))}</a><a class="btn btn-glass" href="/track.html">${h(t('nav_track'))}</a></div>`; return; }
+      // No code can be sent yet (Gmail / SMS not connected): continue with name, mobile and the picture code.
+      if (!NX7.settingsNow().guest_needs_code) {
+        $('#pane').innerHTML = `<form id="f" class="stack" novalidate><h1 style="font-size:var(--fs-h2)">${h(t('guest_mode'))}</h1><p class="muted">${h(t('guest_quick_intro'))}</p>
+          <div class="field"><label for="gn">${h(t('full_name'))}</label><input id="gn" name="name" class="input" autocomplete="name" required></div>
+          <div class="field"><label for="gm">${h(t('mobile'))}</label><input id="gm" name="mobile" class="input" inputmode="tel" autocomplete="tel" placeholder="01XXXXXXXXX" required></div><div id="gcap"></div>
+          <button class="btn btn-primary btn-lg btn-block" type="submit">${svg('user')} ${h(t('continue_as_guest'))}</button><p class="form-err" hidden></p></form>`;
+        const cap = await NX7.captcha($('#gcap'));
+        NX7.bindForm($('#f'), async (d) => {
+          try { await api.post('/api/auth/guest/quick', { ...d, ...cap() }); } catch (e) { cap.reload().catch(() => {}); throw e; }
+          toast(t('guest_ready')); location.href = qs('next') && qs('next').startsWith('/') && !qs('next').startsWith('//') && !qs('next').startsWith('/account') ? qs('next') : '/book.html';
+        });
+        return;
+      }
       $('#pane').innerHTML = `<form id="f" class="stack" novalidate><h1 style="font-size:var(--fs-h2)">${h(t('guest_mode'))}</h1><p class="muted">${h(t('guest_intro'))}</p>
         <div class="field"><label for="gn">${h(t('full_name'))}</label><input id="gn" name="name" class="input" autocomplete="name" required></div>
         <div class="field"><label for="gm">${h(t('mobile'))}</label><input id="gm" name="mobile" class="input" inputmode="tel" autocomplete="tel" placeholder="01XXXXXXXXX" required></div>
@@ -147,7 +161,7 @@
     NX7.bindForm($('#f'), async (d) => { await api.post('/api/auth/reset', { ...d, ...ctx, code: otp ? otp.value() : undefined }); toast(t('password_saved')); location.href = '/account/'; });
   }
   function show(k) { (views[k] || views.login)(); NX7.applyI18n($('#pane')); }
-  $('#pane').addEventListener('click', (e) => { const b = e.target.closest('[data-go]'); if (b) { const k = b.dataset.go; if (['login', 'register', 'guest'].includes(k)) tb.set(k); else { history.replaceState(null, '', '#' + k); show(k); } } });
+  $('#pane').addEventListener('click', (e) => { const rl = e.target.closest('[data-rules]'); if (rl) { e.preventDefault(); NX7.showRules(); return; } const b = e.target.closest('[data-go]'); if (b) { const k = b.dataset.go; if (['login', 'register', 'guest'].includes(k)) tb.set(k); else { history.replaceState(null, '', '#' + k); show(k); } } });
   const h0 = location.hash.slice(1);
   if (h0.startsWith('reset=')) resetStep({ token: h0.slice(6) });
   else if (h0 === 'register' || (h0 === 'guest' && NX7.settingsNow().guest_booking_enabled !== false)) tb.set(h0);

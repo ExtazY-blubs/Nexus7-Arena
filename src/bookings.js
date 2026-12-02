@@ -66,7 +66,7 @@ function quoteFor(activity, startAt, endAt, { quantity = 1, unitIds = [], custom
   q.coupon_error = adj.coupon_error;
   q.points_used = adj.points;
   q.points_amount = adj.points_amount;
-  q.advance = pricing.advanceFor(q.total);
+  q.advance = pricing.advanceFor(q.total, undefined, activity.code);
   q.due_after_advance = q.total - q.advance;
   return q;
 }
@@ -85,6 +85,7 @@ function create(input, ctx) {
   const iv = resolveInterval(activity, input, { isStaff: ctx.isStaff });
 
   const players = input.players == null || input.players === '' ? null : int(input.players);
+  if (players == null && activity.players_min && !ctx.isStaff) fail(400, 'bad_players', `Choose the number of players (${activity.players_min}–${activity.players_max || activity.players_min}).`, { fields: { players: 'Required.' } });
   if (players != null) {
     if (players < 1 || players > 100) fail(400, 'bad_players', 'Enter a valid number of players.');
     if (activity.players_min && players < activity.players_min) fail(400, 'bad_players', `At least ${activity.players_min} players.`);
@@ -100,7 +101,7 @@ function create(input, ctx) {
       couponCode: input.coupon_code || null, points: ctx.customerId ? input.points : 0, strict: true,
     });
     if (!q.price_set) fail(409, 'price_not_set', 'The price for this facility has not been set yet.');
-    if (ctx.priceOverride != null) { q.total = Math.max(0, ctx.priceOverride); q.advance = pricing.advanceFor(q.total); q.override = true; }
+    if (ctx.priceOverride != null) { q.total = Math.max(0, ctx.priceOverride); q.advance = pricing.advanceFor(q.total, undefined, activity.code); q.override = true; }
     const t = db.now();
     const status = ctx.initialStatus === 'approved' ? 'approved' : 'pending';
     const ref = makeId('BKG', iv.date);
@@ -211,7 +212,7 @@ function reschedule(bookingId, input, { actor, reason, ip, staffId, reprice = tr
       if (!q.price_set) fail(409, 'price_not_set', 'The price for this facility has not been set.');
       // Keep the discount that was already granted; only the base price changes.
       total = Math.max(0, q.subtotal - (b.discount_amount || 0));
-      advance = pricing.advanceFor(total);
+      advance = pricing.advanceFor(total, undefined, activity.code);
       snapshot = { ...snapshot, ...q, discount: b.discount_amount, total, advance, units: unitsSnap, repriced_from: b.total_amount };
     } else snapshot.units = unitsSnap;
     const unitLabels = unitLabelOf(activity, units);
@@ -345,7 +346,7 @@ function publicView(b, { lang } = {}) {
     time_label: `${time.fmtTime(b.start_at)} – ${time.fmtTime(b.end_at)}`,
     hours: (b.end_at - b.start_at) / 3600,
     units: snap.units || [], unit_labels: b.unit_labels,
-    players: b.players, quantity: b.quantity,
+    players: b.players, quantity: b.quantity, hand_cash: !!b.hand_cash_at,
     segments: (snap.segments || []).map((s) => ({ label: s.label, from: s.from, to: s.to, minutes: s.minutes, rate_per_hour: s.rate_per_hour, amount: s.amount })),
     subtotal: snap.subtotal, discount: b.discount_amount, discount_lines: snap.discount_lines || [], coupon_code: b.coupon_code,
     points_used: b.loyalty_points_used, points_earned: b.loyalty_points_earned,

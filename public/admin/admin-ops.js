@@ -142,7 +142,7 @@
       `<div class="split"><div class="stack">
         <div class="card stack"><div class="row between"><div class="row">${A.badge(b.display_status)} ${A.badge(b.payment_status)} ${b.voucher ? A.badge(b.voucher.status, 'Voucher ' + b.voucher.status) : ''}</div><div class="row">${tr.filter((t2) => A.can(permFor[t2])).map((t2) => `<button class="btn btn-sm ${btn[t2][0]}" type="button" data-to="${t2}">${svg(btn[t2][1])} ${btn[t2][2]}</button>`).join('')}</div></div>
           ${b.status_reason ? `<p class="note warn">${svg('info')} ${h(b.status_reason)}</p>` : ''}
-          <dl class="kv"><dt>Date</dt><dd>${h(b.date_label)}</dd><dt>Time</dt><dd class="num">${h(b.time_label)} (${b.hours} h)</dd><dt>Resource</dt><dd>${h(b.unit_labels)}</dd>${b.quantity > 1 ? `<dt>Swimmers</dt><dd>${b.quantity}</dd>` : ''}${b.players ? `<dt>Players</dt><dd>${b.players}</dd>` : ''}
+          <dl class="kv"><dt>Date</dt><dd>${h(b.date_label)}</dd><dt>Time</dt><dd class="num">${h(b.time_label)} (${b.hours} h)</dd><dt>Resource</dt><dd>${h(b.unit_labels)}</dd>${b.quantity > 1 ? `<dt>Swimmers</dt><dd>${b.quantity}</dd>` : ''}${b.players ? `<dt>Players</dt><dd>${b.players}</dd>` : ''}${b.hand_cash ? `<dt>Advance</dt><dd><span class="badge warn">Hand cash promised</span> <span class="small muted">Take the cash, then Record payment → Hand Cash.</span></dd>` : ''}
             <dt>Customer</dt><dd>${b.customer.type === 'guest' ? `${h(b.customer.full_name)} · ${h(b.customer.mobile)} <span class="badge">Guest</span>` : `<a href="#/customers/${b.customer.id}">${h(b.customer.full_name)}</a> · ${h(b.customer.mobile)} · <span class="num">${h(b.customer.customer_code)}</span>`}</dd>
             ${b.recurring_id ? `<dt>Recurring</dt><dd><a href="#/recurring/${b.recurring_id}">${h(b.recurring_code)}</a></dd>` : ''}<dt>Created by</dt><dd>${h(b.created_by || (b.source === 'guest' ? 'Guest (website)' : 'Customer (website)'))} · ${A.dt(b.created_at)}</dd>
             ${b.approved_by ? `<dt>Approved by</dt><dd>${h(b.approved_by)} · ${A.dt(b.approved_at)}</dd>` : ''}${b.customer_note ? `<dt>Customer note</dt><dd>${h(b.customer_note)}</dd>` : ''}</dl>
@@ -369,7 +369,7 @@
     const fields = [{ name: 'name_en', label: 'Name (English)', value: a.name_en }, { name: 'name_bn', label: 'Name (Bangla)', value: a.name_bn },
       { name: 'open_minute', label: 'Opening time', type: 'minute', from: 0, to: 1440, step: 30, value: a.open_minute }, { name: 'close_minute', label: 'Closing time', type: 'minute', from: 60, to: 1800, step: 30, value: a.close_minute, hint: 'After midnight counts as the same business day (e.g. 3:00 AM next day).' },
       { name: 'min_minutes', label: 'Minimum booking', type: 'select', options: [[30, '30 min'], [60, '1 h'], [90, '1.5 h'], [120, '2 h']], value: a.min_minutes }, { name: 'max_minutes', label: 'Maximum booking', type: 'select', options: [[60, '1 h'], [120, '2 h'], [180, '3 h'], [240, '4 h'], [360, '6 h']], value: a.max_minutes },
-      { name: 'players_min', label: 'Min players (optional)', type: 'number', value: a.players_min ?? '' }, { name: 'players_max', label: 'Max players (optional)', type: 'number', value: a.players_max ?? '' },
+      { name: 'advance_amount', label: 'Advance for this sport ৳ (empty = general rule)', type: 'number', value: a.advance_amount ?? '' }, { name: 'players_min', label: 'Min players (optional)', type: 'number', value: a.players_min ?? '' }, { name: 'players_max', label: 'Max players (optional)', type: 'number', value: a.players_max ?? '' },
       ...(a.unit_mode === 'capacity' ? [{ name: 'booking_mode', label: 'Group / individual', type: 'select', options: [['both', 'Group or individual'], ['individual', 'Individual only'], ['group', 'Group only']], value: a.booking_mode }] : []),
       { name: 'description_en', label: 'Description (English)', type: 'textarea', full: true, value: a.description_en }, { name: 'description_bn', label: 'Description (Bangla)', type: 'textarea', full: true, value: a.description_bn },
       { name: 'features_en', label: 'Features (English, separate with ·)', full: true, value: a.features_en }, { name: 'features_bn', label: 'Features (Bangla)', full: true, value: a.features_bn },
@@ -388,7 +388,7 @@
     const d = await api.get('/api/admin/facilities');
     v.innerHTML = A.head('Resource management', 'Bookable units. Football and Cricket take both turf halves; Mini Bar 01/02 are the halves; one reservation system checks them all.') + `<div class="card">${A.table([['Code', (r) => `<code class="k">${h(r.code)}</code>`], ['Name', (r) => `<b>${h(r.name_en)}</b><div class="small muted">${h(r.name_bn)}</div>`], ['Kind', (r) => A.label(r.kind)], ['Capacity', (r) => r.capacity], ['Bookable', (r) => (r.bookable ? 'Yes' : 'Group (both halves)')], ['Status', (r) => A.badge(r.active ? 'active' : 'disabled')],
       ['', (r) => A.can('facilities.edit') && r.bookable ? `<button class="btn btn-sm btn-glass" type="button" data-e="${r.code}">Edit</button>` : '', { cls: 'actions' }]], d.resources)}</div>`;
-    $$('[data-e]', v).forEach((b) => b.addEventListener('click', () => { const r = d.resources.find((x) => x.code === b.dataset.e); A.form({ title: 'Edit ' + r.name_en, fields: [{ name: 'name_en', label: 'Name (English)', value: r.name_en }, { name: 'name_bn', label: 'Name (Bangla)', value: r.name_bn }, { name: 'capacity', label: r.kind === 'swimming_pool' ? 'Capacity (swimmers per slot)' : 'Capacity (exclusive = 1)', type: 'number', value: r.capacity }, { name: 'active', label: 'Active', type: 'checkbox', value: !!r.active }], submit: async (f) => { await api.patch('/api/admin/resources/' + r.code, f); toast('Saved'); A.reload(); } }); }));
+    $$('[data-e]', v).forEach((b) => b.addEventListener('click', () => { const r = d.resources.find((x) => x.code === b.dataset.e); A.form({ title: 'Edit ' + r.name_en, fields: [{ name: 'name_en', label: 'Name (English)', value: r.name_en }, { name: 'name_bn', label: 'Name (Bangla)', value: r.name_bn }, { name: 'capacity', label: r.kind === 'swimming_pool' ? 'Max swimmers per hour (default 20; existing bookings are kept)' : 'Capacity (exclusive = 1)', type: 'number', value: r.capacity }, { name: 'active', label: 'Active', type: 'checkbox', value: !!r.active }], submit: async (f) => { await api.patch('/api/admin/resources/' + r.code, f); toast('Saved'); A.reload(); } }); }));
   } });
   A.page('holidays', { title: 'Holidays & events', perm: 'facilities.view', async render(v) {
     const d = await api.get('/api/admin/holidays');
@@ -594,20 +594,83 @@
   } });
 
   // =============================================================== G. Vouchers & QR check-in
+  // v6.3: every voucher with exactly its own booking and customer, newest game first, filters by when / status.
   A.page('vouchers', { title: 'Vouchers', perm: 'vouchers.view', async render(v, p, q) {
-    const d = await api.get(`/api/admin/vouchers?q=${encodeURIComponent(q.get('q') || '')}&status=${q.get('status') || ''}`);
-    v.innerHTML = A.head('All vouchers', 'Issued only after approval. Each has a random QR token; the public check page shows minimum details.') + `<form class="toolbar" id="flt"><input class="input" name="q" value="${h(q.get('q') || '')}" placeholder="Voucher no, booking ref, name, mobile" aria-label="Search"><select class="input" name="status" aria-label="Status"><option value="">Any status</option>${['approved', 'used', 'expired', 'cancelled'].map((s) => `<option value="${s}" ${q.get('status') === s ? 'selected' : ''}>${A.label(s)}</option>`).join('')}</select><button class="btn btn-glass" type="submit">${svg('search')} Search</button></form>
-      <div class="card pad-sm">${A.table([['Voucher', (x) => `<b class="num">${h(x.voucher_no)}</b> ${A.sample(x.is_sample)}<div class="small muted">issued ${A.dt(x.issued_at)} ${h(x.issued_by_name ? 'by ' + x.issued_by_name : '')}</div>`], ['Booking', (x) => `<a href="#/bookings/${x.booking_id}" class="num">${h(x.reference)}</a>`], ['When', (x) => h(x.when)], ['Customer', (x) => `${h(x.customer_name)}<div class="small muted">${h(x.customer_mobile || '')}</div>`], ['Status', (x) => A.badge(x.status)], ['Due', (x) => money(x.due_amount)],
-        ['', (x) => `<a class="btn btn-sm btn-glass" href="/api/admin/vouchers/${x.booking_id}/pdf" target="_blank" rel="noopener">${svg('print')} PDF</a>${A.can('vouchers.manage') && x.status === 'approved' ? ` <button class="btn btn-sm btn-danger" type="button" data-c="${x.booking_id}">Cancel</button>` : ''}`, { cls: 'actions' }]], d.vouchers, { empty: A.empty('ticket', 'No vouchers') })}</div>`;
+    const when = q.get('when') || '';
+    const d = await api.get(`/api/admin/vouchers?q=${encodeURIComponent(q.get('q') || '')}&status=${q.get('status') || ''}&when=${when}`);
+    v.innerHTML = A.head('All vouchers', 'Issued only after approval. Each voucher belongs to exactly one booking and its customer; the QR carries a random code only.', A.can('vouchers.checkin') ? `<a class="btn btn-primary" href="#/checkin">${svg('qr')} Open gate scanner</a>` : '') +
+      `<div class="tabs">${[['', 'All'], ['today', 'Today'], ['upcoming', 'Upcoming'], ['past', 'Past']].map(([k, l]) => `<a href="#/vouchers?when=${k}" ${k === when ? 'aria-selected="true" class="on"' : ''}>${h(l)}</a>`).join('')}</div>
+      <form class="toolbar" id="flt"><input type="hidden" name="when" value="${h(when)}"><input class="input" name="q" value="${h(q.get('q') || '')}" placeholder="Voucher, booking, customer name, mobile or code" aria-label="Search">
+        <select class="input" name="status" aria-label="Status"><option value="">Any status</option>${['approved', 'used', 'expired', 'cancelled'].map((x) => `<option value="${x}" ${q.get('status') === x ? 'selected' : ''}>${A.label(x)}</option>`).join('')}</select><button class="btn btn-glass" type="submit">${svg('search')} Search</button></form>
+      <div class="card pad-sm">${A.table([
+        ['Voucher', (x) => `<b class="num">${h(x.voucher_no)}</b> ${A.sample(x.is_sample)}<div class="small muted">issued ${A.dt(x.issued_at)}${x.issued_by_name ? ' by ' + h(x.issued_by_name) : ''}</div>`],
+        ['Customer', (x) => `<b>${h(x.customer_name)}</b>${x.customer_code ? ` <span class="small num muted">${h(x.customer_code)}</span>` : ' <span class="chip">Guest</span>'}<div class="small muted">${h(x.customer_mobile || '')}</div>`],
+        ['Booking', (x) => `<a href="#/bookings/${x.booking_id}" class="num">${h(x.reference)}</a><div class="small">${h(A.act(x.activity).name_en)} · ${h(x.unit_labels || '')}</div><div class="small muted">${h(x.when)}</div>`],
+        ['Status', (x) => `${A.badge(x.status)}${x.used_at ? `<div class="small muted">in ${A.dt(x.used_at)}${x.used_by_name ? ' · ' + h(x.used_by_name) : ''}</div>` : ''}`],
+        ['Payment', (x) => `${A.badge(x.payment_status)}<div class="small">${money(x.paid_amount)} / ${money(x.total_amount)}${x.due_amount > 0 ? ` · <b>due ${money(x.due_amount)}</b>` : ''}</div>`],
+        ['', (x) => `<a class="btn btn-sm btn-glass" href="/api/admin/vouchers/${x.booking_id}/pdf" target="_blank" rel="noopener">${svg('print')} PDF</a>${A.can('vouchers.manage') && x.status === 'approved' ? ` <button class="btn btn-sm btn-danger" type="button" data-c="${x.booking_id}">Cancel</button>` : ''}`, { cls: 'actions' }]],
+      d.vouchers, { empty: A.empty('ticket', 'No vouchers', 'Vouchers appear here once bookings are approved.') })}</div>`;
     $('#flt').addEventListener('submit', (e) => { e.preventDefault(); A.go('#/vouchers?' + new URLSearchParams(new FormData(e.target))); });
-    $$('[data-c]', v).forEach((b) => b.addEventListener('click', async () => { const r = await A.reason('Cancel voucher', { cls: 'btn-danger', text: 'The booking stays as it is; only the voucher stops being valid.' }); if (r) A.act$(() => api.post(`/api/admin/vouchers/${b.dataset.c}/cancel`, { reason: r }), 'Voucher cancelled'); }));
+    v.querySelectorAll('[data-c]').forEach((b) => b.addEventListener('click', async () => { const r = await A.reason('Cancel voucher', { cls: 'btn-danger', text: 'The booking stays as it is; only the voucher stops being valid.' }); if (r) A.act$(() => api.post(`/api/admin/vouchers/${b.dataset.c}/cancel`, { reason: r }), 'Voucher cancelled'); }));
   } });
-  A.page('checkin', { title: 'QR check-in', perm: 'vouchers.checkin', async render(v) {
-    v.innerHTML = A.head('QR check-in', 'Scan the voucher QR with the phone camera (it opens the voucher check page where staff can check in), or paste the link / code here.') + `<form class="card stack" id="cf" novalidate style="max-width:560px"><div class="field"><label for="tk">Voucher link or code</label><input id="tk" name="token" class="input" placeholder="https://…/v/XXXX or XXXX" required></div><button class="btn btn-primary" type="submit">${svg('qr')} Check voucher</button><p class="form-err" hidden></p></form><div id="res" style="margin-top:16px"></div>`;
-    NX7.bindForm($('#cf'), async (f) => {
-      const tok = f.token.trim().split('/v/').pop().split(/[?#]/)[0];
-      $('#res').innerHTML = `<div class="card stack"><p>Open the official check page to see the voucher status, then check in:</p><a class="btn btn-primary" href="/v/${encodeURIComponent(tok)}" target="_blank" rel="noopener">${svg('eye')} Open voucher check</a><button class="btn btn-ok" type="button" id="ci">${svg('check')} Check in now</button></div>`;
-      $('#ci').addEventListener('click', () => A.act$(() => api.post('/api/admin/vouchers/checkin/' + encodeURIComponent(tok)), 'Checked in'));
+
+  // v6.3 Gate check-in: scan the customer's voucher QR with this phone's camera (or type the code). Every scan checks
+  // authenticity, booking, date & time, payment, validity and earlier check-in; check-in happens only once.
+  A.page('checkin', { title: 'Gate check-in', perm: 'vouchers.checkin', async render(v) {
+    v.innerHTML = A.head('Gate check-in', 'Point the phone camera at the voucher QR. You see at once whether the person may enter.') +
+      `<div class="grid g2"><div class="card stack"><div class="scan-box"><video id="cam" playsinline muted></video><div class="scan-frame" aria-hidden="true"></div><p class="scan-msg" id="camMsg">Camera is off</p></div>
+        <div class="row"><button class="btn btn-primary" type="button" id="camOn">${svg('qr')} Start camera</button><button class="btn btn-glass" type="button" id="camOff" hidden>Stop</button></div>
+        <form class="row" id="cf" novalidate><input class="input" name="token" placeholder="Or paste the voucher link / code" aria-label="Voucher code" style="flex:1"><button class="btn btn-glass" type="submit">Check</button></form></div>
+        <div id="res" aria-live="assertive"><div class="card"><p class="muted" style="margin:0">The result of each scan shows here.</p></div></div></div>`;
+    const video = $('#cam'), msg = $('#camMsg');
+    let stream = null, timer = null, busy = false, last = '', lastAt = 0, detector = null, canvas = null;
+    const beep = (ok) => { try { const c = new (window.AudioContext || window.webkitAudioContext)(); const o = c.createOscillator(); o.frequency.value = ok ? 880 : 220; o.connect(c.destination); o.start(); setTimeout(() => { o.stop(); c.close(); }, ok ? 120 : 380); } catch { /* sound optional */ } if (navigator.vibrate) navigator.vibrate(ok ? 60 : [80, 60, 80]); };
+    const show = (r) => {
+      $('#res').innerHTML = `<div class="card stack scan-res ${r.ok ? 'ok' : 'bad'}"><div class="scan-big">${r.ok ? '✅' : r.found ? '⛔' : '❌'} <b>${h(r.message)}</b></div>
+        ${r.found ? `<dl class="kv small"><dt>Voucher</dt><dd class="num">${h(r.voucher_no)}</dd><dt>Customer</dt><dd>${h(r.customer)} · ••••${h(r.mobile_tail)}</dd><dt>Booking</dt><dd><a href="#/bookings/${r.booking_id}">${h(r.reference)}</a> · ${h(r.activity)} · ${h(r.area || '')}${r.players ? ` · ${r.players} players` : ''}${r.quantity > 1 ? ` · ${r.quantity} people` : ''}</dd></dl>
+          <ul class="scan-checks">${r.checks.map((c) => `<li class="${c.ok ? 'ok' : 'bad'}">${c.ok ? '✔' : '✖'} <b>${h(c.label)}</b> <span class="muted">${h(c.detail)}</span></li>`).join('')}</ul>
+          ${r.can_checkin ? `<button class="btn btn-primary btn-lg" type="button" id="ci">${svg('check')} Check in now</button>` : ''}` : ''}</div>`;
+      $('#ci')?.addEventListener('click', async (e) => {
+        const bt = e.currentTarget; bt.disabled = true;
+        try { await api.post('/api/admin/vouchers/checkin/' + encodeURIComponent(r._token)); beep(true); toast('Checked in'); $('#res').querySelector('.scan-big').innerHTML = `✅ <b>Checked in — welcome!</b>`; bt.remove(); }
+        catch (err) { beep(false); toast(err.message, 'err'); bt.disabled = false; }
+      });
+    };
+    const check = async (raw) => {
+      const tok = String(raw || '').trim().split('/v/').pop().split(/[?#\s]/)[0];
+      if (!tok) return;
+      if (busy || (tok === last && Date.now() - lastAt < 4000)) return; // the same QR in front of the camera is read once
+      busy = true; last = tok; lastAt = Date.now();
+      try { const r = await api.get('/api/admin/vouchers/scan/' + encodeURIComponent(tok)); r._token = tok; show(r); beep(r.ok); }
+      catch (err) { toast(err.message, 'err'); } finally { busy = false; }
+    };
+    const loadJsQR = () => (window.jsQR ? Promise.resolve() : new Promise((ok, bad) => { const sc = document.createElement('script'); sc.src = '/vendor/jsqr/jsQR.js'; sc.onload = ok; sc.onerror = bad; document.head.appendChild(sc); }));
+    const tick = async () => {
+      if (!stream || video.readyState < 2) return;
+      try {
+        if (detector) { const codes = await detector.detect(video); if (codes[0]) check(codes[0].rawValue); return; }
+        canvas = canvas || document.createElement('canvas');
+        const w = Math.min(640, video.videoWidth), hh = Math.round(video.videoHeight * (w / video.videoWidth));
+        canvas.width = w; canvas.height = hh;
+        const ctx = canvas.getContext('2d', { willReadFrequently: true }); ctx.drawImage(video, 0, 0, w, hh);
+        const code = window.jsQR(ctx.getImageData(0, 0, w, hh).data, w, hh, { inversionAttempts: 'dontInvert' });
+        if (code && code.data) check(code.data);
+      } catch { /* next frame */ }
+    };
+    const stop = () => { clearInterval(timer); timer = null; if (stream) stream.getTracks().forEach((tr) => tr.stop()); stream = null; video.srcObject = null; $('#camOn').hidden = false; $('#camOff').hidden = true; msg.textContent = 'Camera is off'; msg.hidden = false; };
+    $('#camOn').addEventListener('click', async () => {
+      if (!window.isSecureContext || !navigator.mediaDevices) { msg.textContent = 'The camera needs the secure (https) address of the admin panel.'; return; }
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 } }, audio: false });
+        video.srcObject = stream; await video.play();
+        if ('BarcodeDetector' in window) { try { detector = new window.BarcodeDetector({ formats: ['qr_code'] }); } catch { detector = null; } }
+        if (!detector) await loadJsQR();
+        msg.hidden = true; $('#camOn').hidden = true; $('#camOff').hidden = false;
+        timer = setInterval(tick, 250);
+      } catch (err) { msg.textContent = err && err.name === 'NotAllowedError' ? 'Camera permission was refused. Allow the camera for this site in the browser settings.' : 'Could not start the camera.'; stop(); msg.hidden = false; }
     });
+    $('#camOff').addEventListener('click', stop);
+    addEventListener('hashchange', stop, { once: true });
+    NX7.bindForm($('#cf'), async (f) => { last = ''; await check(f.token); });
   } });
 })();

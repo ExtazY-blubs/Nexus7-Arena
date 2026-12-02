@@ -74,6 +74,7 @@ function createApp() {
   app.use('/vendor/lenis', compressed(path.join(__dirname, 'node_modules', 'lenis', 'dist'), { maxAge: D30 }));
   app.use('/vendor/gsap', express.static(path.join(__dirname, 'node_modules', 'gsap', 'dist'), { maxAge: '30d', fallthrough: false, index: false }));
   app.use('/vendor/lenis', express.static(path.join(__dirname, 'node_modules', 'lenis', 'dist'), { maxAge: '30d', fallthrough: false, index: false }));
+  app.use('/vendor/jsqr', express.static(path.join(__dirname, 'node_modules', 'jsqr', 'dist'), { maxAge: '30d', fallthrough: false, index: false })); // QR reading for the gate scanner (iPhone fallback)
 
   // ------------------------------------------------------------ hidden admin panel
   // /admin and /api/admin answer 404 unless the visitor came through the secret admin address or is signed-in staff.

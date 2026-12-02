@@ -87,7 +87,7 @@ router.get('/payments', (req, res) => {
 
 router.get('/vouchers', (req, res) => {
   const rows = db.get().prepare(`SELECT v.*, b.id AS bid FROM vouchers v JOIN bookings b ON b.id = v.booking_id WHERE b.customer_id = ? ORDER BY b.start_at DESC LIMIT 200`).all(req.customer.id);
-  res.json({ vouchers: rows.map((x) => { const b = bookings.byId(x.bid); return { voucher_no: x.voucher_no, status: vouchers.effectiveStatus(x, b), booking: v(b) }; }) });
+  res.json({ vouchers: rows.map((x) => { const b = bookings.byId(x.bid); return { voucher_no: x.voucher_no, status: vouchers.effectiveStatus(x, b), issued_at: x.issued_at, used_at: x.used_at, valid_until: b.end_at, booking: v(b) }; }) });
 });
 
 router.get('/notifications', (req, res) => {

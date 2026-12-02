@@ -108,11 +108,12 @@ test('live without SMS: no guest code is promised, verification and reset follow
   settings.set('go_live', true, null); settings.set('human_check', 'off', null);
   try {
     s = (await new Client().get('/api/public/info')).data.settings;
-    assert.equal(s.sms_ready, false); assert.equal(s.email_ready, false); assert.equal(s.guest_booking_enabled, false);
+    // v6.3: guest booking stays available, with the picture code instead of a one-time code
+    assert.equal(s.sms_ready, false); assert.equal(s.email_ready, false); assert.equal(s.guest_booking_enabled, true); assert.equal(s.guest_needs_code, false);
     const g = new Client();
     const cap = (await g.get('/api/auth/human')).data || {};
     const r = await g.post('/api/auth/guest/start', { mobile: '01811223344', name: 'Guest', human_answer: '0', human_token: cap.token || 'x' });
-    assert.equal(r.status, 409, JSON.stringify(r.data)); assert.equal(r.data.error, 'guest_unavailable');
+    assert.equal(r.status, 409, JSON.stringify(r.data)); assert.equal(r.data.error, 'use_picture_code');
     assert.ok(!JSON.stringify(r.data).match(/\b\d{6}\b/), 'a code leaked while live');
   } finally { settings.set('go_live', false, null); settings.set('human_check', hc, null); }
 });

@@ -30,8 +30,13 @@ function ruleAt(rules, epoch, holidays, unitIds) {
   return null;
 }
 
-function advanceFor(total, s = settings.getAll()) {
+/** Advance to pay now. A sport with its own fixed advance (e.g. Football ৳500) uses it; others use the general rule. */
+function advanceFor(total, s = settings.getAll(), activityCode = null) {
   if (total <= 0) return 0;
+  if (activityCode) {
+    const a = db.get().prepare('SELECT advance_amount FROM activities WHERE code = ?').get(String(activityCode));
+    if (a && a.advance_amount != null) return Math.min(total, Math.max(0, a.advance_amount));
+  }
   if (s.advance_type === 'fixed') return Math.min(total, Math.max(0, parseInt(s.advance_value, 10) || 0));
   const pct = Math.min(100, Math.max(0, Number(s.advance_value) || 0));
   return Math.min(total, Math.ceil((total * pct) / 100));
@@ -65,7 +70,7 @@ function quote({ activity, startAt, endAt, unitIds = [], quantity = 1, chargePer
   const discount = 0; // Discounts & promotions arrive in build step 11.
   const total = subtotal - discount;
   const st = settings.getAll();
-  const advance = advanceFor(total, st);
+  const advance = advanceFor(total, st, activity);
   return {
     price_set: true,
     currency: 'BDT',
@@ -80,7 +85,7 @@ function quote({ activity, startAt, endAt, unitIds = [], quantity = 1, chargePer
     total,
     advance,
     due_after_advance: total - advance,
-    advance_rule: { type: st.advance_type, value: st.advance_value },
+    advance_rule: { type: st.advance_type, value: st.advance_value, fixed_for_activity: db.get().prepare('SELECT advance_amount FROM activities WHERE code = ?').get(String(activity))?.advance_amount ?? null },
     computed_at: db.now(),
   };
 }

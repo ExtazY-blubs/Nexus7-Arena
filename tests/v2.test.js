@@ -98,7 +98,7 @@ test('single-unit facilities: one badminton court, two pool boards, mini bar hal
   assert.equal((await book(a, bd)).status, 201);
   const r = await book(b, bd);
   assert.equal(r.status, 409); assert.equal(r.data.error, 'slot_taken');
-  const pool = { activity: 'pool_8ball', date: day(8), start_minute: H(18), duration_minutes: 60 };
+  const pool = { activity: 'pool_8ball', date: day(8), start_minute: H(18), duration_minutes: 60, players: 2 };
   const p1 = await book(a, pool), p2 = await book(b, pool), p3 = await book(a, pool);
   assert.deepEqual([p1.status, p2.status, p3.status], [201, 201, 409]);
   assert.deepEqual([p1.data.booking.unit_labels, p2.data.booking.unit_labels], ['Board 01', 'Board 02']);
@@ -381,7 +381,7 @@ test('nightly self-check: integrity, verified backup, tidy-up and file self-test
 });
 
 // ------------------------------------------------------------------ merged from the owner's AI Studio site
-test('AI Studio merge: venue rates incl. Fri/Sat weekend pricing, swimming capacity 25, menu, public offers, loyalty tiers', async () => {
+test('AI Studio merge: venue rates incl. Fri/Sat weekend pricing, swimming capacity 20, menu, public offers, loyalty tiers', async () => {
   // Use only the owner's rates here (this file's setup added SAMPLE rates for other tests).
   const sampleIds = db.get().prepare(`SELECT id FROM pricing_rules WHERE is_sample = 1 AND active = 1`).all().map((r) => r.id);
   db.get().prepare(`UPDATE pricing_rules SET active = 0 WHERE is_sample = 1`).run();
@@ -398,7 +398,7 @@ test('AI Studio merge: venue rates incl. Fri/Sat weekend pricing, swimming capac
     db.get().prepare(`UPDATE pricing_rules SET active = 0 WHERE label = 'weekend'`).run();
     for (const id of sampleIds) db.get().prepare('UPDATE pricing_rules SET active = 1 WHERE id = ?').run(id);
   }
-  assert.equal(db.get().prepare(`SELECT capacity FROM resources WHERE code = 'swimming_pool'`).get().capacity, 25);
+  assert.equal(db.get().prepare(`SELECT capacity FROM resources WHERE code = 'swimming_pool'`).get().capacity, 20); // v6.3: owner set 20 swimmers per hour
   assert.equal(db.get().prepare(`SELECT name_en FROM activities WHERE code = 'cricket'`).get().name_en, 'Box Cricket Turf');
   assert.ok(db.get().prepare(`SELECT COUNT(*) n FROM products WHERE source = 'ai_studio'`).get().n >= 8);
   const home = (await new Client().get('/api/public/home')).data;
