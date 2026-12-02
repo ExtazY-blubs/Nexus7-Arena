@@ -85,6 +85,19 @@ edit (reason required, old text in audit log, post shows "Edited by the venue"),
 Service worker keeps every page shell + page script on the device (warmed when idle, not on Data Saver) and opens them
 instantly (stale-while-revalidate); signed-in shells fall back to the offline page when offline.
 
+**v7.4 camera, chat button, Android app:** the chat camera button now opens the real camera inside the page
+(`NX7.cameraCapture` in app.js — getUserMedia, live preview, shutter, switch camera, retake/send, clear messages for
+denied / missing / busy cameras); it used to be a file input with `capture`, which desktop browsers ignore (so they
+opened the file picker). The gallery button is unchanged. A floating **Chat** button (`.chat-float`, same shape as the
+Account Options button) on the right opens Messages directly for signed-in players (replaces the old mini chat box
+button); the Messages screen hides it and the bottom bar so nothing covers the composer. Chat list online ring fixed
+(a generic `.ring` rule squashed it). **Android app** in `android/` (see `android/README.md`): native WebView shell
+(`com.nexus7arena.app`, min API 23, target 34) with camera / location permission bridging, system photo picker,
+downloads, external links, setup + offline screens; `npm run apk` builds a signed release APK into `dist/android/`
+(no Gradle: aapt2 + javac + dx + zipalign + apksigner). App-only smoothness (`html.nx7-app`, set from the app's user
+agent in boot.js): cross-page view transitions, press feedback, chat messages glide in, sheets slide up.
+Browser tests: `tests/e2e/chat-camera.js` (in `npm run test:flow`).
+
 **v7.3 Gate check-in & game sessions:** Admin → Vouchers → **Gate check-in** (`/admin/#/checkin`, permission
 `vouchers.checkin`): rear camera (BarcodeDetector, else self-hosted jsQR), light button where the phone allows it,
 "Gate" facility selector, booking-reference fallback, full booking details, **Confirm check-in**, "Scan next booking",
