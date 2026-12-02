@@ -247,8 +247,7 @@
     $('#admRole').textContent = me.role_label;
     $('#admMe').innerHTML = `<span class="adm-avatar">${h(me.full_name[0])}</span><div><b>${h(me.full_name)}</b><small>${h(me.role_label)}</small></div>`;
     if (['super_admin', 'admin'].includes(me.role) && ADM.can('backup.manage')) {
-      $('#exportBtns').innerHTML = `<a class="adm-btn" href="/api/admin/export/database" download title="Download all data as JSON (secrets removed)">${svg('download')}<span>Backup DB</span></a>`
-        + (['super_admin', 'admin'].includes(me.role) ? `<a class="adm-btn" href="/api/admin/export/codebase" download title="Download the complete source code as one Markdown file">${svg('log')}<span>Download code</span></a>` : '');
+      $('#exportBtns').innerHTML = `<a class="adm-btn" href="/api/admin/export/database" download title="Download all data as JSON (secrets removed)">${svg('download')}<span>Backup DB</span></a>`;
     }
     // The admin keeps its own theme (light studio by default), separate from the public site's choice.
     $('#themeBtn').addEventListener('click', (ev) => { const th = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'; NX7.themeWipe(ev, () => { document.documentElement.dataset.theme = th; try { localStorage.setItem('nx7_admin_theme', th); } catch {} $('#themeBtn').innerHTML = svg(th === 'dark' ? 'sun' : 'moon'); }); });

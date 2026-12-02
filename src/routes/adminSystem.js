@@ -508,7 +508,7 @@ router.get('/export/database', P('backup.manage'), (req, res) => {
   res.type('application/json').send(JSON.stringify(data, null, 2));
 });
 router.get('/export/codebase', P('backup.manage'), (req, res) => {
-  if (!['super_admin', 'admin'].includes(req.staff.role)) fail(403, 'forbidden', 'Only the Super Admin or Admin can export the code.');
+  if (req.staff.role !== 'super_admin') fail(403, 'forbidden', 'Only the Super Admin can export the code.');
   const out = require('../exporter').codeMarkdown();
   audit.log(actor(req), 'export.codebase', 'system', 'codebase', null, { files: out.files }, null, req.ip);
   res.setHeader('Content-Disposition', `attachment; filename="${out.filename}"`);

@@ -323,7 +323,12 @@
       <div class="card stack"><h3>How to restore</h3><p class="muted">Restoring replaces all data, so it is done on the computer running the server, not from the browser:</p><ol class="small"><li>Stop the server (close the window or press Ctrl+C).</li><li>Run <code class="k">npm run restore -- backups/&lt;file&gt;.db</code> (the current database is kept as a copy).</li><li>Start the server again (<code class="k">npm start</code>).</li></ol><p class="small muted">Folder: <code class="k">${h(d.dir)}</code>. Copy backups to another drive or cloud storage regularly.</p></div></div>`;
     $('#mk').addEventListener('click', () => A.act$(() => api.post('/api/admin/backups'), 'Backup written'));
     if (['super_admin', 'admin'].includes(A.me.role)) {
-      $('#runCheck').insertAdjacentHTML('afterend', ` <a class="btn btn-glass btn-sm" href="/api/admin/export/database" download>${svg('download')} Export database (JSON)</a> <a class="btn btn-glass btn-sm" href="/api/admin/export/codebase" download>${svg('log')} Export codebase (.md)</a>`);
+      $('#runCheck').insertAdjacentHTML('afterend', ` <a class="btn btn-glass btn-sm" href="/api/admin/export/database" download>${svg('download')} Export database (JSON)</a>`);
+      if (A.me.role === 'super_admin') {
+        $('#runCheck').closest('.card').insertAdjacentHTML('beforeend', `<div><button class="linkbtn small" type="button" id="moreTools" aria-expanded="false" aria-controls="toolsBox">More tools</button>
+          <div id="toolsBox" hidden style="margin-top:8px"><a class="btn btn-glass btn-sm" href="/api/admin/export/codebase" download>${svg('log')} Download code (.md)</a> <span class="small muted">Super Admin only. Passwords and keys are never included.</span></div></div>`);
+        $('#moreTools').addEventListener('click', (e) => { const box = $('#toolsBox'); box.hidden = !box.hidden; e.currentTarget.setAttribute('aria-expanded', String(!box.hidden)); });
+      }
     }
     $('#runCheck').addEventListener('click', (e) => { e.currentTarget.classList.add('is-loading'); A.act$(() => api.post('/api/admin/system/nightly-check'), 'Check finished'); });
   } });

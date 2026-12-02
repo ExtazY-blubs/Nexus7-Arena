@@ -440,6 +440,8 @@ test('Continue with Google: hidden until configured; verified token signs in, fi
 test('exports: Super Admin gets the database (secrets removed) and the codebase as Markdown; others cannot', async () => {
   assert.equal((await manager.get('/api/admin/export/database')).status, 403);
   assert.equal((await manager.get('/api/admin/export/codebase')).status, 403);
+  const adminRole = await T.newStaff('admin');
+  assert.equal((await adminRole.get('/api/admin/export/codebase')).status, 403, 'only the Super Admin can download the code');
   const r = await owner.get('/api/admin/export/database');
   assert.equal(r.status, 200);
   const txt = typeof r.data === 'string' ? r.data : JSON.stringify(r.data);
