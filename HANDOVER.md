@@ -85,6 +85,26 @@ edit (reason required, old text in audit log, post shows "Edited by the venue"),
 Service worker keeps every page shell + page script on the device (warmed when idle, not on Data Saver) and opens them
 instantly (stale-while-revalidate); signed-in shells fall back to the offline page when offline.
 
+**v7.5 Account + Chat rebuild (same Floodlight design):** account and chat styles now live in their own files —
+`public/assets/css/account.css` (scoped `.nx7-account`) and `public/assets/css/chat.css` (scoped `.nx7-chat-shell`;
+also linked on community.html for avatars/online dots) — moved out of the end of `app.css`; both are in the service
+worker shell (VERSION v61). **Account:** desktop rail from 900px (owner's order: Dashboard, My Bookings, Messages,
+Community, Loyalty, Profile & Privacy, Security & Password, then "More": Book Now, Recurring, Payments, Vouchers,
+Notifications, My Tournament, then Log out); 4 quick tiles (Bookings · Messages · Loyalty · Menu); content clears the
+bottom bar and the Chat button; the small account bar is really `[hidden]` on the dashboard. **One unread number**:
+app.js counts once and emits `chat:unread` → rail badge, phone menu, Messages tile, floating Chat button.
+**Chat engine (`chat.js`):** keyed renderer — one DOM node per message; typing / seen ticks / reactions / deletes /
+presence update single nodes, never the whole thread (that full redraw was the "flutter": it also reloaded every photo);
+messages of a page are decrypted in parallel (`e2ee.js` caches imported public keys); conversations are kept in memory
+and reopen instantly; sending is optimistic (bubble at once with a clock, the same node becomes the real message;
+failure shows "Not sent · Retry" on that bubble; own echoes during a send are deduped); reserved 24px typing row;
+reconnect (`rt:open` / online) merges missed messages by id. **Chat shell (`NX7Chat.shell`):** built once; switching
+chats changes the hash but `route()` calls `shell.go(id)` instead of rebuilding; desktop = 300px inbox | conversation,
+info = slide-over drawer; phones = full visible screen (`--cs-vh` from `visualViewport` ÷ page zoom, so the keyboard
+never hides the composer), stages slide with `translate3d`. Tests: `tests/e2e/chat-engine.js` (two real browsers,
+encrypted both ways; in `npm run test:flow`, alone `npm run test:chat-engine`); `smooth.js` now measures Messages and
+a conversation.
+
 **v7.4 camera, chat button, Android app:** the chat camera button now opens the real camera inside the page
 (`NX7.cameraCapture` in app.js — getUserMedia, live preview, shutter, switch camera, retake/send, clear messages for
 denied / missing / busy cameras); it used to be a file input with `capture`, which desktop browsers ignore (so they
