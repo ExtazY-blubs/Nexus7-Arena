@@ -124,6 +124,7 @@
       $$('[data-range]', v).forEach((b) => b.setAttribute('aria-pressed', String(+b.dataset.range === n)));
     };
     paintTrend(range);
+    $$('.g-kpi > .kpi', v).forEach((x, i) => x.style.setProperty('--k', i)); // tiles arrive one after another
     const fc = $('.fac-chart', v);
     if (fc) {
       const rows = JSON.parse(fc.dataset.fac).map(([short, val, label]) => ({ short, v: val, label }));
