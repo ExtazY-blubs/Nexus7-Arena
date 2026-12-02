@@ -80,7 +80,7 @@ function respond(me, friendshipId, accept) {
   d.prepare('UPDATE friendships SET status = ?, responded_at = ? WHERE id = ?').run(accept ? 'accepted' : 'declined', db.now(), f.id);
   if (accept) {
     const name = card(playerRow(me.id)).name;
-    notify.toCustomer(f.requester_id, 'friend_accepted', 'Friend request accepted', 'বন্ধু অনুরোধ গৃহীত', `${name} accepted your friend request. Say hi!`, `${name} আপনার বন্ধু অনুরোধ গ্রহণ করেছেন।`, `/account/#/messages/${me.id}`);
+    notify.toCustomer(f.requester_id, 'friend_accepted', 'Friend request accepted', 'বন্ধু অনুরোধ গৃহীত', `${name} accepted your friend request. Say hi!`, `${name} আপনার বন্ধু অনুরোধ গ্রহণ করেছেন।`, `/messages.html#/${me.id}`);
     push(f.requester_id, 'friend:accepted', { friend: card(playerRow(me.id)) });
   }
   return { status: accept ? 'friends' : 'none' };
@@ -280,8 +280,8 @@ function sendMessage(me, otherId, { enc, booking_ref, reply_to } = {}) {
   rt?.toCustomer(me.id, 'chat:message', msgView(row, me.id, { receipts }));
   // Not online: one in-app notice per friend per 10 minutes. It never contains the text (the server cannot read it).
   if (!delivered && !muteRow(other, me.id)) {
-    const recent = d.prepare(`SELECT 1 FROM notifications WHERE recipient_type = 'customer' AND recipient_id = ? AND event = 'chat_message' AND link = ? AND created_at > ?`).get(other, `/account/#/messages/${me.id}`, t - 600);
-    if (!recent) { const name = card(playerRow(me.id)).name; notify.toCustomer(other, 'chat_message', `Message from ${name}`, `${name} এর বার্তা`, '🔒 New encrypted message', '🔒 নতুন এনক্রিপ্টেড মেসেজ', `/account/#/messages/${me.id}`); }
+    const recent = d.prepare(`SELECT 1 FROM notifications WHERE recipient_type = 'customer' AND recipient_id = ? AND event = 'chat_message' AND link = ? AND created_at > ?`).get(other, `/messages.html#/${me.id}`, t - 600);
+    if (!recent) { const name = card(playerRow(me.id)).name; notify.toCustomer(other, 'chat_message', `Message from ${name}`, `${name} এর বার্তা`, '🔒 New encrypted message', '🔒 নতুন এনক্রিপ্টেড মেসেজ', `/messages.html#/${me.id}`); }
   }
   return msgView(row, me.id, { receipts });
 }

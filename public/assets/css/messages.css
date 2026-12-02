@@ -1,0 +1,130 @@
+/* Nexus7 Arena — v7.7 Messages page (its own look: sky glass). Loaded only on /messages.html after chat.css.
+   Light: soft sky with frosted-glass cards. Dark: night sky with the same glass. Motion = transform + opacity only. */
+.msg-page {
+  --sky-1: #DCEFFB; --sky-2: #EEF7FC; --sky-3: #E4F4EC;
+  --glass: rgba(255, 255, 255, .58); --glass-2: rgba(255, 255, 255, .78); --glass-line: rgba(255, 255, 255, .85);
+  --glass-shadow: 0 10px 30px rgba(32, 88, 130, .10);
+  --m-ink: #0F2233; --m-muted: #4C6274; --m-accent: #1A7BBF; --m-accent-2: #0E5C97; --m-accent-text: #0B5F99; --m-badge: #E5243B;
+}
+html[data-theme="dark"] .msg-page, .msg-page[data-theme="dark"] {
+  --sky-1: #0A1424; --sky-2: #0E1C31; --sky-3: #0B1F26;
+  --glass: rgba(24, 40, 62, .55); --glass-2: rgba(30, 50, 76, .78); --glass-line: rgba(160, 205, 240, .14);
+  --glass-shadow: 0 12px 34px rgba(0, 0, 0, .35);
+  --m-ink: #EAF4FB; --m-muted: #9FB4C6; --m-accent: #1A7BBF; --m-accent-2: #0E5C97; --m-accent-text: #8FD0F5; --m-badge: #F0475A;
+}
+.msg-page {
+  background:
+    radial-gradient(60% 40% at 85% 0%, rgba(126, 200, 240, .45), transparent 70%),
+    radial-gradient(50% 35% at 0% 30%, rgba(255, 255, 255, .55), transparent 70%),
+    radial-gradient(70% 40% at 50% 100%, var(--sky-3), transparent 75%),
+    linear-gradient(180deg, var(--sky-1), var(--sky-2));
+  background-attachment: fixed;
+  color: var(--m-ink);
+}
+html[data-theme="dark"] .msg-page { background:
+    radial-gradient(60% 40% at 85% 0%, rgba(40, 110, 170, .35), transparent 70%),
+    radial-gradient(70% 40% at 50% 100%, rgba(20, 80, 90, .35), transparent 75%),
+    linear-gradient(180deg, var(--sky-1), var(--sky-2)); background-attachment: fixed; }
+/* the chat engine reads these: sky accent instead of the site's lime/orange on this page only */
+.msg-page .nx7-chat-shell, .msg-page .msg-hero {
+  --ink: var(--m-ink); --muted: var(--m-muted); --accent: var(--m-accent); --accent-ink: #fff; --accent-text: var(--m-accent-text);
+  --accent-soft: rgba(26, 123, 191, .14); --grad-accent: linear-gradient(135deg, var(--m-accent), var(--m-accent-2));
+  --surface-2: var(--glass-2); --line: rgba(15, 60, 95, .08);
+}
+html[data-theme="dark"] .msg-page .nx7-chat-shell { --line: rgba(160, 205, 240, .10); }
+
+.msg-wrap { padding-top: 18px; padding-bottom: 28px; display: grid; gap: 18px; }
+@media (min-width: 1100px) { .msg-wrap { grid-template-columns: minmax(300px, 360px) minmax(0, 1fr); align-items: start; } .msg-wrap > .msg-hero { position: sticky; top: 90px; } }
+
+/* glass */
+.msg-hero, .msg-card, .msg-page .nx7-chat-shell, .msg-page .ib-search, .msg-page .ch-friend, .msg-circle, .msg-page .cs-head .icon-btn {
+  background: var(--glass); border: 1px solid var(--glass-line); box-shadow: var(--glass-shadow);
+  -webkit-backdrop-filter: blur(18px) saturate(1.4); backdrop-filter: blur(18px) saturate(1.4);
+}
+
+/* greeting + quick cards */
+.msg-hero { border-radius: 28px; padding: 18px; display: grid; gap: 16px; }
+.msg-me { display: flex; align-items: center; gap: 12px; }
+.msg-me .avatar { width: 46px; height: 46px; }
+.msg-me div { flex: 1; display: grid; line-height: 1.2; }
+.msg-me small { color: var(--m-muted); font-size: .82rem; }
+.msg-me b { font-size: 1.05rem; }
+.msg-circle { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; color: var(--m-ink); }
+.msg-circle svg { width: 20px; height: 20px; }
+.msg-h1 { margin: 0; font: 800 clamp(1.6rem, 1.2rem + 1.4vw, 2.1rem)/1.12 var(--font-display); letter-spacing: -.01em; color: var(--m-ink); }
+.msg-h1 span { color: var(--m-muted); font-weight: 700; }
+.msg-cards { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: auto auto; gap: 10px; }
+.msg-card { position: relative; overflow: hidden; border-radius: 22px; padding: 14px; display: flex; align-items: center; gap: 10px; color: var(--m-ink); text-decoration: none; min-height: 64px;
+  transition: transform .18s cubic-bezier(.2, 0, 0, 1); }
+.msg-card:hover { transform: translate3d(0, -2px, 0); }
+.msg-card:active { transform: scale(.98); }
+.msg-card > svg { width: 18px; height: 18px; margin-left: auto; flex: none; color: var(--m-muted); }
+.msg-card b { font-size: .92rem; line-height: 1.2; }
+.msg-card.big { grid-row: span 2; flex-direction: column; align-items: flex-start; gap: 6px; }
+.msg-card.big::after { content: ""; position: absolute; right: -26px; top: -26px; width: 96px; height: 96px; border-radius: 30%; background: radial-gradient(circle, rgba(126, 200, 240, .55), transparent 70%); transform: rotate(20deg); }
+.msg-card.big small { color: var(--m-muted); font-size: .8rem; line-height: 1.35; }
+.msg-ic { width: 38px; height: 38px; flex: none; border-radius: 50%; display: grid; place-items: center; background: var(--glass-2); border: 1px solid var(--glass-line); color: var(--m-accent-text); }
+.msg-ic svg { width: 18px; height: 18px; }
+.msg-go { margin-top: auto; display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; border-radius: 999px; background: linear-gradient(135deg, var(--m-accent), var(--m-accent-2)); color: #fff; font-weight: 700; font-size: .82rem; }
+.msg-go svg { width: 14px; height: 14px; }
+.msg-lock { margin: 0; display: flex; gap: 8px; align-items: flex-start; color: var(--m-muted); font-size: .8rem; line-height: 1.4; }
+.msg-lock svg { width: 14px; height: 14px; flex: none; margin-top: 2px; color: var(--m-accent-text); }
+
+/* the chat shell in glass */
+.msg-page .nx7-chat-shell { border-radius: 28px; height: clamp(560px, calc(100dvh - 140px), 900px); }
+.msg-page .cs-inbox { border-right: 1px solid var(--line); }
+.msg-page .cs-conv, .msg-page .ch-thread { background: transparent; }
+.msg-page .ch-head, .msg-page .ch-form, .msg-page .cd-top { border-color: var(--line); }
+.msg-page .nx7-chat-shell .ch-details { background: var(--sky-2); }
+.msg-page .ib { display: grid; gap: 10px; padding-top: 12px; }
+.msg-page .ib-search { border-radius: 999px; height: 46px; color: var(--m-muted); }
+.msg-page .ib-search:focus-within { box-shadow: 0 0 0 2px var(--m-accent); }
+.msg-page .ib-act small { color: var(--m-ink); }
+.msg-page .ib-act .ch-av.ring { box-shadow: 0 0 0 2px var(--glass-2), 0 0 0 4px rgba(26, 123, 191, .45); border-radius: 50%; }
+.ib-add-c { width: 56px; height: 56px; border-radius: 50%; display: grid; place-items: center; border: 1.5px dashed var(--m-accent-text); color: var(--m-accent-text); background: var(--glass); }
+.ib-add-c svg { width: 22px; height: 22px; }
+.ib-add { text-decoration: none; }
+.ib-title { margin: 6px 16px 0; font: 800 1.15rem var(--font-display); color: var(--m-ink); }
+.msg-page .ib-chips button, .msg-page .ib-chip-link { border-color: var(--glass-line); background: var(--glass); color: var(--m-ink); }
+.msg-page .ib-chips button[aria-selected="true"] { background: linear-gradient(135deg, var(--m-accent), var(--m-accent-2)); color: #fff; border-color: transparent; }
+.msg-page .ch-list { gap: 8px; padding: 4px 12px 14px; }
+.msg-page .ch-friend { border-radius: 20px; padding: 10px 12px; min-height: 68px; transition: transform .15s cubic-bezier(.2, 0, 0, 1), background-color .15s; }
+.msg-page .ch-friend:hover { background: var(--glass-2); }
+.msg-page .ch-friend:active { transform: scale(.985); }
+.msg-page .ch-friend.on { background: var(--glass-2); box-shadow: inset 0 0 0 2px rgba(26, 123, 191, .45), var(--glass-shadow); }
+.msg-page .ch-friend .ch-av .avatar { width: 50px; height: 50px; }
+.ch-side { flex: none; display: grid; justify-items: end; gap: 6px; align-self: center; }
+.ch-side time { font-size: .74rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.ch-badge { min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; display: grid; place-items: center; background: var(--m-badge, var(--bad)); color: #fff; font: 800 .7rem/1 var(--font-body); font-style: normal; }
+.msg-page .ch-dot { box-shadow: 0 0 0 2px var(--glass-2); }
+.msg-page .ch-form .input, .msg-page .ch-in { background: var(--glass-2); border-color: var(--glass-line); border-radius: 24px; }
+.msg-page .ch-msg:not(.mine) .ch-bub, .msg-page .ch-msg:not(.mine) p { background: var(--glass-2); }
+
+/* phones: the shell fills the visible screen; the greeting + cards scroll with the inbox */
+@media (max-width: 899px) {
+  .msg-page .nx7-chat-shell { border-radius: 0; border: 0; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; background: transparent; }
+  .msg-page .nx7-chat-shell .cs-pane { background:
+      radial-gradient(60% 30% at 85% 0%, rgba(126, 200, 240, .45), transparent 70%), radial-gradient(80% 30% at 50% 100%, var(--sky-3), transparent 75%), linear-gradient(180deg, var(--sky-1), var(--sky-2)); }
+  .msg-page .cs-inbox { overflow-y: auto; overscroll-behavior: contain; border-right: 0; }
+  .msg-page .cs-inbox .cs-list { flex: none; overflow: visible; contain: none; }
+  .msg-page .cs-head { position: sticky; top: 0; z-index: 3; height: 64px; border: 0; padding: 0 14px; background: linear-gradient(var(--sky-1) 60%, transparent); }
+  .msg-page .cs-head h1 { text-align: center; font-size: 1.25rem !important; }
+  .msg-page .cs-head .icon-btn { border-radius: 50%; width: 44px; height: 44px; color: var(--m-ink); }
+  .msg-page .cs-inbox .msg-hero { margin: 0 12px; background: none; border: 0; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; padding: 4px 4px 0; }
+  .msg-page .cs-inbox .msg-me { display: none; }
+  .msg-page .cs-inbox .ib { background: var(--glass); border: 1px solid var(--glass-line); border-radius: 28px 28px 0 0; margin-top: 14px; min-height: 60vh; -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); }
+  .msg-page .site-foot, .msg-page .desk-dock { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { .msg-card, .msg-page .ch-friend { transition: none; } }
+html[data-motion="reduced"] .msg-page :is(.msg-card, .ch-friend) { transition: none !important; }
+
+/* fixes: the page sky sits above the site's photo layer; phones keep the full visible-screen height (v7.5 lock) */
+body.msg-page::before { display: none; }
+html:has(body.msg-page) { background: var(--sky-1, #DCEFFB); }
+html[data-theme="dark"]:has(body.msg-page) { background: #0A1424; }
+@media (min-width: 900px) { .msg-page .cs-track { grid-template-columns: 340px minmax(0, 1fr); } }
+@media (min-width: 1100px) {
+  .msg-wrap > .msg-hero .msg-cards { grid-template-columns: 1fr; }
+  .msg-wrap > .msg-hero .msg-card.big { grid-row: auto; }
+}
+@media (max-width: 899px) { .msg-page .nx7-chat-shell { height: var(--cs-vh, 100dvh); } }

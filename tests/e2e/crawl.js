@@ -113,7 +113,7 @@ try { ({ chromium } = require('playwright')); } catch { console.error('Playwrigh
 
   const publicRoutes = ['/', '/facilities.html', ...acts.map((a) => `/facility.html?code=${a}`), '/availability.html', '/book.html', ...acts.map((a) => `/book.html?activity=${a}`),
     `/booking.html?ref=${ref}`, '/track.html', '/login.html', '/login.html#register', '/login.html#forgot', '/login.html#guest', '/shop.html', '/tournaments.html', `/tournament.html?code=${tour}`,
-    '/community.html', '/about.html', '/offline.html', '/styleguide', '/this-page-does-not-exist', '/sport/football', `/voucher.html?ref=${ref}`];
+    '/community.html', '/messages.html', '/about.html', '/offline.html', '/styleguide', '/this-page-does-not-exist', '/sport/football', `/voucher.html?ref=${ref}`];
   const accountRoutes = ['#/', '#/bookings', '#/bookings?tab=pending', '#/bookings?tab=history', '#/recurring', '#/recurring/new', '#/payments', '#/vouchers', '#/notifications', '#/player', '#/community', '#/tournaments', '#/loyalty', '#/settings', '#/profile'];
 
   for (const width of WIDTHS) {

@@ -2134,3 +2134,16 @@ html.nx7-app[data-motion="reduced"] *, html.nx7-app[data-motion="reduced"] *::be
 .fac-row .fac-ic { width: 30px; height: 30px; flex: none; border-radius: 9px; display: grid; place-items: center; background: var(--surface-2); }
 .fac-row .fac-ic svg { width: 17px; height: 17px; }
 @media (prefers-reduced-motion: reduce) { .chart-box .chart-svg .bar, .chart-tip { animation: none !important; transition: none !important; } }
+
+/* v7.7 welcome screen (installed app, once per launch): centred logo, fades out after ~1 s; never blocks taps */
+html.nx7-splash body::after { content: ""; position: fixed; inset: 0; z-index: 10000; pointer-events: none;
+  background: url(/brand/logo-mark.svg) center / 96px no-repeat, radial-gradient(80% 60% at 50% 40%, rgba(var(--brand-accent-rgb) / .22), transparent 70%), rgb(var(--brand-dark-rgb));
+  animation: nx7-splash-out .45s cubic-bezier(.2, 0, 0, 1) .9s forwards; }
+@keyframes nx7-splash-out { to { opacity: 0; transform: scale(1.04); visibility: hidden; } }
+html[data-motion="reduced"].nx7-splash body::after { animation-delay: .4s; animation-duration: .01s; }
+
+/* v7.7 sign-up progress (onboarding): a slim bar that fills as the required fields are done */
+.reg-prog { display: flex; align-items: center; gap: 12px; }
+.reg-prog .bar { flex: 1; height: 6px; border-radius: 3px; background: var(--surface-2); overflow: hidden; }
+.reg-prog .bar i { display: block; height: 100%; width: 100%; border-radius: inherit; background: var(--grad-accent); transform-origin: left; transform: scaleX(var(--p, .05)); transition: transform .3s cubic-bezier(.2, 0, 0, 1); }
+.reg-prog small { flex: none; color: var(--muted); font-weight: 700; font-variant-numeric: tabular-nums; }

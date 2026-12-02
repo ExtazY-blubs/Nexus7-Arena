@@ -14,6 +14,8 @@
     r.classList.add('nx7-app', 'app-mode');
     var vt = document.createElement('style'); vt.textContent = '@view-transition { navigation: auto; }'; document.head.appendChild(vt);
   }
+  // v7.7 welcome screen (installed app only): logo on the brand colour for about a second, once per launch.
+  if (r.classList.contains('app-mode')) { try { if (!sessionStorage.getItem('nx7_splash')) { sessionStorage.setItem('nx7_splash', '1'); r.classList.add('nx7-splash'); setTimeout(function () { r.classList.remove('nx7-splash'); }, 1600); } } catch (e) { /* private mode: no welcome screen */ } }
   // Lite look (no blur, fewer effects) for older / weaker phones and Data Saver, so scrolling stays above 40 fps.
   var touch = window.matchMedia && matchMedia('(pointer: coarse)').matches, c = navigator.connection || {};
   if ((navigator.hardwareConcurrency && navigator.hardwareConcurrency <= (touch ? 4 : 2)) || (navigator.deviceMemory && navigator.deviceMemory <= 2) || c.saveData || ls('nx7_lite') === '1') r.classList.add('lite');

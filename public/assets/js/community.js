@@ -87,7 +87,7 @@
 
   // ---------------------------------------------------------------- find players
   let searchTimer = null, lastQ = '';
-  const relBtn = (p) => p.relation === 'friends' ? `<a class="btn btn-sm btn-glass" href="/account/#/messages/${p.id}">${svg('chat')} ${h(t('message'))}</a>`
+  const relBtn = (p) => p.relation === 'friends' ? `<a class="btn btn-sm btn-glass" href="/messages.html#/${p.id}">${svg('chat')} ${h(t('message'))}</a>`
     : p.relation === 'sent' ? `<span class="chip">${svg('check')} ${h(t('friend_req_sent'))}</span>`
     : p.relation === 'received' ? `<button class="btn btn-sm btn-primary" type="button" data-add="${p.id}">${svg('usercheck')} ${h(t('accept'))}</button>`
     : `<button class="btn btn-sm btn-primary" type="button" data-add="${p.id}">${svg('userplus')} ${h(t('add_friend'))}</button>`;
@@ -128,7 +128,7 @@
         <div class="row" style="margin-top:10px"><button class="btn btn-sm btn-primary" type="button" data-accept="${p.request_id}">${svg('check')} ${h(t('accept'))}</button><button class="btn btn-sm btn-glass" type="button" data-decline="${p.request_id}">${h(t('decline'))}</button></div></div>`).join('')}</div>` : ''}
       <h3 class="cm-h">${svg('users')} ${h(t('friends_label'))} <span class="muted">(${h(digits(d.friends.length))})</span></h3>
       ${d.friends.length ? `<div class="grid g3">${d.friends.map((p) => `<div class="card pad-sm"><div class="row nowrap"><span class="ch-av">${av(p)}<i class="ch-dot ${NX7.realtime.isOnline(p.id) ? 'on' : ''}" aria-hidden="true"></i></span><div style="flex:1;min-width:0"><b>${h(p.name)}</b><div class="small muted">${h(NX7.realtime.isOnline(p.id) ? t('online') : t('offline'))}${p.unread ? ` · ${h(digits(p.unread))} ${h(t('unread'))}` : ''}</div></div></div>
-          <div class="row" style="margin-top:10px"><a class="btn btn-sm btn-primary" href="/account/#/messages/${p.id}">${svg('chat')} ${h(t('message'))}</a><button class="btn btn-sm btn-glass" type="button" data-remove="${p.id}" data-name="${h(p.name)}">${h(t('remove_friend'))}</button></div></div>`).join('')}</div>`
+          <div class="row" style="margin-top:10px"><a class="btn btn-sm btn-primary" href="/messages.html#/${p.id}">${svg('chat')} ${h(t('message'))}</a><button class="btn btn-sm btn-glass" type="button" data-remove="${p.id}" data-name="${h(p.name)}">${h(t('remove_friend'))}</button></div></div>`).join('')}</div>`
         : emptyState({ icon: 'users', title: t('no_friends'), text: t('no_friends_d'), action: `<button class="btn btn-primary" type="button" data-goto="find">${svg('search')} ${h(t('tab_find'))}</button>` })}
       ${d.outgoing.length ? `<h3 class="cm-h">${h(t('sent_requests'))}</h3><div class="row">${d.outgoing.map((p) => `<span class="chip">${h(p.name)} <button class="linkbtn small" type="button" data-remove="${p.id}" data-cancel="1">${h(t('cancel_request'))}</button></span>`).join('')}</div>` : ''}`;
   }
@@ -192,7 +192,7 @@
       } else if (el.dataset.add) {
         el.disabled = true;
         const d = await api.post('/api/me/friends/request', { player_id: +el.dataset.add });
-        el.outerHTML = d.status === 'friends' ? `<a class="btn btn-sm btn-glass" href="/account/#/messages/${el.dataset.add}">${svg('chat')} ${h(t('message'))}</a>` : `<span class="chip">${svg('check')} ${h(t('friend_req_sent'))}</span>`;
+        el.outerHTML = d.status === 'friends' ? `<a class="btn btn-sm btn-glass" href="/messages.html#/${el.dataset.add}">${svg('chat')} ${h(t('message'))}</a>` : `<span class="chip">${svg('check')} ${h(t('friend_req_sent'))}</span>`;
         if (d.status === 'friends') NX7.confetti();
       } else if (el.dataset.accept || el.dataset.decline) {
         el.disabled = true;

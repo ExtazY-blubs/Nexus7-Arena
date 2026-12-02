@@ -40,7 +40,7 @@
       googleButton($('#f'));
     },
     async register() {
-      $('#pane').innerHTML = `<form id="f" class="stack" novalidate><h1 style="font-size:var(--fs-h2)">${h(t('create_account'))}</h1>
+      $('#pane').innerHTML = `<form id="f" class="stack" novalidate><div class="reg-prog" aria-hidden="true"><span class="bar"><i></i></span><small id="regStep"></small></div><h1 style="font-size:var(--fs-h2)">${h(t('create_account'))}</h1>
         <div class="row"><label class="avatar lg" for="photo" style="cursor:pointer" id="ph" title="${h(t('profile_photo_optional'))}">${svg('image')}</label><div><b>${h(t('profile_photo_optional'))}</b><br><input id="photo" type="file" accept="image/*" class="small"></div></div>
         <div class="form-grid"><div class="field full"><label for="fn">${h(t('full_name'))}</label><input id="fn" name="full_name" class="input" autocomplete="name" required></div>
         <div class="field"><label for="mb">${h(t('mobile'))}</label><input id="mb" name="mobile" class="input" inputmode="tel" autocomplete="tel" placeholder="01XXXXXXXXX" required></div>
@@ -54,6 +54,10 @@
         <button class="btn btn-primary btn-lg btn-block" type="submit">${svg('user')} ${h(t('create_account'))}</button><p class="form-err" hidden></p><p class="small muted">${h(t('register_note'))}</p></form>`;
       googleButton($('#f'));
       NX7.pwToggle($('#p1')); NX7.pwToggle($('#p2'));
+      // v7.7 progress (onboarding): name, mobile, password, confirm, rules — the bar fills as each one is done
+      const steps = () => { const f = $('#f'); if (!f) return; const ok = [f.full_name.value.trim().length > 1, /^01\d{9}$/.test(f.mobile.value.replace(/\D/g, '').replace(/^8801/, '01')), f.password.value.length >= 8, f.confirm_password.value && f.confirm_password.value === f.password.value, f.terms.checked];
+        const n = ok.filter(Boolean).length; $('.reg-prog .bar i').style.setProperty('--p', Math.max(.05, n / ok.length)); $('#regStep').textContent = t('reg_step', { n: NX7.digits(Math.min(n + 1, ok.length)), m: NX7.digits(ok.length) }); };
+      $('#f').addEventListener('input', steps); $('#f').addEventListener('change', steps); steps();
       let file = null;
       $('#photo').addEventListener('change', (e) => { file = e.target.files[0] || null; if (file) $('#ph').innerHTML = `<img src="${URL.createObjectURL(file)}" alt="" style="width:100%;height:100%;object-fit:cover">`; });
       const cap = await NX7.captcha($('#cap'));

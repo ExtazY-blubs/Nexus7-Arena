@@ -85,6 +85,15 @@ edit (reason required, old text in audit log, post shows "Edited by the venue"),
 Service worker keeps every page shell + page script on the device (warmed when idle, not on Data Saver) and opens them
 instantly (stale-while-revalidate); signed-in shells fall back to the offline page when offline.
 
+**v7.7 Messages is its own page + app screens from the owner's references:** `/messages.html` (`messages.js`,
+`messages.css`) — sky-glass look of its own (frosted cards, sky accent, red unread counts, "Add" circle in the friends
+strip, "Chats" heading, time on each row). It hosts the v7.5 chat shell (`NX7Chat.shell(el, {fid, base:'#', home})`;
+routes `#/` inbox, `#/<friendId>` conversation). The account no longer contains Messages: `/account/#/messages[/id]`
+forwards to `/messages.html#/id` (old notification links keep working); new notification links point to the page.
+Chat send fix: the optimistic bubble keeps its node when the server confirms (options button is present but hidden
+until then). Installed-app welcome screen (logo ~1 s, once per launch, `html.nx7-splash`, boot.js). Sign-up shows a
+progress bar (Step n of 5) that fills as name, mobile, password, confirm and rules are done.
+
 **v7.6 Admin dashboard (owner's video "soft finance" style) + charts:** admin colours from the owner's reference
 video — royal blue #4566F4 accent, lavender canvas #F3F3FD, deep-navy dark mode (`admin.css` v7.6/v7.6.1 layers; the
 admin re-points `--brand-accent*` so buttons/links/focus are blue there; the public site keeps its brand orange).

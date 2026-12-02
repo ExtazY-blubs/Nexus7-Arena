@@ -24,10 +24,10 @@ const ok = (c, m) => { console.log((c ? 'ok - ' : 'FAIL - ') + m); if (!c) proce
   const d = await b.newContext({ viewport: { width: 1366, height: 860 }, serviceWorkers: 'block', permissions: ['camera'] }); await d.addInitScript(init); await login(d);
   const p = await d.newPage(); p.on('pageerror', (e) => errs.push(e.message));
   let chooser = false; p.on('filechooser', () => { chooser = true; });
-  await p.goto(base + '/account/#/messages'); await p.waitForTimeout(2500);
+  await p.goto(base + '/messages.html'); await p.waitForTimeout(2500);
   await p.evaluate(() => { const r = document.querySelector('[data-f]'); r && r.click(); }); await p.waitForTimeout(2000);
   await p.evaluate(() => document.querySelectorAll('.ib-act .ch-av').forEach((a) => a.classList.add('ring')));
-  ok(await p.evaluate(() => [...document.querySelectorAll('.ib-act')].every((b) => { const a = b.querySelector('.ch-av').getBoundingClientRect(), l = b.querySelector('small').getBoundingClientRect(); return a.bottom <= l.top + 1; })), 'online ring never covers the name');
+  ok(await p.evaluate(() => [...document.querySelectorAll('.ib-act:not(.ib-add)')].every((b) => { const a = b.querySelector('.ch-av').getBoundingClientRect(), l = b.querySelector('small').getBoundingClientRect(); return a.bottom <= l.top + 1; })), 'online ring never covers the name');
   await p.screenshot({ path: `${OUT}/0-desktop-list.png`, clip: { x: 0, y: 0, width: 700, height: 500 } });
   const cam = await p.$('.ch-cam');
   ok(!!cam, 'chat has a camera button');
@@ -52,7 +52,7 @@ const ok = (c, m) => { console.log((c ? 'ok - ' : 'FAIL - ') + m); if (!c) proce
   const b2 = await chromium.launch({ args: ['--use-fake-device-for-media-stream', '--deny-permission-prompts'] });
   const d2 = await b2.newContext({ viewport: { width: 1366, height: 860 }, serviceWorkers: 'block' }); await d2.addInitScript(init); await login(d2);
   const p2 = await d2.newPage(); p2.on('pageerror', (e) => errs.push(e.message));
-  await p2.goto(base + '/account/#/messages'); await p2.waitForTimeout(2500);
+  await p2.goto(base + '/messages.html'); await p2.waitForTimeout(2500);
   await p2.evaluate(() => { const r = document.querySelector('[data-f]'); r && r.click(); }); await p2.waitForTimeout(2000);
   if (await p2.$('.ch-cam')) {
     await p2.click('.ch-cam'); await p2.waitForTimeout(2500);
@@ -72,7 +72,7 @@ const ok = (c, m) => { console.log((c ? 'ok - ' : 'FAIL - ') + m); if (!c) proce
   const boxes = await q.evaluate(() => { const r = (s) => { const e = document.querySelector(s); if (!e) return null; const b = e.getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom]; }; return { cf: r('#chatFloat'), bn: r('.bnav') }; });
   ok(!boxes.bn || boxes.cf[3] <= boxes.bn[1], 'chat button sits above the bottom bar (no overlap)');
   await q.click('#chatFloat'); await q.waitForTimeout(2500);
-  ok(/\/account\/#\/messages/.test(q.url()), 'tapping it opens Messages directly');
+  ok(/\/messages\.html/.test(q.url()), 'tapping it opens Messages directly');
   ok(await q.evaluate(() => { const b = document.querySelector('.bnav'); return !b || getComputedStyle(b).display === 'none'; }), 'Messages screen: bottom bar hidden');
   ok(await q.evaluate(() => document.getElementById('chatFloat').hidden), 'Messages screen: chat button hidden');
   await q.evaluate(() => { const r = document.querySelector('[data-f]'); r && r.click(); }); await q.waitForTimeout(2000);

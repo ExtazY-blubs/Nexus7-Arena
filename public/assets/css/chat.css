@@ -407,3 +407,4 @@ html[data-motion="reduced"] :is(.cs-track, .ch-details, .ch-typing-slot, .ch-msg
 
 /* info list: buttons use the site font (they fell back to the browser default) */
 .cd-list button, .cd-list button small, .cd-list button b { font-family: var(--font-body); }
+.ch-more[hidden] { display: none; }

@@ -43,12 +43,12 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
   // ---------- two players: A on a phone (dark), B on desktop (light)
   const pa = await mk(phone, 'dark', A), pb = await mk(desk, 'light', B);
-  await pa.goto(base + '/account/#/messages'); await wait(2200);
+  await pa.goto(base + '/messages.html'); await wait(2200);
   await shot(pa, 'chat-inbox-phone-dark');
-  await pb.goto(base + `/account/#/messages/${A.id}`); await wait(2500);
+  await pb.goto(base + `/messages.html#/${A.id}`); await wait(2500);
   await pa.click(`.cs-list [data-f="${B.id}"]`); await wait(2500);
   ok(await pa.$eval('.nx7-chat-shell', (e) => e.dataset.stage) === '1', 'phone: conversation slides in as stage 1');
-  ok(/\/messages\/\d+$/.test(pa.url()), 'phone: address follows the conversation');
+  ok(/#\/\d+$/.test(pa.url()), 'phone: address follows the conversation');
   const fixed = await pa.$eval('.nx7-chat-shell', (e) => getComputedStyle(e).position);
   ok(fixed === 'fixed', 'phone: Messages uses the full visible screen');
   // mark every node so a rebuild would be visible
@@ -132,8 +132,8 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   // light phone + dark desktop screenshots of the same screens
   for (const [opts, theme, tag] of [[phone, 'light', 'phone-light'], [desk, 'dark', 'desktop-dark']]) {
     const p = await mk(opts, theme, A);
-    await p.goto(base + '/account/#/messages'); await wait(2000); await shot(p, `chat-inbox-${tag}`);
-    await p.goto(base + `/account/#/messages/${B.id}`); await wait(2500); await shot(p, `chat-conversation-${tag}`);
+    await p.goto(base + '/messages.html'); await wait(2000); await shot(p, `chat-inbox-${tag}`);
+    await p.goto(base + `/messages.html#/${B.id}`); await wait(2500); await shot(p, `chat-conversation-${tag}`);
     await p.click('.cs-conv .ch-info-btn'); await wait(450); await shot(p, `chat-info-${tag}`);
     await p.context().close();
   }

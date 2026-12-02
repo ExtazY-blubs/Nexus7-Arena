@@ -4,6 +4,12 @@
   'use strict';
   const R = [
     // ---- core / shell
+    // v7.7 Messages page, sign-up progress
+    ['you_prefix', 'You:', 'আপনি:'], ['add_cap', 'Add', 'যোগ'], ['chats_cap', 'Chats', 'চ্যাট'], ['msg_welcome', 'Welcome back,', 'আবার স্বাগতম,'],
+    ['msg_hi', 'Hi there,', 'হ্যালো,'], ['msg_hi2', 'message your team', 'দলকে মেসেজ করুন'], ['msg_card_find_d', 'Add friends to chat with them.', 'চ্যাট করতে বন্ধু যোগ করুন।'],
+    ['msg_card_req', 'Friend requests', 'বন্ধু অনুরোধ'], ['msg_card_team', 'Need players?', 'খেলোয়াড় দরকার?'], ['msg_card_team_d', 'Post a player request.', 'খেলোয়াড়ের অনুরোধ দিন।'],
+    ['msg_private', 'End-to-end encrypted — only you and your friend can read them.', 'এন্ড-টু-এন্ড এনক্রিপ্টেড — শুধু আপনি ও আপনার বন্ধু পড়তে পারবেন।'],
+    ['reg_step', 'Step {n} of {m}', 'ধাপ {n} / {m}'], ['lets_start', "Let's get started", 'চলুন শুরু করি'],
     // v7.5 account + chat
     ['nav_profile_privacy', 'Profile & Privacy', 'প্রোফাইল ও গোপনীয়তা'], ['nav_security_pw', 'Security & Password', 'নিরাপত্তা ও পাসওয়ার্ড'],
     ['msg_sending', 'Sending…', 'পাঠানো হচ্ছে…'], ['msg_not_sent', 'Not sent', 'পাঠানো যায়নি'],

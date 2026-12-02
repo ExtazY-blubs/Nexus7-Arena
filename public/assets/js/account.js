@@ -15,14 +15,14 @@
   $('#side').innerHTML = `<div class="row nowrap" style="padding:6px 8px 14px"><span class="avatar">${me.photo ? `<img src="${h(me.photo)}" alt="">` : h(me.full_name[0])}</span><div><b>${h(me.full_name)}</b><div class="small muted num">${h(me.customer_code)}</div></div></div>` +
     [['', 'bookings', 'messages', 'community', 'loyalty', 'player', 'settings'], ['book', 'recurring', 'payments', 'vouchers', 'notifications', 'tournaments'], ['logout']].map((grp, gi) =>
       `<div class="side-grp${gi === 2 ? ' side-out' : ''}">${gi === 1 ? `<p class="side-sec">${h(t('more'))}</p>` : ''}${grp.map((k) => { const [, ic, l] = NAV.find(([x]) => x === k);
-        return `<a href="${k === 'book' ? '/book.html' : '#/' + k}" data-k="${k}">${svg(ic)}<span>${h(t(l))}</span>${k === 'notifications' ? '<span class="count" id="nCount" hidden></span>' : k === 'messages' ? '<span class="count" id="mCount" hidden></span>' : ''}</a>`; }).join('')}</div>`).join('');
+        return `<a href="${k === 'book' ? '/book.html' : k === 'messages' ? '/messages.html' : '#/' + k}" data-k="${k}">${svg(ic)}<span>${h(t(l))}</span>${k === 'notifications' ? '<span class="count" id="nCount" hidden></span>' : k === 'messages' ? '<span class="count" id="mCount" hidden></span>' : ''}</a>`; }).join('')}</div>`).join('');
   // Phones & tablets: one round three-dot button (left) opens the account menu as a tile grid that ripples out of the button.
   $('#quick').innerHTML = `<button class="acc-dots" type="button" id="accDots" aria-expanded="false" aria-controls="accMenu" aria-label="${h(t('nav_account'))}"><i></i><i></i><i></i></button>
     <div class="acc-cur"><small>${h(t('nav_account'))}</small><b id="accCur">${h(t('nav_dashboard'))}</b></div>
     <div class="acc-scrim" id="accScrim" hidden></div>
     <aside class="acc-menu" id="accMenu" aria-label="${h(t('nav_account'))}" hidden><div class="acc-menu-top"><a class="acc-brand" href="/" data-logo aria-label="Nexus7 Arena"></a><button class="acc-x" type="button" id="accX" aria-label="${h(t('close'))}">${svg('x')}</button></div>
       <nav class="acc-list">${[['acc_sec_play', ['', 'book', 'bookings', 'recurring']], ['acc_sec_money', ['payments', 'vouchers', 'loyalty']], ['acc_sec_social', ['notifications', 'messages', 'player', 'community', 'tournaments']], ['acc_sec_general', ['settings', 'logout']]]
-        .map(([sec, keys], si) => `<p class="acc-sec">${h(t(sec))}</p>${keys.map((k, i) => { const [, ic, l] = NAV.find(([x]) => x === k); return `<a class="acc-row${k === 'logout' ? ' out' : ''}" style="--i:${si * 4 + i}" href="${k === 'book' ? '/book.html' : '#/' + k}" data-k="${k}">${svg(ic)}<span>${h(t(l))}</span>${k === 'notifications' ? '<b class="acc-count" id="accN" hidden></b>' : k === 'messages' ? '<b class="acc-count" id="accM" hidden></b>' : ''}</a>`; }).join('')}`).join('')}</nav>
+        .map(([sec, keys], si) => `<p class="acc-sec">${h(t(sec))}</p>${keys.map((k, i) => { const [, ic, l] = NAV.find(([x]) => x === k); return `<a class="acc-row${k === 'logout' ? ' out' : ''}" style="--i:${si * 4 + i}" href="${k === 'book' ? '/book.html' : k === 'messages' ? '/messages.html' : '#/' + k}" data-k="${k}">${svg(ic)}<span>${h(t(l))}</span>${k === 'notifications' ? '<b class="acc-count" id="accN" hidden></b>' : k === 'messages' ? '<b class="acc-count" id="accM" hidden></b>' : ''}</a>`; }).join('')}`).join('')}</nav>
       <a class="acc-me" href="#/profile"><span class="avatar">${me.photo ? `<img src="${h(me.photo)}" alt="">` : h(me.full_name[0])}</span><span><b>${h(me.full_name)}</b><small class="num">${h(me.customer_code)}</small></span>${svg('chev')}</a></aside>`;
   document.body.append($('#accScrim'), $('#accMenu')); // outside the page layout, so it covers the header too
   NX7.paintLogos();
@@ -60,7 +60,7 @@
     const av = (cls = '') => `<span class="acc-av ${cls}">${me.photo ? `<img src="${h(me.photo)}" alt="">` : `<b>${h(me.full_name[0])}</b>`}${me.mobile_verified ? `<i class="acc-ok" title="${h(t('verified'))}">${svg('check')}</i>` : ''}</span>`;
     const copyBtn = `<button type="button" class="acc-copy" data-copy="${h(me.customer_code)}" aria-label="${h(t('copy'))} ${h(me.customer_code)}">${svg('copy')}</button>`;
     const stat = (ic, val, lbl, href, isMoney) => `<a class="acc-stat" href="${href}"><span class="acc-stat-ic">${svg(ic)}</span><b class="num" data-count="${val}" ${isMoney ? 'data-money="1"' : ''}>0</b><span>${h(lbl)}</span></a>`;
-    const tile = (k, ic, lbl, count, attr = '') => `<a class="acc-tile" href="#/${k}" ${attr}><span class="acc-tile-ic">${svg(ic)}<b class="acc-count" ${count ? '' : 'hidden'}>${h(digits(count || 0))}</b></span><span>${h(t(lbl))}</span></a>`;
+    const tile = (k, ic, lbl, count, attr = '') => `<a class="acc-tile" href="${k === 'messages' ? '/messages.html' : '#/' + k}" ${attr}><span class="acc-tile-ic">${svg(ic)}<b class="acc-count" ${count ? '' : 'hidden'}>${h(digits(count || 0))}</b></span><span>${h(t(lbl))}</span></a>`;
     const secH = (title, href, label = t('view_all')) => `<div class="acc-h"><h2>${h(title)}</h2>${href ? `<a href="${href}">${h(label)} ${svg('arrow')}</a>` : ''}</div>`;
     const upRow = (b) => `<a class="acc-up" href="/booking.html?ref=${encodeURIComponent(b.reference)}"><span class="acc-up-ph">${NX7.picture(`gallery-${b.activity}-1`, { fallback: b.activity, sizes: '96px', alt: '' })}</span>
       <span class="acc-up-tx"><b>${h(actName(b.activity))} ${sampleTag(b.is_sample)}</b><small>${h(fmtDateTime(b.start_at))}</small><span class="row">${badge(b.display_status)}${b.due > 0 && b.payment_status !== 'covered_by_series' ? `<span class="chip">${h(t('due'))} ${money(b.due)}</span>` : ''}</span></span>${svg('chev')}</a>`;
@@ -365,14 +365,8 @@
   let chatParts = [];
   const chatCleanup = () => { chatParts.forEach((p) => p && p.destroy()); chatParts = []; };
   addEventListener('hashchange', () => { if (!/^#\/messages/.test(location.hash)) chatCleanup(); });
-  V.messages = async (q, rest) => {
-    chatCleanup();
-    const fid = Number(rest) || null;
-    // v7.5: one shell for inbox + conversation; switching chats never rebuilds this view (see route()).
-    view.innerHTML = `<div class="view-head cs-view-head"><div><p class="eyebrow">${h(t('nav_account'))}</p><h1>${h(t('nav_messages'))}</h1></div><div class="row"><a class="btn btn-glass" href="/community.html#find">${svg('userplus')} ${h(t('tab_find'))}</a></div></div><div id="chShell"></div>`;
-    chatShell = NX7Chat.shell($('#chShell'), { fid });
-    chatParts.push(chatShell);
-  };
+  // v7.7: Messages is its own page (/messages.html, own design). Old links (#/messages/7) are forwarded there.
+  V.messages = async (q, rest) => { location.replace('/messages.html' + (Number(rest) ? '#/' + Number(rest) : '')); };
 
   V.logout = async () => { await api.post('/api/auth/logout'); location.href = '/'; };
 

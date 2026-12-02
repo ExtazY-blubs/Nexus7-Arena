@@ -1016,12 +1016,12 @@
     // v7.4 floating Chat button (signed-in players): right side, same shape as the Account Options button, opens the
     // Messages screen directly. Hidden on Messages itself and on the sign-in pages; unread count from the server.
     if (cust && !/^\/(login|chat)/.test(location.pathname)) {
-      const cf = document.createElement('a'); cf.className = 'chat-float'; cf.href = '/account/#/messages'; cf.id = 'chatFloat';
+      const cf = document.createElement('a'); cf.className = 'chat-float'; cf.href = '/messages.html'; cf.id = 'chatFloat';
       cf.setAttribute('aria-label', t('nav_messages'));
       cf.innerHTML = `${svg('chat')}<b class="chat-float-n" hidden></b>`;
       const cfNav = document.createElement('nav'); cfNav.className = 'chat-float-nav'; cfNav.setAttribute('aria-label', t('nav_messages')); // inside a landmark (a11y)
       cfNav.appendChild(cf); document.body.appendChild(cfNav);
-      const syncCF = () => { const on = location.pathname.startsWith('/account/') && /^#\/messages/.test(location.hash); cf.hidden = on; document.body.classList.toggle('on-messages', on); };
+      const syncCF = () => { const on = /^\/messages(\.html)?$/.test(location.pathname); cf.hidden = on; document.body.classList.toggle('on-messages', on); };
       addEventListener('hashchange', syncCF); syncCF();
       const countCF = () => api.get('/api/me/friends').then((d) => {
         const n = (d.friends || []).reduce((a, f) => a + (f.unread || 0), 0), nb = cf.querySelector('b');

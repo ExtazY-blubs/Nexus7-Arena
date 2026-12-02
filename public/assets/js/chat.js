@@ -136,24 +136,24 @@
     const previews = new Map(), rows = new Map(), rowSig = new Map();
     const line = (f) => {
       const l = f.last;
-      if (f.unread) return `<b>${h(f.unread > 1 ? t('n_new_messages', { n: digits(f.unread > 4 ? '4+' : f.unread) }) : t('one_new_message'))}</b> · ${h(shortAgo(l ? l.at : nowS()))}`;
+      if (f.unread) return `<b>${h(f.unread > 1 ? t('n_new_messages', { n: digits(f.unread > 4 ? '4+' : f.unread) }) : t('one_new_message'))}</b>`;
       if (!l) return h(activeText(f) || t('say_hi'));
-      if (l.mine) return h(l.deleted ? t('you_deleted') : nowS() - l.at < 60 ? t('sent_just_now') : t('sent_ago', { t: shortAgo(l.at) }));
+      if (l.mine) return h(l.deleted ? t('you_deleted') : (plain.get(l.id) && plain.get(l.id).t ? t('you_prefix') + ' ' + plain.get(l.id).t.slice(0, 60) : nowS() - l.at < 60 ? t('sent_just_now') : t('sent_ago', { t: shortAgo(l.at) })));
       const p = previews.get(f.id);
-      return `${h(p || (l.deleted ? t('msg_deleted') : l.photo ? '📷 ' + t('photo') : '🔒 ' + t('e2ee_message')))} · ${h(shortAgo(l.at))}`;
+      return h(p || (l.deleted ? t('msg_deleted') : l.photo ? '📷 ' + t('photo') : '🔒 ' + t('e2ee_message')));
     };
     const build = () => {
       el.innerHTML = `<div class="ib">
         <label class="ib-search">${ICON.search}<input type="search" placeholder="${h(t('search'))}" aria-label="${h(t('search'))}"></label>
         <div class="ib-active" role="list" aria-label="${h(t('friends_label'))}" hidden></div>
         <div class="ib-chips" role="tablist"><button type="button" role="tab" data-filter="all" aria-selected="true">${h(t('all'))}</button><button type="button" role="tab" data-filter="unread" aria-selected="false">${h(t('unread_cap'))}<i class="ib-red" hidden></i></button><a class="ib-chip-link" href="/community.html#friends">${h(t('requests_cap'))}<span class="ib-req"></span></a></div>
-        <ul class="ch-list" role="list"></ul><div class="ib-empty"></div></div>`;
+        <h2 class="ib-title">${h(t('chats_cap'))}</h2><ul class="ch-list" role="list"></ul><div class="ib-empty"></div></div>`;
       const inp = $('.ib-search input', el);
       inp.addEventListener('input', () => { q = inp.value.trim().toLowerCase(); paint(); });
       built = true;
     };
     const rowHtml = (f) => `<button type="button" class="ch-friend${f.unread ? ' unread' : ''}" data-f="${f.id}">
-      <span class="ch-av">${avatar(f)}${dot(f)}</span><span class="ch-ft"><b>${h(nick(f))}${f.muted ? ' 🔕' : ''}</b><small>${line(f)}</small></span>${f.unread ? `<i class="ib-blue" aria-hidden="true"></i>` : ''}</button>`;
+      <span class="ch-av">${avatar(f)}${dot(f)}</span><span class="ch-ft"><b>${h(nick(f))}${f.muted ? ' 🔕' : ''}</b><small>${line(f)}</small></span><span class="ch-side">${f.last ? `<time>${h(shortAgo(f.last.at))}</time>` : ''}${f.unread ? `<i class="ch-badge" aria-label="${h(t('unread'))}">${h(digits(f.unread > 9 ? '9+' : f.unread))}</i>` : ''}</span></button>`;
     const paint = () => {
       if (!alive || !data) return;
       if (!built) build();
@@ -161,7 +161,7 @@
       const act = data.friends.slice().sort((a, b) => (rt.isOnline(b.id) - rt.isOnline(a.id)) || ((b.last && b.last.at) || 0) - ((a.last && a.last.at) || 0)).slice(0, 12);
       const aSig = act.map((f) => `${f.id}${rt.isOnline(f.id) ? '+' : ''}${nick(f)}${f.photo || ''}`).join('|');
       const strip = $('.ib-active', el);
-      if (aSig !== actSig) { actSig = aSig; strip.hidden = !act.length; strip.innerHTML = act.map((f) => `<button type="button" role="listitem" class="ib-act" data-f="${f.id}"><span class="ch-av big${rt.isOnline(f.id) ? ' ring' : ''}">${avatar(f, 'lg')}${dot(f)}</span><small>${h(nick(f).split(' ')[0])}</small></button>`).join(''); }
+      if (aSig !== actSig) { actSig = aSig; strip.hidden = false; strip.innerHTML = `<a class="ib-act ib-add" href="/community.html#find" role="listitem"><span class="ib-add-c">${svg('plus')}</span><small>${h(t('add_cap'))}</small></a>` + act.map((f) => `<button type="button" role="listitem" class="ib-act" data-f="${f.id}"><span class="ch-av big${rt.isOnline(f.id) ? ' ring' : ''}">${avatar(f, 'lg')}${dot(f)}</span><small>${h(nick(f).split(' ')[0])}</small></button>`).join(''); }
       $$('[data-filter]', el).forEach((b) => b.setAttribute('aria-selected', String(b.dataset.filter === filter)));
       $('.ib-red', el).hidden = !data.friends.some((f) => f.unread);
       $('.ib-req', el).textContent = data.incoming.length ? ' ' + digits(data.incoming.length) : '';
@@ -277,7 +277,7 @@
       const timer = m.expires_at ? ` <span title="${h(t('disappearing'))}">⏱</span>` : '';
       return `<div class="ch-msg${m.mine ? ' mine' : ''}${m.deleted ? ' deleted' : ''}${first ? ' g-first' : ''}${last ? ' g-last' : ''}" data-id="${m.id}">${!m.mine ? `<span class="ch-mav">${last ? avatar(friend, 'sm') : ''}</span>` : ''}
         <div class="ch-col">${m.reply_to ? quoteOf(m.reply_to) : ''}<div class="ch-bub">${body}<span class="ch-meta"><time>${h(NX7.fmtTime(m.at))}</time>${timer}${tickOf(m)}</span>
-        ${m.deleted || c.locked || m.id < 0 ? '' : `<button type="button" class="ch-more" data-act="${m.id}" aria-label="${h(t('msg_options'))}">${ICON.down}</button>`}</div>${reactsOf(m)}</div></div>`;
+        ${m.deleted || c.locked ? '' : `<button type="button" class="ch-more" data-act="${m.id}" aria-label="${h(t('msg_options'))}"${m.id < 0 ? ' hidden' : ''}>${ICON.down}</button>`}</div>${reactsOf(m)}</div></div>`;
     };
     const NEAR = 120;
     const atBottom = () => box.scrollHeight - box.scrollTop - box.clientHeight < NEAR;
@@ -310,7 +310,7 @@
         const first = gap || !prev || prev.mine !== m.mine;
         const last = !next || next.mine !== m.mine || next.at - m.at > 3600;
         const c = C(m), q = m.reply_to ? msgs.find((x) => x.id === m.reply_to) : null;
-        const sig = [first ? 1 : 0, last ? 1 : 0, m.deleted ? 1 : 0, cKey(c), m.reply_to || '', q ? cKey(C(q)) : '', rKey(m), m.expires_at ? 1 : 0, m.can_delete ? 1 : 0, m.id < 0 ? 'tmp' : '', searchQ && c.t && c.t.toLowerCase().includes(searchQ.toLowerCase()) ? searchQ : ''].join('|');
+        const sig = [first ? 1 : 0, last ? 1 : 0, m.deleted ? 1 : 0, cKey(c), m.reply_to || '', q ? cKey(C(q)) : '', rKey(m), m.expires_at ? 1 : 0, searchQ && c.t && c.t.toLowerCase().includes(searchQ.toLowerCase()) ? searchQ : ''].join('|');
         items.push(['m' + m.id, sig, () => bubble(m, first, last), m]);
       });
       const lastMine = [...msgs].reverse().find((m) => m.mine && !m.deleted);
@@ -441,7 +441,7 @@
           if (i >= 0) msgs[i] = message; else msgs.push(message);
           // keep the very same node: only its id, tick and menu change (no flash, no new animation)
           const n = nodes.get('m' + tmp.id);
-          if (n) { nodes.delete('m' + tmp.id); nodes.set('m' + message.id, n); sigs.set('m' + message.id, sigs.get('m' + tmp.id)); sigs.delete('m' + tmp.id); n.dataset.id = message.id; }
+          if (n) { nodes.delete('m' + tmp.id); nodes.set('m' + message.id, n); sigs.set('m' + message.id, sigs.get('m' + tmp.id)); sigs.delete('m' + tmp.id); n.dataset.id = message.id; const mb = n.querySelector('.ch-more'); if (mb) { mb.dataset.act = message.id; mb.hidden = false; } }
         }
         seenIds.add(String(message.id)); plain.delete(tmp.id);
         msgs.sort((a, b) => (a.id < 0) - (b.id < 0) || (a.id < 0 ? b.id - a.id : a.id - b.id));
@@ -780,13 +780,14 @@
    * by the page zoom), so the phone keyboard never hides the composer or leaves a gap.
    * go(id) switches conversation without rebuilding anything else.
    */
-  function shell(el, { fid = null } = {}) {
+  function shell(el, { fid = null, base = '#/messages', home = '#/' } = {}) {
+    const to = (id) => (id ? `${base}/${id}` : base === '#' ? '#/' : base);
     let alive = true, cur = null, curId = null, leaveT = null;
     const empty = `<div class="cs-empty">${svg('chat')}<p>${h(t('pick_friend_chat'))}</p></div>`;
     el.innerHTML = `<div class="nx7-chat-shell" data-stage="0">
       <div class="cs-track">
         <section class="cs-pane cs-inbox" aria-label="${h(t('nav_messages'))}">
-          <header class="cs-head"><a class="icon-btn cs-home" href="#/" aria-label="${h(t('back_to_account'))}">${svg('back')}</a><h1>${h(t('nav_messages'))}</h1>
+          <header class="cs-head"><a class="icon-btn cs-home" href="${h(home)}" aria-label="${h(t('back_to_account'))}">${svg('back')}</a><h1>${h(t('nav_messages'))}</h1>
             <a class="icon-btn" href="/community.html#find" aria-label="${h(t('find_players'))}">${svg('userplus')}</a></header>
           <p class="cs-offline" role="status" hidden>${h(t('chat_offline'))}</p>
           <div class="cs-list"></div>
@@ -794,7 +795,7 @@
         <section class="cs-pane cs-conv" aria-label="${h(t('chat_info'))}">${empty}</section>
       </div></div>`;
     const root = $('.nx7-chat-shell', el), conv = $('.cs-conv', el), off = $('.cs-offline', el);
-    const list = friends($('.cs-list', el), { activeId: fid, onPick: (f) => { if (location.hash !== '#/messages/' + f.id) location.hash = '#/messages/' + f.id; else go(f.id); } });
+    const list = friends($('.cs-list', el), { activeId: fid, onPick: (f) => { if (location.hash !== to(f.id)) location.hash = to(f.id); else go(f.id); } });
     // ---- visible-screen lock (phones): one read, one write, on the next frame
     const vv = window.visualViewport;
     let fitQueued = false;
@@ -826,7 +827,7 @@
       if (cur) { cur.destroy(); cur = null; }
       curId = id; conv.textContent = '';
       const host = document.createElement('div'); host.className = 'cs-host'; conv.appendChild(host);
-      cur = thread(host, id, { onBack: () => { location.hash = '#/messages'; } });
+      cur = thread(host, id, { onBack: () => { location.hash = to(null); } });
       requestAnimationFrame(() => { if (alive && curId === id) root.dataset.stage = '1'; });
     };
     go(fid);
