@@ -20,6 +20,7 @@
     "autostart:status": "node scripts/autostart.js status",
     "test:flow": "node tests/e2e/flow.js && node tests/e2e/gate.js",
     "test:gate": "node tests/e2e/gate.js",
+    "apk": "bash scripts/build-apk.sh",
     "test:all": "npm test && npm run test:flow && npm run test:ui && npm run test:perf && npm run test:contrast && npm run test:a11y && npm run test:pwa",
     "test:perf": "node tests/e2e/perf.js && node tests/e2e/smooth.js",
     "test:contrast": "node tests/e2e/contrast.js",

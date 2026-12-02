@@ -236,6 +236,7 @@
         ${m.deleted || c.locked ? '' : `<button type="button" class="ch-more" data-act="${m.id}" aria-label="${h(t('msg_options'))}">${ICON.down}</button>`}</div>${reactsOf(m)}</div></div>`;
     };
     const atBottom = () => box.scrollHeight - box.scrollTop - box.clientHeight < 80;
+    const seenIds = new Set(); // messages already on screen (new ones get .ch-new)
     const paint = (stick = true) => {
       let html = `<p class="ch-e2ee">${ICON.lock} ${h(t('e2ee_banner'))}</p>` + (more ? `<button type="button" class="linkbtn small ch-older">${h(t('older_messages'))}</button>` : '');
       if (disappear) html += `<p class="ch-day"><span>⏱ ${h(t('disappear_on', { d: t('dis_' + disappear) }))}</span></p>`;
@@ -251,6 +252,8 @@
       if (lastMine && lastMine === msgs[msgs.length - 1] && lastMine.read_at) html += `<p class="ch-seen">${h(t('seen'))}</p>`;
       if (!msgs.length) html += `<div class="ch-hello">${friend ? avatar(friend, 'xl') : ''}<b>${h(friend ? nick(friend) : '')}</b><small>${h(t('say_hi'))} 👋</small></div>`;
       box.innerHTML = html;
+      if (seenIds.size) $$('.ch-msg[data-id]', box).forEach((el) => { if (!seenIds.has(el.dataset.id)) el.classList.add('ch-new'); });
+      msgs.forEach((m) => seenIds.add(String(m.id)));
       $$('img[data-blob]', box).forEach((img) => { const m = msgs.find((x) => C(x).img && C(x).img.id === img.dataset.blob); if (m) blobUrl(C(m).img).then((u) => { img.src = u; }).catch(() => { img.closest('.ch-pic').classList.add('err'); }); });
       if (stick) { box.scrollTop = box.scrollHeight; newBelow = 0; syncDown(); }
     };

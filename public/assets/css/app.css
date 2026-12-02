@@ -2182,7 +2182,7 @@ textarea.ch-in { field-sizing: content; min-height: 46px; max-height: 132px; res
 .ib-act small { max-width: 74px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ch-av.big .avatar { width: 66px; height: 66px; font-size: 1.4rem; }
 .ch-av.big .ch-dot { width: 15px; height: 15px; right: 2px; bottom: 2px; box-shadow: 0 0 0 3px var(--surface-solid); }
-.ch-av.ring { padding: 3px; border-radius: 50%; background: conic-gradient(#FEDA75, #FA7E1E, #D62976, #962FBF, #4F5BD5, #FEDA75); }
+.ch-av.ring { width: auto; height: auto; padding: 3px; border-radius: 50%; background: conic-gradient(#FEDA75, #FA7E1E, #D62976, #962FBF, #4F5BD5, #FEDA75); }
 .ch-av.ring .avatar { box-shadow: 0 0 0 3px var(--surface-solid); }
 .ib-chips { display: flex; gap: 8px; padding: 0 12px; overflow-x: auto; scrollbar-width: none; }
 .ib-chips button, .ib-chip-link { flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: 38px; padding: 0 16px; border-radius: 19px; border: 1px solid var(--line-2); background: none; color: var(--ink); font: 700 .88rem var(--font-body); cursor: pointer; text-decoration: none; }
@@ -2551,3 +2551,36 @@ html.acc-lock .chat-float { opacity: 0; pointer-events: none; }
 /* Messages screen: the composer owns the bottom of the screen (no bottom bar over it). */
 @media (max-width: 899px) { body.on-messages .bnav { display: none; } body.on-messages .site-foot { padding-bottom: 40px; } }
 @media print { .chat-float { display: none !important; } }
+
+/* =====================================================================================================================
+   v7.4 ANDROID APP ONLY (html.nx7-app) — same design, smoother feel. Transform/opacity only (GPU), short durations,
+   off for "reduce motion". The website on desktop and phones does not get any of this.
+   ===================================================================================================================== */
+html.nx7-app { -webkit-tap-highlight-color: transparent; }
+::view-transition-old(root) { animation: 140ms cubic-bezier(.4, 0, 1, 1) both nx7-vt-out; }
+::view-transition-new(root) { animation: 220ms cubic-bezier(.16, 1, .3, 1) both nx7-vt-in; }
+@keyframes nx7-vt-out { to { opacity: 0; } }
+@keyframes nx7-vt-in { from { opacity: 0; transform: translateY(10px); } }
+/* press feedback on everything tappable */
+html.nx7-app :is(.btn, .icon-btn, .chip, .acc-tile, .acc-stat, .acc-hub-row, .acc-feed-row, .acc-up, .bn-tab, .bn-book, .chat-float, .ch-tool, .ch-cam, .unit, .slot, .day, .fac-card, .sport-tile, .card-link, .drawer a.navlink, .acc-row) {
+  transition: transform 110ms cubic-bezier(.2, .8, .2, 1), opacity 110ms, background-color 160ms, border-color 160ms; }
+html.nx7-app :is(.btn, .icon-btn, .chip, .acc-tile, .acc-stat, .acc-hub-row, .acc-feed-row, .acc-up, .bn-tab, .chat-float, .ch-tool, .ch-cam, .unit, .slot, .day, .fac-card, .sport-tile, .card-link, .drawer a.navlink, .acc-row):active { transform: scale(.97); }
+/* pages and account sections settle in instead of popping */
+html.nx7-app #view > *, html.nx7-app #main > section:first-child { animation: nx7-rise 240ms cubic-bezier(.16, 1, .3, 1) both; }
+@keyframes nx7-rise { from { opacity: 0; transform: translateY(8px); } }
+/* chat: new messages glide in; sheets and pop-ups slide up */
+html.nx7-app .ch-msg.ch-new .ch-bub { animation: nx7-msg 220ms cubic-bezier(.16, 1, .3, 1) both; transform-origin: bottom left; }
+html.nx7-app .ch-msg.mine.ch-new .ch-bub { transform-origin: bottom right; }
+@keyframes nx7-msg { from { opacity: 0; transform: translateY(8px) scale(.96); } }
+html.nx7-app .ch-msgs { scroll-behavior: smooth; overscroll-behavior: contain; }
+html.nx7-app .modal { animation: nx7-sheet 240ms cubic-bezier(.16, 1, .3, 1) both; }
+html.nx7-app .modal-back { animation: nx7-fade 180ms ease-out both; }
+@keyframes nx7-sheet { from { transform: translateY(24px); opacity: 0; } }
+@keyframes nx7-fade { from { opacity: 0; } }
+/* images fade in when they arrive (no hard pop) */
+html.nx7-app .ch-pic img, html.nx7-app .acc-up-ph img, html.nx7-app .cam-shot { animation: nx7-fade 220ms ease-out both; }
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
+  html.nx7-app *, html.nx7-app *::before, html.nx7-app *::after { animation: none !important; transition: none !important; }
+}
+html.nx7-app[data-motion="reduced"] *, html.nx7-app[data-motion="reduced"] *::before, html.nx7-app[data-motion="reduced"] *::after { animation: none !important; transition: none !important; }

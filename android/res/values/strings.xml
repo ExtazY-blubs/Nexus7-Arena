@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Nexus7 Arena</string>
+    <string name="no_app">No app on this phone can open this link.</string>
+    <string name="downloading">Downloading…</string>
+    <string name="camera_needed">Camera permission is needed for photos and the QR scanner. You can allow it in Settings → Apps → Nexus7 Arena → Permissions.</string>
+</resources>

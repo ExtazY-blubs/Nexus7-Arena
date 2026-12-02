@@ -8,6 +8,12 @@
   // Installed app (home-screen icon): Android/desktop "standalone" display mode, or iOS navigator.standalone.
   var app = (window.matchMedia && (matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: minimal-ui)').matches)) || window.navigator.standalone === true;
   if (app) r.classList.add('app-mode');
+  // v7.4 Android app (Nexus7App user agent): same look, smoother feel — page-to-page transitions and touch feedback.
+  // Only inside the app: the desktop and phone websites are unchanged.
+  if (/Nexus7App\//.test(navigator.userAgent)) {
+    r.classList.add('nx7-app', 'app-mode');
+    var vt = document.createElement('style'); vt.textContent = '@view-transition { navigation: auto; }'; document.head.appendChild(vt);
+  }
   // Lite look (no blur, fewer effects) for older / weaker phones and Data Saver, so scrolling stays above 40 fps.
   var touch = window.matchMedia && matchMedia('(pointer: coarse)').matches, c = navigator.connection || {};
   if ((navigator.hardwareConcurrency && navigator.hardwareConcurrency <= (touch ? 4 : 2)) || (navigator.deviceMemory && navigator.deviceMemory <= 2) || c.saveData || ls('nx7_lite') === '1') r.classList.add('lite');
