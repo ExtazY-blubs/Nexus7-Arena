@@ -60,7 +60,10 @@ const CPU = +(process.env.CPU || 6), THEME = process.env.THEME || 'dark';
   };
   for (const [n, u] of pages) await run(n, u);
   await login();
-  for (const [n, u] of [['account', '/account/#/'], ['acc-bookings', '/account/#/bookings']]) await run(n, u);
+  // v7.5: the Messages inbox and an open conversation are measured too (they used to be untested)
+  const me1 = db.get().prepare(`SELECT id FROM customers WHERE mobile = '01900000001'`).get().id;
+  const fr1 = db.get().prepare(`SELECT CASE WHEN requester_id = ? THEN addressee_id ELSE requester_id END AS id FROM friendships WHERE (requester_id = ? OR addressee_id = ?) AND status = 'accepted' LIMIT 1`).get(me1, me1, me1);
+  for (const [n, u] of [['account', '/account/#/'], ['acc-bookings', '/account/#/bookings'], ['messages', '/account/#/messages'], ['conversation', `/account/#/messages/${fr1 ? fr1.id : ''}`]]) await run(n, u);
   // account tab switching
   { const p = await ctx.newPage(); const cdp = await ctx.newCDPSession(p); await cdp.send('Emulation.setCPUThrottlingRate', { rate: CPU });
     await p.goto(base + '/account/#/'); await p.waitForTimeout(2500);

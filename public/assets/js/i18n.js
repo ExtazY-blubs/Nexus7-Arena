@@ -4,6 +4,12 @@
   'use strict';
   const R = [
     // ---- core / shell
+    // v7.5 account + chat
+    ['nav_profile_privacy', 'Profile & Privacy', 'প্রোফাইল ও গোপনীয়তা'], ['nav_security_pw', 'Security & Password', 'নিরাপত্তা ও পাসওয়ার্ড'],
+    ['msg_sending', 'Sending…', 'পাঠানো হচ্ছে…'], ['msg_not_sent', 'Not sent', 'পাঠানো যায়নি'],
+    ['chat_offline', 'You are offline — messages will load when you are back online.', 'আপনি অফলাইনে — অনলাইনে ফিরলে বার্তা আসবে।'],
+    ['sent_just_now', 'Sent just now', 'এইমাত্র পাঠানো'],
+    ['back_to_account', 'Back to my account', 'আমার অ্যাকাউন্টে ফিরুন'], ['find_players', 'Find players', 'খেলোয়াড় খুঁজুন'],
     // v7.4 camera
     ['cam_starting', 'Opening the camera…', 'ক্যামেরা চালু হচ্ছে…'], ['cam_allow', 'If the browser asks, allow the camera.', 'ব্রাউজার জানতে চাইলে ক্যামেরা অনুমতি দিন।'],
     ['cam_shoot', 'Take photo', 'ছবি তুলুন'], ['cam_switch', 'Switch camera', 'ক্যামেরা বদলান'], ['cam_retake', 'Retake', 'আবার তুলুন'], ['cam_use', 'Send photo', 'ছবি পাঠান'],

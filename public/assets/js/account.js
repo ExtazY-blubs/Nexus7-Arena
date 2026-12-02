@@ -5,15 +5,17 @@
   'use strict';
   const { t, h, $, $$, api, svg, money, pick, actIcon, fmtDay, fmtDateTime, fmtMinute, digits, badge, toast, emptyState, sampleTag, ago } = NX7;
   const main = $('#main');
-  main.innerHTML = `<div class="app"><aside class="side" id="side" aria-label="${h(t('nav_account'))}"></aside><div class="app-main"><div id="quick" class="acc-bar"></div><div id="view" class="view"></div></div></div>`;
+  main.innerHTML = `<div class="app nx7-account"><aside class="side" id="side" aria-label="${h(t('nav_account'))}"></aside><div class="app-main"><div id="quick" class="acc-bar"></div><div id="view" class="view"></div></div></div>`;
   const r = await NX7.shell({ active: '/account/' });
   if (!r.me.customer) { location.replace('/login.html?next=' + encodeURIComponent('/account/' + location.hash)); return; }
   const me = r.me.customer, S = r.info ? r.info.settings : {}, acts = r.info ? r.info.activities : [];
   const actName = (c) => pick(acts.find((a) => a.code === c) || { name_en: c }, 'name');
   const NAV = [['', 'home', 'nav_dashboard'], ['book', 'plus', 'book_now'], ['bookings', 'cal', 'nav_my_bookings'], ['recurring', 'repeat', 'nav_recurring'], ['payments', 'wallet', 'nav_payments'], ['vouchers', 'ticket', 'nav_vouchers'],
-    ['notifications', 'bell', 'nav_notifications'], ['messages', 'chat', 'nav_messages'], ['player', 'user', 'nav_player'], ['community', 'users', 'nav_community'], ['tournaments', 'trophy', 'nav_my_tournaments'], ['loyalty', 'gift', 'nav_loyalty'], ['settings', 'settings', 'nav_settings'], ['logout', 'logout', 'logout']];
+    ['notifications', 'bell', 'nav_notifications'], ['messages', 'chat', 'nav_messages'], ['player', 'user', 'nav_profile_privacy'], ['community', 'users', 'nav_community'], ['tournaments', 'trophy', 'nav_my_tournaments'], ['loyalty', 'gift', 'nav_loyalty'], ['settings', 'settings', 'nav_security_pw'], ['logout', 'logout', 'logout']];
   $('#side').innerHTML = `<div class="row nowrap" style="padding:6px 8px 14px"><span class="avatar">${me.photo ? `<img src="${h(me.photo)}" alt="">` : h(me.full_name[0])}</span><div><b>${h(me.full_name)}</b><div class="small muted num">${h(me.customer_code)}</div></div></div>` +
-    NAV.map(([k, ic, l]) => `<a href="${k === 'book' ? '/book.html' : '#/' + k}" data-k="${k}">${svg(ic)} ${h(t(l))}${k === 'notifications' ? '<span class="count" id="nCount" hidden></span>' : k === 'messages' ? '<span class="count" id="mCount" hidden></span>' : ''}</a>`).join('');
+    [['', 'bookings', 'messages', 'community', 'loyalty', 'player', 'settings'], ['book', 'recurring', 'payments', 'vouchers', 'notifications', 'tournaments'], ['logout']].map((grp, gi) =>
+      `<div class="side-grp${gi === 2 ? ' side-out' : ''}">${gi === 1 ? `<p class="side-sec">${h(t('more'))}</p>` : ''}${grp.map((k) => { const [, ic, l] = NAV.find(([x]) => x === k);
+        return `<a href="${k === 'book' ? '/book.html' : '#/' + k}" data-k="${k}">${svg(ic)}<span>${h(t(l))}</span>${k === 'notifications' ? '<span class="count" id="nCount" hidden></span>' : k === 'messages' ? '<span class="count" id="mCount" hidden></span>' : ''}</a>`; }).join('')}</div>`).join('');
   // Phones & tablets: one round three-dot button (left) opens the account menu as a tile grid that ripples out of the button.
   $('#quick').innerHTML = `<button class="acc-dots" type="button" id="accDots" aria-expanded="false" aria-controls="accMenu" aria-label="${h(t('nav_account'))}"><i></i><i></i><i></i></button>
     <div class="acc-cur"><small>${h(t('nav_account'))}</small><b id="accCur">${h(t('nav_dashboard'))}</b></div>
@@ -40,7 +42,9 @@
   accMenu.addEventListener('touchstart', (e) => { sx = e.touches[0].clientX; }, { passive: true });
   accMenu.addEventListener('touchend', (e) => { if (sx != null && e.changedTouches[0].clientX - sx < -60) accToggle(false); sx = null; }, { passive: true });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && accMenu.classList.contains('in')) { accToggle(false); accDots.focus(); } });
-  if (matchMedia('(min-width: 1024px)').matches) $('#quick').hidden = true;
+  const wide = matchMedia('(min-width: 900px)');
+  const syncQuick = () => { $('#quick').hidden = wide.matches || location.hash.replace(/^#\/?/, '').split(/[/?]/)[0] === ''; };
+  wide.addEventListener?.('change', syncQuick);
   const view = $('#view');
   const head = (title, sub = '', actions = '') => `<div class="view-head"><div><p class="eyebrow">${h(t('nav_account'))}</p><h1>${h(title)}</h1>${sub ? `<p class="muted" style="margin:0">${h(sub)}</p>` : ''}</div><div class="row">${actions}</div></div>`;
   const bookingRow = (b) => `<a class="card pad-sm card-hover card-link" href="/booking.html?ref=${encodeURIComponent(b.reference)}"><div class="row between"><span class="row nowrap"><span class="ico-circle">${actIcon(b.activity)}</span><span><b>${h(pick(b, 'activity_name'))}</b> ${sampleTag(b.is_sample)}<br><small class="muted num">${h(b.date_label)} · ${h(b.time_label)}</small></span></span>
@@ -56,7 +60,7 @@
     const av = (cls = '') => `<span class="acc-av ${cls}">${me.photo ? `<img src="${h(me.photo)}" alt="">` : `<b>${h(me.full_name[0])}</b>`}${me.mobile_verified ? `<i class="acc-ok" title="${h(t('verified'))}">${svg('check')}</i>` : ''}</span>`;
     const copyBtn = `<button type="button" class="acc-copy" data-copy="${h(me.customer_code)}" aria-label="${h(t('copy'))} ${h(me.customer_code)}">${svg('copy')}</button>`;
     const stat = (ic, val, lbl, href, isMoney) => `<a class="acc-stat" href="${href}"><span class="acc-stat-ic">${svg(ic)}</span><b class="num" data-count="${val}" ${isMoney ? 'data-money="1"' : ''}>0</b><span>${h(lbl)}</span></a>`;
-    const tile = (k, ic, lbl, count) => `<a class="acc-tile" href="#/${k}"><span class="acc-tile-ic">${svg(ic)}${count ? `<b class="acc-count">${h(digits(count))}</b>` : ''}</span><span>${h(t(lbl))}</span></a>`;
+    const tile = (k, ic, lbl, count, attr = '') => `<a class="acc-tile" href="#/${k}" ${attr}><span class="acc-tile-ic">${svg(ic)}<b class="acc-count" ${count ? '' : 'hidden'}>${h(digits(count || 0))}</b></span><span>${h(t(lbl))}</span></a>`;
     const secH = (title, href, label = t('view_all')) => `<div class="acc-h"><h2>${h(title)}</h2>${href ? `<a href="${href}">${h(label)} ${svg('arrow')}</a>` : ''}</div>`;
     const upRow = (b) => `<a class="acc-up" href="/booking.html?ref=${encodeURIComponent(b.reference)}"><span class="acc-up-ph">${NX7.picture(`gallery-${b.activity}-1`, { fallback: b.activity, sizes: '96px', alt: '' })}</span>
       <span class="acc-up-tx"><b>${h(actName(b.activity))} ${sampleTag(b.is_sample)}</b><small>${h(fmtDateTime(b.start_at))}</small><span class="row">${badge(b.display_status)}${b.due > 0 && b.payment_status !== 'covered_by_series' ? `<span class="chip">${h(t('due'))} ${money(b.due)}</span>` : ''}</span></span>${svg('chev')}</a>`;
@@ -74,9 +78,9 @@
 
       ${(d.sessions || []).map((x) => `<a class="acc-live" href="/booking.html?ref=${encodeURIComponent(x.reference)}"><span class="acc-live-dot" aria-hidden="true"></span><div><small>${h(t('session_live'))}</small><b>${h(actName(x.activity))}</b><small>${h(x.area || '')} · ${h(t('ends_at', { t: NX7.fmtTime(x.ends_at) }))}</small></div><b class="num acc-live-t" data-left-until="${x.ends_at}" aria-label="${h(t('time_left'))}"></b></a>`).join('')}
       <div class="acc-cols"><div class="acc-col">
-        <section><div class="acc-h"><h2>${h(t('quick_access'))}</h2><button type="button" class="acc-all" data-allmenu aria-controls="accMenu">${h(t('view_all'))} ${svg('arrow')}</button></div>
-          <div class="acc-tiles">${tile('bookings', 'cal', 'nav_my_bookings', d.pending.length)}${tile('payments', 'wallet', 'nav_payments', 0)}${tile('vouchers', 'ticket', 'nav_vouchers', 0)}
-            ${tile('loyalty', 'star', 'nav_loyalty', 0)}${tile('messages', 'chat', 'nav_messages', d.unread_chat)}${tile('player', 'user', 'nav_player', d.pending_friends)}</div></section>
+        <section><div class="acc-h"><h2>${h(t('quick_access'))}</h2></div>
+          <div class="acc-tiles">${tile('bookings', 'cal', 'nav_my_bookings', d.pending.length)}${tile('messages', 'chat', 'nav_messages', d.unread_chat, 'data-unread-tile')}${tile('loyalty', 'star', 'nav_loyalty', 0)}
+            <button type="button" class="acc-tile" data-allmenu aria-controls="accMenu"><span class="acc-tile-ic">${svg('menu')}</span><span>${h(t('menu'))}</span></button></div></section>
 
         ${d.active.length ? `<section>${secH(t('active_now'))}<div class="stack-sm">${d.active.map(upRow).join('')}</div></section>` : ''}
         <section>${secH(t('upcoming_bookings'), '#/bookings')}<div class="stack-sm">${d.upcoming.length ? d.upcoming.slice(0, 4).map(upRow).join('') : `<div class="acc-empty">${svg('cal')}<p>${h(t('no_upcoming'))}</p><a class="btn btn-primary btn-sm" href="/book.html">${svg('plus')} ${h(t('book_now'))}</a></div>`}</div></section>
@@ -102,7 +106,7 @@
       </div></div></div>`;
     NX7.counters(view);
     if ((d.sessions || []).length) NX7.sessionTicker(view, d.server_now, () => route());
-    $('[data-allmenu]', view)?.addEventListener('click', () => { if (matchMedia('(min-width: 1024px)').matches) $('#side a[data-k="bookings"]')?.focus(); else accToggle(true); });
+    $('[data-allmenu]', view)?.addEventListener('click', () => { if (wide.matches) $('#side a[data-k="bookings"]')?.focus(); else accToggle(true); });
     $$('[data-copy]', view).forEach((b) => b.addEventListener('click', async () => { try { await navigator.clipboard.writeText(b.dataset.copy); toast(t('copied')); } catch { toast(b.dataset.copy); } }));
     // Game reminders on this device: offered on the dashboard until they are on.
     NX7.pushNotif.state().then((st) => { const c = $('#pushCard'); if (c && ['off', 'ios_home', 'denied'].includes(st)) { c.hidden = false; NX7.pushNotif.control(c); } }).catch(() => {});
@@ -364,14 +368,15 @@
   V.messages = async (q, rest) => {
     chatCleanup();
     const fid = Number(rest) || null;
-    view.innerHTML = head(t('nav_messages'), '', `<a class="btn btn-glass" href="/community.html#find">${svg('userplus')} ${h(t('tab_find'))}</a>`) +
-      `<div class="chat-page${fid ? ' has-thread' : ''}"><div class="card pad-0 chat-side" id="chList"></div><div class="card pad-0 chat-main" id="chMain">${fid ? '' : `<div class="ch-empty">${svg('chat')}<p>${h(t('pick_friend_chat'))}</p></div>`}</div></div>`;
-    chatParts.push(NX7Chat.friends($('#chList'), { activeId: fid, onPick: (f) => { location.hash = '#/messages/' + f.id; } }));
-    if (fid) chatParts.push(NX7Chat.thread($('#chMain'), fid, { onBack: () => { location.hash = '#/messages'; } }));
+    // v7.5: one shell for inbox + conversation; switching chats never rebuilds this view (see route()).
+    view.innerHTML = `<div class="view-head cs-view-head"><div><p class="eyebrow">${h(t('nav_account'))}</p><h1>${h(t('nav_messages'))}</h1></div><div class="row"><a class="btn btn-glass" href="/community.html#find">${svg('userplus')} ${h(t('tab_find'))}</a></div></div><div id="chShell"></div>`;
+    chatShell = NX7Chat.shell($('#chShell'), { fid });
+    chatParts.push(chatShell);
   };
 
   V.logout = async () => { await api.post('/api/auth/logout'); location.href = '/'; };
 
+  let curKey = null, chatShell = null;
   async function route() {
     const raw = location.hash.replace(/^#\/?/, '');
     const [path, query] = raw.split('?');
@@ -379,7 +384,10 @@
     const key = V[k] ? k : '';
     $$('[data-k]').forEach((a) => a.setAttribute('aria-current', a.dataset.k === key ? 'page' : 'false'));
     const curNav = NAV.find(([x]) => x === key); if (curNav) $('#accCur').textContent = t(curNav[2]);
-    document.body.classList.toggle('acc-home', key === ''); // the dashboard has its own header; "View all" opens the menu
+    document.body.classList.toggle('acc-home', key === ''); syncQuick(); // the dashboard has its own header
+    // Messages: switching between the inbox and a conversation never rebuilds the screen (no flash, no jump).
+    if (key === 'messages' && curKey === 'messages' && chatShell && chatShell.alive()) { chatShell.go(Number(rest[0]) || null); return; }
+    curKey = key;
     if (window.scrollY > 0) window.scrollTo({ top: 0, behavior: 'auto' }); // before the change, so nothing jumps afterwards
     if (!(await NX7.swap(view, () => V[key](new URLSearchParams(query || ''), rest.join('/')), { skel: NX7.skeleton(3) }))) return;
     view.querySelectorAll('.reveal').forEach((e) => e.classList.add('in')); // dashboard pages show at once — no scroll-reveal gaps
@@ -387,7 +395,11 @@
   addEventListener('hashchange', route);
   route();
   // v7.4: the floating Chat button (app.js) opens Messages directly on every page; the old mini chat box button is retired.
-  const chatCount = () => api.get('/api/me/overview').then((d) => { for (const id of ['mCount', 'accM']) { const el = $('#' + id); if (el) { el.hidden = !d.unread_chat; el.textContent = digits(d.unread_chat); } } }).catch(() => {});
-  NX7.realtime.on('chat:message', chatCount); NX7.bus.on('chat:readlocal', chatCount); chatCount();
+  // One unread number everywhere (rail badge, phone menu, dashboard tile, floating Chat button): app.js counts it from
+  // the server and announces it as chat:unread whenever a message arrives or a chat is read.
+  NX7.bus.on('chat:unread', (n) => {
+    for (const id of ['mCount', 'accM']) { const el = $('#' + id); if (el) { el.hidden = !n; el.textContent = digits(n > 99 ? '99+' : n); } }
+    const tb = $('[data-unread-tile] .acc-count'); if (tb) { tb.hidden = !n; tb.textContent = digits(n > 99 ? '99+' : n); }
+  });
   api.get('/api/me/notifications').then((d) => { const n = d.notifications.filter((x) => !x.read_at).length; if (n) { $('#nCount').hidden = false; $('#nCount').textContent = digits(n); $('#accN').hidden = false; $('#accN').textContent = digits(n); } }).catch(() => {});
 })();

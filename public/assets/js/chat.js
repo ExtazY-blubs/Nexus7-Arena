@@ -44,6 +44,7 @@
     pin: I('<path d="M12 21s-7-6-7-11a7 7 0 0 1 14 0c0 5-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/>'),
     saved: I('<path d="M6 3h12v18l-6-4-6 4z"/>'),
     edit: I('<path d="M4 20h4L19 9l-4-4L4 16z"/>'),
+    clock: '<svg class="tk" viewBox="0 0 14 14" aria-hidden="true"><circle cx="7" cy="7" r="5.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M7 4.2V7l2 1.3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>',
   };
   const avatar = (p, cls = '') => `<span class="avatar ${cls}">${p.photo ? `<img src="${h(p.photo)}" alt="" loading="lazy">` : h(((p.nick || p.name) || '?')[0])}</span>`;
   const dot = (p) => `<i class="ch-dot ${rt.isOnline(p.id) ? 'on' : ''}" data-online="${p.id}" aria-hidden="true"></i>`;
@@ -67,6 +68,7 @@
   const keyCache = new Map(); // friendId -> key directory
   const plain = new Map();    // message id -> decrypted content (memory only)
   const blobUrls = new Map(); // blob id -> object URL (memory only)
+  const threadCache = new Map(); // friend id -> last conversation state (memory only): reopening a chat is instant
   const secureOK = () => !!(E && E.supported() && window.isSecureContext && window.indexedDB);
   async function session() {
     if (me) return me;
@@ -121,6 +123,7 @@
     const blob = await new Promise((ok) => cv.toBlob(ok, 'image/jpeg', 0.84));
     const sealed = await E.sealBytes(new Uint8Array(await blob.arrayBuffer()));
     const up = await api.upload('/api/me/chat-blob', new Blob([sealed.data], { type: 'application/octet-stream' }));
+    blobUrls.set(up.id, URL.createObjectURL(blob)); // the sender sees the photo at once (no download of their own photo)
     return { id: up.id, key: sealed.key, iv: sealed.iv, type: 'image/jpeg', w: cv.width, h: cv.height };
   }
   const loadPrefs = () => (prefs ? Promise.resolve(prefs) : api.get('/api/me/chat-prefs').then((d) => (prefs = d.prefs)).catch(() => (prefs = { wallpaper: 'plain', bubble: 'insta', text_size: 'm', enter_send: true, show_last_seen: true, read_receipts: true })));
@@ -129,51 +132,86 @@
 
   // ---------------------------------------------------------------- inbox (friends)
   function friends(el, { onPick, activeId = null } = {}) {
-    let data = null, alive = true, filter = 'all', q = '';
-    const previews = new Map();
+    let data = null, alive = true, filter = 'all', q = '', built = false, actSig = '';
+    const previews = new Map(), rows = new Map(), rowSig = new Map();
     const line = (f) => {
       const l = f.last;
       if (f.unread) return `<b>${h(f.unread > 1 ? t('n_new_messages', { n: digits(f.unread > 4 ? '4+' : f.unread) }) : t('one_new_message'))}</b> · ${h(shortAgo(l ? l.at : nowS()))}`;
       if (!l) return h(activeText(f) || t('say_hi'));
-      if (l.mine) return h(l.deleted ? t('you_deleted') : t('sent_ago', { t: shortAgo(l.at) }));
+      if (l.mine) return h(l.deleted ? t('you_deleted') : nowS() - l.at < 60 ? t('sent_just_now') : t('sent_ago', { t: shortAgo(l.at) }));
       const p = previews.get(f.id);
       return `${h(p || (l.deleted ? t('msg_deleted') : l.photo ? '📷 ' + t('photo') : '🔒 ' + t('e2ee_message')))} · ${h(shortAgo(l.at))}`;
     };
+    const build = () => {
+      el.innerHTML = `<div class="ib">
+        <label class="ib-search">${ICON.search}<input type="search" placeholder="${h(t('search'))}" aria-label="${h(t('search'))}"></label>
+        <div class="ib-active" role="list" aria-label="${h(t('friends_label'))}" hidden></div>
+        <div class="ib-chips" role="tablist"><button type="button" role="tab" data-filter="all" aria-selected="true">${h(t('all'))}</button><button type="button" role="tab" data-filter="unread" aria-selected="false">${h(t('unread_cap'))}<i class="ib-red" hidden></i></button><a class="ib-chip-link" href="/community.html#friends">${h(t('requests_cap'))}<span class="ib-req"></span></a></div>
+        <ul class="ch-list" role="list"></ul><div class="ib-empty"></div></div>`;
+      const inp = $('.ib-search input', el);
+      inp.addEventListener('input', () => { q = inp.value.trim().toLowerCase(); paint(); });
+      built = true;
+    };
+    const rowHtml = (f) => `<button type="button" class="ch-friend${f.unread ? ' unread' : ''}" data-f="${f.id}">
+      <span class="ch-av">${avatar(f)}${dot(f)}</span><span class="ch-ft"><b>${h(nick(f))}${f.muted ? ' 🔕' : ''}</b><small>${line(f)}</small></span>${f.unread ? `<i class="ib-blue" aria-hidden="true"></i>` : ''}</button>`;
     const paint = () => {
       if (!alive || !data) return;
-      const fs = data.friends.filter((f) => (filter === 'unread' ? f.unread : true) && (!q || nick(f).toLowerCase().includes(q)));
+      if (!built) build();
+      // active friends strip: redrawn only when who is in it (or online) changes
       const act = data.friends.slice().sort((a, b) => (rt.isOnline(b.id) - rt.isOnline(a.id)) || ((b.last && b.last.at) || 0) - ((a.last && a.last.at) || 0)).slice(0, 12);
-      el.innerHTML = `<div class="ib">
-        <label class="ib-search">${ICON.search}<input type="search" placeholder="${h(t('search'))}" aria-label="${h(t('search'))}" value="${h(q)}"></label>
-        ${act.length ? `<div class="ib-active" role="list" aria-label="${h(t('friends_label'))}">${act.map((f) => `<button type="button" role="listitem" class="ib-act" data-f="${f.id}"><span class="ch-av big${rt.isOnline(f.id) ? ' ring' : ''}">${avatar(f, 'lg')}${dot(f)}</span><small>${h(nick(f).split(' ')[0])}</small></button>`).join('')}</div>` : ''}
-        <div class="ib-chips" role="tablist"><button type="button" role="tab" data-filter="all" aria-selected="${filter === 'all'}">${h(t('all'))}</button><button type="button" role="tab" data-filter="unread" aria-selected="${filter === 'unread'}">${h(t('unread_cap'))}${data.friends.some((f) => f.unread) ? ` <i class="ib-red"></i>` : ''}</button><a class="ib-chip-link" href="/community.html#friends">${h(t('requests_cap'))}${data.incoming.length ? ` ${h(digits(data.incoming.length))}` : ''}</a></div>
-        ${fs.length ? `<ul class="ch-list" role="list">${fs.map((f) => `<li><button type="button" class="ch-friend${f.id === activeId ? ' on' : ''}${f.unread ? ' unread' : ''}" data-f="${f.id}">
-            <span class="ch-av">${avatar(f)}${dot(f)}</span><span class="ch-ft"><b>${h(nick(f))}${f.muted ? ' 🔕' : ''}</b><small>${line(f)}</small></span>${f.unread ? '<i class="ib-blue" aria-hidden="true"></i>' : ''}</button></li>`).join('')}</ul>`
-          : data.friends.length ? `<p class="muted small" style="padding:16px">${h(t('no_match'))}</p>`
-          : `<div class="ch-empty">${svg('users')}<p><b>${h(t('no_friends'))}</b><br>${h(t('no_friends_d'))}</p><a class="btn btn-sm btn-primary" href="/community.html#find">${svg('search')} ${h(t('tab_find'))}</a></div>`}</div>`;
-      const inp = $('.ib-search input', el);
-      inp.addEventListener('input', () => { q = inp.value.trim().toLowerCase(); const pos = inp.selectionStart; paint(); const n = $('.ib-search input', el); n.focus(); n.setSelectionRange(pos, pos); });
+      const aSig = act.map((f) => `${f.id}${rt.isOnline(f.id) ? '+' : ''}${nick(f)}${f.photo || ''}`).join('|');
+      const strip = $('.ib-active', el);
+      if (aSig !== actSig) { actSig = aSig; strip.hidden = !act.length; strip.innerHTML = act.map((f) => `<button type="button" role="listitem" class="ib-act" data-f="${f.id}"><span class="ch-av big${rt.isOnline(f.id) ? ' ring' : ''}">${avatar(f, 'lg')}${dot(f)}</span><small>${h(nick(f).split(' ')[0])}</small></button>`).join(''); }
+      $$('[data-filter]', el).forEach((b) => b.setAttribute('aria-selected', String(b.dataset.filter === filter)));
+      $('.ib-red', el).hidden = !data.friends.some((f) => f.unread);
+      $('.ib-req', el).textContent = data.incoming.length ? ' ' + digits(data.incoming.length) : '';
+      // rows: one element per friend; only rows whose content changed are replaced
+      const fs = data.friends.filter((f) => (filter === 'unread' ? f.unread : true) && (!q || nick(f).toLowerCase().includes(q)));
+      const ul = $('.ch-list', el), want = new Set();
+      let cur = ul.firstChild;
+      for (const f of fs) {
+        const key = String(f.id), sig = rowHtml(f); want.add(key);
+        let li = rows.get(key);
+        if (!li || rowSig.get(key) !== sig) {
+          const n = document.createElement('li'); n.innerHTML = sig;
+          if (li && li.parentNode) { li.replaceWith(n); if (cur === li) cur = n; }
+          li = n; rows.set(key, li); rowSig.set(key, sig);
+        }
+        if (li === cur) cur = cur.nextSibling; else ul.insertBefore(li, cur);
+        const btn = li.firstElementChild, on = f.id === activeId; // the highlight changes in place (no row redraw)
+        if (btn.classList.contains('on') !== on) { btn.classList.toggle('on', on); if (on) btn.setAttribute('aria-current', 'true'); else btn.removeAttribute('aria-current'); }
+      }
+      for (const [key, li] of rows) if (!want.has(key)) { li.remove(); rows.delete(key); rowSig.delete(key); }
+      $('.ib-empty', el).innerHTML = fs.length ? '' : data.friends.length ? `<p class="muted small" style="padding:16px">${h(t('no_match'))}</p>`
+        : `<div class="ch-empty">${svg('users')}<p><b>${h(t('no_friends'))}</b><br>${h(t('no_friends_d'))}</p><a class="btn btn-sm btn-primary" href="/community.html#find">${svg('search')} ${h(t('tab_find'))}</a></div>`;
     };
     const decryptPreviews = async () => {
-      for (const f of (data && data.friends) || []) {
-        const l = f.last; if (!l || l.mine || !l.enc || previews.has(f.id)) continue;
-        try { const c = await content(f.id, { id: l.id, enc: l.enc }); previews.set(f.id, c.t ? c.t.slice(0, 60) : c.img ? '📷 ' + t('photo') : c.loc ? '📍 ' + t('location') : '🔒 ' + t('e2ee_message')); } catch { /* keep the lock */ }
-      }
+      const todo = ((data && data.friends) || []).filter((f) => f.last && !f.last.mine && f.last.enc && !previews.has(f.id));
+      await Promise.all(todo.map(async (f) => {
+        try { const c = await content(f.id, { id: f.last.id, enc: f.last.enc }); previews.set(f.id, c.t ? c.t.slice(0, 60) : c.img ? '📷 ' + t('photo') : c.loc ? '📍 ' + t('location') : '🔒 ' + t('e2ee_message')); } catch { /* keep the lock */ }
+      }));
       paint();
     };
-    const load = () => api.get('/api/me/friends').then((d) => { data = d; paint(); if (secureOK()) session().then(decryptPreviews).catch(() => {}); }).catch((e) => { if (alive) NX7.errorState(el, e, load); });
-    el.innerHTML = `<div class="skel" style="height:44px;margin:10px"></div><div class="skel" style="height:64px;margin:10px"></div><div class="skel" style="height:64px;margin:10px"></div>`;
+    const load = () => api.get('/api/me/friends').then((d) => {
+      if (!alive) return; data = d;
+      for (const f of d.friends) if (f.id === activeId) f.unread = 0;
+      paint(); if (secureOK()) session().then(decryptPreviews).catch(() => {});
+    }).catch((e) => { if (alive && !data) NX7.errorState(el, e, load); });
+    el.innerHTML = `<div class="ib-skel">${'<div class="skel ib-skel-row"></div>'.repeat(6)}</div>`;
     el.addEventListener('click', (e) => {
       const ft = e.target.closest('[data-filter]'); if (ft) { filter = ft.dataset.filter; paint(); return; }
       const b = e.target.closest('[data-f]'); if (!b || !data) return;
       const f = data.friends.find((x) => String(x.id) === b.dataset.f); if (f) { activeId = f.id; f.unread = 0; paint(); onPick && onPick(f); }
     });
-    const onMsg = () => { previews.clear(); load(); };
+    let reloadT = null;
+    const onMsg = () => { clearTimeout(reloadT); reloadT = setTimeout(load, 250); }; // a burst of events = one quiet refresh
     const onPres = (p) => { el.querySelectorAll(`[data-online="${p.id}"]`).forEach((x) => x.classList.toggle('on', !!p.online)); };
-    const EV = [['chat:message', onMsg], ['chat:deleted', onMsg], ['friend:accepted', onMsg], ['presence:update', onPres], ['presence:list', paint]];
+    const EV = [['chat:message', onMsg], ['chat:deleted', onMsg], ['chat:read', onMsg], ['friend:accepted', onMsg], ['presence:update', onPres], ['presence:list', paint]];
     EV.forEach(([k, f]) => rt.on(k, f));
+    NX7.bus.on('rt:open', onMsg); NX7.bus.on('chat:readlocal', onMsg);
     load();
-    return { refresh: load, setActive(id) { activeId = id; paint(); }, destroy() { alive = false; EV.forEach(([k, f]) => rt.off(k, f)); } };
+    return { refresh: load, setActive(id) { activeId = id; if (data) for (const f of data.friends) if (f.id === id) f.unread = 0; paint(); },
+      destroy() { alive = false; clearTimeout(reloadT); EV.forEach(([k, f]) => rt.off(k, f)); NX7.bus.off && (NX7.bus.off('rt:open', onMsg), NX7.bus.off('chat:readlocal', onMsg)); } };
   }
 
   // ---------------------------------------------------------------- conversation
@@ -185,7 +223,7 @@
       <header class="ch-head">${onBack ? `<button class="icon-btn ch-back" type="button" aria-label="${h(t('back'))}">${svg('back')}</button>` : ''}<button type="button" class="ch-who" data-info><span class="skel" style="width:140px;height:18px;display:block"></span></button>
         <button class="icon-btn ch-info-btn" type="button" data-info aria-label="${h(t('chat_info'))}">${ICON.info}</button></header>
       <div class="ch-search" hidden><input class="input" type="search" placeholder="${h(t('search_chat'))}" aria-label="${h(t('search_chat'))}"><span class="ch-scount small muted"></span><button class="icon-btn" type="button" data-sprev aria-label="${h(t('previous'))}">↑</button><button class="icon-btn" type="button" data-snext aria-label="${h(t('next'))}">↓</button><button class="icon-btn" type="button" data-sclose aria-label="${h(t('close'))}">${svg('x')}</button></div>
-      <div class="ch-msgs" role="log" aria-live="polite" aria-relevant="additions" tabindex="0"><div class="skel" style="height:40px;width:60%;margin:12px"></div><div class="skel" style="height:40px;width:50%;margin:12px 12px 12px auto"></div></div>
+      <div class="ch-msgs" role="log" aria-live="polite" aria-relevant="additions" tabindex="0" aria-label="${h(t('nav_messages'))}"><div class="ch-skel" aria-hidden="true">${[0, 1, 0, 0, 1, 1].map((m, i) => `<div class="skel ch-skel-row${m ? ' mine' : ''}" style="--w:${[58, 44, 66, 38, 52, 30][i]}%"></div>`).join('')}</div></div>
       <button class="ch-down" type="button" hidden aria-label="${h(t('jump_latest'))}">${ICON.down}<span class="ch-down-n" hidden></span></button>
       <div class="ch-emoji" hidden role="dialog" aria-label="${h(t('emoji'))}"><div class="ch-etabs" role="tablist">${CATS.map(([k, ic], i) => `<button type="button" role="tab" data-ecat="${k}" aria-selected="${i === 1}" aria-label="${h(t('emoji_' + k))}">${ic}</button>`).join('')}</div><div class="ch-egrid"></div></div>
       <div class="ch-plus" hidden role="menu"><button type="button" role="menuitem" data-plus="saved">${ICON.saved} ${h(t('saved_replies'))}</button><button type="button" role="menuitem" data-plus="location">${ICON.pin} ${h(t('send_location'))}</button><button type="button" role="menuitem" data-plus="photo">${ICON.gallery} ${h(t('send_photo'))}</button></div>
@@ -201,17 +239,23 @@
     if (onBack) $('.ch-back', el).addEventListener('click', () => (view === 'info' ? showChat() : onBack()));
     loadPrefs().then(() => applyLook(root));
 
+    let headBuilt = false;
     const head = () => {
       if (!friend) return;
-      const status = typing ? `<span class="ch-typing-dots">${h(t('typing'))}</span>` : h(activeText(friend));
-      who.innerHTML = `<span class="ch-av">${avatar(friend)}${dot(friend)}</span><span class="ch-ft"><b>${h(nick(friend))}</b><small class="ch-status">${status}</small></span>`;
+      if (!headBuilt) {
+        who.innerHTML = `<span class="ch-av">${avatar(friend)}${dot(friend)}</span><span class="ch-ft"><b class="ch-name"></b><small class="ch-status"><span class="ch-e2ee-mini" aria-hidden="true">${ICON.lock}</span><span class="ch-status-t"></span></small></span>`;
+        who.setAttribute('aria-label', t('chat_info')); headBuilt = true;
+      }
+      $('.ch-name', who).textContent = nick(friend);
+      $('.ch-status-t', who).textContent = activeText(friend);
+      const d = $('.ch-dot', who); if (d) d.classList.toggle('on', rt.isOnline(friend.id));
     };
     // ---- rendering (content comes decrypted from memory; nothing readable is written anywhere)
     const linkify = (s) => h(s).replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" target="_blank" rel="noopener nofollow ugc">$1</a>').replace(/\n/g, '<br>');
     const hl = (html) => { if (!searchQ) return html; const q = h(searchQ).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); return html.replace(new RegExp(`(?![^<]*>)(${q})`, 'gi'), '<mark>$1</mark>'); };
     const onlyEmoji = (s) => s && s.length <= 12 && /^(?:\p{Extended_Pictographic}|\p{Emoji_Component}|‍|️|\s)+$/u.test(s);
     const C = (m) => plain.get(m.id) || (m.deleted ? { deleted: true } : m.legacy ? { t: m.legacy.body, legacy: true } : { pending: true });
-    const tickOf = (m) => !m.mine || m.deleted ? '' : m.read_at ? `<span class="ch-tick read">${ICON.ticks}<i class="sr-only">${h(t('seen'))}</i></span>` : m.delivered_at ? `<span class="ch-tick">${ICON.ticks}<i class="sr-only">${h(t('delivered'))}</i></span>` : `<span class="ch-tick">${ICON.tick}<i class="sr-only">${h(t('sent'))}</i></span>`;
+    const tickOf = (m) => !m.mine || m.deleted ? '' : m.failed ? `<span class="ch-tick fail"><button type="button" class="ch-retry" data-retry="${m.id}">⚠ ${h(t('msg_not_sent'))} · ${h(t('retry'))}</button></span>` : m.pending ? `<span class="ch-tick pend">${ICON.clock}<i class="sr-only">${h(t('msg_sending'))}</i></span>` : m.read_at ? `<span class="ch-tick read">${ICON.ticks}<i class="sr-only">${h(t('seen'))}</i></span>` : m.delivered_at ? `<span class="ch-tick">${ICON.ticks}<i class="sr-only">${h(t('delivered'))}</i></span>` : `<span class="ch-tick">${ICON.tick}<i class="sr-only">${h(t('sent'))}</i></span>`;
     const quoteOf = (id) => {
       const q = msgs.find((x) => x.id === id); if (!q) return '';
       const c = C(q);
@@ -229,60 +273,139 @@
       else if (c.locked) body = `<p class="ch-del">${ICON.lock} ${h(t('e2ee_locked'))}</p>`;
       else if (c.broken) body = `<p class="ch-del">⚠️ ${h(t('e2ee_broken'))}</p>`;
       else if (c.pending) body = `<p class="ch-del">${ICON.lock} …</p>`;
-      else body = `${c.img ? `<button type="button" class="ch-pic" data-pic="${h(c.img.id)}" style="aspect-ratio:${c.img.w || 4}/${c.img.h || 3}" aria-label="${h(t('photo'))}"><img alt="" data-blob="${h(c.img.id)}"></button>` : ''}${c.loc ? `<a class="ch-loc" href="${h(c.loc.url)}" target="_blank" rel="noopener">${ICON.pin}<span><b>${h(c.loc.name)}</b><small>${h(t('open_map'))}</small></span></a>` : ''}${c.t ? `<p class="${onlyEmoji(c.t) ? 'ch-big' : ''}">${hl(linkify(c.t))}</p>` : ''}${c.legacy ? `<small class="ch-legacy">${h(t('e2ee_legacy'))}</small>` : ''}`;
+      else body = `${c.img ? `<button type="button" class="ch-pic" data-pic="${h(c.img.id)}" style="aspect-ratio:${c.img.w || 4}/${c.img.h || 3}" aria-label="${h(t('photo'))}"><img alt="" data-blob="${h(c.img.id)}"${blobUrls.has(c.img.id) ? ` src="${blobUrls.get(c.img.id)}"` : ''}></button>` : ''}${c.loc ? `<a class="ch-loc" href="${h(c.loc.url)}" target="_blank" rel="noopener">${ICON.pin}<span><b>${h(c.loc.name)}</b><small>${h(t('open_map'))}</small></span></a>` : ''}${c.t ? `<p class="${onlyEmoji(c.t) ? 'ch-big' : ''}">${hl(linkify(c.t))}</p>` : ''}${c.legacy ? `<small class="ch-legacy">${h(t('e2ee_legacy'))}</small>` : ''}`;
       const timer = m.expires_at ? ` <span title="${h(t('disappearing'))}">⏱</span>` : '';
       return `<div class="ch-msg${m.mine ? ' mine' : ''}${m.deleted ? ' deleted' : ''}${first ? ' g-first' : ''}${last ? ' g-last' : ''}" data-id="${m.id}">${!m.mine ? `<span class="ch-mav">${last ? avatar(friend, 'sm') : ''}</span>` : ''}
         <div class="ch-col">${m.reply_to ? quoteOf(m.reply_to) : ''}<div class="ch-bub">${body}<span class="ch-meta"><time>${h(NX7.fmtTime(m.at))}</time>${timer}${tickOf(m)}</span>
-        ${m.deleted || c.locked ? '' : `<button type="button" class="ch-more" data-act="${m.id}" aria-label="${h(t('msg_options'))}">${ICON.down}</button>`}</div>${reactsOf(m)}</div></div>`;
+        ${m.deleted || c.locked || m.id < 0 ? '' : `<button type="button" class="ch-more" data-act="${m.id}" aria-label="${h(t('msg_options'))}">${ICON.down}</button>`}</div>${reactsOf(m)}</div></div>`;
     };
-    const atBottom = () => box.scrollHeight - box.scrollTop - box.clientHeight < 80;
-    const seenIds = new Set(); // messages already on screen (new ones get .ch-new)
-    const paint = (stick = true) => {
-      let html = `<p class="ch-e2ee">${ICON.lock} ${h(t('e2ee_banner'))}</p>` + (more ? `<button type="button" class="linkbtn small ch-older">${h(t('older_messages'))}</button>` : '');
-      if (disappear) html += `<p class="ch-day"><span>⏱ ${h(t('disappear_on', { d: t('dis_' + disappear) }))}</span></p>`;
+    const NEAR = 120;
+    const atBottom = () => box.scrollHeight - box.scrollTop - box.clientHeight < NEAR;
+    // Keyed renderer: one DOM node per message. Each render compares what every node should show with what it shows
+    // and touches only the nodes that changed (a "seen" tick replaces one tick; a new message appends one node).
+    // Typing, read receipts, reactions and presence never rebuild the thread, so nothing flickers or jumps.
+    const nodes = new Map(), sigs = new Map(), seenIds = new Set();
+    let firstShown = false;
+    const typingSlot = document.createElement('div');
+    typingSlot.className = 'ch-typing-slot'; typingSlot.setAttribute('aria-hidden', 'true');
+    typingSlot.innerHTML = `<span class="ch-typing-dots"><i></i><i></i><i></i></span><span class="ch-typing-t">${h(t('typing'))}</span>`;
+    const tkKey = (m) => (!m.mine || m.deleted ? '' : m.failed ? 'f' : m.pending ? 'p' : m.read_at ? 'r' : m.delivered_at ? 'd' : 's');
+    const cKey = (c) => (c.deleted ? 'D' : c.locked ? 'L' : c.broken ? 'B' : c.pending ? 'P' : `C${c.img ? c.img.id : ''}${c.loc ? 'loc' : ''}${c.t ? c.t.length + ':' + c.t.slice(0, 24) : ''}`);
+    const rKey = (m) => (m.reactions || []).map((r) => `${r.by}:${r.emoji || (r._plain && r._plain.r) || ''}`).join(',');
+    const toEl = (html) => { const tpl = document.createElement('template'); tpl.innerHTML = html.trim(); return tpl.content.firstElementChild; };
+    const loadPics = (root) => $$('img[data-blob]:not([src])', root).forEach((img) => {
+      const m = msgs.find((x) => C(x).img && C(x).img.id === img.dataset.blob); if (!m) return;
+      blobUrl(C(m).img).then((u) => { img.src = u; }).catch(() => { img.closest('.ch-pic')?.classList.add('err'); });
+    });
+    const render = (stick = false) => {
+      if (!alive) return;
+      const items = [];
+      items.push(['e2ee', 'e2ee', () => `<p class="ch-e2ee">${ICON.lock} ${h(t('e2ee_banner'))}</p>`]);
+      if (more) items.push(['older', 'older', () => `<button type="button" class="linkbtn small ch-older">${h(t('older_messages'))}</button>`]);
+      if (disappear) items.push(['dis', 'dis' + disappear, () => `<p class="ch-day"><span>⏱ ${h(t('disappear_on', { d: t('dis_' + disappear) }))}</span></p>`]);
       msgs.forEach((m, i) => {
         const prev = msgs[i - 1], next = msgs[i + 1];
         const gap = !prev || m.at - prev.at > 3600;
-        if (gap) html += `<p class="ch-break">${h(breakLabel(m.at))}</p>`;
+        if (gap) items.push(['b' + m.id, 'b' + breakLabel(m.at), () => `<p class="ch-break">${h(breakLabel(m.at))}</p>`]);
         const first = gap || !prev || prev.mine !== m.mine;
         const last = !next || next.mine !== m.mine || next.at - m.at > 3600;
-        html += bubble(m, first, last);
+        const c = C(m), q = m.reply_to ? msgs.find((x) => x.id === m.reply_to) : null;
+        const sig = [first ? 1 : 0, last ? 1 : 0, m.deleted ? 1 : 0, cKey(c), m.reply_to || '', q ? cKey(C(q)) : '', rKey(m), m.expires_at ? 1 : 0, m.can_delete ? 1 : 0, m.id < 0 ? 'tmp' : '', searchQ && c.t && c.t.toLowerCase().includes(searchQ.toLowerCase()) ? searchQ : ''].join('|');
+        items.push(['m' + m.id, sig, () => bubble(m, first, last), m]);
       });
       const lastMine = [...msgs].reverse().find((m) => m.mine && !m.deleted);
-      if (lastMine && lastMine === msgs[msgs.length - 1] && lastMine.read_at) html += `<p class="ch-seen">${h(t('seen'))}</p>`;
-      if (!msgs.length) html += `<div class="ch-hello">${friend ? avatar(friend, 'xl') : ''}<b>${h(friend ? nick(friend) : '')}</b><small>${h(t('say_hi'))} 👋</small></div>`;
-      box.innerHTML = html;
-      if (seenIds.size) $$('.ch-msg[data-id]', box).forEach((el) => { if (!seenIds.has(el.dataset.id)) el.classList.add('ch-new'); });
+      if (lastMine && lastMine === msgs[msgs.length - 1] && lastMine.read_at) items.push(['seen', 'seen', () => `<p class="ch-seen">${h(t('seen'))}</p>`]);
+      if (!msgs.length) items.push(['hello', 'hello' + (friend ? friend.id : ''), () => `<div class="ch-hello">${friend ? avatar(friend, 'xl') : ''}<b>${h(friend ? nick(friend) : '')}</b><small>${h(t('say_hi'))} 👋</small></div>`]);
+      const first = !firstShown;
+      if (first) { box.textContent = ''; box.classList.add('ch-hide'); }
+      const want = new Set(); const fresh = [];
+      let cur = box.firstChild;
+      if (cur === typingSlot) cur = null;
+      for (const [key, sig, html, m] of items) {
+        want.add(key);
+        let n = nodes.get(key);
+        if (!n || sigs.get(key) !== sig) {
+          const nn = toEl(html());
+          if (m) { nn.dataset.tk = tkKey(m); if (!first && !seenIds.has(String(m.id)) && !n) nn.classList.add('ch-new'); }
+          if (n && n.parentNode === box) { n.replaceWith(nn); if (cur === n) cur = nn; }
+          n = nn; nodes.set(key, n); sigs.set(key, sig); fresh.push(n);
+        } else if (m && n.dataset.tk !== tkKey(m)) {
+          const tk = n.querySelector('.ch-tick'); const nt = tickOf(m);
+          if (tk && nt) tk.outerHTML = nt; else if (nt) n.querySelector('.ch-meta')?.insertAdjacentHTML('beforeend', nt);
+          n.dataset.tk = tkKey(m);
+        }
+        if (n === cur) cur = cur.nextSibling === typingSlot ? null : cur.nextSibling;
+        else box.insertBefore(n, cur || (typingSlot.parentNode === box ? typingSlot : null));
+      }
+      for (const [key, n] of nodes) if (!want.has(key)) { n.remove(); nodes.delete(key); sigs.delete(key); }
+      if (typingSlot.parentNode !== box || box.lastChild !== typingSlot) box.appendChild(typingSlot);
       msgs.forEach((m) => seenIds.add(String(m.id)));
-      $$('img[data-blob]', box).forEach((img) => { const m = msgs.find((x) => C(x).img && C(x).img.id === img.dataset.blob); if (m) blobUrl(C(m).img).then((u) => { img.src = u; }).catch(() => { img.closest('.ch-pic').classList.add('err'); }); });
-      if (stick) { box.scrollTop = box.scrollHeight; newBelow = 0; syncDown(); }
+      fresh.forEach(loadPics);
+      if (first) {
+        // one jump to the latest message, then a quick reveal — no visible scrolling or growing on open
+        requestAnimationFrame(() => { box.scrollTop = box.scrollHeight; box.classList.remove('ch-hide'); newBelow = 0; syncDown(); });
+        firstShown = true;
+      } else if (stick) requestAnimationFrame(() => { box.scrollTo({ top: box.scrollHeight, behavior: NX7.reducedMotion() ? 'auto' : 'smooth' }); newBelow = 0; syncDown(); });
     };
+    const paint = (stick) => render(stick);
     const syncDown = () => { const show = !atBottom(); downBtn.hidden = !show; const n = $('.ch-down-n', downBtn); n.hidden = !newBelow; n.textContent = digits(newBelow); if (!show) newBelow = 0; };
     box.addEventListener('scroll', () => { if (atBottom()) newBelow = 0; syncDown(); }, { passive: true });
     downBtn.addEventListener('click', () => { box.scrollTo({ top: box.scrollHeight, behavior: NX7.reducedMotion() ? 'auto' : 'smooth' }); newBelow = 0; syncDown(); });
-    const decryptAll = async (list) => { for (const m of list) { await content(fid, m); for (const r of m.reactions || []) if (r.enc && !r._plain) { try { r._plain = await open(fid, r.enc); } catch { r._plain = null; } } } };
+    // All messages of a page are unlocked at the same time (the device keys are fetched once first).
+    const decryptAll = async (list) => {
+      await session(); await keys(fid);
+      await Promise.all(list.map(async (m) => {
+        await content(fid, m);
+        await Promise.all((m.reactions || []).filter((r) => r.enc && !r._plain).map(async (r) => { try { r._plain = await open(fid, r.enc); } catch { r._plain = null; } }));
+      }));
+    };
     const markRead = () => { if (document.visibilityState === 'visible' && view === 'chat' && msgs.some((m) => !m.mine && !m.read_at)) { msgs.forEach((m) => { if (!m.mine) m.read_at = m.read_at || 1; }); api.post(`/api/me/chat/${fid}/read`).then(() => NX7.bus.emit('chat:readlocal', fid)).catch(() => {}); } };
+    // Server state merged into what is on screen: same ids keep their node; changed ones are updated; new ones added.
+    const merge = (incoming) => {
+      const byId = new Map(msgs.map((m) => [m.id, m]));
+      let added = 0;
+      for (const d of incoming) {
+        const m = byId.get(d.id);
+        if (m) Object.assign(m, { read_at: d.read_at, delivered_at: d.delivered_at, reactions: d.reactions, deleted: d.deleted, can_delete: d.can_delete, expires_at: d.expires_at, enc: d.enc });
+        else { msgs.push(d); byId.set(d.id, d); added++; if (d.deleted) plain.set(d.id, { deleted: true }); }
+      }
+      const oldest = incoming.length ? incoming[0].id : Infinity;
+      const ids = new Set(incoming.map((d) => d.id));
+      msgs = msgs.filter((m) => m.id < 0 || m.id < oldest || ids.has(m.id)); // gone on the server (disappearing) = gone here
+      msgs.sort((a, b) => (a.id < 0) - (b.id < 0) || (a.id < 0 ? b.id - a.id : a.id - b.id));
+      return added;
+    };
     const load = async () => {
+      const cached = threadCache.get(fid);
+      if (cached) { ({ friend, more, disappear, muted } = cached); msgs = cached.msgs.filter((m) => m.id > 0); head(); render(); }
       try {
         await session();
         const d = await api.get(`/api/me/chat/${fid}`);
         if (!alive) return;
         friend = d.friend; more = d.more; disappear = d.disappear_seconds || 0; muted = d.muted; if (d.prefs) { prefs = d.prefs; applyLook(root); }
-        await decryptAll(d.messages); msgs = d.messages;
-        head(); paint();
-        input.disabled = false; if (!compact || matchMedia('(pointer: fine)').matches) input.focus({ preventScroll: true });
+        await decryptAll(d.messages);
+        if (!alive) return;
+        const stick = !firstShown || atBottom();
+        if (cached) merge(d.messages); else msgs = d.messages;
+        head(); render(stick);
+        input.disabled = false; if (!compact && matchMedia('(pointer: fine)').matches) input.focus({ preventScroll: true });
         markRead();
-      } catch (e) { if (!alive) return; if (e.code === 'insecure') insecureBox(box); else NX7.errorState(box, e, load); }
+      } catch (e) {
+        if (!alive) return;
+        if (e.code === 'insecure') insecureBox(box);
+        else if (!firstShown) NX7.errorState(box, e, () => { firstShown = false; nodes.clear(); sigs.clear(); load(); });
+        else toast(e.message, 'err');
+      }
     };
     const fetchNew = async () => {
       if (!alive || !friend) return;
       try {
         const d = await api.get(`/api/me/chat/${fid}`);
-        const known = new Set(msgs.map((m) => m.id)); const fresh = d.messages.filter((m) => !known.has(m.id)).length;
         await decryptAll(d.messages);
+        if (!alive) return;
         const stick = atBottom();
-        msgs = msgs.filter((m) => m.id < (d.messages[0] ? d.messages[0].id : Infinity)).concat(d.messages);
-        paint(stick); if (fresh && !stick) { newBelow += fresh; syncDown(); }
+        const added = merge(d.messages); disappear = d.disappear_seconds || 0;
+        render(stick && added > 0); if (added && !stick) { newBelow += added; syncDown(); }
         markRead();
       } catch { /* offline: next round */ }
     };
@@ -304,27 +427,52 @@
       else replyBar.innerHTML = '';
     };
     replyBar.addEventListener('click', (e) => { if (e.target.closest('[data-noreply]')) setReply(null); });
-    const send = async (value) => {
-      if (sending) return false; sending = true; syncTools();
+    let tmpN = 0, chain = Promise.resolve(), pendingSends = 0;
+    const stash = [];
+    const deliver = async (tmp) => {
+      const value = plain.get(tmp.id);
       try {
         const enc = await seal(fid, value);
-        const { message } = await api.post(`/api/me/chat/${fid}`, { enc, reply_to: replyTo ? replyTo.id : undefined });
+        const { message } = await api.post(`/api/me/chat/${fid}`, { enc, reply_to: tmp.reply_to || undefined });
         plain.set(message.id, value);
-        if (!find(message.id)) { msgs.push(message); paint(); }
-        setReply(null); return true;
-      } catch (err) { toast(err.message, 'err'); return false; } finally { sending = false; syncTools(); }
+        const i = msgs.indexOf(tmp);
+        if (find(message.id)) { if (i >= 0) msgs.splice(i, 1); }
+        else {
+          if (i >= 0) msgs[i] = message; else msgs.push(message);
+          // keep the very same node: only its id, tick and menu change (no flash, no new animation)
+          const n = nodes.get('m' + tmp.id);
+          if (n) { nodes.delete('m' + tmp.id); nodes.set('m' + message.id, n); sigs.set('m' + message.id, sigs.get('m' + tmp.id)); sigs.delete('m' + tmp.id); n.dataset.id = message.id; }
+        }
+        seenIds.add(String(message.id)); plain.delete(tmp.id);
+        msgs.sort((a, b) => (a.id < 0) - (b.id < 0) || (a.id < 0 ? b.id - a.id : a.id - b.id));
+        render(false);
+      } catch (err) {
+        tmp.pending = false; tmp.failed = true; render(false);
+        if (err.code !== 'friend_no_device') toast(err.message, 'err'); else toast(err.message, 'err');
+      }
     };
-    $('.ch-form', el).addEventListener('submit', async (e) => {
+    const send = (value, retry = null) => {
+      const tmp = retry || { id: -(++tmpN), mine: true, at: nowS(), reply_to: replyTo ? replyTo.id : null, reactions: [] };
+      tmp.pending = true; tmp.failed = false;
+      if (!retry) { plain.set(tmp.id, value); msgs.push(tmp); setReply(null); }
+      render(true);
+      pendingSends++;
+      chain = chain.then(() => deliver(tmp)).finally(() => { pendingSends--; if (!pendingSends) stash.splice(0).forEach((m) => onMsg(m)); });
+      return Promise.resolve(true);
+    };
+    $('.ch-form', el).addEventListener('submit', (e) => {
       e.preventDefault();
       const body = input.value.trim(); if (!body) return;
-      if (await send({ t: body })) { input.value = ''; grow(); syncTools(); closeEmoji(); }
+      input.value = ''; grow(); syncTools(); closeEmoji();
+      send({ t: body });
       input.focus({ preventScroll: true });
     });
+    box.addEventListener('click', (e) => { const r = e.target.closest('[data-retry]'); if (!r) return; const m = msgs.find((x) => x.id === Number(r.dataset.retry)); if (m && m.failed) send(null, m); });
     const photoPicked = async (e) => {
       const f = e.target.files[0]; e.target.value = ''; if (!f) return;
       if (f.size > 25 * 1024 * 1024) { toast(t('image_too_large'), 'err'); return; }
       toast(t('sending_photo'));
-      try { await session(); const img = await sendPhoto(f); const caption = input.value.trim(); if (await send(caption ? { img, t: caption } : { img })) { input.value = ''; grow(); syncTools(); } } catch (err) { toast(err.message, 'err'); }
+      try { await session(); const img = await sendPhoto(f); const caption = input.value.trim(); input.value = ''; grow(); syncTools(); send(caption ? { img, t: caption } : { img }); } catch (err) { toast(err.message, 'err'); }
     };
     $$('input[type="file"]', el).forEach((x) => x.addEventListener('change', photoPicked));
     // Camera button = the camera (in-page, all devices). Only where a browser cannot open a camera at all, phones fall
@@ -367,7 +515,7 @@
     let sheet = null;
     const closeSheet = () => { if (sheet) { sheet.remove(); sheet = null; } };
     const openSheet = (id, anchor) => {
-      const m = find(id); if (!m || m.deleted) return;
+      const m = find(id); if (!m || m.deleted || m.id < 0) return;
       const c = C(m); if (c.locked || c.broken || c.pending) return;
       closeSheet();
       sheet = document.createElement('div'); sheet.className = 'ch-sheet'; sheet.setAttribute('role', 'menu');
@@ -407,7 +555,7 @@
     box.addEventListener('click', async (e) => {
       if (e.target.closest('.ch-older') && msgs.length) {
         const d = await api.get(`/api/me/chat/${fid}?before=${msgs[0].id}`).catch(() => null); if (!d || !alive) return;
-        await decryptAll(d.messages); const h0 = box.scrollHeight; msgs = d.messages.concat(msgs); more = d.more; paint(false); box.scrollTop = box.scrollHeight - h0; return;
+        await decryptAll(d.messages); const h0 = box.scrollHeight; msgs = d.messages.concat(msgs); more = d.more; render(false); requestAnimationFrame(() => { box.scrollTop = box.scrollHeight - h0; }); return;
       }
       const mo = e.target.closest('[data-act]'); if (mo) { e.stopPropagation(); return openSheet(mo.dataset.act, mo.closest('.ch-bub')); }
       const rc = e.target.closest('[data-react]'); if (rc) { const m = find(rc.closest('[data-id]').dataset.id); if (m) react(m, rc.dataset.react); return; }
@@ -458,12 +606,13 @@
     });
 
     // ---- info screen (Profile / Search / Mute / Options + Customize, Disappearing, Privacy & safety, Nicknames, Shared photos)
-    const showChat = () => { view = 'chat'; details.hidden = true; root.classList.remove('info'); markRead(); };
+    const showChat = () => { if (view !== 'info') return; view = 'chat'; details.classList.remove('open'); root.classList.remove('info'); setTimeout(() => { if (view === 'chat') details.hidden = true; }, 200); $('.ch-info-btn', el).focus({ preventScroll: true }); markRead(); };
     const showInfo = () => {
       if (!friend) return;
-      view = 'info'; root.classList.add('info'); details.hidden = false; closeEmoji(); closePlus();
+      const opening = view !== 'info'; view = 'info'; root.classList.add('info'); details.hidden = false; closeEmoji(); closePlus();
+      if (opening) requestAnimationFrame(() => requestAnimationFrame(() => details.classList.add('open')));
       const photos = msgs.filter((m) => C(m).img);
-      details.innerHTML = `<div class="cd-hero">${avatar(friend, 'xl')}<b>${h(nick(friend))}</b>${nick(friend) !== friend.name ? `<small class="muted">${h(friend.name)}</small>` : ''}<small class="muted">${h(activeText(friend))}</small></div>
+      details.innerHTML = `<div class="cd-top"><button type="button" class="icon-btn" data-dclose aria-label="${h(t('close'))}">${svg('x')}</button><b>${h(t('chat_info'))}</b></div><div class="cd-hero">${avatar(friend, 'xl')}<b>${h(nick(friend))}</b>${nick(friend) !== friend.name ? `<small class="muted">${h(friend.name)}</small>` : ''}<small class="muted">${h(activeText(friend))}</small></div>
         <div class="cd-actions"><button type="button" data-d="profile">${ICON.user}<span>${h(t('profile'))}</span></button><button type="button" data-d="search">${ICON.search}<span>${h(t('search'))}</span></button><button type="button" data-d="mute">${ICON.bell}<span>${h(muted ? t('unmute') : t('mute'))}</span></button><button type="button" data-d="options">${ICON.dots}<span>${h(t('options'))}</span></button></div>
         <div class="cd-list">
           <button type="button" data-d="look"><span class="cd-ic cd-grad"></span><span><b>${h(t('customize'))}</b><small>${h(t('theme_font'))}</small></span></button>
@@ -472,13 +621,14 @@
           <button type="button" data-d="nick">${ICON.tag}<span><b>${h(t('nicknames'))}</b><small>${h(t('nick_hint'))}</small></span></button></div>
         <h3 class="cd-h">${h(t('shared_photos'))}</h3>${photos.length ? `<div class="cd-grid">${photos.map((m) => `<button type="button" class="ch-pic" data-pic="${h(C(m).img.id)}"><img alt="" data-blob="${h(C(m).img.id)}"></button>`).join('')}</div>` : `<p class="muted small" style="padding:0 16px 16px">${h(t('no_shared_photos'))}</p>`}`;
       $$('img[data-blob]', details).forEach((img) => { const m = photos.find((x) => C(x).img.id === img.dataset.blob); blobUrl(C(m).img).then((u) => { img.src = u; }).catch(() => {}); });
-      details.scrollTop = 0;
+      if (opening) details.scrollTop = 0;
     };
     details.addEventListener('click', async (e) => {
       const pic = e.target.closest('[data-pic]'); if (pic) { const img = $('img', pic); if (img && img.src) NX7.modal({ title: t('photo'), wide: true, body: `<img src="${img.src}" alt="" style="width:100%;border-radius:14px">` }); return; }
+      if (e.target.closest('[data-dclose]')) { showChat(); return; }
       const b = e.target.closest('[data-d]'); if (!b) return;
       const k = b.dataset.d;
-      if (k === 'search') { showChat(); searchBar.hidden = false; $('input', searchBar).focus(); }
+      if (k === 'search') { showChat(); searchBar.hidden = false; setTimeout(() => $('input', searchBar).focus(), 210); }
       else if (k === 'profile') NX7.modal({ title: nick(friend), body: `<div class="cd-hero">${avatar(friend, 'xl')}<b>${h(friend.name)}</b>${friend.sport ? `<span class="chip">${NX7.actIcon(friend.sport)} ${h(friend.sport)}</span>` : ''}${friend.level ? `<span class="chip">${h(t('lvl_' + friend.level))}</span>` : ''}${friend.position ? `<span class="chip">${h(friend.position)}</span>` : ''}</div>` });
       else if (k === 'mute') {
         const choice = await choose(muted ? t('unmute') : t('mute'), muted ? [['0', t('unmute')]] : [['1', t('mute_1h')], ['8', t('mute_8h')], ['24', t('mute_1d')], ['168', t('mute_1w')], ['always', t('mute_always')]]);
@@ -505,26 +655,36 @@
     // ---- live events
     const onMsg = async (m) => {
       if (!alive || !(m.from === fid || m.to === fid) || find(m.id)) return;
+      if (m.mine && pendingSends) { stash.push(m); return; } // my own echo while my send is still on its way: settle after
       await content(fid, m);
-      const stick = m.mine || atBottom(); msgs.push(m); paint(stick);
-      if (!m.mine) { if (!stick) { newBelow++; syncDown(); } markRead(); typing = false; head(); }
+      if (!alive || find(m.id)) return;
+      const stick = m.mine || atBottom();
+      msgs.push(m); msgs.sort((a, b) => (a.id < 0) - (b.id < 0) || (a.id < 0 ? b.id - a.id : a.id - b.id));
+      if (!m.mine) setTyping(false);
+      render(stick);
+      if (!m.mine) { if (!stick) { newBelow++; syncDown(); } markRead(); }
     };
-    const onTyping = (d) => { if (!alive || d.from !== fid) return; typing = true; head(); clearTimeout(typingTimer); typingTimer = setTimeout(() => { typing = false; head(); }, 3500); };
-    const onRead = (d) => { if (alive && d.by === fid) { msgs.forEach((m) => { if (m.mine) { m.read_at = m.read_at || d.at; m.delivered_at = m.delivered_at || d.at; } }); paint(atBottom()); } };
-    const onDelivered = (d) => { if (alive && d.by === fid) { msgs.forEach((m) => { if (m.mine) m.delivered_at = m.delivered_at || d.at; }); paint(atBottom()); } };
-    const onReaction = async (d) => { const m = alive && find(d.id); if (!m) return; for (const r of d.reactions) if (r.enc) { try { r._plain = await open(fid, r.enc); } catch { r._plain = null; } } m.reactions = d.reactions; paint(atBottom()); };
-    const onDeleted = (d) => { const m = alive && find(d.id); if (m) { Object.assign(m, { deleted: true, enc: null, reactions: [], can_delete: false }); plain.set(m.id, { deleted: true }); paint(atBottom()); } };
-    const onSettings = (d) => { if (alive && (d.with === fid || d.by === fid)) { disappear = d.disappear_seconds; paint(atBottom()); if (view === 'info') showInfo(); } };
+    const setTyping = (on) => { typing = on; typingSlot.classList.toggle('on', on); };
+    const onTyping = (d) => { if (!alive || d.from !== fid) return; setTyping(true); clearTimeout(typingTimer); typingTimer = setTimeout(() => setTyping(false), 3500); };
+    const onRead = (d) => { if (alive && d.by === fid) { msgs.forEach((m) => { if (m.mine && m.id > 0) { m.read_at = m.read_at || d.at; m.delivered_at = m.delivered_at || d.at; } }); render(false); } };
+    const onDelivered = (d) => { if (alive && d.by === fid) { msgs.forEach((m) => { if (m.mine && m.id > 0) m.delivered_at = m.delivered_at || d.at; }); render(false); } };
+    const onReaction = async (d) => { const m = alive && find(d.id); if (!m) return; await Promise.all(d.reactions.filter((r) => r.enc).map(async (r) => { try { r._plain = await open(fid, r.enc); } catch { r._plain = null; } })); m.reactions = d.reactions; render(false); };
+    const onDeleted = (d) => { const m = alive && find(d.id); if (m) { Object.assign(m, { deleted: true, enc: null, reactions: [], can_delete: false }); plain.set(m.id, { deleted: true }); render(false); } };
+    const onSettings = (d) => { if (alive && (d.with === fid || d.by === fid)) { disappear = d.disappear_seconds; render(false); if (view === 'info') showInfo(); } };
     const onPres = (p) => { if (alive && p.id === fid) { if (!p.online && friend) friend.last_seen = nowS(); head(); } };
+    const onReconnect = () => fetchNew(); // back online: fetch what was missed, merged by id (no duplicates, scroll kept)
     const onVis = () => markRead();
     const EV = [['chat:message', onMsg], ['chat:typing', onTyping], ['chat:read', onRead], ['chat:delivered', onDelivered], ['chat:reaction', onReaction], ['chat:deleted', onDeleted], ['chat:settings', onSettings], ['presence:update', onPres], ['presence:list', head]];
     EV.forEach(([k, f]) => rt.on(k, f));
+    NX7.bus.on('rt:open', onReconnect); addEventListener('online', onReconnect);
     document.addEventListener('visibilitychange', onVis);
     poll = setInterval(() => { if (!rt.connected() && document.visibilityState === 'visible') fetchNew(); }, 6000);
     syncTools();
     load();
     return { destroy() {
+      if (friend) threadCache.set(fid, { friend, more, disappear, muted, msgs: msgs.filter((m) => m.id > 0).slice(-80) });
       alive = false; clearInterval(poll); clearTimeout(typingTimer); closeSheet(); if (window.__nx7ChatWith === fid) window.__nx7ChatWith = null;
+      NX7.bus.off && NX7.bus.off('rt:open', onReconnect); removeEventListener('online', onReconnect);
       EV.forEach(([k, f]) => rt.off(k, f)); document.removeEventListener('visibilitychange', onVis); document.removeEventListener('keydown', onKey); document.removeEventListener('click', onDocClick);
     } };
   }
@@ -612,5 +772,74 @@
     addEventListener('hashchange', sync); sync(); count();
   }
 
-  window.NX7Chat = { friends, thread, dock, customize };
+  /**
+   * v7.5 Messages screen: inbox + conversation in one shell that is built once.
+   * Desktop: two panes side by side; the chat info slides over the conversation.
+   * Phones: a full-screen track with two stages (inbox -> conversation) that slides with transform only; the info
+   * drawer slides over the conversation (stage 2). The shell is sized to the VISIBLE screen (visualViewport, divided
+   * by the page zoom), so the phone keyboard never hides the composer or leaves a gap.
+   * go(id) switches conversation without rebuilding anything else.
+   */
+  function shell(el, { fid = null } = {}) {
+    let alive = true, cur = null, curId = null, leaveT = null;
+    const empty = `<div class="cs-empty">${svg('chat')}<p>${h(t('pick_friend_chat'))}</p></div>`;
+    el.innerHTML = `<div class="nx7-chat-shell" data-stage="0">
+      <div class="cs-track">
+        <section class="cs-pane cs-inbox" aria-label="${h(t('nav_messages'))}">
+          <header class="cs-head"><a class="icon-btn cs-home" href="#/" aria-label="${h(t('back_to_account'))}">${svg('back')}</a><h1>${h(t('nav_messages'))}</h1>
+            <a class="icon-btn" href="/community.html#find" aria-label="${h(t('find_players'))}">${svg('userplus')}</a></header>
+          <p class="cs-offline" role="status" hidden>${h(t('chat_offline'))}</p>
+          <div class="cs-list"></div>
+        </section>
+        <section class="cs-pane cs-conv" aria-label="${h(t('chat_info'))}">${empty}</section>
+      </div></div>`;
+    const root = $('.nx7-chat-shell', el), conv = $('.cs-conv', el), off = $('.cs-offline', el);
+    const list = friends($('.cs-list', el), { activeId: fid, onPick: (f) => { if (location.hash !== '#/messages/' + f.id) location.hash = '#/messages/' + f.id; else go(f.id); } });
+    // ---- visible-screen lock (phones): one read, one write, on the next frame
+    const vv = window.visualViewport;
+    let fitQueued = false;
+    const fit = () => {
+      if (fitQueued) return; fitQueued = true;
+      requestAnimationFrame(() => {
+        fitQueued = false; if (!alive) return;
+        const z = parseFloat(getComputedStyle(document.documentElement).zoom) || 1;
+        const hgt = vv ? vv.height : innerHeight, top = vv ? vv.offsetTop : 0;
+        root.style.setProperty('--cs-vh', (hgt / z).toFixed(2) + 'px');
+        root.style.setProperty('--cs-top', (top / z).toFixed(2) + 'px');
+      });
+    };
+    if (vv) { vv.addEventListener('resize', fit); vv.addEventListener('scroll', fit); }
+    addEventListener('resize', fit); fit();
+    document.documentElement.classList.add('cs-open');
+    const net = () => { off.hidden = navigator.onLine !== false; };
+    addEventListener('online', net); addEventListener('offline', net); net();
+    const go = (id) => {
+      clearTimeout(leaveT);
+      if (id && id === curId && cur) { root.dataset.stage = '1'; return; }
+      list.setActive(id);
+      if (!id) {
+        root.dataset.stage = '0'; curId = null;
+        // the conversation stays visible while it slides away, then is closed
+        leaveT = setTimeout(() => { if (curId === null && cur) { cur.destroy(); cur = null; conv.innerHTML = empty; } }, 220);
+        return;
+      }
+      if (cur) { cur.destroy(); cur = null; }
+      curId = id; conv.textContent = '';
+      const host = document.createElement('div'); host.className = 'cs-host'; conv.appendChild(host);
+      cur = thread(host, id, { onBack: () => { location.hash = '#/messages'; } });
+      requestAnimationFrame(() => { if (alive && curId === id) root.dataset.stage = '1'; });
+    };
+    go(fid);
+    return {
+      alive: () => alive, go,
+      destroy() {
+        alive = false; clearTimeout(leaveT); if (cur) cur.destroy(); list.destroy();
+        if (vv) { vv.removeEventListener('resize', fit); vv.removeEventListener('scroll', fit); }
+        removeEventListener('resize', fit); removeEventListener('online', net); removeEventListener('offline', net);
+        document.documentElement.classList.remove('cs-open');
+      },
+    };
+  }
+
+  window.NX7Chat = { friends, thread, dock, customize, shell };
 })();

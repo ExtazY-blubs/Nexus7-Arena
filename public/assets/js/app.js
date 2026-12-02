@@ -956,7 +956,7 @@
       addEventListener('hashchange', syncCF); syncCF();
       const countCF = () => api.get('/api/me/friends').then((d) => {
         const n = (d.friends || []).reduce((a, f) => a + (f.unread || 0), 0), nb = cf.querySelector('b');
-        nb.hidden = !n; nb.textContent = digits(n > 99 ? '99+' : n); cf.setAttribute('aria-label', n ? `${t('nav_messages')} · ${digits(n)} ${t('unread')}` : t('nav_messages'));
+        nb.hidden = !n; nb.textContent = digits(n > 99 ? '99+' : n); NX7Bus.emit('chat:unread', n); cf.setAttribute('aria-label', n ? `${t('nav_messages')} · ${digits(n)} ${t('unread')}` : t('nav_messages'));
       }).catch(() => {});
       if (window.requestIdleCallback) requestIdleCallback(countCF, { timeout: 3000 }); else setTimeout(countCF, 1200);
       NX7Bus.on('chat:message', countCF); NX7Bus.on('chat:readlocal', countCF);

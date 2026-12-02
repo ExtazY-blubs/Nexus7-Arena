@@ -31,8 +31,12 @@
       ecdh_pub: b64(await S.exportKey('spki', ecdh.publicKey)), sign_pub: b64(await S.exportKey('spki', sign.publicKey)),
     };
   }
-  const impEcdh = (pub) => S.importKey('spki', unb64(pub), ECDH, false, []);
-  const impSign = (pub) => S.importKey('spki', unb64(pub), ECDSA, false, ['verify']);
+  // v7.5: public keys are imported once and reused (they are public; the cache lives in this page's memory only).
+  // Opening a chat no longer repeats the same key import for every message.
+  const pubCache = new Map();
+  const memo = (k, f) => { if (!pubCache.has(k)) { const p = f().catch((e) => { pubCache.delete(k); throw e; }); pubCache.set(k, p); } return pubCache.get(k); };
+  const impEcdh = (pub) => memo('e' + pub, () => S.importKey('spki', unb64(pub), ECDH, false, []));
+  const impSign = (pub) => memo('s' + pub, () => S.importKey('spki', unb64(pub), ECDSA, false, ['verify']));
   async function kek(priv, pub, salt, deviceId) {
     const bits = await S.deriveBits({ name: 'ECDH', public: pub }, priv, 256);
     const hk = await S.importKey('raw', bits, 'HKDF', false, ['deriveKey']);
