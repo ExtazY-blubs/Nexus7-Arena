@@ -15,7 +15,7 @@ the Admin panel or `.env` on the server machine — never into code, chat, the z
 | Player community | `src/social.js` (friends, chat, posts, booking teams), `src/realtime.js` (WebSocket), `public/assets/js/community.js` (4-tab hub) |
 | Admin (hidden) | `public/admin/` (`admin-core.js` nav/router, `admin-ops.js`, `admin-biz.js`, `admin-system.js`, `admin.css`) |
 | Server | `server.js`, `src/` (business logic), `src/routes/` (`public.js`, `authRoutes.js`, `admin*.js`) |
-| Database changes | `db/migrations/` — run in filename order, once each. Latest: `024_e2ee_reports.js`. A new change = a **new** numbered file; never edit an old one |
+| Database changes | `db/migrations/` — run in filename order, once each. Latest: `025_owner_list_v63.js`. A new change = a **new** numbered file; never edit an old one |
 | Tests | `tests/*.test.js` (unit, `npm test`), `tests/e2e/*.js` (browser suites) |
 | Release history | `VERSIONS.md` (one row per version), zips in `versions/`, local tags `vX.Y` |
 | Owner guides | `LAUNCH.md` (launch-day checklist), `HOSTING.md` (laptop server, Cloudflare, domain), `README.md`, `STATUS.md` (older, v3.2-era overview) |
@@ -30,7 +30,7 @@ the Admin panel or `.env` on the server machine — never into code, chat, the z
   adds the `VERSIONS.md` row and `versions/nexus7-vX.Y.zip`) → `git push origin main` (tags are not pushed).
 - **All 7 suites must pass before a release:** `npm test`, `npm run test:flow`, `test:ui`, `test:contrast`, `test:a11y`,
   `test:pwa`, `test:perf` (`test:perf` also runs `tests/e2e/smooth.js`: older-phone ≥ 40 fps, animations transform/opacity
-  only, no layout jumps, no surprise reload). Last full run at v6.2: 116 unit tests + all 6 browser suites green.
+  only, no layout jumps, no surprise reload). Last full run at v6.3: 123 unit tests + all 6 browser suites green.
 - **When front-end files change:** bump `VERSION` in `public/sw.js` (now `nx7-shell-v53`) so phones get the new files.
 - **Deliver to the owner:** a runnable zip (`git ls-files -z ':!versions' | xargs -0 zip -q -X nexus7-vX.Y.zip`) plus
   screenshots of what changed. Don't ask about routine choices — decide, do, test, push.
@@ -84,6 +84,18 @@ messenger-style inbox / conversation / info screen (gradient bubbles default). S
 edit (reason required, old text in audit log, post shows "Edited by the venue"), hide/remove posts, hide comments.
 Service worker keeps every page shell + page script on the device (warmed when idle, not on Data Saver) and opens them
 instantly (stale-while-revalidate); signed-in shells fall back to the offline page when offline.
+
+**New in v6.3 (owner's list):** advance per sport (`activities.advance_amount`: Football/Cricket ৳500, Mini Bar ৳300;
+empty = general rule; editable in Admin → Facilities; tests null it in `tests/helpers/setup.js` and test it in
+`tests/owner_v63.test.js`); 8-Ball Pool needs 2–4 players; "Cash at venue" is now **Hand Cash** — customers can choose
+it on the booking page (slot kept `hand_cash_hold_minutes`, staff alerted) and staff record it (verified, receipt);
+booking summary has a real Log In button that returns to the same date/time/choices; Rules & Conditions (`/rules.html`
++ pop-up under "I agree", built from settings + facility rules); voucher lists rebuilt (explicit joins, newest game
+first, filters) and a camera **gate scanner** (`/admin/#/checkin`, BarcodeDetector or self-hosted jsQR, GET
+`/api/admin/vouchers/scan/:token`, check-in window 60 min before → end, only once); swimming pool 20 per hour
+(Admin → Resources); recurring "Custom days": Saturday–Friday, several slots a day (`week_slots`); guest booking is
+always offered — with a code when Gmail/SMS works, otherwise name + mobile + picture code (that session only sees its
+own bookings; numbers marked not verified); desktop corner bar (back · ⋮ menu · top).
 
 ### Before v5.13 (v5.12)
 
