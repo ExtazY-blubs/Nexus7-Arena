@@ -85,6 +85,18 @@ edit (reason required, old text in audit log, post shows "Edited by the venue"),
 Service worker keeps every page shell + page script on the device (warmed when idle, not on Data Saver) and opens them
 instantly (stale-while-revalidate); signed-in shells fall back to the offline page when offline.
 
+**v7.6 Admin dashboard (owner's video "soft finance" style) + charts:** admin colours from the owner's reference
+video — royal blue #4566F4 accent, lavender canvas #F3F3FD, deep-navy dark mode (`admin.css` v7.6/v7.6.1 layers; the
+admin re-points `--brand-accent*` so buttons/links/focus are blue there; the public site keeps its brand orange).
+Greeting card with stats + New booking / Gate check-in / **Customize** (show/hide dashboard sections, default chart
+range; saved per device in `nx7_dash_prefs`); 9 figure tiles (the 3 that duplicated the greeting card were removed);
+one font for text and numbers; phone tab bar (`#admTabBar`, More = full menu). **Charts: one engine for the site** in
+app.js — `NX7.barsSvg` / `NX7.mountChart` / `NX7.barChart` / `NX7.donut`: drawn at the box's real pixel width (text
+stays 11px on phones), redrawn on resize, axis labels in their own measured column, short values (৳7.5k), x labels
+spaced so they never overlap, tap/hover value pill, bars grow in (transform only). Used by the dashboard, Finance
+(daily summary, donut with totals/percent, facility rows aligned) and Reports (columns labelled by date; the JSON
+button was removed from the page — the `?format=json` API stays).
+
 **v7.5 Account + Chat rebuild (same Floodlight design):** account and chat styles now live in their own files —
 `public/assets/css/account.css` (scoped `.nx7-account`) and `public/assets/css/chat.css` (scoped `.nx7-chat-shell`;
 also linked on community.html for avatars/online dots) — moved out of the end of `app.css`; both are in the service

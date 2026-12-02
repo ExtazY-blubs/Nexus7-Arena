@@ -585,3 +585,7 @@ html:not([data-theme="light"]) .admin .k-val.warn { color: #FDBA74; }
   .admin .grid.g-kpi > .kpi, .admin .dh-chip, .chart-tip, .adm-tabbar a { transition: none !important; }
 }
 html[data-motion="reduced"] .admin * { animation: none !important; transition: none !important; }
+
+/* v7.7 dashboard sections can be hidden (Customize) */
+.admin [data-sec][hidden] { display: none !important; }
+.admin .dash-hello .dh-actions #dashCust svg { width: 16px; height: 16px; }

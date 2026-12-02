@@ -11,53 +11,8 @@
   const TILE_IC = { 'Total Bookings': 'cal', "Today's Bookings": 'clock', "Today's Revenue": 'cash', 'Monthly Revenue': 'chart', 'Pending Approvals': 'check', 'Pending Payments': 'wallet',
     'Total Customers': 'users', 'Active Facilities': 'store', 'Active Bookings': 'bolt', "Today's Expenses": 'receipt', 'POS Items Sales': 'coffee', 'Active Tournaments': 'trophy' };
   const tile = (label, value, { cls = '', href = '', sub = '' } = {}) => `<${href ? `a href="${href}"` : 'div'} class="card kpi"><span class="k-ic" aria-hidden="true">${svg(TILE_IC[label] || 'grid')}</span><span class="k-lbl">${h(label)}</span><span class="k-val ${cls}">${value}</span>${sub ? `<span class="k-sub">${sub}</span>` : ''}</${href ? 'a' : 'div'}>`;
-  // v7.6 charts (plain SVG, no library). Drawn at the real pixel width of their box — so labels stay readable on
-  // phones instead of shrinking with the picture — and redrawn when the box changes size. Hover or tap a column for a
-  // value pill. Bars are honest for small daily counts (the old smoothed curve swung in waves between days).
-  const niceStep = (v) => { if (v <= 0) return 1; const p = Math.pow(10, Math.floor(Math.log10(v))), m = v / p; return (m <= 1 ? 1 : m <= 2 ? 2 : m <= 2.5 ? 2.5 : m <= 5 ? 5 : 10) * p; };
-  function barsSvg(W, rows, series, { isMoney = false, label = (r) => r.label, colorOf = null, aria = 'Chart' } = {}) {
-    const H = W < 460 ? 210 : 240, P = { l: isMoney ? 46 : 30, r: 8, t: 14, b: 28 };
-    const max = Math.max(isMoney ? 1000 : 2, ...rows.flatMap((r) => series.map((x) => r[x.k] || 0)));
-    const step = isMoney ? niceStep(max / 4) : Math.max(1, Math.ceil(max / 4)), top = step * 4;
-    const cw = (W - P.l - P.r) / Math.max(1, rows.length), gw = Math.min(cw * 0.72, series.length > 1 ? 34 : 44);
-    const gap = series.length > 1 ? 3 : 0, bw = Math.max(3, (gw - gap * (series.length - 1)) / series.length);
-    const y = (v) => P.t + (H - P.t - P.b) * (1 - v / top);
-    const fmt = (v) => (isMoney ? '৳' + (v >= 1000 ? (v / 1000).toFixed(v % 1000 ? 1 : 0).replace(/\.0$/, '') + 'k' : v) : String(v));
-    const every = Math.max(1, Math.ceil(rows.length / Math.max(3, Math.floor((W - P.l) / 64))));
-    let out = `<svg class="chart-svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${h(aria)}">`;
-    for (let i = 0; i <= 4; i++) out += `<line class="gl" x1="${P.l}" x2="${W - P.r}" y1="${y(step * i)}" y2="${y(step * i)}"/><text x="${P.l - 8}" y="${y(step * i) + 4}" text-anchor="end">${fmt(step * i)}</text>`;
-    rows.forEach((r, i) => {
-      const x0 = P.l + i * cw + (cw - gw) / 2;
-      series.forEach((x, j) => {
-        const v = r[x.k] || 0, yy = y(v), hh = Math.max(0, y(0) - yy);
-        if (hh > 0) out += `<rect class="bar" x="${(x0 + j * (bw + gap)).toFixed(1)}" y="${yy.toFixed(1)}" width="${bw.toFixed(1)}" height="${hh.toFixed(1)}" rx="${Math.min(6, bw / 2).toFixed(1)}" style="fill:${colorOf ? colorOf(i) : x.color}"/>`;
-      });
-      const last = rows.length - 1, lastTick = Math.floor(last / every) * every;
-      if (i % every === 0 || (i === last && last - lastTick >= every * 0.75)) out += `<text x="${(P.l + i * cw + cw / 2).toFixed(1)}" y="${H - 8}" text-anchor="middle">${h(label(r))}</text>`;
-      out += `<rect class="hit" data-i="${i}" x="${(P.l + i * cw).toFixed(1)}" y="${P.t}" width="${cw.toFixed(1)}" height="${H - P.t - P.b}" fill="transparent"/>`;
-    });
-    return out + '</svg>';
-  }
-  /** Put a live chart in `host`: draw(width) returns the SVG; tip(i) returns the value pill HTML for column i. */
-  function mountChart(host, draw, tip) {
-    host.classList.add('chart-box');
-    host.innerHTML = '<div class="chart-plot"></div><div class="chart-tip" role="status" hidden></div>';
-    const plot = host.firstChild, pill = host.lastChild;
-    let w = 0;
-    const paint = () => { const nw = Math.floor(host.clientWidth); if (nw && nw !== w) { w = nw; plot.innerHTML = draw(w); pill.hidden = true; } };
-    if (window.ResizeObserver) new ResizeObserver(() => requestAnimationFrame(paint)).observe(host);
-    paint();
-    const show = (e) => {
-      const hit = e.target.closest && e.target.closest('.hit'); if (!hit) return;
-      const i = +hit.dataset.i, box = hit.getBBox();
-      pill.innerHTML = tip(i); pill.hidden = false;
-      const x = Math.max(8, Math.min(w - pill.offsetWidth - 8, box.x + box.width / 2 - pill.offsetWidth / 2));
-      pill.style.transform = `translate3d(${x}px, 0, 0)`;
-      $$('.hit', plot).forEach((n) => n.classList.toggle('on', n === hit));
-    };
-    plot.addEventListener('pointermove', show); plot.addEventListener('click', show);
-    plot.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') { pill.hidden = true; $$('.hit', plot).forEach((n) => n.classList.remove('on')); } });
-  }
+  const barsSvg = (w, rows, series, o = {}) => NX7.barsSvg(w, rows, series, { label: o.label, money: o.isMoney, colorOf: o.colorOf ? (i) => o.colorOf(i) : null, aria: o.aria, integer: !o.isMoney });
+  const mountChart = NX7.mountChart;
   const SHORT = { football: 'Football', cricket: 'Cricket', mini_bar_football: 'Mini Bar', swimming: 'Swimming', badminton: 'Badminton', pool_8ball: '8-Ball' };
 
   const greet = () => { const hr = +new Date().toLocaleString('en-GB', { hour: 'numeric', hour12: false, timeZone: 'Asia/Dhaka' }); return hr < 5 ? 'Good evening' : hr < 12 ? 'Good morning' : hr < 17 ? 'Good afternoon' : 'Good evening'; };
@@ -65,37 +20,38 @@
     const d = await api.get('/api/admin/overview');
     const k = d.kpis;
     const showMoney = k.today_revenue !== undefined;
-    const range = +(A.LS_range || 14);
+    let dp = {}; try { dp = JSON.parse(localStorage.getItem('nx7_dash_prefs') || '{}') || {}; } catch { dp = {}; }
+    const hide = new Set(dp.hide || []);
+    const range = +(A.LS_range || dp.range || 14);
     v.innerHTML = `${d.sample_data ? `<p class="note warn" style="margin-bottom:16px">${svg('warn')}<span>Some SAMPLE data is still here (shown with a SAMPLE tag). Before going live remove it: SAMPLE shop items with <a href="#/items/products" style="text-decoration:underline;text-underline-offset:3px">Products → Remove SAMPLE items</a>; a fully sample database is wiped with <code class="k">npm run reset:clean</code> (see README).</span></p>` : ''}
       <section class="dash-hello"><div class="dh-text"><h1>${h(greet())}, ${h(((A.me && A.me.full_name) || '').split(' ')[0] || 'there')}</h1><p>Here is your arena at a glance — ${h(new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Asia/Dhaka' }))}.</p></div>
-        <div class="dh-chips">${showMoney ? `<a class="dh-chip" href="#/finance"><span class="dh-ic">${svg('cash')}</span><span><small>Today's revenue</small><b>${h(money(k.today_revenue))}</b></span></a><a class="dh-chip" href="#/finance"><span class="dh-ic">${svg('chart')}</span><span><small>This month</small><b>${h(money(k.monthly_revenue))}</b></span></a>` : ''}
+        <div class="dh-chips" data-sec="stats">${showMoney ? `<a class="dh-chip" href="#/finance"><span class="dh-ic">${svg('cash')}</span><span><small>Today's revenue</small><b>${h(money(k.today_revenue))}</b></span></a><a class="dh-chip" href="#/finance"><span class="dh-ic">${svg('chart')}</span><span><small>This month</small><b>${h(money(k.monthly_revenue))}</b></span></a>` : ''}
           <a class="dh-chip" href="#/approvals"><span class="dh-ic">${svg('check')}</span><span><small>Waiting for approval</small><b>${h(num(k.pending_approvals))}</b></span></a></div>
-        <div class="dh-actions">${A.can('bookings.create') ? `<a class="btn btn-primary" href="#/bookings/new">${svg('plus')} New booking</a>` : ''}${A.can('vouchers.checkin') ? `<a class="btn btn-glass" href="#/checkin">${svg('qr')} Gate check-in</a>` : ''}</div></section>
-      <div class="grid g-kpi">
+        <div class="dh-actions">${A.can('bookings.create') ? `<a class="btn btn-primary" href="#/bookings/new">${svg('plus')} New booking</a>` : ''}${A.can('vouchers.checkin') ? `<a class="btn btn-glass" href="#/checkin">${svg('qr')} Gate check-in</a>` : ''}<button type="button" class="btn btn-glass" id="dashCust" aria-label="Customize dashboard">${svg('settings')} Customize</button></div></section>
+      <div class="grid g-kpi" data-sec="kpis">
         ${tile('Total Bookings', h(num(k.total_bookings)), { href: '#/bookings' })}${tile("Today's Bookings", h(num(k.today_bookings)), { href: '#/calendar' })}
-        ${showMoney ? tile("Today's Revenue", h(money(k.today_revenue)), { cls: 'accent', href: '#/finance' }) + tile('Monthly Revenue', h(money(k.monthly_revenue)), { cls: 'accent', href: '#/finance' }) : ''}
-        ${tile('Pending Approvals', h(num(k.pending_approvals)), { cls: k.pending_approvals ? 'warn' : '', href: '#/approvals' })}${tile('Pending Payments', h(num(k.pending_payments)), { cls: k.pending_payments ? 'warn' : '', href: '#/payments/verify' })}
+        ${tile('Pending Payments', h(num(k.pending_payments)), { cls: k.pending_payments ? 'warn' : '', href: '#/payments/verify' })}
         ${tile('Total Customers', h(num(k.total_customers)), { href: '#/customers' })}${tile('Active Facilities', `${h(num(k.available_facilities))} / 6`, { href: '#/facilities', sub: `${k.units_free_now}/${k.units_total} areas free now` })}
         ${tile('Active Bookings', h(num(k.active_bookings)), { sub: `${k.upcoming_today} more today` })}
         ${showMoney ? tile("Today's Expenses", h(money(k.today_expenses)), { href: '#/expenses' }) + tile('POS Items Sales', h(money(k.items_sales_today)), { href: '#/items/sales' }) : ''}
         ${tile('Active Tournaments', h(num(k.upcoming_tournaments)), { href: '#/tournaments' })}
       </div>
       <div class="dash-grid">
-        <div class="card dash-card"><div class="dc-head"><div><h2>${svg('chart')} Daily Booking Trends</h2><p class="dc-sub" id="trendSub"></p></div>
+        <div class="card dash-card" data-sec="trend"><div class="dc-head"><div><h2>${svg('chart')} Daily Booking Trends</h2><p class="dc-sub" id="trendSub"></p></div>
           <div class="seg-mini" role="group" aria-label="Range">${[7, 14, 30].map((n) => `<button type="button" data-range="${n}" aria-pressed="${n === range}">${n}D</button>`).join('')}</div></div>
           <div id="trendChart"></div>
           <div class="dc-foot"><span class="chart-legend"><span><i style="background:var(--chart-2)"></i>Total bookings</span><span><i style="background:var(--chart-1)"></i><span id="apprPct">Approved</span></span></span>${showMoney ? `<span id="trendRev"></span>` : ''}</div></div>
         ${showMoney && d.month ? (() => {
           const m = d.month, byF = m.by_facility || {};
           const rows = ['football', 'cricket', 'mini_bar_football', 'swimming', 'badminton', 'pool_8ball'].map((c) => ({ code: c, label: A.act(c).name_en, short: SHORT[c], v: Math.max(0, byF[c] || 0) }));
-          return `<div class="card dash-card"><div class="dc-head"><div><h2>${svg('wallet')} Total Facility Revenue</h2><div class="big-money">${h(money(m.revenue.total))}</div>
+          return `<div class="card dash-card" data-sec="facility"><div class="dc-head"><div><h2>${svg('wallet')} Total Facility Revenue</h2><div class="big-money">${h(money(m.revenue.total))}</div>
             <p class="dc-sub">This month · Bookings ${h(money(m.revenue.booking))} · POS ${h(money(m.revenue.sales))} · Tournaments ${h(money(m.revenue.tournament))}</p></div>${A.can('reports.view') ? `<a class="dc-link" href="#/reports">Reports ↗</a>` : ''}</div>
             <div class="fac-chart" data-fac='${h(JSON.stringify(rows.map((r) => [r.short, r.v, r.label])))}'></div><div class="fac-break">${rows.map((r) => `<div><span>${h(r.short)}</span><b>${h(money(r.v))}</b></div>`).join('')}</div></div>`;
-        })() : `<div class="card dash-card"><h2>${svg('bolt')} Live right now</h2><div class="live-list" style="margin-top:10px">${d.live.map((u) => `<div><span>${h(u.name_en)}</span>${A.badge(u.state === 'free' ? 'available' : u.state === 'maintenance' ? 'maintenance' : 'approved', u.state === 'free' ? 'Free' : u.state === 'maintenance' ? 'Maintenance' : 'In use')}</div>`).join('')}</div></div>`}
+        })() : `<div class="card dash-card" data-sec="live"><h2>${svg('bolt')} Live right now</h2><div class="live-list" style="margin-top:10px">${d.live.map((u) => `<div><span>${h(u.name_en)}</span>${A.badge(u.state === 'free' ? 'available' : u.state === 'maintenance' ? 'maintenance' : 'approved', u.state === 'free' ? 'Free' : u.state === 'maintenance' ? 'Maintenance' : 'In use')}</div>`).join('')}</div></div>`}
         ${showMoney && d.month ? (() => {
           const m = d.month, r = m.revenue, tot = Math.max(1, r.booking + r.sales + r.tournament + (r.other || 0));
           const pct = (x) => Math.round((x / tot) * 1000) / 10;
-          return `<div class="card dash-card"><div class="dc-head"><div><h2>${svg('cash')} Revenue Streams & Net Position</h2><p class="dc-sub">This month · Verified booking revenue ${h(money(r.booking))} · Outstanding due ${h(money(m.outstanding_due))}</p></div>${A.can('finance.view') ? `<a class="dc-link" href="#/finance">Ledger ↗</a>` : ''}</div>
+          return `<div class="card dash-card" data-sec="streams"><div class="dc-head"><div><h2>${svg('cash')} Revenue Streams & Net Position</h2><p class="dc-sub">This month · Verified booking revenue ${h(money(r.booking))} · Outstanding due ${h(money(m.outstanding_due))}</p></div>${A.can('finance.view') ? `<a class="dc-link" href="#/finance">Ledger ↗</a>` : ''}</div>
             <div class="stream-bar" role="img" aria-label="Revenue split"><i style="width:${pct(r.booking)}%;background:var(--c1)"></i><i style="width:${pct(r.sales)}%;background:var(--c2)"></i><i style="width:${pct(r.tournament)}%;background:var(--c3)"></i><i style="width:${pct(r.other || 0)}%;background:var(--c4)"></i></div>
             <div class="streams"><div><span class="s-lbl"><i style="background:var(--c1)"></i>Booking revenue</span><div class="s-val">${h(money(r.booking))}</div><span class="s-sub">${pct(r.booking)}% share</span></div>
               <div><span class="s-lbl"><i style="background:var(--c2)"></i>POS sales</span><div class="s-val">${h(money(r.sales))}</div><span class="s-sub">Profit ${h(money(m.sales_profit))}</span></div>
@@ -103,14 +59,14 @@
               <div><span class="s-lbl">Net profit</span><div class="s-val" style="color:${m.net_profit < 0 ? 'var(--bad)' : 'var(--adm-accent-text)'}">${m.net_profit < 0 ? '−' : ''}${h(money(Math.abs(m.net_profit)))}</div><span class="s-sub">Expenses ${h(money(m.expenses))}</span></div></div>
             <div class="fin-sum" style="margin-top:14px">${[['Total revenue', r.total], ['Cost of goods (COGS)', m.cogs], ['Product gross profit', m.sales_profit], ['Total expenses', m.expenses], ['Refunds', m.refunds], ['Outstanding due', m.outstanding_due]].map(([l, x]) => `<div><small>${h(l)}</small><b>${h(money(x))}</b></div>`).join('')}</div></div>`;
         })() : ''}
-        <div class="card dash-card"><h2 style="margin-bottom:12px">${svg('bolt')} Quick Operations</h2><div class="quick-ops">
+        <div class="card dash-card" data-sec="quick"><h2 style="margin-bottom:12px">${svg('bolt')} Quick Operations</h2><div class="quick-ops">
           ${[['#/payments/verify', 'Verify Pending Payments', k.pending_payments, 'payments.view'], ['#/approvals', 'Approve Bookings & Issue Vouchers', k.pending_approvals, 'bookings.view'], ['#/refunds', 'Refund Requests', k.refunds_pending, 'payments.view'],
             ['#/bookings/new', 'New Counter Booking', '', 'bookings.create'], ['#/pos', 'Open POS Counter Sales', 'Coffee / Juice', 'pos.sell'], ['#/checkin', 'Gate Check-in (QR)', '', 'vouchers.checkin'],
             ['#/items/inventory?status=low', 'Low Stock Items', k.low_stock, 'products.view'], ['#/sms', 'SMS Payments to Check', d.sms_to_check, 'sms.view']].filter((q) => A.can(q[3]) && q[2] !== undefined)
             .map(([href, l, n]) => `<a href="${href}">${h(l)}<span class="${typeof n === 'number' ? (n > 0 ? 'warn' : '') : ''}">${typeof n === 'number' ? h(num(n)) : h(n)}</span></a>`).join('')}</div></div>
-        <div class="card dash-card"><div class="dc-head"><h2>${svg('cal')} Coming Up</h2><a class="dc-link" href="#/calendar">Calendar ↗</a></div>
+        <div class="card dash-card" data-sec="upcoming"><div class="dc-head"><h2>${svg('cal')} Coming Up</h2><a class="dc-link" href="#/calendar">Calendar ↗</a></div>
           ${d.upcoming.length ? A.table([['When', (b) => `<b class="num">${h(b.date_label)}</b><div class="small muted num">${h(b.time_label)}</div>`], ['Facility', (b) => `${h(b.activity_name_en)}<div class="small muted">${h(b.unit_labels)}</div>`], ['Customer', (b) => h((b.customer && b.customer.full_name) || '—')], ['Status', (b) => A.badge(b.display_status)], ['', (b) => `<a class="btn btn-sm" href="#/bookings/${b.id}">Open</a>`, { cls: 'actions' }]], d.upcoming) : A.empty('cal', 'Nothing coming up')}</div>
-        ${showMoney && d.month ? `<div class="card dash-card"><h2>${svg('bolt')} Live Right Now</h2><div class="live-list" style="margin-top:10px">${d.live.map((u) => `<div><span>${h(u.name_en)}</span>${A.badge(u.state === 'free' ? 'available' : u.state === 'maintenance' ? 'maintenance' : 'approved', u.state === 'free' ? 'Free' : u.state === 'maintenance' ? 'Maintenance' : 'In use' + (u.until ? ' · until ' + u.until : ''))}</div>`).join('')}</div></div>` : ''}
+        ${showMoney && d.month ? `<div class="card dash-card" data-sec="live"><h2>${svg('bolt')} Live Right Now</h2><div class="live-list" style="margin-top:10px">${d.live.map((u) => `<div><span>${h(u.name_en)}</span>${A.badge(u.state === 'free' ? 'available' : u.state === 'maintenance' ? 'maintenance' : 'approved', u.state === 'free' ? 'Free' : u.state === 'maintenance' ? 'Maintenance' : 'In use' + (u.until ? ' · until ' + u.until : ''))}</div>`).join('')}</div></div>` : ''}
       </div>`;
     const paintTrend = (n) => {
       const rows = d.trend.slice(-n);
@@ -125,6 +81,18 @@
     };
     paintTrend(range);
     $$('.g-kpi > .kpi', v).forEach((x, i) => x.style.setProperty('--k', i)); // tiles arrive one after another
+    $$('[data-sec]', v).forEach((el) => { el.hidden = hide.has(el.dataset.sec); });
+    // Customize: which parts of the dashboard show, and the default range of the booking chart.
+    const SECTIONS = [['stats', 'Greeting stats (revenue today / this month / waiting)'], ['kpis', 'Figure tiles'], ['trend', 'Daily booking trends'], ['facility', 'Facility revenue chart'],
+      ['streams', 'Revenue streams & net position'], ['quick', 'Quick operations'], ['upcoming', 'Coming up'], ['live', 'Live right now']].filter(([k]) => $(`[data-sec="${k}"]`, v));
+    $('#dashCust')?.addEventListener('click', () => A.form({ title: 'Customize dashboard', intro: '<p class="small muted">Saved on this device. Every section stays available from the menu.</p>',
+      fields: [...SECTIONS.map(([k, l]) => ({ name: 's_' + k, label: l, type: 'checkbox', value: !hide.has(k), full: true })),
+        { name: 'range', label: 'Booking chart opens on', type: 'select', options: [['7', 'Last 7 days'], ['14', 'Last 14 days'], ['30', 'Last 30 days']], value: String(dp.range || 14) }],
+      submit: async (f) => {
+        const next = { hide: SECTIONS.filter(([k]) => !f['s_' + k]).map(([k]) => k), range: +f.range || 14 };
+        try { localStorage.setItem('nx7_dash_prefs', JSON.stringify(next)); } catch { /* storage off: applies this time only */ }
+        A.LS_range = next.range; toast('Dashboard updated'); A.reload();
+      } }));
     const fc = $('.fac-chart', v);
     if (fc) {
       const rows = JSON.parse(fc.dataset.fac).map(([short, val, label]) => ({ short, v: val, label }));

@@ -758,27 +758,92 @@
     return { set: (k) => { const b = btns.find((x) => x.dataset.tab === k); if (b) set(b); } };
   }
 
-  // ---------------------------------------------------------------- charts (SVG, animated with transform)
-  function barChart(series, { keys = ['v'], labels = [], height = 180, fmt = (v) => num(v), cls = ['', 'b2', 'b3'] } = {}) {
-    const W = Math.max(300, series.length * 34), H = height, pad = 26;
-    const max = Math.max(1, ...series.flatMap((s) => keys.map((k) => s[k] || 0)));
-    const bw = (W - pad * 2) / series.length, inner = (bw * 0.7) / keys.length;
-    let bars = '';
-    series.forEach((s, i) => keys.forEach((k, j) => {
-      const v = s[k] || 0, bh = ((H - pad * 2) * v) / max;
-      bars += `<rect class="bar ${cls[j] || ''}" style="animation-delay:${i * 25}ms" x="${pad + i * bw + bw * 0.15 + j * inner}" y="${H - pad - bh}" width="${Math.max(2, inner - 2)}" height="${bh}" rx="3"><title>${h(s.label)}: ${h(fmt(v))}</title></rect>`;
-    }));
-    const step = Math.ceil(series.length / 10);
-    const xl = series.map((s, i) => (i % step ? '' : `<text x="${pad + i * bw + bw / 2}" y="${H - 8}" text-anchor="middle">${h(s.short || s.label)}</text>`)).join('');
-    const grid = [0.25, 0.5, 0.75, 1].map((g) => `<line x1="${pad}" x2="${W - pad}" y1="${H - pad - (H - pad * 2) * g}" y2="${H - pad - (H - pad * 2) * g}"/><text x="2" y="${H - pad - (H - pad * 2) * g + 3}">${h(fmt(Math.round(max * g)))}</text>`).join('');
-    return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${h(t('chart'))}"><g class="grid">${grid}</g>${bars}${xl}</svg>${labels.length ? `<div class="chart-legend">${labels.map((l, j) => `<span><i style="background:${['var(--accent)', 'var(--info)', 'var(--warn)'][j]}"></i>${h(l)}</span>`).join('')}</div>` : ''}`;
+  // ---------------------------------------------------------------- charts (v7.7: one engine for the whole site)
+  // Bars are drawn at the real pixel width of their box (text stays 11px on phones instead of shrinking or swelling
+  // with the picture) and redrawn when the box changes size. The axis numbers get their own column (measured from the
+  // longest label), big values are shortened (৳12.5k), bottom labels are spaced so they never overlap, and hovering or
+  // tapping a column shows a value pill. Motion: bars grow from the axis (transform only).
+  const compact = (v) => { const a = Math.abs(v); return a >= 1e6 ? +(v / 1e6).toFixed(1) + 'M' : a >= 1000 ? +(v / 1000).toFixed(a >= 1e4 ? 0 : 1) + 'k' : String(Math.round(v * 10) / 10); };
+  const niceStep = (v) => { if (v <= 0) return 1; const p = Math.pow(10, Math.floor(Math.log10(v))), m = v / p; return (m <= 1 ? 1 : m <= 2 ? 2 : m <= 2.5 ? 2.5 : m <= 5 ? 5 : 10) * p; };
+  const CHART_COLORS = ['var(--chart-1, var(--accent))', 'var(--chart-3, var(--info))', 'var(--chart-4, var(--warn))', 'var(--ok)', 'var(--bad)', 'var(--neutral)'];
+  function barsSvg(W, rows, series, { label = (r) => r.short || r.label, money = false, colorOf = null, aria = '', integer = false } = {}) {
+    const H = W < 460 ? 210 : 240;
+    const max = Math.max(integer ? 2 : 1, ...rows.flatMap((r) => series.map((x) => r[x.k] || 0)));
+    const step = integer ? Math.max(1, Math.ceil(max / 4)) : niceStep(max / 4), top = step * 4;
+    const ax = (v) => (money ? '৳' : '') + compact(v);
+    const P = { l: Math.max(26, ...[0, 1, 2, 3, 4].map((i) => ax(step * i).length * 6.6 + 12)), r: 8, t: 14, b: 28 };
+    const cw = (W - P.l - P.r) / Math.max(1, rows.length);
+    const gw = Math.min(cw * 0.72, series.length > 1 ? 14 * series.length + 6 : 44), gap = series.length > 1 ? 3 : 0;
+    const bw = Math.max(2, (gw - gap * (series.length - 1)) / series.length);
+    const y = (v) => P.t + (H - P.t - P.b) * (1 - v / top);
+    const longest = Math.max(1, ...rows.map((r) => String(label(r)).length));
+    const every = Math.max(1, Math.ceil((longest * 6.6 + 10) / Math.max(1, cw)));
+    let o = `<svg class="chart-svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${h(aria || t('chart'))}">`;
+    for (let i = 0; i <= 4; i++) o += `<line class="gl" x1="${P.l}" x2="${W - P.r}" y1="${y(step * i).toFixed(1)}" y2="${y(step * i).toFixed(1)}"/><text class="ya" x="${P.l - 8}" y="${(y(step * i) + 4).toFixed(1)}" text-anchor="end">${h(ax(step * i))}</text>`;
+    const last = rows.length - 1, lastTick = Math.floor(last / every) * every;
+    rows.forEach((r, i) => {
+      const x0 = P.l + i * cw + (cw - gw) / 2;
+      series.forEach((x, j) => {
+        const v = Math.max(0, r[x.k] || 0), yy = y(v), hh = y(0) - yy;
+        if (hh > 0.5) o += `<rect class="bar" x="${(x0 + j * (bw + gap)).toFixed(1)}" y="${yy.toFixed(1)}" width="${bw.toFixed(1)}" height="${hh.toFixed(1)}" rx="${Math.min(5, bw / 2).toFixed(1)}" style="fill:${colorOf ? colorOf(i, j) : x.color || CHART_COLORS[j]}"/>`;
+      });
+      if (i % every === 0 || (i === last && last - lastTick >= every * 0.8)) o += `<text class="xa" x="${(P.l + i * cw + cw / 2).toFixed(1)}" y="${H - 9}" text-anchor="middle">${h(label(r))}</text>`;
+      o += `<rect class="hit" data-i="${i}" x="${(P.l + i * cw).toFixed(1)}" y="${P.t}" width="${cw.toFixed(1)}" height="${H - P.t - P.b}" fill="transparent"/>`;
+    });
+    return o + '</svg>';
   }
-  function donut(parts, { size = 140 } = {}) {
-    const total = parts.reduce((a, p) => a + p.value, 0) || 1, r = 52, C = 2 * Math.PI * r;
+  /** Live chart in `host`: draw(width) -> SVG; tip(i) -> HTML of the value pill for column i. */
+  function mountChart(host, draw, tip) {
+    host.classList.add('chart-box');
+    host.innerHTML = '<div class="chart-plot"></div><div class="chart-tip" role="status" hidden></div>';
+    const plot = host.firstChild, pill = host.lastChild;
+    let w = 0;
+    const paint = () => { const nw = Math.floor(host.clientWidth); if (nw > 40 && nw !== w) { w = nw; plot.innerHTML = draw(w); pill.hidden = true; } };
+    if (window.ResizeObserver) new ResizeObserver(() => requestAnimationFrame(paint)).observe(host);
+    paint();
+    const show = (e) => {
+      const hit = e.target.closest && e.target.closest('.hit'); if (!hit || !tip) return;
+      const i = +hit.dataset.i, bx = hit.getBBox();
+      pill.innerHTML = tip(i); pill.hidden = false;
+      const x = Math.max(4, Math.min(w - pill.offsetWidth - 4, bx.x + bx.width / 2 - pill.offsetWidth / 2));
+      pill.style.transform = `translate3d(${x.toFixed(0)}px, 0, 0)`;
+      plot.querySelectorAll('.hit.on').forEach((n) => n.classList.remove('on')); hit.classList.add('on');
+    };
+    plot.addEventListener('pointermove', show); plot.addEventListener('click', show);
+    plot.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') { pill.hidden = true; plot.querySelectorAll('.hit.on').forEach((n) => n.classList.remove('on')); } });
+    return { redraw() { w = 0; paint(); } };
+  }
+  /**
+   * Bar chart as HTML (any page). It is drawn as soon as it is on the page.
+   * rows: [{label, short?, ...values}] · series: [{k, label, color?}] (or the old keys/labels options).
+   */
+  const pendingCharts = new Map(); let chartSeq = 0, chartTimer = null;
+  const flushCharts = () => {
+    chartTimer = null;
+    for (const [id, spec] of pendingCharts) {
+      const el = document.getElementById(id);
+      if (el) { pendingCharts.delete(id); mountChart(el, (w) => barsSvg(w, spec.rows, spec.series, spec.opts), spec.tip); }
+      else if (++spec.tries > 30) pendingCharts.delete(id);
+    }
+    if (pendingCharts.size) chartTimer = requestAnimationFrame(flushCharts);
+  };
+  function barChart(rows, { keys = null, labels = [], series = null, fmt = (v) => num(v), money: isMoney = null, label = null, aria = '', colorOf = null, integer = false } = {}) {
+    const ser = series || (keys || ['v']).map((k, j) => ({ k, label: labels[j] || '', color: CHART_COLORS[j] }));
+    const moneyAxis = isMoney != null ? isMoney : String(fmt(1)).includes('৳');
+    const id = 'nxc' + (++chartSeq);
+    const tip = (i) => { const r = rows[i]; return `<b>${h(r.label)}</b>${ser.map((x) => `<span>${ser.length > 1 || x.label ? `<i style="background:${x.color}"></i>${h(x.label)} ` : ''}${h(fmt(r[x.k] || 0))}</span>`).join('')}`; };
+    pendingCharts.set(id, { rows, series: ser, tip, tries: 0, opts: { label: label || ((r) => r.short || r.label), money: moneyAxis, aria, colorOf, integer } });
+    queueMicrotask(flushCharts); if (!chartTimer) chartTimer = requestAnimationFrame(flushCharts);
+    const legend = ser.some((x) => x.label) && ser.length > 1 ? `<div class="chart-legend">${ser.map((x) => `<span><i style="background:${x.color}"></i>${h(x.label)}</span>`).join('')}</div>` : '';
+    return `<div class="chart-box" id="${id}"><div class="chart-plot" style="height:${rows.length ? 240 : 0}px"></div></div>${legend}`;
+  }
+  function donut(parts, { size = 140, fmt = (v) => num(v), center = null } = {}) {
+    const total = parts.reduce((a, p) => a + p.value, 0), r = 52, C = 2 * Math.PI * r;
     let off = 0;
-    const colors = ['var(--accent)', 'var(--info)', 'var(--warn)', 'var(--ok)', 'var(--bad)', 'var(--neutral)'];
-    const segs = parts.map((p, i) => { const len = (p.value / total) * C; const s = `<circle cx="70" cy="70" r="${r}" stroke="${colors[i % colors.length]}" stroke-dasharray="${len} ${C - len}" stroke-dashoffset="${-off}" transform="rotate(-90 70 70)"><title>${h(p.label)}: ${h(num(p.value))}</title></circle>`; off += len; return s; }).join('');
-    return `<div class="row nowrap" style="gap:18px"><svg class="donut" viewBox="0 0 140 140" width="${size}" height="${size}" role="img" aria-label="${h(t('chart'))}"><circle cx="70" cy="70" r="${r}" stroke="var(--surface-2)"/>${segs}</svg><div class="chart-legend" style="display:grid;gap:6px">${parts.map((p, i) => `<span><i style="background:${colors[i % colors.length]}"></i>${h(p.label)} · <b>${h(num(p.value))}</b></span>`).join('')}</div></div>`;
+    const segs = parts.map((p, i) => { const len = total ? (p.value / total) * C : 0; const s = `<circle class="seg" cx="70" cy="70" r="${r}" stroke="${CHART_COLORS[i % CHART_COLORS.length]}" stroke-dasharray="${len.toFixed(2)} ${(C - len).toFixed(2)}" stroke-dashoffset="${(-off).toFixed(2)}" transform="rotate(-90 70 70)"><title>${h(p.label)}: ${h(fmt(p.value))}</title></circle>`; off += len; return s; }).join('');
+    return `<div class="donut-wrap"><svg class="donut" viewBox="0 0 140 140" width="${size}" height="${size}" role="img" aria-label="${h(t('chart'))}"><circle cx="70" cy="70" r="${r}" stroke="var(--surface-2)"/>${segs}
+      <text x="70" y="66" text-anchor="middle" class="donut-k">${h(center ? center[0] : t('total'))}</text><text x="70" y="86" text-anchor="middle" class="donut-v">${h(center ? center[1] : compact(total))}</text></svg>
+      <ul class="donut-legend">${parts.map((p, i) => `<li><i style="background:${CHART_COLORS[i % CHART_COLORS.length]}"></i><span>${h(p.label)}</span><b>${h(fmt(p.value))}</b><small>${total ? Math.round((p.value / total) * 100) : 0}%</small></li>`).join('')}</ul></div>`;
   }
 
   // ---------------------------------------------------------------- Logo component (reads /public/brand only)
@@ -1285,7 +1350,7 @@
   window.NX7 = {
     bus: NX7Bus, realtime, pushNotif, rulesHtml, showRules, attachPwToggles, productArt, facCard, facSizes, settingsNow: () => settings || {}, t, lang, h, $, $$, qs, api, info, me: () => me, whoami, money, num, digits, pick, fmtTime, fmtDate, fmtDay, fmtMinute, fmtDateTime, ago, toEpoch,
     svg, actIcon, art, emptyArt, picture, hasPhoto, toast, modal, confirmBox, askReason, showErr, formData, bindForm, skeleton, emptyState, errorState, load,
-    badge, facState, foodTile, pwPanel, timePicker, pickGame, tmScan, sampleTag, reveal, counters, swap, themeWipe, dodge, pwToggle, waLink, agentCard, sessionTicker, cameraCapture, confetti, slideTo, tabs, barChart, donut, logoHtml, paintLogos, setTheme, toggleTheme, setLang, setMotion, reducedMotion,
+    badge, facState, foodTile, pwPanel, timePicker, pickGame, tmScan, sampleTag, reveal, counters, swap, themeWipe, dodge, pwToggle, waLink, agentCard, sessionTicker, cameraCapture, mountChart, barsSvg, confetti, slideTo, tabs, barChart, donut, logoHtml, paintLogos, setTheme, toggleTheme, setLang, setMotion, reducedMotion,
     install, shell, onboarding, humanCheck, captcha, otpInputs, applyI18n, LS, settings: () => settings, media: () => media, ICON: P,
   };
 })();
