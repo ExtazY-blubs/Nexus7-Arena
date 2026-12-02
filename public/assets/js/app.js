@@ -824,7 +824,9 @@
       <label class="switch" style="padding:0 14px"><input type="checkbox" id="motionSw" ${root.dataset.motion === 'reduced' ? 'checked' : ''}><span class="track"></span>${h(t('reduce_motion'))}</label>
       <button class="navlink btn-ghost" type="button" data-install hidden style="border:0;background:none;font:inherit;cursor:pointer;text-align:left">${svg('install')}${h(t('install_title'))}</button>`;
     document.body.append(back, dr);
-    const open = (on) => { back.hidden = !on; requestAnimationFrame(() => { back.classList.toggle('on', on); dr.classList.toggle('on', on); }); $('#menuBtn').setAttribute('aria-expanded', String(on)); if (on) dr.querySelector('a,button').focus(); };
+    // Closed = removed from layout (no sideways page width on phones, not reachable by Tab); shown just before sliding in.
+    dr.hidden = true; let drT = 0;
+    const open = (on) => { back.hidden = !on; clearTimeout(drT); if (on) { dr.hidden = false; void dr.offsetWidth; } else drT = setTimeout(() => { if (!dr.classList.contains('on')) dr.hidden = true; }, 420); requestAnimationFrame(() => { back.classList.toggle('on', on); dr.classList.toggle('on', on); }); $('#menuBtn').setAttribute('aria-expanded', String(on)); if (on) dr.querySelector('a,button').focus(); };
     $('#menuBtn').addEventListener('click', () => open(true));
     back.addEventListener('click', () => open(false)); dr.querySelector('[data-close]').addEventListener('click', () => open(false));
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && dr.classList.contains('on')) open(false); });

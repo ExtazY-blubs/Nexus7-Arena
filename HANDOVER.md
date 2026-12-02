@@ -85,6 +85,14 @@ edit (reason required, old text in audit log, post shows "Edited by the venue"),
 Service worker keeps every page shell + page script on the device (warmed when idle, not on Data Saver) and opens them
 instantly (stale-while-revalidate); signed-in shells fall back to the offline page when offline.
 
+**v7.1 design refinement (identity kept):** the "Floodlight" system stays (warm black, floodlight orange, Barlow
+Condensed caps, mono HUD labels, admin mono figures). A last layer at the end of `app.css` / `admin.css` tightens it:
+one keyboard focus ring, clear grey disabled buttons (no muddy orange), tabular figures, balanced headlines, a third
+shadow step for overlays, warm modal dimmer, hover hint on inputs, desktop quick bar hidden on the login page and its
+"top" button taking no space until you scroll, closed side menu removed from layout/Tab order (`[hidden]`), admin
+table dates on one line and row hover. Note: phones render at 70 % zoom, so `body.scrollWidth` reads ~557 px at a
+390 px viewport — that is the zoom, not overflow.
+
 **New in v7.0 (multi-slot bookings, all games):** the booking page has a basket ("Add another slot") — any number of
 slots, any games, any days, created together by `POST /api/booking-groups` (`src/groups.js`, table `booking_groups`,
 `bookings.group_id`). Every slot is still a normal booking (same price/conflict/payment rules). When a customer would

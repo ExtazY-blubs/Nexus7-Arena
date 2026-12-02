@@ -2331,3 +2331,48 @@ textarea.ch-in { field-sizing: content; min-height: 46px; max-height: 132px; res
 /* v7.0: the category chips keep their row while products load, so the list below never jumps */
 body[data-page="shop"] #cats { min-height: 38px; }
 body[data-page="shop"] #list { min-height: 60vh; align-content: start; }
+
+/* =====================================================================================================================
+   v7.1 FLOODLIGHT REFINEMENT — same identity (warm black, floodlight orange, condensed caps, mono HUD labels); this layer
+   only tightens the system: one focus ring, clear disabled states, steady numbers, balanced headlines, quieter chrome.
+   ===================================================================================================================== */
+:root, [data-theme="dark"] { --shadow-3: 0 28px 64px -18px rgba(0, 0, 0, .62); --tap: 44px; }
+[data-theme="light"] { --shadow-3: 0 28px 64px -20px rgba(40, 24, 12, .24); }
+html, body { overflow-x: clip; }
+html { scrollbar-color: var(--line-2) transparent; }
+::selection { background: rgb(var(--brand-accent-rgb) / .32); color: var(--ink); }
+
+/* The closed side menu is fully off (app.js sets [hidden] after it slides out): no sideways page width on phones. */
+.drawer[hidden] { display: none !important; }
+
+/* Type rhythm: balanced headlines, no orphan words in paragraphs, figures that don't jitter when they change. */
+h1, h2, h3, .display { text-wrap: balance; }
+p, li, .lead { text-wrap: pretty; }
+.num, .price-big, .k-val, .sum-row span, .sum-row b, .timer { font-variant-numeric: tabular-nums; }
+
+/* Disabled buttons read as "not yet" instead of a dimmed orange that looks broken. */
+.btn[disabled]:not(.is-loading), .btn[disabled]:not(.is-loading):hover { opacity: 1; background: var(--surface-2); color: var(--muted); border-color: var(--line); box-shadow: none; filter: none; }
+.btn[disabled]:not(.is-loading)::before, .btn[disabled]:not(.is-loading)::after { opacity: 0 !important; }
+.btn[disabled]:not(.is-loading) svg { opacity: .7; }
+
+/* One focus ring for every control (keyboard only). */
+:where(a, button, [role="button"], [tabindex], summary):focus-visible { outline: 3px solid rgb(var(--brand-accent-rgb)); outline-offset: 2px; }
+
+/* Inputs: a hover hint before focus, so fields feel alive on desktop. */
+@media (hover: hover) {
+  .input:hover:not(:focus):not([disabled]), .field input:hover:not(:focus):not([disabled]), .field select:hover:not(:focus), .field textarea:hover:not(:focus) { border-color: var(--line-2); }
+}
+
+/* Desktop quick bar: never over the sign-in card; the "top" button takes no space until you scroll. */
+body[data-page="login"] .desk-dock { display: none !important; }
+@media (min-width: 900px) and (pointer: fine), (min-width: 1100px) {
+  .desk-dock:not(.scrolled) [data-dk="top"] { display: none; }
+  .desk-dock.scrolled [data-dk="top"] { animation: dk-in var(--t-fast) var(--ease-out); }
+}
+@keyframes dk-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+
+/* Overlays (sheets, pop-ups, toasts) sit one clear step above cards; the dimmer is warm, like the rest of the palette. */
+.modal-back { background: rgba(12, 8, 5, .64); }
+.modal, .sheet, .toast { box-shadow: var(--shadow-3); }
+
+@media (prefers-reduced-motion: reduce) { .desk-dock.scrolled [data-dk="top"] { animation: none; } }
