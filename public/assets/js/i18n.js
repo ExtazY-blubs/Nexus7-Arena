@@ -4,6 +4,9 @@
   'use strict';
   const R = [
     // ---- core / shell
+    // v7.3 game sessions
+    ['session_live', 'Game in progress', 'খেলা চলছে'], ['session_completed', 'Game finished', 'খেলা শেষ'], ['session_ended', 'Game ended by staff', 'স্টাফ খেলা শেষ করেছেন'],
+    ['ends_at', 'Ends {t}', '{t}-এ শেষ'], ['time_left', 'Time left', 'বাকি সময়'], ['checked_in_at', 'Checked in {t}', '{t}-এ চেক-ইন'],
     // v7.2 account profile
     ['member', 'Member', 'সদস্য'], ['verified', 'Verified', 'যাচাইকৃত'], ['points', 'Points', 'পয়েন্ট'], ['quick_access', 'Quick access', 'দ্রুত যান'],
     ['total_bookings', 'Total bookings', 'মোট বুকিং'], ['membership', 'Membership', 'সদস্যপদ'], ['membership_points', 'Membership points', 'সদস্য পয়েন্ট'],

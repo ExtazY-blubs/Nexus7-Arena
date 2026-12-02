@@ -15,7 +15,7 @@ the Admin panel or `.env` on the server machine — never into code, chat, the z
 | Player community | `src/social.js` (friends, chat, posts, booking teams), `src/realtime.js` (WebSocket), `public/assets/js/community.js` (4-tab hub) |
 | Admin (hidden) | `public/admin/` (`admin-core.js` nav/router, `admin-ops.js`, `admin-biz.js`, `admin-system.js`, `admin.css`) |
 | Server | `server.js`, `src/` (business logic), `src/routes/` (`public.js`, `authRoutes.js`, `admin*.js`) |
-| Database changes | `db/migrations/` — run in filename order, once each. Latest: `027_pool_30min.js`. A new change = a **new** numbered file; never edit an old one |
+| Database changes | `db/migrations/` — run in filename order, once each. Latest: `028_gate_sessions.js`. A new change = a **new** numbered file; never edit an old one |
 | Tests | `tests/*.test.js` (unit, `npm test`), `tests/e2e/*.js` (browser suites) |
 | Release history | `VERSIONS.md` (one row per version), zips in `versions/`, local tags `vX.Y` |
 | Owner guides | `LAUNCH.md` (launch-day checklist), `HOSTING.md` (laptop server, Cloudflare, domain), `README.md`, `STATUS.md` (older, v3.2-era overview) |
@@ -84,6 +84,21 @@ messenger-style inbox / conversation / info screen (gradient bubbles default). S
 edit (reason required, old text in audit log, post shows "Edited by the venue"), hide/remove posts, hide comments.
 Service worker keeps every page shell + page script on the device (warmed when idle, not on Data Saver) and opens them
 instantly (stale-while-revalidate); signed-in shells fall back to the offline page when offline.
+
+**v7.3 Gate check-in & game sessions:** Admin → Vouchers → **Gate check-in** (`/admin/#/checkin`, permission
+`vouchers.checkin`): rear camera (BarcodeDetector, else self-hosted jsQR), light button where the phone allows it,
+"Gate" facility selector, booking-reference fallback, full booking details, **Confirm check-in**, "Scan next booking",
+live session board. Every decision is made in `src/gate.js` from the database (`GET /api/admin/gate/scan`,
+`POST /api/admin/gate/checkin`); the QR holds only the voucher's random token. Entry needs: genuine voucher, approved,
+not cancelled/refunded, **fully paid** (partly paid = "ENTRY NOT ALLOWED — PAYMENT INCOMPLETE"), right facility (if a
+gate is chosen), 60 min before start → end, not checked in before. Check-in is one atomic write (two phones → one
+wins), records staff/time/facility (audit `booking.checkin`) and starts the session on server time; it ends at the
+booked end time (`bookings.session_*`), auto-completes on the server (maintenance tick + on read), staff with
+`bookings.edit` can add time (only if the unit is free; the reservation is extended; extra time is not charged
+automatically) or end it with a reason. `session_events` is append-only (triggers). Players see the countdown on the
+Account dashboard and the booking page (`NX7.sessionTicker`, server-time offset, so refresh/other device show the
+same). Tests: `tests/gate.test.js`, and `tests/e2e/gate.js` (real Chromium with a fake camera fed the voucher QR via
+ffmpeg; runs inside `npm run test:flow`, or alone with `npm run test:gate`).
 
 **v7.2 Account (owner's reference) + scale:** the account dashboard is a profile layout — floodlit header (avatar or
 initial, verified tick, code with copy, loyalty tier), stats strip (bookings · paid · points), quick-access tiles

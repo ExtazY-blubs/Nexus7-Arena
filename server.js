@@ -191,6 +191,7 @@ h1{margin:0 0 8px;font-size:1.6rem}p{margin:0;color:#DDD3C6}.dot{width:56px;heig
 
 function startMaintenanceTimers() {
   const tick = () => {
+    try { require('./src/gate').sweep(); } catch (e) { console.error('session sweep', e.message); }
     try {
       bookings.expireStale(); bookings.autoComplete(); require('./src/notify').runAutomations();
       require('./src/recurring').sweep(); auth.sweepSessions(); rl.sweep(); require('./src/social').sweepExpired();

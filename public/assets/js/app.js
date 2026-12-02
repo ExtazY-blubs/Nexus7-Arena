@@ -338,6 +338,22 @@
       ${alt.phone ? `<a class="btn btn-primary btn-block" href="${tel(alt.phone)}" data-call-agent>${svg('phone')} ${h(t('call_agent'))} · <span class="num">${h(alt.phone)}</span></a>` : ''}
       ${alt.whatsapp ? `<a class="btn btn-glass btn-block" href="${waLink(alt.whatsapp)}" target="_blank" rel="noopener">${svg('wa')} WhatsApp</a>` : ''}</div>`;
   }
+  /**
+   * v7.3 live game-session countdown. `serverNow` comes with the data, so the time left is the server's — a refresh
+   * or another phone shows the same. Elements: [data-left-until="<epoch>"]. Calls onEnd once when one reaches zero.
+   */
+  function sessionTicker(root, serverNow, onEnd) {
+    const offset = serverNow - Date.now() / 1000;
+    const fmt = (s) => { s = Math.max(0, Math.round(s)); const hh = Math.floor(s / 3600), mm = Math.floor((s % 3600) / 60), ss = s % 60; return `${hh ? hh + ':' : ''}${String(mm).padStart(hh ? 2 : 1, '0')}:${String(ss).padStart(2, '0')}`; };
+    let ended = false;
+    const run = () => {
+      const els = root.querySelectorAll('[data-left-until]');
+      if (!els.length || !document.contains(root)) { clearInterval(id); return; }
+      els.forEach((el) => { const left = +el.dataset.leftUntil - (Date.now() / 1000 + offset); el.textContent = fmt(left); if (left <= 0 && !ended) { ended = true; onEnd && setTimeout(onEnd, 1200); } });
+    };
+    const id = setInterval(run, 1000); run();
+    return () => clearInterval(id);
+  }
   /** WhatsApp chat link from any way of writing a Bangladeshi number (01…, 8801…, +880 1…). */
   function waLink(n) {
     const d = String(n || '').replace(/\D/g, '');
@@ -1192,7 +1208,7 @@
   window.NX7 = {
     bus: NX7Bus, realtime, pushNotif, rulesHtml, showRules, attachPwToggles, productArt, facCard, facSizes, settingsNow: () => settings || {}, t, lang, h, $, $$, qs, api, info, me: () => me, whoami, money, num, digits, pick, fmtTime, fmtDate, fmtDay, fmtMinute, fmtDateTime, ago, toEpoch,
     svg, actIcon, art, emptyArt, picture, hasPhoto, toast, modal, confirmBox, askReason, showErr, formData, bindForm, skeleton, emptyState, errorState, load,
-    badge, facState, foodTile, pwPanel, timePicker, pickGame, tmScan, sampleTag, reveal, counters, swap, themeWipe, dodge, pwToggle, waLink, agentCard, confetti, slideTo, tabs, barChart, donut, logoHtml, paintLogos, setTheme, toggleTheme, setLang, setMotion, reducedMotion,
+    badge, facState, foodTile, pwPanel, timePicker, pickGame, tmScan, sampleTag, reveal, counters, swap, themeWipe, dodge, pwToggle, waLink, agentCard, sessionTicker, confetti, slideTo, tabs, barChart, donut, logoHtml, paintLogos, setTheme, toggleTheme, setLang, setMotion, reducedMotion,
     install, shell, onboarding, humanCheck, captcha, otpInputs, applyI18n, LS, settings: () => settings, media: () => media, ICON: P,
   };
 })();

@@ -638,40 +638,40 @@ router.get('/vouchers/:bookingId/pdf', P('vouchers.view'), asyncH(async (req, re
  * Gate scanner (v6.3): everything staff need at the entrance from one QR scan — authenticity, booking, date & time,
  * payment, validity and earlier check-in. Check-in is allowed from 60 minutes before the start until the end.
  */
-const tokenOf = (raw) => String(raw || '').trim().split('/v/').pop().split(/[?#\s]/)[0].slice(0, 120);
+// v7.3: gate decisions live in src/gate.js (server-side only). These two older addresses stay for the v6.3 scanner.
+const gate = require('../gate');
 function scanResult(token) {
-  const v = db.get().prepare('SELECT * FROM vouchers WHERE qr_token = ?').get(tokenOf(token));
-  if (!v) return { found: false, ok: false, message: 'Not a valid voucher — this QR code does not belong to any booking.' };
-  const b = bookings.byId(v.booking_id);
-  const act = bookings.getActivity(b.activity);
-  const status = vouchers.effectiveStatus(v, b), t = db.now();
-  const usedBy = v.used_by ? db.get().prepare('SELECT full_name FROM staff WHERE id = ?').get(v.used_by)?.full_name : null;
-  const cust = b.customer_id ? db.get().prepare('SELECT full_name, mobile, customer_code FROM customers WHERE id = ?').get(b.customer_id) : null;
-  const timing = t < b.start_at - 3600 ? 'early' : t > b.end_at ? 'ended' : 'now';
-  const checks = [
-    { key: 'authentic', ok: true, label: 'Genuine voucher', detail: v.voucher_no },
-    { key: 'booking', ok: b.booking_status === 'approved' || b.booking_status === 'completed', label: 'Booking approved', detail: `${b.reference} · ${b.booking_status}` },
-    { key: 'time', ok: timing === 'now', label: 'Date & time', detail: `${time.fmtDate(b.start_at)} ${time.fmtTime(b.start_at)} – ${time.fmtTime(b.end_at)}${timing === 'early' ? ' (too early — check-in opens 60 min before)' : timing === 'ended' ? ' (this session has ended)' : ''}` },
-    { key: 'payment', ok: b.due_amount <= 0 || ['partially_paid', 'paid', 'covered_by_series'].includes(b.payment_status), label: 'Payment', detail: b.due_amount > 0 ? `৳${b.paid_amount} paid · ৳${b.due_amount} still due (collect at the counter)` : 'Fully paid' },
-    { key: 'valid', ok: status === 'approved', label: 'Voucher valid', detail: status === 'used' ? `Already checked in ${time.fmtDate(v.used_at)} ${time.fmtTime(v.used_at)}${usedBy ? ' by ' + usedBy : ''}` : status },
-  ];
-  const can = status === 'approved' && checks.find((c) => c.key === 'booking').ok && timing === 'now';
-  return { found: true, ok: can, can_checkin: can, voucher_no: v.voucher_no, booking_id: b.id, reference: b.reference, activity: act.name_en, area: b.unit_labels,
-    players: b.players, quantity: b.quantity, customer: cust ? `${cust.full_name} (${cust.customer_code})` : `${b.guest_name} (guest)`, mobile_tail: String(cust ? cust.mobile : b.guest_mobile || '').slice(-4),
-    due: b.due_amount, status, used_at: v.used_at, used_by: usedBy, checks,
-    message: can ? (b.due_amount > 0 ? `OK to enter — collect ৳${b.due_amount} due.` : 'OK to enter.') : status === 'used' ? 'Already checked in — do not let in again.' : timing === 'early' ? 'Too early.' : timing === 'ended' ? 'Session has ended.' : `Voucher is ${status}.` };
+  const found = gate.resolve({ token });
+  if (!found) return { found: false, ok: false, message: 'Not a valid voucher — this QR code does not belong to any booking.' };
+  return gate.evaluate(found);
 }
 router.get('/vouchers/scan/:token', P('vouchers.checkin'), (req, res) => res.json(scanResult(req.params.token)));
 router.post('/vouchers/checkin/:token', P('vouchers.checkin'), (req, res) => {
-  const scan = scanResult(req.params.token);
-  if (!scan.found) fail(404, 'not_found', 'Voucher not found.');
-  if (!scan.can_checkin && !(req.body?.override === true && auth.can(req, 'vouchers.manage') && scan.status === 'approved')) fail(409, 'not_valid', scan.message);
-  const info = voucherView.validation(tokenOf(req.params.token));
-  // Only one check-in ever: the update only succeeds while the voucher is still approved (two phones scanning at once → one wins).
-  const n = db.get().prepare(`UPDATE vouchers SET status = 'used', used_at = ?, used_by = ?, updated_at = ? WHERE id = ? AND status = 'approved'`).run(db.now(), req.staff.id, db.now(), info._voucher_id).changes;
-  if (!n) fail(409, 'already_used', 'Already checked in — do not let in again.');
-  audit.log(actor(req), 'voucher.checkin', 'voucher', info._voucher_id, { status: 'approved' }, { status: 'used' }, null, req.ip);
-  res.json({ ok: true });
+  res.json({ ok: true, scan: gate.checkin({ token: req.params.token }, { staff: req.staff, ip: req.ip }) });
+});
+
+// ---------------------------------------------------------------- v7.3 gate check-in & game sessions
+const gateIn = (q) => ({ token: q.token ? String(q.token).slice(0, 300) : '', ref: q.ref ? String(q.ref).slice(0, 60) : '', facility: q.facility ? String(q.facility).slice(0, 40) : '' });
+router.get('/gate/scan', P('vouchers.checkin'), (req, res) => {
+  const input = gateIn(req.query);
+  if (!input.token && !input.ref) fail(400, 'validation', 'Scan a QR code or type a booking reference.');
+  const found = gate.resolve(input);
+  if (!found) return res.json({ found: false, ok: false, entry_permission: 'NOT PERMITTED', message: input.token ? 'NOT A VALID VOUCHER — this QR code does not belong to any booking.' : 'No booking with that reference.' });
+  res.json(gate.evaluate(found, { facility: input.facility, staff: req.staff }));
+});
+router.post('/gate/checkin', P('vouchers.checkin'), (req, res) => {
+  const input = gateIn(req.body || {});
+  if (!input.token && !input.ref) fail(400, 'validation', 'Scan a QR code or type a booking reference.');
+  res.json({ ok: true, scan: gate.checkin(input, { staff: req.staff, ip: req.ip }) });
+});
+router.get('/gate/sessions', P('vouchers.checkin'), (req, res) => res.json({ ...gate.board(), can_manage: auth.can(req, 'bookings.edit') }));
+router.post('/gate/sessions/:id/extend', P('bookings.edit'), (req, res) => {
+  gate.extend(req.params.id, req.body?.minutes, { staff: req.staff, ip: req.ip, reason: req.body?.reason });
+  res.json(gate.board());
+});
+router.post('/gate/sessions/:id/end', P('bookings.edit'), (req, res) => {
+  gate.terminate(req.params.id, { staff: req.staff, ip: req.ip, reason: req.body?.reason });
+  res.json(gate.board());
 });
 
 // ---------------------------------------------------------------- notifications (staff)

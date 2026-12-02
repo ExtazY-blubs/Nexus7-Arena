@@ -362,6 +362,7 @@ function publicView(b, { lang, noGroup = false } = {}) {
     voucher: v ? { voucher_no: v.voucher_no, status: vouchers.effectiveStatus(v, b) } : null,
     hold_expires_at: b.booking_status === 'pending' ? b.hold_expires_at : null,
     recurring_code: rec ? rec.code : null,
+    session: b.session_status || b.checked_in_at ? { status: b.session_status, checked_in_at: b.checked_in_at, started_at: b.session_started_at, ends_at: b.session_ends_at, ended_at: b.session_ended_at, server_now: db.now() } : null,
     group: b.group_id && !noGroup ? require('./groups').publicView(require('./groups').byId(b.group_id)) : null,
     can_cancel: ['pending', 'on_hold', 'approved'].includes(b.booking_status) && hoursBefore > 0,
     refund_eligible_if_cancelled: hoursBefore >= (settings.get('refund_window_hours') || 72),

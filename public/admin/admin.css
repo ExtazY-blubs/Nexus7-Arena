@@ -390,3 +390,57 @@ body.adm-counter .adm-tabs { display: none; }
 @media (hover: hover) { .admin .table tbody tr { transition: background-color var(--t-fast); } .admin .table tbody tr:hover { background: color-mix(in srgb, var(--adm-ink) 4%, transparent); } }
 .admin h1, .admin h2, .admin h3 { text-wrap: balance; }
 .admin .view-head p { max-width: 80ch; }
+
+/* v7.3 Gate check-in — calm sports-club look: black / white / grey, orange only for the main action. */
+.gate { display: grid; gap: 16px; }
+@media (min-width: 980px) { .gate { grid-template-columns: minmax(320px, 440px) 1fr; align-items: start; } }
+.gate-scan { display: grid; gap: 12px; }
+.gate-top { display: flex; gap: 10px; }
+.gate-fac { flex: 1; display: grid; gap: 4px; font-size: 12px; font-weight: 700; color: var(--adm-muted); }
+.gate-fac select { min-height: 44px; }
+.scan-box { aspect-ratio: 1; width: 100%; }
+.scan-box.live .scan-frame { animation: gate-pulse 2.4s ease-in-out infinite; }
+@keyframes gate-pulse { 50% { border-color: rgba(255, 255, 255, .45); } }
+.scan-msg { display: grid; gap: 6px; max-width: 300px; }
+.scan-msg b { font-size: 16px; } .scan-msg span { font-weight: 500; font-size: 13px; opacity: .8; line-height: 1.4; }
+.gate-cam-btns { display: flex; gap: 8px; } .gate-cam-btns .btn { flex: 1; min-height: 52px; }
+.gate-cam-btns #torch.on { background: #FFF6D6; color: #1A1206; border-color: #F2C94C; }
+.gate-ref { display: grid; gap: 6px; } .gate-ref label { font-size: 12px; font-weight: 700; color: var(--adm-muted); }
+.gate-ref .input { min-height: 48px; font-size: 16px; font-variant-numeric: tabular-nums; }
+.gate-idle { display: flex; align-items: center; gap: 14px; min-height: 120px; color: var(--adm-muted); }
+.gate-idle > svg { width: 40px; height: 40px; flex: none; opacity: .5; }
+.gate-card { display: grid; gap: 14px; }
+.gate-banner { display: flex; align-items: center; gap: 12px; padding: 14px 16px; border-radius: 14px; color: #fff; }
+.gate-banner.ok { background: #14532D; } .gate-banner.bad { background: #7F1D1D; }
+.gate-banner svg { width: 30px; height: 30px; flex: none; stroke-width: 2.6; }
+.gate-banner b { display: block; font-size: 17px; letter-spacing: .01em; line-height: 1.25; }
+.gate-banner small { display: block; opacity: .85; font-size: 12.5px; margin-top: 2px; font-variant-numeric: tabular-nums; }
+.gate-timer { display: grid; justify-items: center; padding: 10px; border-radius: 14px; border: 1px solid var(--adm-line); }
+.gate-timer b { font: 700 44px/1.1 var(--font-mono); letter-spacing: -.02em; }
+.gate-timer small { color: var(--adm-muted); font-size: 12px; }
+.gate-who { display: flex; align-items: center; gap: 12px; }
+.gate-av { width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center; flex: none; font-weight: 800; font-size: 18px; background: var(--adm-card-2); border: 1px solid var(--adm-line-2); }
+.gate-kv { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px; margin: 0; border-radius: 12px; overflow: hidden; background: var(--adm-line); border: 1px solid var(--adm-line); }
+@media (min-width: 640px) { .gate-kv { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.gk { display: grid; gap: 3px; padding: 10px 12px; background: var(--adm-card); margin: 0; }
+.gk dt { font-size: 11px; font-weight: 700; color: var(--adm-muted); letter-spacing: .02em; }
+.gk dd { margin: 0; font-weight: 700; display: grid; gap: 2px; } .gk dd small { font-weight: 500; color: var(--adm-muted); font-size: 12px; }
+.gk.due dd { color: #B91C1C; }
+.gp { justify-self: start; display: inline-block; padding: 3px 8px; border-radius: 6px; font-size: 11.5px; font-weight: 800; letter-spacing: .03em; border: 1px solid currentColor; }
+.gp.ok { color: #15803D; } .gp.bad { color: #B91C1C; } .gp.warn { color: #B45309; } .gp.info { color: #1D4ED8; } .gp.mute { color: var(--adm-muted); }
+.gate-checks summary { cursor: pointer; font-weight: 700; font-size: 13px; min-height: 36px; display: flex; align-items: center; }
+.gate-checks ul { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 6px; }
+.gate-checks li { display: grid; grid-template-columns: 18px auto 1fr; gap: 8px; align-items: start; font-size: 13px; }
+.gate-checks li svg { width: 16px; height: 16px; margin-top: 2px; } .gate-checks li.ok svg { color: #15803D; } .gate-checks li.bad svg { color: #B91C1C; }
+.gate-checks li span { color: var(--adm-muted); }
+.gate-go { min-height: 60px; font-size: 17px; letter-spacing: .04em; }
+.gate-live { margin-top: 16px; }
+.gate-sess { list-style: none; margin: 10px 0 0; padding: 0; display: grid; }
+.gate-sess li { display: grid; grid-template-columns: 1fr auto; gap: 10px; align-items: center; padding: 10px 0; border-top: 1px solid var(--adm-line); }
+.gate-sess li > .row { grid-column: 1 / -1; }
+@media (min-width: 640px) { .gate-sess li { grid-template-columns: 1fr auto auto; } .gate-sess li > .row { grid-column: auto; } }
+.gate-sess-t { display: grid; justify-items: end; } .gate-sess-t b { font: 700 20px/1.1 var(--font-mono); } .gate-sess-t small { color: var(--adm-muted); font-size: 11.5px; }
+.gate-past summary { cursor: pointer; margin-top: 10px; font-size: 13px; font-weight: 700; color: var(--adm-muted); }
+@media (prefers-reduced-motion: reduce) { .scan-box.live .scan-frame { animation: none; } }
+[data-theme="dark"] body.admin .gp.ok { color: #4ADE80; } [data-theme="dark"] body.admin .gp.bad { color: #F87171; } [data-theme="dark"] body.admin .gp.warn { color: #FBBF24; } [data-theme="dark"] body.admin .gp.info { color: #60A5FA; }
+[data-theme="dark"] body.admin .gk.due dd { color: #F87171; } [data-theme="dark"] body.admin .gate-checks li.ok svg { color: #4ADE80; } [data-theme="dark"] body.admin .gate-checks li.bad svg { color: #F87171; }

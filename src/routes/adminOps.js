@@ -288,7 +288,8 @@ router.post('/rewards/:id/redeem', P('loyalty.manage'), (req, res) => {
 });
 
 // ---------------------------------------------------------------- vouchers manage (§20 G)
-router.post('/vouchers/:bookingId/:action', P('vouchers.manage'), (req, res, next) => {
+// Only cancel / reissue belong here; anything else (e.g. /vouchers/checkin/:token) goes on to its own route and permission.
+router.post('/vouchers/:bookingId/:action', (req, res, next) => (['cancel', 'reissue'].includes(req.params.action) ? next() : next('route')), P('vouchers.manage'), (req, res, next) => {
   if (!['cancel', 'reissue'].includes(req.params.action)) return next();
   const b = bookings.byId(int(req.params.bookingId));
   if (!b) fail(404, 'not_found', 'Booking not found.');

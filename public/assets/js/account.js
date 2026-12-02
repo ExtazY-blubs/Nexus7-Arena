@@ -72,6 +72,7 @@
       ${!me.mobile_verified && S.sms_ready ? `<p class="note warn">${svg('info')} ${h(t('verify_mobile_prompt'))} <a href="#/settings">${h(t('verify_now'))}</a></p>` : ''}
       <div class="acc-stats">${stat('cal', d.stats.total || 0, t('bookings'), '#/bookings')}${stat('wallet', d.stats.spent || 0, t('paid'), '#/payments', true)}${d.loyalty.enabled ? stat('star', d.loyalty.balance, t('points'), '#/loyalty') : stat('clock', d.upcoming.length, t('upcoming'), '#/bookings')}</div>
 
+      ${(d.sessions || []).map((x) => `<a class="acc-live" href="/booking.html?ref=${encodeURIComponent(x.reference)}"><span class="acc-live-dot" aria-hidden="true"></span><div><small>${h(t('session_live'))}</small><b>${h(actName(x.activity))}</b><small>${h(x.area || '')} · ${h(t('ends_at', { t: NX7.fmtTime(x.ends_at) }))}</small></div><b class="num acc-live-t" data-left-until="${x.ends_at}" aria-label="${h(t('time_left'))}"></b></a>`).join('')}
       <div class="acc-cols"><div class="acc-col">
         <section><div class="acc-h"><h2>${h(t('quick_access'))}</h2><button type="button" class="acc-all" data-allmenu aria-controls="accMenu">${h(t('view_all'))} ${svg('arrow')}</button></div>
           <div class="acc-tiles">${tile('bookings', 'cal', 'nav_my_bookings', d.pending.length)}${tile('payments', 'wallet', 'nav_payments', 0)}${tile('vouchers', 'ticket', 'nav_vouchers', 0)}
@@ -100,6 +101,7 @@
         <nav class="acc-hub" aria-label="${h(t('nav_account'))}">${hub('tournaments', 'trophy', 'nav_my_tournaments', d.tournaments.length ? `<b class="acc-count">${h(digits(d.tournaments.length))}</b>` : '')}${hub('notifications', 'bell', 'nav_notifications', d.unread ? `<b class="acc-count">${h(digits(d.unread))}</b>` : '')}${hub('recurring', 'repeat', 'nav_recurring', d.recurring ? `<b class="acc-count">${h(digits(d.recurring))}</b>` : '')}${hub('community', 'users', 'nav_community')}${hub('settings', 'settings', 'nav_settings')}${hub('logout', 'logout', 'logout')}</nav>
       </div></div></div>`;
     NX7.counters(view);
+    if ((d.sessions || []).length) NX7.sessionTicker(view, d.server_now, () => route());
     $('[data-allmenu]', view)?.addEventListener('click', () => { if (matchMedia('(min-width: 1024px)').matches) $('#side a[data-k="bookings"]')?.focus(); else accToggle(true); });
     $$('[data-copy]', view).forEach((b) => b.addEventListener('click', async () => { try { await navigator.clipboard.writeText(b.dataset.copy); toast(t('copied')); } catch { toast(b.dataset.copy); } }));
     // Game reminders on this device: offered on the dashboard until they are on.

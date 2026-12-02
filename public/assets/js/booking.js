@@ -44,6 +44,7 @@
     const owner = d.is_owner !== false; // friends in the match team see the booking, never payments or cancelling
     const canPay = owner && ['pending', 'on_hold', 'approved'].includes(b.booking_status) && !b.recurring_code && open > 0;
     $('#box').innerHTML = `${isNew ? `<div class="success"><svg class="check-anim" viewBox="0 0 96 96" aria-hidden="true"><circle cx="48" cy="48" r="40"/><path d="M30 50l12 12 24-26"/></svg><h1 style="font-size:var(--fs-h2)">${h(t('booking_created'))}</h1><p class="lead">${h(t('booking_created_d', { n: digits(r.info?.settings?.pending_hold_minutes || 15) }))}</p></div>` : ''}
+      ${b.session && b.session.status ? `<div class="card acc-live sess-card ${b.session.status}"><span class="acc-live-dot" aria-hidden="true"></span><div><small>${h(t(b.session.status === 'running' ? 'session_live' : b.session.status === 'completed' ? 'session_completed' : 'session_ended'))}</small><b>${h(t('checked_in_at', { t: NX7.fmtTime(b.session.checked_in_at || b.session.started_at) }))}</b><small>${h(t('ends_at', { t: NX7.fmtTime(b.session.status === 'running' ? b.session.ends_at : b.session.ended_at) }))}</small></div>${b.session.status === 'running' ? `<b class="num acc-live-t" data-left-until="${b.session.ends_at}"></b>` : ''}</div>` : ''}
       ${groupCard(b, owner)}
       <div class="card stack"><div class="row between"><div class="row nowrap"><span class="ico-circle">${actIcon(b.activity)}</span><div><h1 style="font-size:var(--fs-h3);margin:0">${h(pick(b, 'activity_name'))}</h1><div class="muted small num">${h(b.reference)} ${NX7.sampleTag(b.is_sample)}</div></div></div>
         <div class="row">${badge(ds)} ${badge(b.payment_status)}</div></div>
@@ -73,6 +74,7 @@
         ${d.payments.map((p) => `<tr><td data-label="${h(t('method'))}">${h(p.method)}</td><td data-label="${h(t('amount'))}" class="num">${money(p.amount)}</td><td data-label="TrxID" class="num">${h(p.trx_id || '—')}</td><td data-label="${h(t('status'))}">${badge(p.status)}${p.reason ? `<div class="small muted">${h(p.reason)}</div>` : ''}</td><td data-label="${h(t('receipt'))}" class="num">${h(p.receipt_no || '—')}</td></tr>`).join('')}</tbody></table></div></div>` : ''}
       ${d.refunds.length ? `<div class="card"><h2 style="font-size:var(--fs-h3)">${h(t('refunds'))}</h2>${d.refunds.map((x) => `<div class="sum-row"><span>${badge(x.status)} ${h(x.reason)}</span><b class="num">${money(x.amount)}</b></div>`).join('')}</div>` : ''}`;
     wireTeam(d, owner);
+    if (d.booking.session && d.booking.session.status === 'running') NX7.sessionTicker($('#box'), d.booking.session.server_now, () => load());
     const payRes = qs('pay');
     if (payRes && ['paid', 'cancelled', 'failed', 'pending'].includes(payRes)) {
       toast(t('pay_' + payRes), payRes === 'paid' ? undefined : 'err');

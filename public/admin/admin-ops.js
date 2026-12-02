@@ -614,64 +614,179 @@
     v.querySelectorAll('[data-c]').forEach((b) => b.addEventListener('click', async () => { const r = await A.reason('Cancel voucher', { cls: 'btn-danger', text: 'The booking stays as it is; only the voucher stops being valid.' }); if (r) A.act$(() => api.post(`/api/admin/vouchers/${b.dataset.c}/cancel`, { reason: r }), 'Voucher cancelled'); }));
   } });
 
-  // v6.3 Gate check-in: scan the customer's voucher QR with this phone's camera (or type the code). Every scan checks
-  // authenticity, booking, date & time, payment, validity and earlier check-in; check-in happens only once.
+  // v7.3 Gate check-in — phone camera scanner (rear camera, torch where supported), booking-reference fallback, full
+  // booking details, server-side entry decision, confirm check-in, live session board. Nothing here decides entry: the
+  // page only shows what /api/admin/gate/* answered.
   A.page('checkin', { title: 'Gate check-in', perm: 'vouchers.checkin', async render(v) {
-    v.innerHTML = A.head('Gate check-in', 'Point the phone camera at the voucher QR. You see at once whether the person may enter.') +
-      `<div class="grid g2"><div class="card stack"><div class="scan-box"><video id="cam" playsinline muted></video><div class="scan-frame" aria-hidden="true"></div><p class="scan-msg" id="camMsg">Camera is off</p></div>
-        <div class="row"><button class="btn btn-primary" type="button" id="camOn">${svg('qr')} Start camera</button><button class="btn btn-glass" type="button" id="camOff" hidden>Stop</button></div>
-        <form class="row" id="cf" novalidate><input class="input" name="token" placeholder="Or paste the voucher link / code" aria-label="Voucher code" style="flex:1"><button class="btn btn-glass" type="submit">Check</button></form></div>
-        <div id="res" aria-live="assertive"><div class="card"><p class="muted" style="margin:0">The result of each scan shows here.</p></div></div></div>`;
-    const video = $('#cam'), msg = $('#camMsg');
-    let stream = null, timer = null, busy = false, last = '', lastAt = 0, detector = null, canvas = null;
-    const beep = (ok) => { try { const c = new (window.AudioContext || window.webkitAudioContext)(); const o = c.createOscillator(); o.frequency.value = ok ? 880 : 220; o.connect(c.destination); o.start(); setTimeout(() => { o.stop(); c.close(); }, ok ? 120 : 380); } catch { /* sound optional */ } if (navigator.vibrate) navigator.vibrate(ok ? 60 : [80, 60, 80]); };
-    const show = (r) => {
-      $('#res').innerHTML = `<div class="card stack scan-res ${r.ok ? 'ok' : 'bad'}"><div class="scan-big">${r.ok ? '✅' : r.found ? '⛔' : '❌'} <b>${h(r.message)}</b></div>
-        ${r.found ? `<dl class="kv small"><dt>Voucher</dt><dd class="num">${h(r.voucher_no)}</dd><dt>Customer</dt><dd>${h(r.customer)} · ••••${h(r.mobile_tail)}</dd><dt>Booking</dt><dd><a href="#/bookings/${r.booking_id}">${h(r.reference)}</a> · ${h(r.activity)} · ${h(r.area || '')}${r.players ? ` · ${r.players} players` : ''}${r.quantity > 1 ? ` · ${r.quantity} people` : ''}</dd></dl>
-          <ul class="scan-checks">${r.checks.map((c) => `<li class="${c.ok ? 'ok' : 'bad'}">${c.ok ? '✔' : '✖'} <b>${h(c.label)}</b> <span class="muted">${h(c.detail)}</span></li>`).join('')}</ul>
-          ${r.can_checkin ? `<button class="btn btn-primary btn-lg" type="button" id="ci">${svg('check')} Check in now</button>` : ''}` : ''}</div>`;
+    const GATE_KEY = 'nx7_gate_facility';
+    let gateFac = ''; try { gateFac = localStorage.getItem(GATE_KEY) || ''; } catch { /* private mode */ }
+    const acts = (A.meta && A.meta.activities) || [];
+    v.innerHTML = A.head('Gate check-in', 'Scan the player’s voucher QR or type the booking reference. Entry is decided by the server.') +
+      `<div class="gate">
+        <section class="gate-scan card">
+          <div class="gate-top"><label class="gate-fac"><span>Gate</span><select class="input" id="gFac" aria-label="This gate is for">
+            <option value="">Any facility</option>${acts.map((a) => `<option value="${h(a.code)}" ${a.code === gateFac ? 'selected' : ''}>${h(a.name_en)}</option>`).join('')}</select></label></div>
+          <div class="scan-box" id="scanBox"><video id="cam" playsinline muted></video><div class="scan-frame" aria-hidden="true"></div>
+            <div class="scan-msg" id="camMsg"><b>Camera is off</b><span>Tap Start scanner. The phone asks once for camera permission.</span></div></div>
+          <div class="gate-cam-btns"><button class="btn btn-primary btn-lg" type="button" id="camOn">${svg('qr')} Start scanner</button>
+            <button class="btn btn-glass btn-lg" type="button" id="torch" hidden aria-pressed="false">${svg('bolt')} Light</button>
+            <button class="btn btn-glass btn-lg" type="button" id="camOff" hidden>${svg('x')} Stop</button></div>
+          <form class="gate-ref" id="refF" novalidate><label for="refIn">Booking reference</label><div class="row nowrap"><input class="input" id="refIn" name="ref" autocomplete="off" autocapitalize="characters" placeholder="N7-BKG-20261205-0001" style="text-transform:uppercase">
+            <button class="btn btn-glass" type="submit">${svg('search')} Check</button></div></form>
+        </section>
+        <section class="gate-res" id="res" aria-live="assertive"><div class="card gate-idle">${svg('qr')}<p><b>Ready to scan</b><br><span class="muted">The booking appears here with everything needed to let the player in.</span></p></div></section>
+      </div>
+      <section class="card gate-live"><div class="row between"><h2 style="font-size:1.05rem;margin:0">Live sessions</h2><button class="btn btn-sm btn-glass" type="button" id="liveRef">${svg('refresh')} Refresh</button></div><div id="live"></div></section>`;
+
+    const video = $('#cam'), msgBox = $('#camMsg');
+    const say = (title, text = '') => { msgBox.innerHTML = `<b>${h(title)}</b>${text ? `<span>${h(text)}</span>` : ''}`; msgBox.hidden = false; };
+    let stream = null, timer = null, busy = false, lastRaw = '', lastAt = 0, detector = null, canvas = null, torchOn = false, offset = 0, countdown = null;
+    const beep = (ok) => { try { const c = new (window.AudioContext || window.webkitAudioContext)(); const o = c.createOscillator(); o.frequency.value = ok ? 880 : 220; o.connect(c.destination); o.start(); setTimeout(() => { o.stop(); c.close(); }, ok ? 120 : 320); } catch { /* no audio */ } };
+    const buzz = (ok) => { try { navigator.vibrate && navigator.vibrate(ok ? 60 : [80, 60, 80]); } catch { /* none */ } };
+    const fmtLeft = (s) => { s = Math.max(0, Math.round(s)); const hh = Math.floor(s / 3600), mm = Math.floor((s % 3600) / 60), ss = s % 60; return `${hh ? hh + ':' : ''}${String(mm).padStart(hh ? 2 : 1, '0')}:${String(ss).padStart(2, '0')}`; };
+    const nowSrv = () => Date.now() / 1000 + offset;
+    $('#gFac').addEventListener('change', (e) => { gateFac = e.target.value; try { localStorage.setItem(GATE_KEY, gateFac); } catch { /* ignore */ } });
+
+    // ------------------------------------------------ result screen
+    const kv = (k, val, cls = '') => `<div class="gk ${cls}"><dt>${h(k)}</dt><dd>${val}</dd></div>`;
+    const pill = (txt, tone) => `<span class="gp ${tone}">${h(txt)}</span>`;
+    function show(r, { input, done = false } = {}) {
+      clearInterval(countdown);
+      if (!r.found) {
+        $('#res').innerHTML = `<div class="card gate-card bad"><div class="gate-banner bad">${svg('x')}<div><b>${h(r.message)}</b><small>Ask the player to open the voucher from their account, or type the booking reference.</small></div></div>
+          <button class="btn btn-glass btn-lg btn-block" type="button" data-next>${svg('qr')} Scan next booking</button></div>`;
+        bindNext(); return;
+      }
+      offset = r.server_now - Date.now() / 1000;
+      const ok = r.entry_permission === 'PERMITTED';
+      const payTone = r.payment_status === 'FULLY PAID' ? 'ok' : r.payment_status.includes('REFUND') ? 'bad' : 'warn';
+      const sess = r.session;
+      $('#res').innerHTML = `<div class="card gate-card ${done ? 'ok' : ok ? 'ok' : 'bad'}">
+        <div class="gate-banner ${done || ok ? 'ok' : 'bad'}">${svg(done || ok ? 'check' : 'ban')}<div><b>${h(done ? 'CHECKED IN — WELCOME' : r.message)}</b><small>${h(r.reference)}${r.voucher_no ? ' · ' + h(r.voucher_no) : ''} ${r.is_sample ? '· SAMPLE' : ''}</small></div></div>
+        ${done && sess.status === 'RUNNING' ? `<div class="gate-timer"><small>Session ends ${h(NX7.fmtTime(sess.ends_at))}</small><b class="num" id="gLeft">${fmtLeft(sess.ends_at - nowSrv())}</b><small>time left</small></div>` : ''}
+        <div class="gate-who"><span class="gate-av">${h((r.customer.name || '?')[0])}</span><div><b>${h(r.customer.name || '')}</b>${r.customer.guest ? ' <span class="chip">Guest</span>' : r.customer.code ? ` <span class="small muted num">${h(r.customer.code)}</span>` : ''}
+          <div class="small">${r.customer.phone ? `<a class="num" href="tel:${h(r.customer.phone)}">${h(r.customer.phone)}</a>` : ''}${r.customer.email ? ` · ${h(r.customer.email)}` : ''}</div></div></div>
+        <dl class="gate-kv">
+          ${kv('Facility', `${h(r.facility)}<small>${h(r.area || '')}${r.players ? ` · ${r.players} players` : ''}${r.quantity > 1 ? ` · ${r.quantity} swimmers` : ''}</small>`)}
+          ${kv('Date', h(r.date))}${kv('Time', `<span class="num">${h(r.start)} – ${h(r.end)}</span><small>${h(r.duration_label)}</small>`)}
+          ${kv('Total', `<span class="num">${money(r.total)}</span>`)}${kv('Paid', `<span class="num">${money(r.paid)}</span>`)}${kv('Balance', `<span class="num">${money(r.due)}</span>`, r.due > 0 ? 'due' : '')}
+          ${kv('Payment', pill(r.payment_status, payTone))}${kv('Booking', pill(r.booking_status, ['APPROVED', 'COMPLETED'].includes(r.booking_status) ? 'ok' : 'bad'))}
+          ${kv('Entry', done ? pill('ADMITTED', 'ok') : pill(r.entry_permission, ok ? 'ok' : 'bad'))}${kv('Check-in', `${pill(done ? 'CHECKED IN' : r.checkin_status, (done || r.checkin_status === 'CHECKED IN') ? 'info' : 'mute')}${r.checked_in_at ? `<small>${h(A.dt(r.checked_in_at))}${r.checked_in_by ? ' · ' + h(r.checked_in_by) : ''}</small>` : ''}`)}
+          ${kv('Session', pill(sess.status, sess.status === 'RUNNING' ? 'ok' : 'mute'))}
+        </dl>
+        ${done ? '' : `<details class="gate-checks" ${ok ? '' : 'open'}><summary>Checks (${r.checks.filter((c) => c.ok).length}/${r.checks.length} passed)</summary>
+          <ul>${r.checks.map((c) => `<li class="${c.ok ? 'ok' : 'bad'}">${svg(c.ok ? 'check' : 'x')}<b>${h(c.label)}</b><span>${h(c.detail || '')}</span></li>`).join('')}</ul></details>`}
+        ${!done && ok ? `<button class="btn btn-primary btn-lg btn-block gate-go" type="button" id="ci">${svg('check')} CONFIRM CHECK-IN</button>` : ''}
+        <button class="btn btn-glass btn-lg btn-block" type="button" data-next>${svg('qr')} Scan next booking</button>
+        <a class="btn btn-ghost btn-block" href="#/bookings/${r.booking_id}">Open booking</a></div>`;
+      if (done && sess.status === 'RUNNING') countdown = setInterval(() => { const el = $('#gLeft'); if (!el) return clearInterval(countdown); el.textContent = fmtLeft(sess.ends_at - nowSrv()); }, 1000);
       $('#ci')?.addEventListener('click', async (e) => {
-        const bt = e.currentTarget; bt.disabled = true;
-        try { await api.post('/api/admin/vouchers/checkin/' + encodeURIComponent(r._token)); beep(true); toast('Checked in'); $('#res').querySelector('.scan-big').innerHTML = `✅ <b>Checked in — welcome!</b>`; bt.remove(); }
-        catch (err) { beep(false); toast(err.message, 'err'); bt.disabled = false; }
+        const bt = e.currentTarget; // keep it: currentTarget is gone after the await below
+        if (!(await A.confirm(`Check in ${r.customer.name || r.reference}?`, `${r.facility} · ${r.start}–${r.end}. This can be done only once.`, 'Check in'))) return;
+        bt.disabled = true; bt.classList.add('is-loading');
+        try {
+          const out = await api.post('/api/admin/gate/checkin', { ...input, facility: gateFac });
+          beep(true); buzz(true); show(out.scan, { input, done: true }); loadLive();
+        } catch (err) {
+          beep(false); buzz(false); toast(err.message, 'err');
+          if (err.data && err.data.scan) show(err.data.scan, { input }); else { bt.disabled = false; bt.classList.remove('is-loading'); }
+        }
       });
-    };
-    const check = async (raw) => {
-      const tok = String(raw || '').trim().split('/v/').pop().split(/[?#\s]/)[0];
-      if (!tok) return;
-      if (busy || (tok === last && Date.now() - lastAt < 4000)) return; // the same QR in front of the camera is read once
-      busy = true; last = tok; lastAt = Date.now();
-      try { const r = await api.get('/api/admin/vouchers/scan/' + encodeURIComponent(tok)); r._token = tok; show(r); beep(r.ok); }
-      catch (err) { toast(err.message, 'err'); } finally { busy = false; }
-    };
-    const loadJsQR = () => (window.jsQR ? Promise.resolve() : new Promise((ok, bad) => { const sc = document.createElement('script'); sc.src = '/vendor/jsqr/jsQR.js'; sc.onload = ok; sc.onerror = bad; document.head.appendChild(sc); }));
-    const tick = async () => {
-      if (!stream || video.readyState < 2) return;
+      bindNext();
+      $('#res').scrollIntoView({ behavior: NX7.reducedMotion() ? 'auto' : 'smooth', block: 'start' });
+    }
+    function bindNext() {
+      $$('[data-next]', $('#res')).forEach((b) => b.addEventListener('click', () => {
+        clearInterval(countdown); lastRaw = ''; $('#refIn').value = '';
+        $('#res').innerHTML = `<div class="card gate-idle">${svg('qr')}<p><b>Ready to scan</b></p></div>`;
+        if (!stream) $('#camOn').click(); else $('#scanBox').scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }));
+    }
+    const check = async (input) => {
+      if (busy) return; busy = true;
+      $('#res').innerHTML = `<div class="card gate-idle">${NX7.skeleton ? NX7.skeleton(2) : 'Checking…'}</div>`;
       try {
-        if (detector) { const codes = await detector.detect(video); if (codes[0]) check(codes[0].rawValue); return; }
+        const qs = new URLSearchParams({ ...input, facility: gateFac });
+        const r = await api.get('/api/admin/gate/scan?' + qs);
+        beep(r.ok); buzz(r.ok); show(r, { input });
+      } catch (err) { toast(err.message, 'err'); $('#res').innerHTML = `<div class="card gate-card bad"><div class="gate-banner bad">${svg('x')}<div><b>${h(err.message)}</b></div></div></div>`; }
+      finally { busy = false; }
+    };
+
+    // ------------------------------------------------ camera
+    const loadJsQR = () => (window.jsQR ? Promise.resolve() : new Promise((ok, bad) => { const sc = document.createElement('script'); sc.src = '/vendor/jsqr/jsQR.js'; sc.onload = ok; sc.onerror = bad; document.head.appendChild(sc); }));
+    const onCode = (raw) => {
+      const tok = String(raw || '').trim();
+      if (!tok || (tok === lastRaw && Date.now() - lastAt < 6000)) return; // the same QR held in front of the camera
+      lastRaw = tok; lastAt = Date.now();
+      check({ token: tok });
+    };
+    const tick = async () => {
+      if (!stream || busy || video.readyState < 2) return;
+      try {
+        if (detector) { const codes = await detector.detect(video); if (codes[0]) onCode(codes[0].rawValue); return; }
         canvas = canvas || document.createElement('canvas');
         const w = Math.min(640, video.videoWidth), hh = Math.round(video.videoHeight * (w / video.videoWidth));
         canvas.width = w; canvas.height = hh;
         const ctx = canvas.getContext('2d', { willReadFrequently: true }); ctx.drawImage(video, 0, 0, w, hh);
         const code = window.jsQR(ctx.getImageData(0, 0, w, hh).data, w, hh, { inversionAttempts: 'dontInvert' });
-        if (code && code.data) check(code.data);
+        if (code && code.data) onCode(code.data);
       } catch { /* next frame */ }
     };
-    const stop = () => { clearInterval(timer); timer = null; if (stream) stream.getTracks().forEach((tr) => tr.stop()); stream = null; video.srcObject = null; $('#camOn').hidden = false; $('#camOff').hidden = true; msg.textContent = 'Camera is off'; msg.hidden = false; };
+    const stop = () => {
+      clearInterval(timer); timer = null; if (stream) stream.getTracks().forEach((tr) => tr.stop()); stream = null; video.srcObject = null; torchOn = false;
+      $('#camOn').hidden = false; $('#camOff').hidden = true; $('#torch').hidden = true; $('#scanBox').classList.remove('live'); say('Camera is off', 'Tap Start scanner.');
+    };
     $('#camOn').addEventListener('click', async () => {
-      if (!window.isSecureContext || !navigator.mediaDevices) { msg.textContent = 'The camera needs the secure (https) address of the admin panel.'; return; }
+      if (!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { say('Camera not available here', 'Open the admin panel on its secure (https) address, or type the booking reference below.'); return; }
+      say('Starting camera…', 'Allow the camera when the phone asks.');
       try {
-        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 } }, audio: false });
+        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
         video.srcObject = stream; await video.play();
-        if ('BarcodeDetector' in window) { try { detector = new window.BarcodeDetector({ formats: ['qr_code'] }); } catch { detector = null; } }
+        if ('BarcodeDetector' in window) { try { const f = await window.BarcodeDetector.getSupportedFormats?.(); detector = !f || f.includes('qr_code') ? new window.BarcodeDetector({ formats: ['qr_code'] }) : null; } catch { detector = null; } }
         if (!detector) await loadJsQR();
-        msg.hidden = true; $('#camOn').hidden = true; $('#camOff').hidden = false;
-        timer = setInterval(tick, 250);
-      } catch (err) { msg.textContent = err && err.name === 'NotAllowedError' ? 'Camera permission was refused. Allow the camera for this site in the browser settings.' : 'Could not start the camera.'; stop(); msg.hidden = false; }
+        const track = stream.getVideoTracks()[0];
+        const caps = track && track.getCapabilities ? track.getCapabilities() : {};
+        $('#torch').hidden = !caps.torch; // the light button only where the phone and browser support it
+        msgBox.hidden = true; $('#scanBox').classList.add('live'); $('#camOn').hidden = true; $('#camOff').hidden = false;
+        timer = setInterval(tick, 220);
+      } catch (err) {
+        stop();
+        if (err && (err.name === 'NotAllowedError' || err.name === 'SecurityError')) say('Camera permission denied', 'Allow the camera for this site in the browser settings (lock icon → Permissions), then tap Start scanner. You can also type the booking reference.');
+        else if (err && err.name === 'NotFoundError') say('No camera found', 'Type the booking reference below.');
+        else say('Could not start the camera', 'Close other apps using the camera and try again, or type the booking reference.');
+      }
+    });
+    $('#torch').addEventListener('click', async () => {
+      const track = stream && stream.getVideoTracks()[0]; if (!track) return;
+      try { torchOn = !torchOn; await track.applyConstraints({ advanced: [{ torch: torchOn }] }); $('#torch').setAttribute('aria-pressed', String(torchOn)); $('#torch').classList.toggle('on', torchOn); }
+      catch { torchOn = false; toast('This phone does not allow the light from the browser.', 'err'); $('#torch').hidden = true; }
     });
     $('#camOff').addEventListener('click', stop);
-    addEventListener('hashchange', stop, { once: true });
-    NX7.bindForm($('#cf'), async (f) => { last = ''; await check(f.token); });
+    addEventListener('hashchange', () => { stop(); clearInterval(countdown); clearInterval(liveTimer); }, { once: true });
+    $('#refF').addEventListener('submit', (e) => { e.preventDefault(); const ref = $('#refIn').value.trim(); if (!ref) { $('#refIn').focus(); return; } lastRaw = ''; check(ref.includes('/v/') ? { token: ref } : { ref }); });
+
+    // ------------------------------------------------ live sessions (server time; refresh-safe)
+    let liveTimer = null, live = null;
+    async function loadLive() {
+      try { live = await api.get('/api/admin/gate/sessions'); } catch { return; }
+      offset = live.server_now - Date.now() / 1000;
+      const run = live.sessions.filter((s) => s.status === 'RUNNING'), past = live.sessions.filter((s) => s.status !== 'RUNNING');
+      $('#live').innerHTML = (run.length ? `<ul class="gate-sess">${run.map((s) => `<li><div><b>${h(s.facility)}</b> <span class="small muted">${h(s.area || '')}</span>${A.sample(s.is_sample)}<div class="small">${h(s.customer || '')} · <a href="#/bookings/${s.booking_id}" class="num">${h(s.reference)}</a></div></div>
+          <div class="gate-sess-t"><b class="num" data-ends="${s.ends_at}">${fmtLeft(s.ends_at - nowSrv())}</b><small>ends ${h(NX7.fmtTime(s.ends_at))}</small></div>
+          ${live.can_manage ? `<div class="row nowrap"><button class="btn btn-sm btn-glass" type="button" data-ext="${s.booking_id}">+ Time</button><button class="btn btn-sm btn-danger" type="button" data-end="${s.booking_id}">End</button></div>` : ''}</li>`).join('')}</ul>`
+        : `<p class="muted small" style="margin:8px 0 0">No session is running right now.</p>`)
+        + (past.length ? `<details class="gate-past"><summary>Ended in the last 6 hours (${past.length})</summary><ul class="gate-sess">${past.map((s) => `<li><div><b>${h(s.facility)}</b><div class="small">${h(s.customer || '')} · <span class="num">${h(s.reference)}</span></div></div><div class="gate-sess-t">${pill(s.status, s.status === 'COMPLETED' ? 'mute' : 'bad')}<small>${s.ended_at ? h(NX7.fmtTime(s.ended_at)) : ''}</small></div></li>`).join('')}</ul></details>` : '');
+      $$('[data-ext]', $('#live')).forEach((b) => b.addEventListener('click', () => A.form({ title: 'Extend session', intro: `<p class="note">${svg('info')} Only if the court/table/pool is free afterwards. Extra time is not charged automatically — record any payment on the booking.</p>`,
+        fields: [{ name: 'minutes', label: 'Extra minutes', type: 'select', options: [['15', '15 minutes'], ['30', '30 minutes'], ['45', '45 minutes'], ['60', '1 hour']] }, { name: 'reason', label: 'Reason', full: true }],
+        submit: async (f) => { await api.post(`/api/admin/gate/sessions/${b.dataset.ext}/extend`, f); toast('Session extended'); loadLive(); } })));
+      $$('[data-end]', $('#live')).forEach((b) => b.addEventListener('click', async () => { const reason = await A.reason('End session now', { cls: 'btn-danger', text: 'The timer stops for everyone. This is saved in the session history.' }); if (reason) A.act$(() => api.post(`/api/admin/gate/sessions/${b.dataset.end}/end`, { reason }), 'Session ended'); }));
+    }
+    liveTimer = setInterval(() => {
+      $$('[data-ends]', $('#live')).forEach((el) => { const left = +el.dataset.ends - nowSrv(); el.textContent = fmtLeft(left); if (left <= 0 && !el.dataset.done) { el.dataset.done = '1'; setTimeout(loadLive, 1500); } });
+    }, 1000);
+    $('#liveRef').addEventListener('click', loadLive);
+    loadLive();
   } });
 
   // =============================================================== v7.0 Agent requests & booking agents
