@@ -4,6 +4,20 @@
   'use strict';
   const R = [
     // ---- core / shell
+    // v7.0 several slots per day + booking agents
+    ['add_another_slot', 'Add another slot', 'আরেকটি স্লট যোগ করুন'], ['your_slots', 'Your slots', 'আপনার স্লট'], ['clear_all', 'Clear all', 'সব মুছুন'],
+    ['slots_that_day', '{n} slot(s) that day', 'সেদিন {n}টি স্লট'], ['slot_in_basket', 'That time is already in your list.', 'এই সময়টি আগেই তালিকায় আছে।'],
+    ['basket_full', 'Up to 24 slots in one request.', 'একবারে সর্বোচ্চ ২৪টি স্লট।'], ['slot_added', 'Slot added — pick another time or game', 'স্লট যোগ হয়েছে — আরেকটি সময় বা খেলা বাছুন'],
+    ['agent_needed', 'For booking more than {n} slots in a day, please contact our booking agent for approval.', 'একদিনে {n}টির বেশি স্লট বুক করতে অনুমোদনের জন্য আমাদের বুকিং এজেন্টের সাথে যোগাযোগ করুন।'],
+    ['agent_online', 'Booking agent · online now', 'বুকিং এজেন্ট · এখন অনলাইনে'], ['agents_online_n', '{n} agents online', '{n} জন এজেন্ট অনলাইনে'],
+    ['call_agent', 'Call Agent', 'এজেন্টকে কল করুন'], ['agent_none_online', 'No booking agent is online right now — call or message the venue.', 'এই মুহূর্তে কোনো বুকিং এজেন্ট অনলাইনে নেই — ভেন্যুতে কল বা মেসেজ করুন।'],
+    ['send_to_agent', 'Send request (slots held)', 'অনুরোধ পাঠান (স্লট রাখা থাকবে)'], ['confirm_n_slots', 'Confirm {n} slots', '{n}টি স্লট নিশ্চিত করুন'],
+    ['agent_hold_note', 'Your slots are held for {n} minutes while you call the agent. The agent confirms the advance, then approves.', 'এজেন্টকে কল করার জন্য আপনার স্লট {n} মিনিট রাখা হবে। এজেন্ট অগ্রিম নিশ্চিত করে অনুমোদন দেবেন।'],
+    ['n_slots', '{n} slots', '{n}টি স্লট'], ['all_slots_total', 'Total for {n} slot(s)', '{n}টি স্লটের মোট'], ['your_request', 'Your request', 'আপনার অনুরোধ'],
+    ['grp_open', 'Booked together', 'একসাথে বুক করা'], ['grp_pending_agent', 'Pending Agent Approval', 'এজেন্টের অনুমোদনের অপেক্ষায়'],
+    ['grp_advance_confirmed', 'Advance Payment Confirmed', 'অগ্রিম পেমেন্ট নিশ্চিত'], ['grp_approved', 'Approved', 'অনুমোদিত'], ['grp_rejected', 'Rejected', 'প্রত্যাখ্যাত'],
+    ['grp_cancelled', 'Cancelled', 'বাতিল'], ['grp_expired', 'Expired', 'মেয়াদোত্তীর্ণ'], ['slots_held_until', 'Slots held until {t}', '{t} পর্যন্ত স্লট রাখা আছে'],
+    ['rules_multi', 'You can book many slots in a day, in any game. More than {n} slots on one day are approved by a booking agent after the advance.', 'একদিনে যেকোনো খেলায় অনেক স্লট বুক করা যায়। একদিনে {n}টির বেশি স্লট অগ্রিমের পর বুকিং এজেন্ট অনুমোদন দেন।'],
     // v6.3 owner list
     ['quick_nav', 'Quick navigation', 'দ্রুত নেভিগেশন'], ['back_to_top', 'Back to top', 'উপরে যান'], ['login_to_book', 'Log in to book', 'বুক করতে লগইন করুন'],
     ['login_keeps_choice', 'Your date, time and choices stay selected after you log in.', 'লগইনের পর আপনার তারিখ, সময় ও পছন্দ একই থাকবে।'], ['n_players', '{n} players', '{n} জন খেলোয়াড়'],

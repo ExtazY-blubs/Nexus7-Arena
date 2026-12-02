@@ -23,8 +23,10 @@
           <div class="field" id="pointsField" hidden><label for="points">${h(t('use_points'))}</label><input id="points" name="points" type="number" min="0" inputmode="numeric"><span class="hint" id="pointsHint"></span></div>
           <div class="field full"><label for="note">${h(t('note_optional'))}</label><textarea id="note" name="note" maxlength="500" class="input" placeholder="${h(t('note_ph'))}"></textarea></div>
         </form></div>
-    </div><div class="side-col"><div class="card summary" id="summary"><h2 style="font-size:var(--fs-h3)">${h(t('booking_summary'))}</h2><div id="sumBody"><p class="muted">${h(t('summary_empty'))}</p></div>
-      <button class="btn btn-primary btn-lg btn-block" type="button" id="confirm" disabled style="margin-top:12px">${svg('check')} ${h(t('confirm_booking'))}</button><p class="small muted" style="margin-top:10px" id="holdNote"></p>
+    </div><div class="side-col"><div class="card summary" id="summary"><h2 style="font-size:var(--fs-h3)">${h(t('booking_summary'))}</h2><div id="cart" class="cart" hidden></div><div id="sumBody"><p class="muted">${h(t('summary_empty'))}</p></div>
+      <div id="agentBox"></div>
+      <button class="btn btn-primary btn-lg btn-block" type="button" id="confirm" disabled style="margin-top:12px">${svg('check')} ${h(t('confirm_booking'))}</button>
+      <button class="btn btn-glass btn-block" type="button" id="addSlot" disabled style="margin-top:8px">${svg('plus') || '＋'} ${h(t('add_another_slot'))}</button><p class="small muted" style="margin-top:10px" id="holdNote"></p>
       <a class="btn btn-ghost btn-block" href="/account/#/recurring/new">${svg('repeat')} ${h(t('need_recurring'))}</a></div></div></div></section>
     <div class="bookbar" id="bookbar"><div><b id="bbTotal"></b><div class="small muted" id="bbSub"></div></div><button class="btn btn-primary" type="button" id="bbGo">${h(t('confirm'))} ${svg('arrow')}</button></div>`;
 
@@ -33,6 +35,12 @@
   const inf = r.info, s = inf.settings, me = r.me.customer;
   const st = { act: null, date: null, minute: null, dur: 60, unit: null, qty: 1, av: null, quote: null, coupon: '' };
   $('#holdNote').textContent = t('hold_note', { n: digits(s.pending_hold_minutes) });
+  // v7.0 basket: several slots (any game, any day) in one go. Kept for this tab, so it survives logging in.
+  const CART_KEY = 'nx7_cart';
+  let cart = []; try { cart = JSON.parse(sessionStorage.getItem(CART_KEY) || '[]').slice(0, 24); } catch { cart = []; }
+  const saveCart = () => { try { sessionStorage.setItem(CART_KEY, JSON.stringify(cart)); } catch { /* private mode */ } };
+  let agentCt = null, chk = null, chkTimer = null;
+  const LIMIT = +s.agent_slot_threshold || 3;
 
   // ------------------------------------------------ step 1: facility
   $('#acts').innerHTML = inf.activities.map((a) => `<button type="button" class="unit card-hover" aria-pressed="false" data-a="${a.code}" ${a.active ? '' : 'disabled'} style="display:flex;gap:12px;align-items:center">
@@ -204,30 +212,115 @@
       $('#detailCard').hidden = false; steps(4); summary();
     }, 180);
   }
+  function currentItem() {
+    const q = st.quote;
+    if (!q || !q.price_set || st.minute == null) return null;
+    return { activity: st.act.code, date: st.date, start_minute: st.minute, duration_minutes: st.dur, unit_code: st.unit, quantity: st.qty,
+      players: $('#players')?.value || null, name_en: st.act.name_en, name_bn: st.act.name_bn, date_label: q.date_label, time_label: q.time_label, total: q.total, advance: q.advance };
+  }
+  const allItems = () => { const c = currentItem(); return c ? [...cart, c] : [...cart]; };
+  function perDay(items) { const m = {}; for (const i of items) m[i.date] = (m[i.date] || 0) + 1; return m; }
+  function paintCart() {
+    const box = $('#cart');
+    box.hidden = !cart.length;
+    $('#coupon').closest('.field').hidden = cart.length > 0; $('#pointsField').hidden = cart.length > 0 || !$('#pointsHint').textContent;
+    if (!cart.length) { box.innerHTML = ''; return; }
+    const days = perDay(allItems());
+    box.innerHTML = `<div class="cart-h"><span>${h(t('your_slots'))} · ${h(digits(cart.length))}</span><button class="btn btn-ghost btn-sm" type="button" data-clear>${h(t('clear_all'))}</button></div>
+      ${cart.map((i, n) => `<div class="cart-item"><span class="ico-circle">${actIcon(i.activity)}</span><div><b>${h(pick(i, 'name'))}</b><div class="small muted">${h(i.date_label)} · <span class="num">${h(i.time_label)}</span></div>
+        <div class="cart-day ${days[i.date] > LIMIT ? 'over' : ''}">${h(t('slots_that_day', { n: digits(days[i.date]) }))}</div></div><b class="num">${money(i.total)}</b>
+        <button type="button" class="x" data-rm="${n}" aria-label="${h(t('remove'))} ${h(pick(i, 'name'))} ${h(i.time_label)}">${svg('x')}</button></div>`).join('')}`;
+  }
+  $('#cart').addEventListener('click', (e) => {
+    const rm = e.target.closest('[data-rm]');
+    if (rm) { cart.splice(+rm.dataset.rm, 1); saveCart(); summary(); return; }
+    if (e.target.closest('[data-clear]')) { cart = []; saveCart(); summary(); }
+  });
+  $('#addSlot').addEventListener('click', () => {
+    const c = currentItem(); if (!c) return;
+    if (cart.some((i) => i.activity === c.activity && i.date === c.date && i.start_minute < c.start_minute + c.duration_minutes && c.start_minute < i.start_minute + i.duration_minutes && (i.unit_code || '') === (c.unit_code || ''))) { toast(t('slot_in_basket'), 'err'); return; }
+    if (cart.length >= 23) { toast(t('basket_full'), 'err'); return; }
+    cart.push(c); saveCart();
+    st.minute = null; st.quote = null; st.coupon = ''; $('#coupon').value = ''; if ($('#points')) $('#points').value = '';
+    paintSlots(); summary();
+    toast(t('slot_added'));
+    $('#timeCard').scrollIntoView({ behavior: NX7.reducedMotion() ? 'auto' : 'smooth', block: 'start' });
+  });
+  // The server counts this customer's existing bookings on those days too (all games).
+  function agentCheck() {
+    clearTimeout(chkTimer);
+    const items = allItems();
+    const local = Object.values(perDay(items)).some((n) => n > LIMIT);
+    chkTimer = setTimeout(async () => {
+      try { chk = (r.me.customer || guestOK()) && items.length ? await api.post('/api/booking-groups/check', { items: items.map((i) => ({ date: i.date })) }) : { needs_agent: local }; }
+      catch { chk = { needs_agent: local }; }
+      if (chk.needs_agent && !agentCt) { try { agentCt = await api.get('/api/public/agent'); } catch { agentCt = null; } }
+      paintAgent();
+    }, 200);
+    chk = { ...(chk || {}), needs_agent: local || !!chk?.needs_agent && items.length > 0 };
+    paintAgent();
+  }
+  function paintAgent() {
+    const need = !!(chk && chk.needs_agent && allItems().length);
+    $('#agentBox').innerHTML = need ? NX7.agentCard(agentCt, { threshold: LIMIT }) : '';
+    if (allItems().length && guestOK()) $('#confirm').innerHTML = need ? `${svg('phone')} ${h(t('send_to_agent'))}` : `${svg('check')} ${h(allItems().length > 1 ? t('confirm_n_slots', { n: digits(allItems().length) }) : t('confirm_booking'))}`;
+    $('#holdNote').textContent = need ? t('agent_hold_note', { n: digits(+s.agent_hold_minutes || 120) }) : t('hold_note', { n: digits(s.pending_hold_minutes) });
+  }
   function summary() {
     const q = st.quote;
-    const ok = !!(q && q.price_set && guestOK());
-    const needLogin = !!(q && q.price_set && !guestOK());
+    paintCart();
+    const ok = !!(((q && q.price_set) || cart.length) && guestOK());
+    const needLogin = !!(((q && q.price_set) || cart.length) && !guestOK());
+    $('#addSlot').disabled = !(q && q.price_set && st.minute != null);
     $('#confirm').disabled = !ok && !needLogin;
     $('#confirm').innerHTML = needLogin ? `${svg('login')} ${h(t('login_to_book'))}` : `${svg('check')} ${h(t('confirm_booking'))}`;
-    if (!q || !q.price_set) { $('#sumBody').innerHTML = `<p class="muted">${h(st.minute == null ? t('summary_empty') : t('price_not_set'))}</p>`; $('#bookbar').classList.remove('on'); return; }
+    if (!q || !q.price_set) {
+      $('#sumBody').innerHTML = cart.length ? basketTotals() : `<p class="muted">${h(st.minute == null ? t('summary_empty') : t('price_not_set'))}</p>`;
+      if (cart.length) { $('#bbTotal').textContent = money(cart.reduce((n, i) => n + i.total, 0)); $('#bbSub').textContent = t('n_slots', { n: digits(cart.length) }); $('#bookbar').classList.add('on'); $('#bbGo').disabled = !ok && !needLogin; }
+      else $('#bookbar').classList.remove('on');
+      agentCheck(); return;
+    }
     $('#sumBody').innerHTML = `<div class="row nowrap" style="margin-bottom:10px"><span class="ico-circle">${actIcon(st.act.code)}</span><div><b>${h(pick(st.act, 'name'))}</b><div class="small muted">${h(q.date_label)} · ${h(q.time_label)}</div></div></div>
       ${(q.segments || []).map((g) => `<div class="sum-row"><span>${h(t('seg_' + g.label))} ${h(g.from)}–${h(g.to)}</span><span class="num">${money(g.amount)}</span></div>`).join('')}
       ${(q.discount_lines || []).map((l) => `<div class="sum-row" style="color:var(--ok)"><span>${h(l.name)}</span><span class="num">−${money(l.amount)}</span></div>`).join('')}
       <div class="sum-row total"><span>${h(t('total'))}</span><b class="num">${money(q.total)}</b></div>
       <div class="sum-row"><span>${h(t('advance_now'))}</span><span class="num"><b>${money(q.advance)}</b></span></div><div class="sum-row"><span>${h(t('pay_at_venue'))}</span><span class="num">${money(q.due_after_advance)}</span></div>
       ${st.act.players_min ? `<div class="sum-row"><span>${h(t('players'))}</span><span class="num">${h(digits($('#players').value || st.act.players_min))}</span></div>` : ''}
+      ${cart.length ? basketTotals() : ''}
       ${!guestOK() ? `<div class="sum-login"><a class="btn btn-primary btn-block" href="${loginUrl()}">${svg('login')} ${h(t('login'))}</a>${s.guest_booking_enabled ? `<button class="btn btn-glass btn-block" type="button" data-guest>${svg('user')} ${h(t('continue_as_guest'))}</button>` : ''}<p class="small muted" style="margin:0">${h(t('login_keeps_choice'))}</p></div>` : ''}`;
     $('[data-guest]', $('#sumBody'))?.addEventListener('click', () => { const b = $('#guestBtn'); if (b) { b.scrollIntoView({ block: 'center', behavior: 'smooth' }); b.click(); } });
-    $('#bbTotal').textContent = money(q.total); $('#bbSub').textContent = `${q.date_label} · ${q.time_label}`;
+    const items = allItems();
+    $('#bbTotal').textContent = money(items.reduce((n, i) => n + i.total, 0)); $('#bbSub').textContent = items.length > 1 ? t('n_slots', { n: digits(items.length) }) : `${q.date_label} · ${q.time_label}`;
     $('#bookbar').classList.toggle('on', true); $('#bbGo').disabled = !ok && !needLogin;
     if (ok) steps(5);
+    agentCheck();
+  }
+  function basketTotals() {
+    const items = allItems();
+    return `<div class="divider"></div><div class="sum-row total"><span>${h(t('all_slots_total', { n: digits(items.length) }))}</span><b class="num">${money(items.reduce((n, i) => n + i.total, 0))}</b></div>
+      <div class="sum-row"><span>${h(t('advance_now'))}</span><span class="num"><b>${money(items.reduce((n, i) => n + i.advance, 0))}</b></span></div>`;
   }
   function steps(n) { $$('#steps li').forEach((li, i) => { li.classList.toggle('done', i < n - 1); li.classList.toggle('on', i === n - 1); }); }
 
   async function confirm() {
     if (!guestOK()) { location.href = loginUrl(); return; }
     const btn = $('#confirm'); btn.classList.add('is-loading'); btn.disabled = true;
+    if (cart.length) {
+      try {
+        const body = { items: allItems().map(({ activity, date, start_minute, duration_minutes, unit_code, quantity, players }) => ({ activity, date, start_minute, duration_minutes, unit_code, quantity, players })), note: $('#note').value };
+        if (!me) { body.name = $('#gname')?.value; body.email = $('#gemail')?.value; }
+        const out = await api.post('/api/booking-groups', body);
+        cart = []; saveCart();
+        NX7.confetti();
+        location.href = `/booking.html?ref=${encodeURIComponent(out.booking.reference)}&new=1`;
+      } catch (e) {
+        toast(e.message, 'err');
+        if (e.code === 'slot_taken') { await loadSlots(); }
+        if (e.data && e.data.fields) NX7.showErr($('#detailCard'), e);
+        btn.classList.remove('is-loading'); btn.disabled = false;
+      }
+      return;
+    }
     try {
       const body = { activity: st.act.code, date: st.date, start_minute: st.minute, duration_minutes: st.dur, unit_code: st.unit, quantity: st.qty, players: $('#players').value || null, note: $('#note').value, coupon_code: st.coupon || undefined, points: +$('#points').value || 0 };
       if (!me) { body.name = $('#gname')?.value; body.email = $('#gemail')?.value; } else if (team.size) body.team_member_ids = [...team];

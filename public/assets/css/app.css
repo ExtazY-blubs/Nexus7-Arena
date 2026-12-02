@@ -2307,3 +2307,23 @@ textarea.ch-in { field-sizing: content; min-height: 46px; max-height: 132px; res
 .wk-dbtn { justify-self: start; min-width: 110px; }
 .wk-times { display: flex; flex-wrap: wrap; gap: 6px; }
 .wk-times .chip[disabled] { opacity: .35; }
+
+/* v7.0 multi-slot basket + booking agent */
+.cart { display: grid; gap: 8px; margin-bottom: 12px; }
+.cart-h { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-weight: 700; }
+.cart-item { display: grid; grid-template-columns: auto 1fr auto auto; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 14px; border: 1px solid var(--line); background: var(--surface); }
+.cart-item .ico-circle { width: 34px; height: 34px; }
+.cart-item .x { min-width: 36px; min-height: 36px; border-radius: 50%; display: grid; place-items: center; color: var(--muted); }
+.cart-item .x:hover { color: var(--bad); background: var(--surface-2, rgba(255,255,255,.06)); }
+.cart-day { font-size: .8rem; color: var(--muted); }
+.cart-day.over { color: var(--warn, #e0a100); font-weight: 700; }
+.agent-card { display: grid; gap: 10px; margin-top: 12px; padding: 12px; border-radius: 16px; border: 1px solid rgb(var(--brand-accent-rgb) / .45); background: var(--accent-soft); }
+.agent-msg { display: flex; gap: 8px; margin: 0; font-weight: 600; }
+.agent-msg svg { flex: none; color: var(--accent-text); }
+.agent-row { display: flex; align-items: center; gap: 10px; }
+.agent-row .grow { flex: 1; min-width: 0; }
+.agent-av { position: relative; width: 42px; height: 42px; border-radius: 50%; display: grid; place-items: center; background: var(--surface-solid); border: 1px solid var(--line-2); }
+.agent-av .dot { position: absolute; right: 0; bottom: 0; width: 12px; height: 12px; border-radius: 50%; background: var(--ok); border: 2px solid var(--surface-solid); }
+.grp-list { display: grid; gap: 8px; }
+.grp-list a.cart-item { color: inherit; text-decoration: none; grid-template-columns: auto 1fr auto; }
+.grp-list a.cart-item:hover { border-color: var(--line-2); }

@@ -319,6 +319,24 @@
     });
   }
 
+  /**
+   * v7.0 booking agent card: the exact owner message, a Call Agent button to an online agent (fair rotation on the
+   * server), or the venue's own numbers when no agent is online.
+   */
+  function agentCard(ct, { threshold = 3 } = {}) {
+    const tel = (n) => 'tel:' + String(n || '').replace(/[^0-9+]/g, '');
+    const msg = `<p class="agent-msg">${svg('info')}<span>${h(t('agent_needed', { n: digits(threshold) }))}</span></p>`;
+    if (!ct) return `<div class="agent-card">${msg}</div>`;
+    if (ct.online) {
+      return `<div class="agent-card">${msg}<div class="agent-row"><span class="agent-av" aria-hidden="true">${svg('user')}<i class="dot"></i></span><div class="grow"><b>${h(ct.name)}</b>
+        <div class="small muted">${h(t('agent_online'))}${ct.agents_online > 1 ? ' · ' + h(t('agents_online_n', { n: digits(ct.agents_online) })) : ''}</div><div class="num small">${h(ct.phone)}</div></div></div>
+        <a class="btn btn-primary btn-block" href="${tel(ct.phone)}" data-call-agent>${svg('phone')} ${h(t('call_agent'))}</a></div>`;
+    }
+    const alt = ct.alt || {};
+    return `<div class="agent-card">${msg}<p class="small muted" style="margin:0">${h(t('agent_none_online'))}</p>
+      ${alt.phone ? `<a class="btn btn-primary btn-block" href="${tel(alt.phone)}" data-call-agent>${svg('phone')} ${h(t('call_agent'))} · <span class="num">${h(alt.phone)}</span></a>` : ''}
+      ${alt.whatsapp ? `<a class="btn btn-glass btn-block" href="${waLink(alt.whatsapp)}" target="_blank" rel="noopener">${svg('wa')} WhatsApp</a>` : ''}</div>`;
+  }
   /** WhatsApp chat link from any way of writing a Bangladeshi number (01…, 8801…, +880 1…). */
   function waLink(n) {
     const d = String(n || '').replace(/\D/g, '');
@@ -968,6 +986,7 @@
     return `<div class="rules stack">
       <section><h3>${h(t('rules_booking'))}</h3><ul>
         <li>${h(t('rules_hold', { n: digits(s.pending_hold_minutes || 15) }))}</li>
+        <li>${h(t('rules_multi', { n: digits(s.agent_slot_threshold || 3) }))}</li>
         <li>${h(t('rules_trx'))}</li><li>${h(t('rules_approval'))}</li><li>${h(t('rules_voucher'))}</li></ul></section>
       <section><h3>${h(t('rules_advance'))}</h3><ul>${acts.map((a) => `<li><b>${h(pick(a, 'name'))}</b>: ${h(adv(a))}</li>`).join('')}</ul><p class="small muted">${h(t('rules_hand_cash'))}</p></section>
       <section><h3>${h(t('rules_cancel'))}</h3><p>${h(pick(s, 'cancellation_policy') || '')}</p></section>
@@ -1170,7 +1189,7 @@
   window.NX7 = {
     bus: NX7Bus, realtime, pushNotif, rulesHtml, showRules, attachPwToggles, productArt, facCard, facSizes, settingsNow: () => settings || {}, t, lang, h, $, $$, qs, api, info, me: () => me, whoami, money, num, digits, pick, fmtTime, fmtDate, fmtDay, fmtMinute, fmtDateTime, ago, toEpoch,
     svg, actIcon, art, emptyArt, picture, hasPhoto, toast, modal, confirmBox, askReason, showErr, formData, bindForm, skeleton, emptyState, errorState, load,
-    badge, facState, foodTile, pwPanel, timePicker, pickGame, tmScan, sampleTag, reveal, counters, swap, themeWipe, dodge, pwToggle, waLink, confetti, slideTo, tabs, barChart, donut, logoHtml, paintLogos, setTheme, toggleTheme, setLang, setMotion, reducedMotion,
+    badge, facState, foodTile, pwPanel, timePicker, pickGame, tmScan, sampleTag, reveal, counters, swap, themeWipe, dodge, pwToggle, waLink, agentCard, confetti, slideTo, tabs, barChart, donut, logoHtml, paintLogos, setTheme, toggleTheme, setLang, setMotion, reducedMotion,
     install, shell, onboarding, humanCheck, captcha, otpInputs, applyI18n, LS, settings: () => settings, media: () => media, ICON: P,
   };
 })();

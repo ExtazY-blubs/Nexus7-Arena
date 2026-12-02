@@ -144,7 +144,7 @@
           ${b.status_reason ? `<p class="note warn">${svg('info')} ${h(b.status_reason)}</p>` : ''}
           <dl class="kv"><dt>Date</dt><dd>${h(b.date_label)}</dd><dt>Time</dt><dd class="num">${h(b.time_label)} (${b.hours} h)</dd><dt>Resource</dt><dd>${h(b.unit_labels)}</dd>${b.quantity > 1 ? `<dt>Swimmers</dt><dd>${b.quantity}</dd>` : ''}${b.players ? `<dt>Players</dt><dd>${b.players}</dd>` : ''}${b.hand_cash ? `<dt>Advance</dt><dd><span class="badge warn">Hand cash promised</span> <span class="small muted">Take the cash, then Record payment → Hand Cash.</span></dd>` : ''}
             <dt>Customer</dt><dd>${b.customer.type === 'guest' ? `${h(b.customer.full_name)} · ${h(b.customer.mobile)} <span class="badge">Guest</span>` : `<a href="#/customers/${b.customer.id}">${h(b.customer.full_name)}</a> · ${h(b.customer.mobile)} · <span class="num">${h(b.customer.customer_code)}</span>`}</dd>
-            ${b.recurring_id ? `<dt>Recurring</dt><dd><a href="#/recurring/${b.recurring_id}">${h(b.recurring_code)}</a></dd>` : ''}<dt>Created by</dt><dd>${h(b.created_by || (b.source === 'guest' ? 'Guest (website)' : 'Customer (website)'))} · ${A.dt(b.created_at)}</dd>
+            ${b.group_id ? `<dt>Multi-slot request</dt><dd><a href="#/agent-requests/${b.group_id}">${h(b.group?.code || 'Open request')}</a> ${b.group ? grpBadge(b.group.status) : ''}</dd>` : ''}${b.recurring_id ? `<dt>Recurring</dt><dd><a href="#/recurring/${b.recurring_id}">${h(b.recurring_code)}</a></dd>` : ''}<dt>Created by</dt><dd>${h(b.created_by || (b.source === 'guest' ? 'Guest (website)' : 'Customer (website)'))} · ${A.dt(b.created_at)}</dd>
             ${b.approved_by ? `<dt>Approved by</dt><dd>${h(b.approved_by)} · ${A.dt(b.approved_at)}</dd>` : ''}${b.customer_note ? `<dt>Customer note</dt><dd>${h(b.customer_note)}</dd>` : ''}</dl>
           <div class="divider"></div>
           ${b.segments.map((s) => `<div class="sum-row"><span>${A.label(s.label)} ${h(s.from)}–${h(s.to)} @ ${money(s.rate_per_hour)}/h</span><span class="num">${money(s.amount)}</span></div>`).join('')}
@@ -672,5 +672,93 @@
     $('#camOff').addEventListener('click', stop);
     addEventListener('hashchange', stop, { once: true });
     NX7.bindForm($('#cf'), async (f) => { last = ''; await check(f.token); });
+  } });
+
+  // =============================================================== v7.0 Agent requests & booking agents
+  // More than the threshold of slots on one day (all games) = a request a booking agent handles: slots stay held,
+  // the agent records the advance (Advance Payment Confirmed), an authorised admin approves or rejects. Every step is
+  // in the history (append-only audit log).
+  const GRP = { open: 'Booked together', pending_agent: 'Pending Agent Approval', advance_confirmed: 'Advance Payment Confirmed', approved: 'Approved', rejected: 'Rejected', cancelled: 'Cancelled', expired: 'Expired' };
+  const grpBadge = (s) => A.badge({ open: 'pending', pending_agent: 'pending', advance_confirmed: 'pending_approval', approved: 'approved', rejected: 'rejected', cancelled: 'cancelled', expired: 'expired' }[s] || s, GRP[s] || s);
+  A.page('agent-requests', { title: 'Agent requests', perm: 'bookings.view', async render(v, p, q) {
+    const st = q.get('status') || 'open_requests';
+    const d = await api.get(`/api/admin/booking-groups?status=${encodeURIComponent(st)}&q=${encodeURIComponent(q.get('q') || '')}`);
+    v.innerHTML = A.head('Agent requests', `Customers who book more than ${A.meta?.settings?.agent_slot_threshold || 3} slots on one day (any games) call a booking agent. Their slots stay held; record the advance, then approve.`, `<a class="btn btn-glass" href="#/agents">${svg('phone')} Booking agents</a>`) +
+      `<div class="tabs">${[['open_requests', 'Waiting'], ['pending_agent', GRP.pending_agent], ['advance_confirmed', GRP.advance_confirmed], ['approved', 'Approved'], ['rejected', 'Rejected'], ['expired', 'Expired'], ['open', 'Booked together (≤ limit)'], ['', 'All']].map(([k, l]) => `<a href="#/agent-requests?status=${k}" ${k === st ? 'aria-selected="true" class="on"' : ''}>${h(l)}</a>`).join('')}</div>
+      <form class="toolbar" id="flt"><input type="hidden" name="status" value="${h(st)}"><input class="input" name="q" value="${h(q.get('q') || '')}" placeholder="Request code, customer name or mobile" aria-label="Search"><button class="btn btn-glass" type="submit">${svg('search')} Search</button></form>
+      <div class="card pad-sm">${A.table([
+        ['Request', (g) => `<a href="#/agent-requests/${g.id}" class="num"><b>${h(g.code)}</b></a> ${A.sample(g.is_sample)}<div class="small muted">${A.dt(g.created_at)}</div>`],
+        ['Customer', (g) => `<b>${h(g.customer.name || '')}</b>${g.customer.guest ? ' <span class="chip">Guest</span>' : ''}<div class="small muted num">${h(g.customer.mobile || '')}</div>`],
+        ['Slots', (g) => `<b>${g.slots}</b> slot(s)<div class="small muted">${h(g.agent_reason || g.dates.join(', '))}</div>`],
+        ['Payment', (g) => `<div class="small">Total <b class="num">${money(g.total)}</b></div><div class="small">Advance ${money(g.advance)} · paid <b class="num">${money(g.paid)}</b></div>`],
+        ['Status', (g) => `${grpBadge(g.status)}${g.hold_until && ['pending_agent', 'advance_confirmed'].includes(g.status) ? `<div class="small muted">held until ${A.dt(g.hold_until)}</div>` : ''}${g.agent ? `<div class="small muted">agent shown: ${h(g.agent)}</div>` : ''}`],
+        ['', (g) => `<a class="btn btn-sm btn-primary" href="#/agent-requests/${g.id}">Open</a>`]],
+      d.groups, { empty: A.empty('list', 'No requests here', 'Requests appear when a customer books more slots in a day than the limit.') })}</div>`;
+    $('#flt').addEventListener('submit', (e) => { e.preventDefault(); A.go('#/agent-requests?' + new URLSearchParams(new FormData(e.target))); });
+  } });
+
+  A.page('agent-requests/:id', { title: 'Agent request', perm: 'bookings.view', async render(v, [id]) {
+    const g = await api.get('/api/admin/booking-groups/' + id);
+    const open = ['open', 'pending_agent', 'advance_confirmed'].includes(g.status);
+    const short = Math.max(0, g.advance - g.paid);
+    v.innerHTML = A.head(`Request ${g.code}`, `${GRP[g.status]} ${A.sample(g.is_sample)}`, `<a class="btn btn-glass" href="#/agent-requests">${svg('back')} Back</a>`) +
+      `<div class="split"><div class="stack">
+        <div class="card stack"><div class="row between"><div class="row">${grpBadge(g.status)} ${g.needs_agent ? '<span class="chip">Needs agent</span>' : ''}</div>
+          <div class="row">${open && g.can.advance && g.due > 0 ? `<button class="btn btn-glass btn-sm" type="button" id="adv">${svg('cash')} Record advance / payment</button>` : ''}
+            ${open && g.can.extend ? `<button class="btn btn-glass btn-sm" type="button" id="ext">${svg('clock')} Hold longer</button>` : ''}
+            ${open && g.can.decide ? `<button class="btn btn-danger btn-sm" type="button" id="rej">${svg('ban')} Reject</button>` : ''}
+            ${g.needs_agent && g.status === 'advance_confirmed' && g.can.decide ? `<button class="btn btn-primary btn-sm" type="button" id="apr">${svg('check')} Approve all slots</button>` : ''}</div></div>
+          ${g.needs_agent && g.status === 'pending_agent' ? `<p class="note warn">${svg('info')} Approval unlocks once the advance is recorded: ${money(g.paid)} of ${money(g.advance)} received${short ? ` — ${money(short)} still needed` : ''}.</p>` : ''}
+          ${g.decision_reason ? `<p class="note ${g.status === 'rejected' ? 'bad' : ''}">${svg('info')} ${h(g.decision_reason)}</p>` : ''}
+          <dl class="kv"><dt>Customer</dt><dd>${g.customer.id ? `<a href="#/customers/${g.customer.id}">${h(g.customer.name)}</a>` : `${h(g.customer.name)} <span class="chip">Guest</span>`} · <a class="num" href="tel:${h(g.customer.mobile || '')}">${h(g.customer.mobile || '')}</a></dd>
+            <dt>Why</dt><dd>${h(g.agent_reason || 'Booked together (within the daily limit)')}</dd><dt>Dates</dt><dd>${h(g.dates.join(', '))}</dd>
+            ${g.hold_until && open ? `<dt>Slots held until</dt><dd>${A.dt(g.hold_until)}</dd>` : ''}${g.agent ? `<dt>Agent shown</dt><dd>${h(g.agent)}</dd>` : ''}
+            ${g.decided_by ? `<dt>Decided by</dt><dd>${h(g.decided_by)} · ${A.dt(g.decided_at)}</dd>` : ''}${g.customer_note ? `<dt>Customer note</dt><dd>${h(g.customer_note)}</dd>` : ''}</dl>
+          <div class="divider"></div><div class="sum-row total"><span>Total (${g.bookings.length} slots)</span><b class="num">${money(g.total)}</b></div><div class="sum-row"><span>Advance required</span><span class="num">${money(g.advance)}</span></div><div class="sum-row"><span>Paid (verified)</span><b class="num">${money(g.paid)}</b></div><div class="sum-row"><span>Due</span><span class="num">${money(g.due)}</span></div></div>
+        <div class="card"><h2 style="font-size:var(--fs-h3)">All slots (${g.bookings.length})</h2>${A.table([
+          ['Booking', (b) => `<a href="#/bookings/${b.id}" class="num">${h(b.reference)}</a><div class="small">${h(A.act(b.activity).name_en)} · ${h(b.units || '')}</div>`],
+          ['When', (b) => `${h(b.date_label)}<div class="small num">${h(b.time_label)}</div>`],
+          ['Amount', (b) => `<b class="num">${money(b.total)}</b><div class="small muted">adv ${money(b.advance)} · paid ${money(b.paid)}</div>`],
+          ['Status', (b) => `${A.badge(b.booking_status)} ${A.badge(b.payment_status)}`]], g.bookings)}</div>
+        ${g.payments ? `<div class="card"><h2 style="font-size:var(--fs-h3)">Payments</h2>${A.table([['Booking', (x) => `<span class="num">${h(x.reference)}</span>`], ['Method', (x) => h(x.method)], ['Amount', (x) => `<b class="num">${money(x.amount)}</b>`], ['TrxID', (x) => `<span class="num">${h(x.trx_id || '—')}</span>`], ['Status', (x) => A.badge(x.status)], ['Receipt', (x) => `<span class="num small">${h(x.receipt_no || '')}</span>`], ['When', (x) => A.dt(x.submitted_at)]], g.payments, { empty: A.empty('wallet', 'No payments yet') })}</div>` : ''}
+      </div><div class="stack">
+        <div class="card"><h3>Approval & payment history</h3><ul class="list">${g.history.map((x) => `<li><span class="ico-circle">${svg('log')}</span><div><b>${h(A.label(x.action.replace(/^(group|booking|payment)\./, '')))}</b> <span class="small muted">${h(x.entity === 'booking_group' ? 'request' : x.entity)}</span><div class="small muted">${h(x.actor_name || x.actor_type)} · ${A.dt(x.created_at)}${x.reason ? ' · ' + h(x.reason) : ''}</div></div></li>`).join('')}</ul></div>
+      </div></div>`;
+    $('#adv')?.addEventListener('click', () => A.form({ title: 'Record advance / payment', intro: `<p class="note">${svg('info')} Money you received and checked yourself (cash or a wallet payment seen on the business phone). It is split over the slots — advance first — and saved as verified with receipts. A TrxID alone never verifies a payment.</p>`,
+      fields: [{ name: 'method', label: 'Method', type: 'select', options: A.meta.payment_methods.map((m) => [m.code, m.name_en]) }, { name: 'amount', label: 'Amount (৳)', type: 'money', value: short || g.due, required: true },
+        { name: 'trx_id', label: 'Transaction ID (not for cash)' }, { name: 'sender_number', label: 'Sender number (optional)', type: 'tel' }, { name: 'note', label: 'Note', full: true }],
+      submit: async (f) => { await api.post(`/api/admin/booking-groups/${id}/advance`, f); toast('Payment recorded'); A.reload(); } }));
+    $('#ext')?.addEventListener('click', () => A.form({ title: 'Hold the slots longer', fields: [{ name: 'minutes', label: 'Extra minutes', type: 'number', value: 60, required: true }],
+      submit: async (f) => { await api.post(`/api/admin/booking-groups/${id}/extend`, f); toast('Hold extended'); A.reload(); } }));
+    $('#rej')?.addEventListener('click', async () => { const r = await A.reason('Reject request', { cls: 'btn-danger', text: 'Every slot of this request is released. Payments already received are refunded separately (Payments → Refunds).' }); if (r) A.act$(() => api.post(`/api/admin/booking-groups/${id}/reject`, { reason: r }), 'Request rejected'); });
+    $('#apr')?.addEventListener('click', async () => { if (await A.confirm('Approve all slots?', 'Every slot is re-checked and a voucher is issued for each.', 'Approve')) A.act$(() => api.post(`/api/admin/booking-groups/${id}/approve`, {}), 'Request approved'); });
+  } });
+
+  A.page('agents', { title: 'Booking agents', perm: 'bookings.view', async render(v) {
+    const d = await api.get('/api/admin/agents');
+    const me = d.me;
+    v.innerHTML = A.head('Booking agents', 'Customers who need an agent see the number of an agent who is online (signed in and switched on). With nobody online they see the venue phone / WhatsApp.') +
+      `${me.is_agent ? `<div class="card stack"><h2 style="font-size:var(--fs-h3)">You · ${me.online ? '<span class="badge ok">Online</span>' : '<span class="badge">Offline</span>'}</h2>
+        <form class="row" id="meF" novalidate><label class="switch"><input type="checkbox" name="available" ${me.available ? "checked" : ""}><span class="track"></span>Available for booking calls</label>
+          <input class="input" name="phone" value="${h(me.phone || '')}" inputmode="tel" placeholder="Number customers call" aria-label="Your agent number" style="max-width:220px"><button class="btn btn-primary" type="submit">Save</button></form></div>` : ''}
+      <div class="card pad-sm">${A.table([
+        ['Agent', (a) => `<b>${h(a.name)}</b><div class="small muted">${h(A.label(a.role))}</div>`],
+        ['Number', (a) => `<span class="num">${h(a.phone || '—')}</span>`],
+        ['Status', (a) => `${a.online ? '<span class="badge ok">Online</span>' : a.available ? '<span class="badge warn">Switched on · not signed in</span>' : '<span class="badge">Offline</span>'}${a.seen_at ? `<div class="small muted">last seen ${A.dt(a.seen_at)}</div>` : ''}`],
+        ['', (a) => d.can_manage ? `<button class="btn btn-sm btn-glass" type="button" data-ed="${a.id}">Edit</button>` : '']],
+      d.agents, { empty: A.empty('phone', 'No booking agents yet', d.can_manage ? 'Add staff as agents below.' : 'Ask an admin to add booking agents.') })}</div>
+      ${d.can_manage ? `<div class="card stack"><h3>Add or change an agent</h3><p class="small muted" style="margin:0">Any staff member can be an agent. Approving requests still needs the "approve bookings" permission; recording the advance needs "record payments".</p><button class="btn btn-primary" type="button" id="addAg">${svg('plus')} Add agent</button></div>` : ''}`;
+    $('#meF')?.addEventListener('submit', (e) => { e.preventDefault(); const f = new FormData(e.target); A.act$(() => api.patch('/api/admin/agents/me', { available: f.get('available') === 'on', phone: f.get('phone') }), 'Saved'); });
+    const edit = async (aid) => {
+      const st = (await api.get('/api/admin/agents/staff')).staff;
+      const cur = st.find((x) => x.id === aid);
+      A.form({ title: cur ? `Agent: ${cur.name}` : 'Add booking agent', fields: [
+        ...(cur ? [] : [{ name: 'id', label: 'Staff member', type: 'select', options: st.filter((x) => !x.is_agent).map((x) => [x.id, `${x.name} (${A.label(x.role)})`]) }]),
+        { name: 'phone', label: 'Number customers call', type: 'tel', value: cur?.phone || '', required: true },
+        { name: 'is_agent', label: 'Is a booking agent', type: 'select', options: [['1', 'Yes'], ['0', 'No (remove)']], value: '1' }],
+        submit: async (f) => { await api.patch('/api/admin/agents/' + (cur ? aid : f.id), { phone: f.phone, is_agent: f.is_agent === '1' }); toast('Saved'); A.reload(); } });
+    };
+    $('#addAg')?.addEventListener('click', () => edit(null));
+    $$('[data-ed]', v).forEach((b) => b.addEventListener('click', () => edit(+b.dataset.ed)));
   } });
 })();

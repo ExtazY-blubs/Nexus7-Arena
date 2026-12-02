@@ -120,7 +120,7 @@
   // Each module: [key, label, icon, badgeKey, tabs]. tabs: [hash, label, permission]. A module shows if any tab is allowed.
   const MODULES = [
     ['dashboard', 'Dashboard', 'grid', null, [['#/', 'Overview', 'overview.view']]],
-    ['bookings', 'Booking Management', 'cal', 'bookings', [['#/bookings', 'All bookings', 'bookings.view'], ['#/approvals', 'Approvals', 'bookings.view'], ['#/bookings/new', 'New booking', 'bookings.create'], ['#/calendar', 'Calendar', 'calendar.view'],
+    ['bookings', 'Booking Management', 'cal', 'bookings', [['#/bookings', 'All bookings', 'bookings.view'], ['#/approvals', 'Approvals', 'bookings.view'], ['#/agent-requests', 'Agent requests', 'bookings.view'], ['#/agents', 'Booking agents', 'bookings.view'], ['#/bookings/new', 'New booking', 'bookings.create'], ['#/calendar', 'Calendar', 'calendar.view'],
       ['#/bookings?status=history', 'History', 'bookings.view'], ['#/cancellations', 'Cancellations', 'bookings.view']]],
     ['facilities', 'Facility & Pricing', 'store', null, [['#/facilities', 'Facilities', 'facilities.view'], ['#/pricing', 'Pricing', 'pricing.view'], ['#/resources', 'Resources', 'facilities.view'], ['#/slots', 'Maintenance', 'facilities.view'], ['#/holidays', 'Holidays & events', 'facilities.view']]],
     ['customers', 'Customers', 'users', null, [['#/customers', 'All customers', 'customers.view'], ['#/customers/guests', 'Guests', 'customers.view']]],

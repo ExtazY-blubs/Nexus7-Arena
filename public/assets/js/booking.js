@@ -18,6 +18,20 @@
     }
     paint(d);
   }
+  // v7.0: this slot belongs to a multi-slot request — show all of its slots, its status and (if needed) the agent to call.
+  const GST = { open: 'grp_open', pending_agent: 'grp_pending_agent', advance_confirmed: 'grp_advance_confirmed', approved: 'grp_approved', rejected: 'grp_rejected', cancelled: 'grp_cancelled', expired: 'grp_expired' };
+  function groupCard(b, owner) {
+    const g = b.group; if (!g || !owner) return '';
+    const waiting = g.needs_agent && ['pending_agent', 'advance_confirmed'].includes(g.status);
+    return `<div class="card stack" id="grpCard"><div class="row between"><h2 style="font-size:var(--fs-h3);margin:0">${svg('list')} ${h(t('your_request'))} <span class="num small muted">${h(g.code)}</span></h2><span class="badge ${g.status === 'approved' ? 'ok' : ['rejected', 'expired', 'cancelled'].includes(g.status) ? 'bad' : 'warn'}">${h(t(GST[g.status] || g.status))}</span></div>
+      ${g.needs_agent ? `<p class="small muted" style="margin:0">${h(g.agent_reason || '')}</p>` : ''}
+      ${waiting ? NX7.agentCard(g.contact, { threshold: g.threshold }) + (g.hold_until ? `<p class="small muted" style="margin:0">${svg('clock')} ${h(t('slots_held_until', { t: NX7.fmtDateTime(g.hold_until) }))}</p>` : '') : ''}
+      ${g.status === 'rejected' && g.decision_reason ? `<p class="note bad">${svg('info')} ${h(g.decision_reason)}</p>` : ''}
+      <div class="grp-list">${g.bookings.map((x) => `<a class="cart-item" href="/booking.html?ref=${encodeURIComponent(x.reference)}" ${x.reference === b.reference ? 'aria-current="page"' : ''}><span class="ico-circle">${actIcon(x.activity)}</span>
+        <div><b>${h(pick(x, 'activity_name'))}</b><div class="small muted">${h(x.date_label)} · <span class="num">${h(x.time_label)}</span></div><div class="small num muted">${h(x.reference)}</div></div><div style="text-align:right">${badge(x.display_status)}<div class="num small">${money(x.total)}</div></div></a>`).join('')}</div>
+      <div class="sum-row total"><span>${h(t('all_slots_total', { n: digits(g.bookings.length) }))}</span><b class="num">${money(g.total)}</b></div>
+      <div class="sum-row"><span>${h(t('advance_required'))}</span><span class="num">${money(g.advance)}</span></div><div class="sum-row"><span>${h(t('paid_verified'))}</span><span class="num">${money(g.paid || 0)}</span></div></div>`;
+  }
   function paint(d) {
     const b = d.booking, ds = b.display_status;
     const isNew = qs('new') === '1';
@@ -30,6 +44,7 @@
     const owner = d.is_owner !== false; // friends in the match team see the booking, never payments or cancelling
     const canPay = owner && ['pending', 'on_hold', 'approved'].includes(b.booking_status) && !b.recurring_code && open > 0;
     $('#box').innerHTML = `${isNew ? `<div class="success"><svg class="check-anim" viewBox="0 0 96 96" aria-hidden="true"><circle cx="48" cy="48" r="40"/><path d="M30 50l12 12 24-26"/></svg><h1 style="font-size:var(--fs-h2)">${h(t('booking_created'))}</h1><p class="lead">${h(t('booking_created_d', { n: digits(r.info?.settings?.pending_hold_minutes || 15) }))}</p></div>` : ''}
+      ${groupCard(b, owner)}
       <div class="card stack"><div class="row between"><div class="row nowrap"><span class="ico-circle">${actIcon(b.activity)}</span><div><h1 style="font-size:var(--fs-h3);margin:0">${h(pick(b, 'activity_name'))}</h1><div class="muted small num">${h(b.reference)} ${NX7.sampleTag(b.is_sample)}</div></div></div>
         <div class="row">${badge(ds)} ${badge(b.payment_status)}</div></div>
         ${owner && b.hold_expires_at ? `<div class="note warn"><svg class="ring" viewBox="0 0 44 44" aria-hidden="true"><circle class="bg" cx="22" cy="22" r="18"/><circle class="fg" cx="22" cy="22" r="18" stroke-dasharray="113" id="ringFg"/></svg><div><b class="timer" id="timer"></b><div>${h(t('hold_explain'))}</div></div></div>` : ''}
