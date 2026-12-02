@@ -188,6 +188,11 @@ router.get('/community/requests', P('community.view'), (req, res) => res.json({ 
 router.post('/community/requests/:id/:action', P('community.moderate'), (req, res, next) => {
   if (!['hide', 'approve', 'close', 'reopen'].includes(req.params.action)) return next(); community.moderate(int(req.params.id), req.params.action, str(req.body?.reason, 300), req.staff, req.ip); res.json({ ok: true }); });
 router.get('/community/posts', P('community.view'), (req, res) => res.json({ posts: require('../social').staffPosts({ status: str(req.query.status, 20) }) }));
+router.patch('/community/posts/:id', P('community.moderate'), (req, res) => res.json(require('../social').staffEditPost(req.staff, req.params.id, req.body || {}, req.ip)));
+router.get('/community/comments', P('community.view'), (req, res) => res.json({ comments: require('../social').staffComments({ postId: req.query.post, status: str(req.query.status, 20) }) }));
+router.post('/community/comments/:id/moderate', P('community.moderate'), (req, res) => res.json(require('../social').moderateComment(req.staff, req.params.id, str(req.body?.action, 10), req.body?.reason, req.ip)));
+router.get('/community/reports', P('community.view'), (req, res) => res.json({ reports: require('../social').staffReports({ status: str(req.query.status, 20) }) }));
+router.post('/community/reports/:id', P('community.moderate'), (req, res) => res.json(require('../social').handleReport(req.staff, req.params.id, str(req.body?.action, 10), req.body?.note, req.ip)));
 router.post('/community/posts/:id/moderate', P('community.moderate'), (req, res) => res.json(require('../social').moderatePost(req.staff, req.params.id, str(req.body?.action, 10), req.body?.reason, req.ip)));
 router.get('/community/profiles', P('community.view'), (req, res) => res.json({ profiles: community.staffProfiles() }));
 router.post('/community/profiles/:cid/visibility', P('community.moderate'), (req, res) => { community.moderateProfile(int(req.params.cid), !!req.body?.hide, req.staff, req.ip); res.json({ ok: true }); });

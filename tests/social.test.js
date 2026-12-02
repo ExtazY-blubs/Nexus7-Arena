@@ -70,27 +70,33 @@ test('friends: request, accept, mutual request auto-accepts, decline, remove; re
   assert.equal((await a.post('/api/me/friends/request', { player_id: a.id })).status, 400); // not yourself
 });
 
-test('chat: friends only; unread counts; read receipts; message length and empty checks', async () => {
+test('chat: friends only, end-to-end encrypted; unread counts; read receipts; plain text refused', async () => {
+  const X = require('./helpers/e2ee');
   const a = await named('Gazi Rahman'), b = await named('Hasan Kabir'), stranger = await named('Imran Shah');
-  assert.equal((await a.post(`/api/me/chat/${b.id}`, { body: 'hi' })).status, 403);
   assert.equal((await stranger.get(`/api/me/chat/${a.id}`)).status, 403);
+  assert.equal((await a.get(`/api/me/e2ee/keys/${b.id}`)).status, 403); // not friends: no keys either
   await friends(a, b);
-  let r = await a.post(`/api/me/chat/${b.id}`, { body: 'Football at 8 tonight?' });
-  assert.equal(r.status, 201); assert.equal(r.data.message.mine, true);
-  assert.equal((await a.post(`/api/me/chat/${b.id}`, { body: '   ' })).status, 400);
+  await X.device(b);
+  // plain text is never accepted any more
+  assert.equal((await a.post(`/api/me/chat/${b.id}`, { body: 'Football at 8 tonight?' })).status, 400);
+  let r = await X.send(a, b.id, { t: 'Football at 8 tonight?' });
+  assert.equal(r.status, 201, JSON.stringify(r.data)); assert.equal(r.data.message.mine, true);
+  const row = db.get().prepare('SELECT body, enc FROM chat_messages WHERE id = ?').get(r.data.message.id);
+  assert.equal(row.body, ''); assert.ok(!row.enc.includes('Football'), 'the database holds only ciphertext');
   const ov = (await b.get('/api/me/overview')).data;
   assert.equal(ov.unread_chat, 1);
   r = await b.get(`/api/me/chat/${a.id}`);
-  assert.equal(r.data.messages.length, 1); assert.equal(r.data.messages[0].body, 'Football at 8 tonight?'); assert.equal(r.data.messages[0].mine, false);
+  assert.equal(r.data.messages.length, 1); assert.equal(r.data.messages[0].mine, false);
+  assert.deepEqual(await X.open(b, a.id, r.data.messages[0].enc), { t: 'Football at 8 tonight?' });
   assert.equal(r.data.friend.name, 'Gazi Rahman');
+  // the sender's own device can read it back too; a stranger's device cannot
+  assert.deepEqual(await X.open(a, b.id, r.data.messages[0].enc), { t: 'Football at 8 tonight?' });
   await b.post(`/api/me/chat/${a.id}/read`);
   assert.equal((await b.get('/api/me/overview')).data.unread_chat, 0);
   assert.ok((await a.get(`/api/me/chat/${b.id}`)).data.messages[0].read_at);
-  // offline recipient gets one in-app notice
-  assert.ok(db.get().prepare(`SELECT 1 FROM notifications WHERE recipient_id = ? AND event = 'chat_message'`).get(b.id));
-  const long = 'x'.repeat(2500);
-  r = await b.post(`/api/me/chat/${a.id}`, { body: long });
-  assert.equal(r.data.message.body.length, 2000);
+  // offline recipient gets one in-app notice, without the text
+  const n = db.get().prepare(`SELECT * FROM notifications WHERE recipient_id = ? AND event = 'chat_message'`).get(b.id);
+  assert.ok(n); assert.ok(!/Football/.test(n.body_en + n.body_bn));
 });
 
 test('community posts: public feed, likes, comments, author-only delete, staff hide with reason, image paths checked', async () => {
@@ -196,9 +202,10 @@ test('realtime: same-origin signed-in socket gets live chat; other sites and sig
   const got = new Promise((ok) => ws.on('message', (m) => { const x = JSON.parse(m); if (x.type === 'chat:message') ok(x.data); }));
   const rt = require('../src/realtime');
   assert.equal(rt.isOnline(b.id), true);
-  await a.post(`/api/me/chat/${b.id}`, { body: 'Live hello' });
+  const X = require('./helpers/e2ee'); await X.device(b);
+  await X.send(a, b.id, { t: 'Live hello' });
   const msg = await got;
-  assert.equal(msg.body, 'Live hello'); assert.equal(msg.sender.name, 'Pavel Ahmed'); assert.equal(msg.mine, false);
+  assert.deepEqual(await X.open(b, a.id, msg.enc), { t: 'Live hello' }); assert.equal(msg.sender.name, 'Pavel Ahmed'); assert.equal(msg.mine, false);
   // online recipient: no extra in-app notice for this message
   assert.ok(!db.get().prepare(`SELECT 1 FROM notifications WHERE recipient_id = ? AND event = 'chat_message' AND body_en = 'Live hello'`).get(b.id));
   ws.close(); await new Promise((ok) => srv.close(ok));

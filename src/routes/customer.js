@@ -194,18 +194,24 @@ router.post('/push/unsubscribe', (req, res) => res.json(push.unsubscribe(req.cus
 router.post('/push/test', rlSocial('push_test', 10, 3600), (req, res) => res.json({ devices: push.toCustomer(req.customer.id, { title: 'Nexus7 Arena', body: req.customer.language === 'bn' ? 'নোটিফিকেশন চালু আছে। খেলার ৩০ মিনিট আগে মনে করিয়ে দেব।' : 'Notifications are on. We will remind you 30 minutes before your game.', url: '/account/', tag: 'test' }) }));
 router.get('/chat-prefs', (req, res) => res.json({ prefs: social.getPrefs(req.customer.id) }));
 router.put('/chat-prefs', (req, res) => res.json({ prefs: social.savePrefs(req.customer, req.body || {}) }));
-router.post('/chat-image', rlSocial('chat_image', 40, 3600), raw, asyncH(async (req, res) => {
-  const out = await media.processImage(req.body, { maxWidth: 1280, prefix: 'chat' });
-  res.status(201).json({ image: `${out.base}-${out.sizes[out.sizes.length - 1]}.webp` });
-}));
-router.post('/chat/messages/:id/react', (req, res) => res.json(social.react(req.customer, req.params.id, req.body?.emoji)));
+// End-to-end encrypted chat (v6.2): device public keys, encrypted photos, encrypted reactions.
+router.get('/e2ee/devices', (req, res) => res.json({ devices: social.myDevices(req.customer.id) }));
+router.post('/e2ee/devices', rlSocial('e2ee_device', 30, 3600), (req, res) => res.json(social.registerDevice(req.customer, req.body || {})));
+router.delete('/e2ee/devices/:deviceId', (req, res) => res.json(social.revokeDevice(req.customer, req.params.deviceId)));
+router.get('/e2ee/keys/:friendId', (req, res) => res.json(social.keyDirectory(req.customer, req.params.friendId)));
+router.post('/chat-blob', rlSocial('chat_blob', 60, 3600), raw, (req, res) => res.status(201).json(social.saveBlob(req.customer, req.body)));
+router.get('/chat-blob/:id', (req, res) => { res.setHeader('Cache-Control', 'private, max-age=86400'); res.type('application/octet-stream'); res.sendFile(social.blobPath(req.customer, req.params.id)); });
+router.post('/chat/messages/:id/react', (req, res) => res.json(social.react(req.customer, req.params.id, req.body?.enc || null)));
 router.delete('/chat/messages/:id', (req, res) => res.json(social.deleteMessage(req.customer, req.params.id)));
+router.put('/chat/:friendId/disappearing', (req, res) => res.json(social.setDisappear(req.customer, req.params.friendId, req.body?.seconds)));
+router.put('/chat/:friendId/mute', (req, res) => res.json(social.setMute(req.customer, req.params.friendId, req.body?.hours)));
 router.get('/posts', (req, res) => res.json({ posts: social.listPosts({ viewer: req.customer.id, author: req.query.mine === '1' ? req.customer.id : 0, before: req.query.before }) }));
 router.post('/posts', rlSocial('post_create', 30, 3600), (req, res) => res.status(201).json({ post: social.createPost(req.customer, req.body || {}) }));
 router.post('/posts/image', rlSocial('post_image', 20, 3600), raw, asyncH(async (req, res) => {
   const out = await media.processImage(req.body, { maxWidth: 1280, prefix: 'post' });
   res.status(201).json({ image: `${out.base}-${out.sizes[out.sizes.length - 1]}.webp`, width: out.width, height: out.height });
 }));
+router.post('/report', rlSocial('report', 30, 3600), (req, res) => res.json(require('../social').report(req.customer, req.body || {})));
 router.delete('/posts/:id', (req, res) => res.json(social.deletePost(req.customer, req.params.id)));
 router.post('/posts/:id/like', (req, res) => res.json(social.toggleLike(req.customer, req.params.id)));
 router.post('/posts/:id/comments', (req, res) => res.status(201).json({ comments: social.addComment(req.customer, req.params.id, req.body?.body) }));

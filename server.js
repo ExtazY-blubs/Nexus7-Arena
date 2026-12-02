@@ -192,7 +192,7 @@ function startMaintenanceTimers() {
   const tick = () => {
     try {
       bookings.expireStale(); bookings.autoComplete(); require('./src/notify').runAutomations();
-      require('./src/recurring').sweep(); auth.sweepSessions(); rl.sweep();
+      require('./src/recurring').sweep(); auth.sweepSessions(); rl.sweep(); require('./src/social').sweepExpired();
     } catch (e) { console.error('sweep failed', e); }
   };
   setInterval(() => { try { require('./src/discounts').expirePoints(); } catch (e) { console.error('points expiry failed', e); } }, 6 * 3600 * 1000).unref();
