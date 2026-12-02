@@ -184,12 +184,28 @@
       const n = bk && badges[bk] ? badges[bk] : 0;
       return `<a href="${first[0]}" class="${m === mod ? 'on' : ''}" ${m === mod ? 'aria-current="page"' : ''} data-mod="${key}">${svg(icon)}<span>${h(label)}</span>${n ? `<b class="adm-badge ${bk === 'notifications' ? 'warn' : ''}">${n > 99 ? '99+' : n}</b>` : ''}</a>`;
     }).join('');
+    paintTabBar(mod);
     const vis = mod[4].filter(tabOk);
     const tabsEl = $('#modTabs');
     tabsEl.hidden = vis.length < 2;
     tabsEl.innerHTML = vis.map(([hsh, l]) => `<a href="${hsh}" ${hsh === tab ? 'aria-current="page"' : ''}>${h(l)}</a>`).join('');
     $('#admTitle').textContent = mod[1];
     const on = $('[aria-current="page"]', tabsEl); if (on && on.scrollIntoView) on.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }
+  // v7.6 phones: a bottom tab bar (like the owner's reference) for the most used sections; "More" opens the full menu.
+  function paintTabBar(mod) {
+    let bar = document.getElementById('admTabBar');
+    if (!bar) {
+      bar = document.createElement('nav'); bar.id = 'admTabBar'; bar.className = 'adm-tabbar'; bar.setAttribute('aria-label', 'Quick sections');
+      document.body.appendChild(bar);
+      bar.addEventListener('click', (e) => { if (e.target.closest('[data-more]')) { e.preventDefault(); $('#navBtn').click(); } });
+    }
+    const items = [['dashboard', '#/', 'Home', 'grid', 'overview.view'], ['bookings', '#/bookings', 'Bookings', 'cal', 'bookings.view'], ['vouchers', '#/checkin', 'Check-in', 'qr', 'vouchers.checkin'],
+      ['payments', '#/payments/verify', 'Payments', 'wallet', 'payments.view']].filter(([, , , , p]) => ADM.can(p)).slice(0, 4);
+    const n = (k) => (k === 'bookings' ? badges.bookings : k === 'payments' ? badges.payments : 0) || 0;
+    bar.innerHTML = items.map(([key, hsh, l, ic]) => `<a href="${hsh}" class="${mod && mod[0] === key ? 'on' : ''}" ${mod && mod[0] === key ? 'aria-current="page"' : ''}>${svg(ic)}<span>${h(l)}</span>${n(key) ? `<b>${h(String(n(key)))}</b>` : ''}</a>`).join('')
+      + `<a href="#" data-more aria-haspopup="true">${svg('menu')}<span>More</span></a>`;
+    bar.hidden = ADM.counterMode();
   }
   async function refreshBadges() {
     try { badges = await api.get('/api/admin/badges'); paintNav(); } catch { /* offline or signed out */ }

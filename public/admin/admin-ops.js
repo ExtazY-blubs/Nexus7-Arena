@@ -8,45 +8,69 @@
   // Layout from the owner's AI Studio admin: KPI grid, booking trend (7/14/30 days), facility revenue, revenue streams &
   // net position, quick operations, financial summary — plus live status and upcoming bookings from this platform.
   const fmtShort = (iso) => { const [y, m, d] = iso.split('-'); return `${d}/${m}/${y.slice(2)}`; };
-  const tile = (label, value, { cls = '', href = '', sub = '' } = {}) => `<${href ? `a href="${href}"` : 'div'} class="card kpi"><span class="k-lbl">${h(label)}</span><span class="k-val ${cls}">${value}</span>${sub ? `<span class="k-sub">${sub}</span>` : ''}</${href ? 'a' : 'div'}>`;
-  // Smooth area chart (two series) in plain SVG — no chart library.
-  function areaChart(rows, keys, colors) {
-    const W = 600, H = 220, P = { l: 30, r: 8, t: 10, b: 26 };
-    const max = Math.max(2, ...rows.flatMap((r) => keys.map((k) => r[k])));
-    const step = Math.ceil(max / 4) || 1, top = step * 4;
-    const x = (i) => P.l + (rows.length < 2 ? 0 : (i * (W - P.l - P.r)) / (rows.length - 1));
+  const TILE_IC = { 'Total Bookings': 'cal', "Today's Bookings": 'clock', "Today's Revenue": 'cash', 'Monthly Revenue': 'chart', 'Pending Approvals': 'check', 'Pending Payments': 'wallet',
+    'Total Customers': 'users', 'Active Facilities': 'store', 'Active Bookings': 'bolt', "Today's Expenses": 'receipt', 'POS Items Sales': 'coffee', 'Active Tournaments': 'trophy' };
+  const tile = (label, value, { cls = '', href = '', sub = '' } = {}) => `<${href ? `a href="${href}"` : 'div'} class="card kpi"><span class="k-ic" aria-hidden="true">${svg(TILE_IC[label] || 'grid')}</span><span class="k-lbl">${h(label)}</span><span class="k-val ${cls}">${value}</span>${sub ? `<span class="k-sub">${sub}</span>` : ''}</${href ? 'a' : 'div'}>`;
+  // v7.6 charts (plain SVG, no library). Drawn at the real pixel width of their box — so labels stay readable on
+  // phones instead of shrinking with the picture — and redrawn when the box changes size. Hover or tap a column for a
+  // value pill. Bars are honest for small daily counts (the old smoothed curve swung in waves between days).
+  const niceStep = (v) => { if (v <= 0) return 1; const p = Math.pow(10, Math.floor(Math.log10(v))), m = v / p; return (m <= 1 ? 1 : m <= 2 ? 2 : m <= 2.5 ? 2.5 : m <= 5 ? 5 : 10) * p; };
+  function barsSvg(W, rows, series, { isMoney = false, label = (r) => r.label, colorOf = null, aria = 'Chart' } = {}) {
+    const H = W < 460 ? 210 : 240, P = { l: isMoney ? 46 : 30, r: 8, t: 14, b: 28 };
+    const max = Math.max(isMoney ? 1000 : 2, ...rows.flatMap((r) => series.map((x) => r[x.k] || 0)));
+    const step = isMoney ? niceStep(max / 4) : Math.max(1, Math.ceil(max / 4)), top = step * 4;
+    const cw = (W - P.l - P.r) / Math.max(1, rows.length), gw = Math.min(cw * 0.72, series.length > 1 ? 34 : 44);
+    const gap = series.length > 1 ? 3 : 0, bw = Math.max(3, (gw - gap * (series.length - 1)) / series.length);
     const y = (v) => P.t + (H - P.t - P.b) * (1 - v / top);
-    const path = (k) => rows.map((r, i) => {
-      if (!i) return `M${x(0)},${y(r[k])}`;
-      const x0 = x(i - 1), x1 = x(i), cx = (x0 + x1) / 2;
-      return `C${cx},${y(rows[i - 1][k])} ${cx},${y(r[k])} ${x1},${y(r[k])}`;
-    }).join('');
-    const every = Math.max(1, Math.ceil(rows.length / 7));
-    return `<svg class="chart-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Daily bookings chart"><defs><linearGradient id="trendFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:${colors[1]}" stop-opacity=".28"/><stop offset="1" style="stop-color:${colors[1]}" stop-opacity="0"/></linearGradient></defs>
-      ${[0, 1, 2, 3, 4].map((i) => `<line class="gl" x1="${P.l}" x2="${W - P.r}" y1="${y(step * i)}" y2="${y(step * i)}"/><text x="${P.l - 8}" y="${y(step * i) + 4}" text-anchor="end">${step * i}</text>`).join('')}
-      ${rows.map((r, i) => (i % every === 0 || i === rows.length - 1 ? `<text x="${x(i)}" y="${H - 6}" text-anchor="middle">${fmtShort(r.date).slice(0, 5)}</text>` : '')).join('')}
-      <path d="${path(keys[1])}L${x(rows.length - 1)},${y(0)}L${x(0)},${y(0)}Z" fill="url(#trendFill)"/>
-      <path d="${path(keys[0])}" fill="none" style="stroke:${colors[0]}" stroke-width="2.2"/><path d="${path(keys[1])}" fill="none" style="stroke:${colors[1]}" stroke-width="2.2"/></svg>`;
+    const fmt = (v) => (isMoney ? '৳' + (v >= 1000 ? (v / 1000).toFixed(v % 1000 ? 1 : 0).replace(/\.0$/, '') + 'k' : v) : String(v));
+    const every = Math.max(1, Math.ceil(rows.length / Math.max(3, Math.floor((W - P.l) / 64))));
+    let out = `<svg class="chart-svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${h(aria)}">`;
+    for (let i = 0; i <= 4; i++) out += `<line class="gl" x1="${P.l}" x2="${W - P.r}" y1="${y(step * i)}" y2="${y(step * i)}"/><text x="${P.l - 8}" y="${y(step * i) + 4}" text-anchor="end">${fmt(step * i)}</text>`;
+    rows.forEach((r, i) => {
+      const x0 = P.l + i * cw + (cw - gw) / 2;
+      series.forEach((x, j) => {
+        const v = r[x.k] || 0, yy = y(v), hh = Math.max(0, y(0) - yy);
+        if (hh > 0) out += `<rect class="bar" x="${(x0 + j * (bw + gap)).toFixed(1)}" y="${yy.toFixed(1)}" width="${bw.toFixed(1)}" height="${hh.toFixed(1)}" rx="${Math.min(6, bw / 2).toFixed(1)}" style="fill:${colorOf ? colorOf(i) : x.color}"/>`;
+      });
+      const last = rows.length - 1, lastTick = Math.floor(last / every) * every;
+      if (i % every === 0 || (i === last && last - lastTick >= every * 0.75)) out += `<text x="${(P.l + i * cw + cw / 2).toFixed(1)}" y="${H - 8}" text-anchor="middle">${h(label(r))}</text>`;
+      out += `<rect class="hit" data-i="${i}" x="${(P.l + i * cw).toFixed(1)}" y="${P.t}" width="${cw.toFixed(1)}" height="${H - P.t - P.b}" fill="transparent"/>`;
+    });
+    return out + '</svg>';
   }
-  function barChart(rows) {
-    const W = 420, H = 190, P = { l: 44, r: 6, t: 8, b: 24 };
-    const max = Math.max(1, ...rows.map((r) => r.v));
-    const step = Math.ceil(max / 4 / 1000) * 1000 || 1, top = step * 4;
-    const bw = (W - P.l - P.r) / rows.length;
-    const y = (v) => P.t + (H - P.t - P.b) * (1 - v / top);
-    return `<svg class="chart-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Revenue by facility">
-      ${[0, 1, 2, 3, 4].map((i) => `<line class="gl" x1="${P.l}" x2="${W - P.r}" y1="${y(step * i)}" y2="${y(step * i)}"/><text x="${P.l - 6}" y="${y(step * i) + 4}" text-anchor="end">৳${step * i >= 1000 ? Math.round(step * i / 1000) + 'k' : step * i}</text>`).join('')}
-      ${rows.map((r, i) => `<rect x="${P.l + i * bw + bw * 0.18}" y="${y(r.v)}" width="${bw * 0.64}" height="${Math.max(0, y(0) - y(r.v))}" rx="3" style="fill:var(--c${(i % 6) + 1})"><title>${h(r.label)}: ${money(r.v)}</title></rect><text x="${P.l + i * bw + bw / 2}" y="${H - 6}" text-anchor="middle">${h(r.short)}</text>`).join('')}</svg>`;
+  /** Put a live chart in `host`: draw(width) returns the SVG; tip(i) returns the value pill HTML for column i. */
+  function mountChart(host, draw, tip) {
+    host.classList.add('chart-box');
+    host.innerHTML = '<div class="chart-plot"></div><div class="chart-tip" role="status" hidden></div>';
+    const plot = host.firstChild, pill = host.lastChild;
+    let w = 0;
+    const paint = () => { const nw = Math.floor(host.clientWidth); if (nw && nw !== w) { w = nw; plot.innerHTML = draw(w); pill.hidden = true; } };
+    if (window.ResizeObserver) new ResizeObserver(() => requestAnimationFrame(paint)).observe(host);
+    paint();
+    const show = (e) => {
+      const hit = e.target.closest && e.target.closest('.hit'); if (!hit) return;
+      const i = +hit.dataset.i, box = hit.getBBox();
+      pill.innerHTML = tip(i); pill.hidden = false;
+      const x = Math.max(8, Math.min(w - pill.offsetWidth - 8, box.x + box.width / 2 - pill.offsetWidth / 2));
+      pill.style.transform = `translate3d(${x}px, 0, 0)`;
+      $$('.hit', plot).forEach((n) => n.classList.toggle('on', n === hit));
+    };
+    plot.addEventListener('pointermove', show); plot.addEventListener('click', show);
+    plot.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') { pill.hidden = true; $$('.hit', plot).forEach((n) => n.classList.remove('on')); } });
   }
   const SHORT = { football: 'Football', cricket: 'Cricket', mini_bar_football: 'Mini Bar', swimming: 'Swimming', badminton: 'Badminton', pool_8ball: '8-Ball' };
 
+  const greet = () => { const hr = +new Date().toLocaleString('en-GB', { hour: 'numeric', hour12: false, timeZone: 'Asia/Dhaka' }); return hr < 5 ? 'Good evening' : hr < 12 ? 'Good morning' : hr < 17 ? 'Good afternoon' : 'Good evening'; };
   A.page('', { title: 'Dashboard', perm: 'overview.view', async render(v) {
     const d = await api.get('/api/admin/overview');
     const k = d.kpis;
     const showMoney = k.today_revenue !== undefined;
     const range = +(A.LS_range || 14);
     v.innerHTML = `${d.sample_data ? `<p class="note warn" style="margin-bottom:16px">${svg('warn')}<span>Some SAMPLE data is still here (shown with a SAMPLE tag). Before going live remove it: SAMPLE shop items with <a href="#/items/products" style="text-decoration:underline;text-underline-offset:3px">Products → Remove SAMPLE items</a>; a fully sample database is wiped with <code class="k">npm run reset:clean</code> (see README).</span></p>` : ''}
-      <h1 class="sr-only">Dashboard</h1>
+      <section class="dash-hello"><div class="dh-text"><h1>${h(greet())}, ${h(((A.me && A.me.full_name) || '').split(' ')[0] || 'there')}</h1><p>Here is your arena at a glance — ${h(new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Asia/Dhaka' }))}.</p></div>
+        <div class="dh-chips">${showMoney ? `<a class="dh-chip" href="#/finance"><span class="dh-ic">${svg('cash')}</span><span><small>Today's revenue</small><b>${h(money(k.today_revenue))}</b></span></a><a class="dh-chip" href="#/finance"><span class="dh-ic">${svg('chart')}</span><span><small>This month</small><b>${h(money(k.monthly_revenue))}</b></span></a>` : ''}
+          <a class="dh-chip" href="#/approvals"><span class="dh-ic">${svg('check')}</span><span><small>Waiting for approval</small><b>${h(num(k.pending_approvals))}</b></span></a></div>
+        <div class="dh-actions">${A.can('bookings.create') ? `<a class="btn btn-primary" href="#/bookings/new">${svg('plus')} New booking</a>` : ''}${A.can('vouchers.checkin') ? `<a class="btn btn-glass" href="#/checkin">${svg('qr')} Gate check-in</a>` : ''}</div></section>
       <div class="grid g-kpi">
         ${tile('Total Bookings', h(num(k.total_bookings)), { href: '#/bookings' })}${tile("Today's Bookings", h(num(k.today_bookings)), { href: '#/calendar' })}
         ${showMoney ? tile("Today's Revenue", h(money(k.today_revenue)), { cls: 'accent', href: '#/finance' }) + tile('Monthly Revenue', h(money(k.monthly_revenue)), { cls: 'accent', href: '#/finance' }) : ''}
@@ -60,13 +84,13 @@
         <div class="card dash-card"><div class="dc-head"><div><h2>${svg('chart')} Daily Booking Trends</h2><p class="dc-sub" id="trendSub"></p></div>
           <div class="seg-mini" role="group" aria-label="Range">${[7, 14, 30].map((n) => `<button type="button" data-range="${n}" aria-pressed="${n === range}">${n}D</button>`).join('')}</div></div>
           <div id="trendChart"></div>
-          <div class="dc-foot"><span class="chart-legend"><span><i style="background:var(--c2)"></i>Total bookings</span><span><i style="background:var(--c1)"></i><span id="apprPct">Approved</span></span></span>${showMoney ? `<span id="trendRev"></span>` : ''}</div></div>
+          <div class="dc-foot"><span class="chart-legend"><span><i style="background:var(--chart-2)"></i>Total bookings</span><span><i style="background:var(--chart-1)"></i><span id="apprPct">Approved</span></span></span>${showMoney ? `<span id="trendRev"></span>` : ''}</div></div>
         ${showMoney && d.month ? (() => {
           const m = d.month, byF = m.by_facility || {};
           const rows = ['football', 'cricket', 'mini_bar_football', 'swimming', 'badminton', 'pool_8ball'].map((c) => ({ code: c, label: A.act(c).name_en, short: SHORT[c], v: Math.max(0, byF[c] || 0) }));
           return `<div class="card dash-card"><div class="dc-head"><div><h2>${svg('wallet')} Total Facility Revenue</h2><div class="big-money">${h(money(m.revenue.total))}</div>
             <p class="dc-sub">This month · Bookings ${h(money(m.revenue.booking))} · POS ${h(money(m.revenue.sales))} · Tournaments ${h(money(m.revenue.tournament))}</p></div>${A.can('reports.view') ? `<a class="dc-link" href="#/reports">Reports ↗</a>` : ''}</div>
-            ${barChart(rows)}<div class="fac-break">${rows.map((r) => `<div><span>${h(r.short)}</span><b>${h(money(r.v))}</b></div>`).join('')}</div></div>`;
+            <div class="fac-chart" data-fac='${h(JSON.stringify(rows.map((r) => [r.short, r.v, r.label])))}'></div><div class="fac-break">${rows.map((r) => `<div><span>${h(r.short)}</span><b>${h(money(r.v))}</b></div>`).join('')}</div></div>`;
         })() : `<div class="card dash-card"><h2>${svg('bolt')} Live right now</h2><div class="live-list" style="margin-top:10px">${d.live.map((u) => `<div><span>${h(u.name_en)}</span>${A.badge(u.state === 'free' ? 'available' : u.state === 'maintenance' ? 'maintenance' : 'approved', u.state === 'free' ? 'Free' : u.state === 'maintenance' ? 'Maintenance' : 'In use')}</div>`).join('')}</div></div>`}
         ${showMoney && d.month ? (() => {
           const m = d.month, r = m.revenue, tot = Math.max(1, r.booking + r.sales + r.tournament + (r.other || 0));
@@ -92,13 +116,20 @@
       const rows = d.trend.slice(-n);
       const tot = rows.reduce((a, r) => a + r.total, 0), appr = rows.reduce((a, r) => a + r.approved, 0);
       const peak = rows.reduce((p, r) => (r.total > p.total ? r : p), rows[0] || { total: 0, date: d.today });
-      $('#trendChart').innerHTML = areaChart(rows, ['total', 'approved'], ['var(--c2)', 'var(--c1)']);
+      mountChart($('#trendChart'), (w) => barsSvg(w, rows, [{ k: 'total', color: 'var(--chart-2)' }, { k: 'approved', color: 'var(--chart-1)' }], { label: (r) => fmtShort(r.date).slice(0, 5), aria: `Daily bookings, last ${n} days` }),
+        (i) => `<b>${h(fmtShort(rows[i].date))}</b><span><i style="background:var(--chart-2)"></i>${rows[i].total} booking${rows[i].total === 1 ? '' : 's'}</span><span><i style="background:var(--chart-1)"></i>${rows[i].approved} approved</span>${showMoney && rows[i].revenue ? `<span>${h(money(rows[i].revenue))}</span>` : ''}`);
       $('#trendSub').textContent = `${tot} bookings · ${(tot / Math.max(1, n)).toFixed(1)}/day avg · Peak ${peak.total} (${fmtShort(peak.date)})`;
       $('#apprPct').textContent = `Approved (${tot ? Math.round((appr / tot) * 100) : 0}%)`;
       if ($('#trendRev')) $('#trendRev').innerHTML = `${n}D revenue: <b>${h(money(rows.reduce((a, r) => a + (r.revenue || 0), 0)))}</b>`;
       $$('[data-range]', v).forEach((b) => b.setAttribute('aria-pressed', String(+b.dataset.range === n)));
     };
     paintTrend(range);
+    const fc = $('.fac-chart', v);
+    if (fc) {
+      const rows = JSON.parse(fc.dataset.fac).map(([short, val, label]) => ({ short, v: val, label }));
+      mountChart(fc, (w) => barsSvg(w, rows, [{ k: 'v' }], { isMoney: true, label: (r) => r.short, colorOf: (i) => `var(--c${(i % 6) + 1})`, aria: 'Revenue by facility this month' }),
+        (i) => `<b>${h(rows[i].label)}</b><span>${h(money(rows[i].v))}</span>`);
+    }
     $$('[data-range]', v).forEach((b) => b.addEventListener('click', () => { A.LS_range = +b.dataset.range; paintTrend(A.LS_range); }));
   } });
 

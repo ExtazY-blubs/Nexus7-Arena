@@ -444,3 +444,95 @@ body.adm-counter .adm-tabs { display: none; }
 @media (prefers-reduced-motion: reduce) { .scan-box.live .scan-frame { animation: none; } }
 [data-theme="dark"] body.admin .gp.ok { color: #4ADE80; } [data-theme="dark"] body.admin .gp.bad { color: #F87171; } [data-theme="dark"] body.admin .gp.warn { color: #FBBF24; } [data-theme="dark"] body.admin .gp.info { color: #60A5FA; }
 [data-theme="dark"] body.admin .gk.due dd { color: #F87171; } [data-theme="dark"] body.admin .gate-checks li.ok svg { color: #4ADE80; } [data-theme="dark"] body.admin .gate-checks li.bad svg { color: #F87171; }
+
+/* =====================================================================================================================
+   v7.6 ADMIN "SOFT FINANCE" LOOK — inspired by the owner's reference video: cool light-grey canvas, floating white cards
+   with soft shadows, one clean font for text AND numbers, icon chips on KPI tiles, a greeting card, crisp bar charts
+   with a value pill, a phone tab bar, deep-navy dark mode. Nexus7 orange stays the accent. Every feature unchanged.
+   ===================================================================================================================== */
+[data-theme="light"] body.admin {
+  --adm-bg: #F3F4F9; --adm-panel: #FFFFFF; --adm-card: #FFFFFF; --adm-card-2: #F5F6FB; --adm-line: #E7E8F1; --adm-line-2: #D9DBE8;
+  --adm-ink: #12142B; --adm-ink-2: #2A2D45; --adm-muted: #5D6180; --adm-accent-soft: rgba(255, 106, 43, .10);
+  --adm-shadow: 0 1px 2px rgba(18, 20, 43, .04), 0 10px 28px -12px rgba(18, 20, 43, .10);
+  --chart-1: #FF6A2B; --chart-2: #C9CDF2; --chart-grid: #ECEDF5; --chart-ink: #6B6F8E;
+}
+body.admin {
+  --adm-bg: #0B0F1E; --adm-panel: #121729; --adm-card: #141A2E; --adm-card-2: #1A2139; --adm-line: #232A44; --adm-line-2: #2E3654;
+  --adm-ink: #EEF0F8; --adm-ink-2: #C9CDE0; --adm-muted: #9AA1BF; --adm-accent-soft: rgba(255, 122, 61, .14);
+  --adm-shadow: 0 1px 2px rgba(0, 0, 0, .25), 0 12px 30px -14px rgba(0, 0, 0, .55);
+  --chart-1: #FF7A3D; --chart-2: #3B4570; --chart-grid: #1F2640; --chart-ink: #8E95B5;
+}
+/* one font everywhere (numbers too), steady figures */
+.admin, .admin .num, .admin .k-val, .admin .money, .admin .big-money, .admin .streams .s-val, .admin .streams .s-sub, .admin .fin-sum b,
+.admin .fac-break b, .admin .quick-ops a span, .admin .seg-mini button, .admin .adm-clock, .admin .adm-badge, .admin .dc-foot b, .admin code.k { font-family: var(--font-body); font-variant-numeric: tabular-nums; }
+.admin .kpi .k-val { font: 700 26px/1.1 var(--font-body); letter-spacing: -.02em; }
+.admin .big-money { font-weight: 800; letter-spacing: -.02em; }
+/* surfaces */
+body.admin { background: var(--adm-bg); }
+.admin .card, .admin .glass { border-radius: 20px; border-color: var(--adm-line); box-shadow: var(--adm-shadow); }
+.admin .adm-side { box-shadow: var(--adm-shadow); }
+.admin .adm-nav a.on { background: var(--adm-accent-soft); color: var(--adm-ink); box-shadow: inset 3px 0 0 #FF6A2B; }
+.admin .adm-nav a.on svg { color: #FF6A2B; }
+.admin .adm-nav a.on .adm-badge { background: #FF6A2B; color: #fff; }
+/* KPI tiles: icon chip + label + value (the first one keeps the orange hero) */
+.admin .grid.g-kpi { gap: 14px; }
+.admin .kpi { display: grid; grid-template-columns: auto 1fr; grid-template-areas: "ic lbl" "val val" "sub sub"; align-items: center; column-gap: 10px; row-gap: 8px; }
+.admin .kpi .k-ic { grid-area: ic; width: 34px; height: 34px; border-radius: 11px; display: grid; place-items: center; background: var(--adm-card-2); color: var(--adm-ink-2); }
+.admin .kpi .k-ic svg { width: 18px; height: 18px; }
+.admin .kpi .k-lbl { grid-area: lbl; min-width: 0; }
+.admin .kpi .k-lbl::before { display: none; }
+.admin .kpi .k-val { grid-area: val; }
+.admin .kpi .k-sub { grid-area: sub; }
+.admin .grid.g-kpi > .kpi:nth-child(6n+1) .k-ic { background: rgba(255, 106, 43, .12); color: #E2551A; }
+.admin .grid.g-kpi > .kpi:nth-child(6n+2) .k-ic { background: rgba(20, 184, 166, .12); color: #0E8A7D; }
+.admin .grid.g-kpi > .kpi:nth-child(6n+3) .k-ic { background: rgba(139, 92, 246, .12); color: #6D3FE0; }
+.admin .grid.g-kpi > .kpi:nth-child(6n+4) .k-ic { background: rgba(245, 158, 11, .14); color: #A86400; }
+.admin .grid.g-kpi > .kpi:nth-child(6n+5) .k-ic { background: rgba(14, 165, 233, .12); color: #0A78AA; }
+.admin .grid.g-kpi > .kpi:nth-child(6n) .k-ic { background: rgba(236, 72, 153, .12); color: #C0256F; }
+body.admin:not([data-theme="light"] *) .grid.g-kpi .kpi .k-ic { filter: brightness(1.35); }
+.admin .grid.g-kpi > .kpi:first-child .k-ic { background: rgba(26, 13, 6, .14); color: #1A0D06; filter: none; }
+/* greeting card */
+.dash-hello { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "text actions" "chips chips"; gap: 14px 18px; align-items: center; margin-bottom: 16px; padding: 20px 22px; border-radius: 22px;
+  background: radial-gradient(120% 140% at 100% 0%, var(--adm-accent-soft), transparent 55%), var(--adm-card); border: 1px solid var(--adm-line); box-shadow: var(--adm-shadow); }
+.dash-hello .dh-text { grid-area: text; min-width: 0; }
+.dash-hello h1 { margin: 0; font: 700 24px/1.2 var(--font-body) !important; letter-spacing: -.02em; color: var(--adm-ink); }
+.dash-hello p { margin: 4px 0 0; color: var(--adm-muted); font-size: 13.5px; }
+.dash-hello .dh-chips { grid-area: chips; display: flex; flex-wrap: wrap; gap: 10px; }
+.dh-chip { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 8px 14px 8px 8px; border-radius: 14px; background: var(--adm-card-2); color: var(--adm-ink); text-decoration: none !important; border: 1px solid transparent; transition: border-color var(--t-fast); }
+.dh-chip:hover { border-color: var(--adm-line-2); }
+.dh-chip small { display: block; color: var(--adm-muted); font-size: 11.5px; font-weight: 600; }
+.dh-chip b { font-size: 15px; font-variant-numeric: tabular-nums; }
+.dh-ic { width: 32px; height: 32px; border-radius: 10px; display: grid; place-items: center; background: var(--adm-accent-soft); color: #E2551A; flex: none; }
+body.admin:not([data-theme="light"] *) .dh-ic { color: #FF9A6B; }
+.dh-ic svg { width: 17px; height: 17px; }
+.dash-hello .dh-actions { grid-area: actions; display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+@media (max-width: 760px) { .dash-hello { grid-template-columns: 1fr; grid-template-areas: "text" "chips" "actions"; padding: 16px; } .dash-hello .dh-actions { justify-content: stretch; } .dash-hello .dh-actions .btn { flex: 1; } }
+/* charts: real-size SVG, soft grid, value pill */
+.chart-box { position: relative; width: 100%; min-width: 0; }
+.chart-plot { width: 100%; overflow: hidden; }
+.chart-box .chart-svg { display: block; width: 100%; height: auto; max-width: 100%; }
+.chart-box .chart-svg text { font: 500 11px var(--font-body); fill: var(--chart-ink); font-variant-numeric: tabular-nums; }
+.chart-box .chart-svg .gl { stroke: var(--chart-grid); stroke-width: 1; }
+.chart-box .chart-svg .hit { cursor: pointer; }
+.chart-box .chart-svg .hit.on { fill: var(--adm-accent-soft); }
+.chart-tip { position: absolute; left: 0; top: 0; z-index: 2; display: grid; gap: 3px; padding: 8px 11px; border-radius: 12px; background: #12142B; color: #fff; font: 600 12px/1.3 var(--font-body); box-shadow: 0 10px 24px rgba(0, 0, 0, .25); pointer-events: none; white-space: nowrap; font-variant-numeric: tabular-nums; }
+body.admin:not([data-theme="light"] *) .chart-tip { background: #F1F2F9; color: #12142B; }
+.chart-tip[hidden] { display: none; }
+.chart-tip span { display: flex; align-items: center; gap: 6px; font-weight: 500; }
+.chart-tip i, .chart-legend i { width: 8px; height: 8px; border-radius: 3px; display: inline-block; flex: none; }
+.admin .seg-mini button[aria-pressed="true"] { background: #FF6A2B; color: #fff; }
+/* phones: bottom tab bar (the full menu stays under "More") */
+.adm-tabbar { display: none; }
+@media (max-width: 899px) {
+  .adm-tabbar { position: fixed; z-index: 60; left: 10px; right: 10px; bottom: max(10px, env(safe-area-inset-bottom)); display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; padding: 6px;
+    border-radius: 20px; background: var(--adm-panel); border: 1px solid var(--adm-line); box-shadow: 0 12px 30px -10px rgba(18, 20, 43, .35); }
+  .adm-tabbar[hidden] { display: none; }
+  .adm-tabbar a { position: relative; display: grid; justify-items: center; gap: 2px; min-height: 52px; padding: 7px 2px 5px; border-radius: 14px; color: var(--adm-muted); font: 600 11px var(--font-body); text-decoration: none !important; }
+  .adm-tabbar a svg { width: 21px; height: 21px; }
+  .adm-tabbar a.on { color: #E2551A; background: var(--adm-accent-soft); }
+  body.admin:not([data-theme="light"] *) .adm-tabbar a.on { color: #FF9A6B; }
+  .adm-tabbar a b { position: absolute; top: 4px; right: calc(50% - 22px); min-width: 17px; height: 17px; padding: 0 5px; border-radius: 9px; background: #FF6A2B; color: #fff; font-size: 10px; line-height: 17px; text-align: center; }
+  .adm-tabbar a:active { transform: scale(.96); }
+  body.admin #view { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
+}
+@media print { .adm-tabbar { display: none !important; } }
