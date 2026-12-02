@@ -2510,3 +2510,44 @@ body[data-page="login"] .desk-dock { display: none !important; }
 
 /* v7.3: the tournament page keeps its space while it loads, so the footer never flashes into view and jumps away */
 body[data-page="tournament"] #main { min-height: 100vh; }
+
+/* v7.4 in-page camera (chat): full-screen, black, one big shutter. Same look on desktop and phones. */
+.cam-sheet { position: fixed; inset: 0; z-index: 400; display: grid; grid-template-rows: 1fr auto; background: #000; color: #fff; opacity: 0; transition: opacity 180ms var(--ease-out); }
+.cam-sheet.in { opacity: 1; }
+.cam-box { position: relative; min-height: 0; display: grid; place-items: center; overflow: hidden; }
+.cam-v, .cam-shot { width: 100%; height: 100%; object-fit: contain; background: #000; }
+.cam-v.mirror { transform: scaleX(-1); }
+.cam-msg { position: absolute; inset: auto 16px; display: grid; justify-items: center; gap: 8px; max-width: 360px; margin: 0 auto; text-align: center; }
+.cam-msg b { font-size: 1.05rem; } .cam-msg span { opacity: .8; font-size: .92rem; line-height: 1.45; }
+.cam-msg svg { width: 34px; height: 34px; color: #FFD166; }
+.cam-spin { width: 34px; height: 34px; border-radius: 50%; border: 3px solid rgba(255, 255, 255, .25); border-top-color: #fff; animation: cam-spin .8s linear infinite; }
+@keyframes cam-spin { to { transform: rotate(360deg); } }
+.cam-bar { display: flex; align-items: center; justify-content: center; gap: 28px; padding: 18px 16px calc(18px + env(safe-area-inset-bottom)); background: #000; }
+.cam-bar button { min-width: 52px; min-height: 52px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, .25); background: rgba(255, 255, 255, .08); color: #fff; display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 0 18px; font: 700 .95rem var(--font-body); cursor: pointer; }
+.cam-bar button svg { width: 22px; height: 22px; }
+.cam-shoot { width: 74px; height: 74px; padding: 0 !important; border: 4px solid #fff !important; background: transparent !important; }
+.cam-shoot i { width: 58px; height: 58px; border-radius: 50%; background: #fff; transition: transform 120ms var(--ease-out); }
+.cam-shoot:active i { transform: scale(.88); }
+.cam-shoot[disabled] { opacity: .4; }
+.cam-use { background: rgb(var(--brand-accent-rgb)) !important; color: var(--accent-ink) !important; border-color: transparent !important; }
+.ch-cam { border: 0; }
+@media (prefers-reduced-motion: reduce) { .cam-sheet { transition: none; } .cam-spin { animation-duration: 2s; } }
+
+/* v7.4 floating Chat button — same shape as the Account Options button (48px, 16px corners, glass surface, line
+   border), fixed on the right; on phones it sits above the bottom bar. The Messages screen hides it and the bar. */
+.chat-float { position: fixed; z-index: 64; right: max(16px, env(safe-area-inset-right)); bottom: max(24px, calc(env(safe-area-inset-bottom) + 16px)); width: 52px; height: 52px; border-radius: 16px;
+  display: grid; place-items: center; color: var(--ink); text-decoration: none !important; background: var(--surface-solid); border: 1px solid var(--line-2); box-shadow: var(--shadow-1);
+  -webkit-backdrop-filter: blur(var(--glass-blur)); backdrop-filter: blur(var(--glass-blur)); transition: transform var(--t-fast) var(--ease-out), opacity var(--t-fast); -webkit-tap-highlight-color: transparent; }
+.chat-float svg { width: 24px; height: 24px; color: var(--accent-text); }
+.chat-float:active { transform: scale(.92); }
+.chat-float:focus-visible { outline: 3px solid rgb(var(--brand-accent-rgb)); outline-offset: 3px; }
+@media (hover: hover) { .chat-float:hover { border-color: rgb(var(--brand-accent-rgb) / .6); } }
+.chat-float[hidden] { display: none; }
+.chat-float-n { position: absolute; top: -6px; right: -6px; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 11px; display: grid; place-items: center; background: rgb(var(--brand-accent-rgb)); color: var(--accent-ink); font-size: .72rem; font-weight: 800; border: 2px solid var(--bg); }
+.chat-float-n[hidden] { display: none; }
+@media (max-width: 899px) { body:not(.no-bnav) .chat-float { bottom: calc(var(--bottomnav-h) + max(10px, env(safe-area-inset-bottom)) + 14px); } }
+body.chat-open .chat-float, body.acc-lock .chat-float { opacity: 0; pointer-events: none; }
+html.acc-lock .chat-float { opacity: 0; pointer-events: none; }
+/* Messages screen: the composer owns the bottom of the screen (no bottom bar over it). */
+@media (max-width: 899px) { body.on-messages .bnav { display: none; } body.on-messages .site-foot { padding-bottom: 40px; } }
+@media print { .chat-float { display: none !important; } }

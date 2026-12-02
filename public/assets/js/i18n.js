@@ -4,6 +4,13 @@
   'use strict';
   const R = [
     // ---- core / shell
+    // v7.4 camera
+    ['cam_starting', 'Opening the camera…', 'ক্যামেরা চালু হচ্ছে…'], ['cam_allow', 'If the browser asks, allow the camera.', 'ব্রাউজার জানতে চাইলে ক্যামেরা অনুমতি দিন।'],
+    ['cam_shoot', 'Take photo', 'ছবি তুলুন'], ['cam_switch', 'Switch camera', 'ক্যামেরা বদলান'], ['cam_retake', 'Retake', 'আবার তুলুন'], ['cam_use', 'Send photo', 'ছবি পাঠান'],
+    ['cam_denied', 'Camera permission is off', 'ক্যামেরার অনুমতি বন্ধ'], ['cam_denied_d', 'Allow the camera for this site: click the lock icon next to the address, set Camera to Allow, then try again.', 'এই সাইটের জন্য ক্যামেরা চালু করুন: ঠিকানার পাশের তালা আইকনে ক্লিক করে Camera → Allow করুন, তারপর আবার চেষ্টা করুন।'],
+    ['cam_none', 'No camera found', 'কোনো ক্যামেরা পাওয়া যায়নি'], ['cam_none_d', 'Connect a camera, or send a photo from your files with the photo button.', 'ক্যামেরা যুক্ত করুন, অথবা ছবি বোতাম দিয়ে ফাইল থেকে ছবি পাঠান।'],
+    ['cam_busy', 'The camera is in use', 'ক্যামেরা অন্য কোথাও ব্যবহার হচ্ছে'], ['cam_busy_d', 'Close other apps or tabs using the camera, then try again.', 'ক্যামেরা ব্যবহার করছে এমন অ্যাপ বা ট্যাব বন্ধ করে আবার চেষ্টা করুন।'],
+    ['cam_failed', 'Could not open the camera', 'ক্যামেরা খোলা যায়নি'], ['cam_unsupported', 'This browser cannot open the camera here. Use the photo button to send a picture.', 'এই ব্রাউজারে এখানে ক্যামেরা খোলা যায় না। ছবি পাঠাতে ছবি বোতাম ব্যবহার করুন।'],
     // v7.3 game sessions
     ['session_live', 'Game in progress', 'খেলা চলছে'], ['session_completed', 'Game finished', 'খেলা শেষ'], ['session_ended', 'Game ended by staff', 'স্টাফ খেলা শেষ করেছেন'],
     ['ends_at', 'Ends {t}', '{t}-এ শেষ'], ['time_left', 'Time left', 'বাকি সময়'], ['checked_in_at', 'Checked in {t}', '{t}-এ চেক-ইন'],

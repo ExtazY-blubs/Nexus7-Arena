@@ -386,7 +386,7 @@
   }
   addEventListener('hashchange', route);
   route();
-  NX7Chat.dock(); // floating chat box on every Player Profile page
+  // v7.4: the floating Chat button (app.js) opens Messages directly on every page; the old mini chat box button is retired.
   const chatCount = () => api.get('/api/me/overview').then((d) => { for (const id of ['mCount', 'accM']) { const el = $('#' + id); if (el) { el.hidden = !d.unread_chat; el.textContent = digits(d.unread_chat); } } }).catch(() => {});
   NX7.realtime.on('chat:message', chatCount); NX7.bus.on('chat:readlocal', chatCount); chatCount();
   api.get('/api/me/notifications').then((d) => { const n = d.notifications.filter((x) => !x.read_at).length; if (n) { $('#nCount').hidden = false; $('#nCount').textContent = digits(n); $('#accN').hidden = false; $('#accN').textContent = digits(n); } }).catch(() => {});

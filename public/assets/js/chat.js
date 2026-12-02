@@ -191,7 +191,7 @@
       <div class="ch-plus" hidden role="menu"><button type="button" role="menuitem" data-plus="saved">${ICON.saved} ${h(t('saved_replies'))}</button><button type="button" role="menuitem" data-plus="location">${ICON.pin} ${h(t('send_location'))}</button><button type="button" role="menuitem" data-plus="photo">${ICON.gallery} ${h(t('send_photo'))}</button></div>
       <div class="ch-reply" hidden></div>
       <form class="ch-form ig" novalidate>
-        <label class="ch-cam" aria-label="${h(t('take_photo'))}">${ICON.camera}<input type="file" accept="image/*" capture="environment" class="sr-only" tabindex="-1"></label>
+        <button type="button" class="ch-cam" aria-label="${h(t('take_photo'))}">${ICON.camera}</button><input type="file" accept="image/*" capture="environment" class="sr-only ch-cam-native" tabindex="-1" aria-hidden="true">
         <label class="sr-only" for="chIn${fid}">${h(t('type_message'))}</label><textarea id="chIn${fid}" class="ch-in" rows="1" maxlength="2000" placeholder="${h(t('message_ph'))}" enterkeyhint="send" disabled></textarea>
         <span class="ch-tools"><label class="ch-tool" aria-label="${h(t('send_photo'))}">${ICON.gallery}<input type="file" accept="image/*" class="sr-only" tabindex="-1"></label><button class="ch-tool ch-ebtn" type="button" aria-label="${h(t('emoji'))}" aria-expanded="false">${ICON.smile}</button><button class="ch-tool ch-pbtn" type="button" aria-label="${h(t('more'))}" aria-expanded="false">${ICON.plus}</button></span>
         <button class="ch-send-txt" type="submit" hidden disabled>${h(t('send'))}</button></form>
@@ -324,6 +324,13 @@
       try { await session(); const img = await sendPhoto(f); const caption = input.value.trim(); if (await send(caption ? { img, t: caption } : { img })) { input.value = ''; grow(); syncTools(); } } catch (err) { toast(err.message, 'err'); }
     };
     $$('input[type="file"]', el).forEach((x) => x.addEventListener('change', photoPicked));
+    // Camera button = the camera (in-page, all devices). Only where a browser cannot open a camera at all, phones fall
+    // back to their own camera app; the gallery button keeps choosing an existing photo.
+    $('.ch-cam', el).addEventListener('click', async () => {
+      const r = await NX7.cameraCapture({ facing: 'environment' });
+      if (r && r.fallback) { if (matchMedia('(pointer: coarse)').matches) $('.ch-cam-native', el).click(); else toast(t('cam_unsupported'), 'err'); return; }
+      if (r instanceof File) photoPicked({ target: { files: [r], value: '' } });
+    });
     // emoji
     const paintEmoji = (cat) => {
       const list = cat === 'recent' ? recent() : EMOJI[cat].split(' ');

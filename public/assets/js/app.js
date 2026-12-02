@@ -354,6 +354,66 @@
     const id = setInterval(run, 1000); run();
     return () => clearInterval(id);
   }
+  /**
+   * v7.4 camera: opens the real camera inside the page (desktop webcams and phone cameras alike) — never the file
+   * picker. Asks for CAMERA permission only (not photos/storage) and only when the camera button is pressed.
+   * Resolves with a JPEG File, null when closed, or { fallback: true } when this browser cannot open a camera
+   * (the caller may then use the phone's own camera app). Clear messages for denied / missing / busy cameras.
+   */
+  function cameraCapture({ facing = 'environment' } = {}) {
+    return new Promise((resolve) => {
+      const can = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.isSecureContext);
+      const back = document.createElement('div'); back.className = 'cam-sheet'; back.setAttribute('role', 'dialog'); back.setAttribute('aria-modal', 'true'); back.setAttribute('aria-label', t('take_photo'));
+      back.innerHTML = `<div class="cam-box"><video class="cam-v" playsinline muted autoplay></video><img class="cam-shot" alt="" hidden><div class="cam-msg" role="status"><span class="cam-spin" aria-hidden="true"></span><b>${h(t('cam_starting'))}</b><span>${h(t('cam_allow'))}</span></div></div>
+        <div class="cam-bar"><button type="button" class="cam-x" aria-label="${h(t('close'))}">${svg('x')}</button>
+          <button type="button" class="cam-shoot" aria-label="${h(t('cam_shoot'))}" disabled><i></i></button>
+          <button type="button" class="cam-flip" aria-label="${h(t('cam_switch'))}" hidden>${svg('refresh')}</button>
+          <button type="button" class="cam-retake" hidden>${h(t('cam_retake'))}</button><button type="button" class="cam-use" hidden>${svg('check')} ${h(t('cam_use'))}</button></div>`;
+      const v = back.querySelector('.cam-v'), shot = back.querySelector('.cam-shot'), msg = back.querySelector('.cam-msg');
+      const B = (c) => back.querySelector(c);
+      let stream = null, mode = facing, blob = null, done = false;
+      const stop = () => { if (stream) stream.getTracks().forEach((tr) => tr.stop()); stream = null; v.srcObject = null; };
+      const finish = (val) => { if (done) return; done = true; stop(); document.removeEventListener('keydown', onKey); back.classList.remove('in'); setTimeout(() => back.remove(), 200); if (shot.src) URL.revokeObjectURL(shot.src); resolve(val); };
+      const onKey = (e) => { if (e.key === 'Escape') finish(null); };
+      const fail = (title, text) => { msg.innerHTML = `${svg('warn')}<b>${h(title)}</b><span>${h(text)}</span>`; msg.hidden = false; msg.classList.add('err'); B('.cam-shoot').disabled = true; };
+      const start = async () => {
+        stop(); msg.hidden = false; msg.classList.remove('err'); B('.cam-shoot').disabled = true;
+        try {
+          stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: mode }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });
+          v.srcObject = stream; await v.play().catch(() => {});
+          msg.hidden = true; B('.cam-shoot').disabled = false; B('.cam-shoot').focus({ preventScroll: true });
+          const cams = (await navigator.mediaDevices.enumerateDevices().catch(() => [])).filter((d) => d.kind === 'videoinput');
+          B('.cam-flip').hidden = cams.length < 2;
+          v.classList.toggle('mirror', mode === 'user' || (cams.length < 2 && matchMedia('(pointer: fine)').matches));
+        } catch (err) {
+          const n = err && err.name;
+          let blocked = n === 'NotAllowedError' || n === 'SecurityError' || n === 'PermissionDeniedError';
+          try { if (!blocked && navigator.permissions) blocked = (await navigator.permissions.query({ name: 'camera' })).state === 'denied'; } catch { /* not supported */ }
+          if (blocked) fail(t('cam_denied'), t('cam_denied_d'));
+          else if (n === 'NotFoundError' || n === 'OverconstrainedError') fail(t('cam_none'), t('cam_none_d'));
+          else if (n === 'NotReadableError' || n === 'AbortError') fail(t('cam_busy'), t('cam_busy_d'));
+          else fail(t('cam_failed'), t('cam_none_d'));
+        }
+      };
+      if (!can) { resolve({ fallback: true }); return; }
+      document.body.appendChild(back); requestAnimationFrame(() => back.classList.add('in'));
+      document.addEventListener('keydown', onKey);
+      B('.cam-x').addEventListener('click', () => finish(null));
+      B('.cam-flip').addEventListener('click', () => { mode = mode === 'user' ? 'environment' : 'user'; start(); });
+      B('.cam-shoot').addEventListener('click', () => {
+        if (!v.videoWidth) return;
+        const c = document.createElement('canvas'); c.width = v.videoWidth; c.height = v.videoHeight;
+        const g = c.getContext('2d'); g.drawImage(v, 0, 0); // the photo is saved the right way round (only the live preview is mirrored)
+        c.toBlob((b) => {
+          if (!b) return; blob = b; shot.src = URL.createObjectURL(b); shot.hidden = false; v.hidden = true; stop();
+          ['.cam-shoot', '.cam-flip'].forEach((s) => { B(s).hidden = true; }); B('.cam-retake').hidden = false; B('.cam-use').hidden = false; B('.cam-use').focus();
+        }, 'image/jpeg', .9);
+      });
+      B('.cam-retake').addEventListener('click', () => { blob = null; URL.revokeObjectURL(shot.src); shot.removeAttribute('src'); shot.hidden = true; v.hidden = false; B('.cam-retake').hidden = true; B('.cam-use').hidden = true; B('.cam-shoot').hidden = false; start(); });
+      B('.cam-use').addEventListener('click', () => finish(blob ? new File([blob], `photo-${Date.now()}.jpg`, { type: 'image/jpeg' }) : null));
+      start();
+    });
+  }
   /** WhatsApp chat link from any way of writing a Bangladeshi number (01…, 8801…, +880 1…). */
   function waLink(n) {
     const d = String(n || '').replace(/\D/g, '');
@@ -885,6 +945,22 @@
         });
       }, { passive: true });
     } else document.body.classList.add('no-bnav');
+    // v7.4 floating Chat button (signed-in players): right side, same shape as the Account Options button, opens the
+    // Messages screen directly. Hidden on Messages itself and on the sign-in pages; unread count from the server.
+    if (cust && !/^\/(login|chat)/.test(location.pathname)) {
+      const cf = document.createElement('a'); cf.className = 'chat-float'; cf.href = '/account/#/messages'; cf.id = 'chatFloat';
+      cf.setAttribute('aria-label', t('nav_messages'));
+      cf.innerHTML = `${svg('chat')}<b class="chat-float-n" hidden></b>`;
+      document.body.appendChild(cf);
+      const syncCF = () => { const on = location.pathname.startsWith('/account/') && /^#\/messages/.test(location.hash); cf.hidden = on; document.body.classList.toggle('on-messages', on); };
+      addEventListener('hashchange', syncCF); syncCF();
+      const countCF = () => api.get('/api/me/friends').then((d) => {
+        const n = (d.friends || []).reduce((a, f) => a + (f.unread || 0), 0), nb = cf.querySelector('b');
+        nb.hidden = !n; nb.textContent = digits(n > 99 ? '99+' : n); cf.setAttribute('aria-label', n ? `${t('nav_messages')} · ${digits(n)} ${t('unread')}` : t('nav_messages'));
+      }).catch(() => {});
+      if (window.requestIdleCallback) requestIdleCallback(countCF, { timeout: 3000 }); else setTimeout(countCF, 1200);
+      NX7Bus.on('chat:message', countCF); NX7Bus.on('chat:readlocal', countCF);
+    }
     footer(s);
     // Desktop / laptop (v6.3): a fixed corner bar — back, ⋮ all sections, and back to top — always within reach,
     // so you can switch sections without scrolling to the header. Phones keep their bottom bar.
@@ -1208,7 +1284,7 @@
   window.NX7 = {
     bus: NX7Bus, realtime, pushNotif, rulesHtml, showRules, attachPwToggles, productArt, facCard, facSizes, settingsNow: () => settings || {}, t, lang, h, $, $$, qs, api, info, me: () => me, whoami, money, num, digits, pick, fmtTime, fmtDate, fmtDay, fmtMinute, fmtDateTime, ago, toEpoch,
     svg, actIcon, art, emptyArt, picture, hasPhoto, toast, modal, confirmBox, askReason, showErr, formData, bindForm, skeleton, emptyState, errorState, load,
-    badge, facState, foodTile, pwPanel, timePicker, pickGame, tmScan, sampleTag, reveal, counters, swap, themeWipe, dodge, pwToggle, waLink, agentCard, sessionTicker, confetti, slideTo, tabs, barChart, donut, logoHtml, paintLogos, setTheme, toggleTheme, setLang, setMotion, reducedMotion,
+    badge, facState, foodTile, pwPanel, timePicker, pickGame, tmScan, sampleTag, reveal, counters, swap, themeWipe, dodge, pwToggle, waLink, agentCard, sessionTicker, cameraCapture, confetti, slideTo, tabs, barChart, donut, logoHtml, paintLogos, setTheme, toggleTheme, setLang, setMotion, reducedMotion,
     install, shell, onboarding, humanCheck, captcha, otpInputs, applyI18n, LS, settings: () => settings, media: () => media, ICON: P,
   };
 })();
