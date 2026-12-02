@@ -85,12 +85,19 @@ edit (reason required, old text in audit log, post shows "Edited by the venue"),
 Service worker keeps every page shell + page script on the device (warmed when idle, not on Data Saver) and opens them
 instantly (stale-while-revalidate); signed-in shells fall back to the offline page when offline.
 
+**v7.2 Account (owner's reference) + scale:** the account dashboard is a profile layout — floodlit header (avatar or
+initial, verified tick, code with copy, loyalty tier), stats strip (bookings · paid · points), quick-access tiles
+("View all" opens the account menu), upcoming rows with the facility photo, booking summary, membership card (tier,
+points, member since), recent activity and an account hub (`.acc-*` styles at the end of `app.css`). The bottom bar
+now also shows on account pages after login (the chat button sits above it on phones). Phone scale: every page except
+Home at 84 % zoom (was 70 %), Home at 90 % (full-screen hero sections divide by the zoom).
+
 **v7.1 design refinement (identity kept):** the "Floodlight" system stays (warm black, floodlight orange, Barlow
 Condensed caps, mono HUD labels, admin mono figures). A last layer at the end of `app.css` / `admin.css` tightens it:
 one keyboard focus ring, clear grey disabled buttons (no muddy orange), tabular figures, balanced headlines, a third
 shadow step for overlays, warm modal dimmer, hover hint on inputs, desktop quick bar hidden on the login page and its
 "top" button taking no space until you scroll, closed side menu removed from layout/Tab order (`[hidden]`), admin
-table dates on one line and row hover. Note: phones render at 70 % zoom, so `body.scrollWidth` reads ~557 px at a
+table dates on one line and row hover. Note: phones render zoomed, so `body.scrollWidth` reads wider than the viewport at a
 390 px viewport — that is the zoom, not overflow.
 
 **New in v7.0 (multi-slot bookings, all games):** the booking page has a basket ("Add another slot") — any number of

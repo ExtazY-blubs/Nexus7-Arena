@@ -4,6 +4,10 @@
   'use strict';
   const R = [
     // ---- core / shell
+    // v7.2 account profile
+    ['member', 'Member', 'সদস্য'], ['verified', 'Verified', 'যাচাইকৃত'], ['points', 'Points', 'পয়েন্ট'], ['quick_access', 'Quick access', 'দ্রুত যান'],
+    ['total_bookings', 'Total bookings', 'মোট বুকিং'], ['membership', 'Membership', 'সদস্যপদ'], ['membership_points', 'Membership points', 'সদস্য পয়েন্ট'],
+    ['member_since', 'Member since', 'সদস্য হয়েছেন'], ['recent_activity', 'Recent activity', 'সাম্প্রতিক কার্যকলাপ'],
     // v7.0 several slots per day + booking agents
     ['n_minutes', '{n} minutes', '{n} মিনিট'], ['n_min_short', '{n} min', '{n} মিনিট'],
     ['fixed_session', 'Each game is {n} minutes. Add more sessions with “Add another slot”.', 'প্রতিটি গেম {n} মিনিট। আরও সেশন নিতে “আরেকটি স্লট যোগ করুন” চাপুন।'],

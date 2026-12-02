@@ -47,30 +47,61 @@
     <span class="row">${badge(b.display_status)}${b.due > 0 && b.payment_status !== 'covered_by_series' ? `<span class="chip">${h(t('due'))} ${money(b.due)}</span>` : ''}</span></div></a>`;
 
   const V = {};
-  // ------------------------------------------------ dashboard (§6.2)
+  // ------------------------------------------------ dashboard (§6.2) — v7.2 profile layout (owner's reference):
+  // profile header · stats · quick access · membership card · upcoming · booking summary · recent activity · hub.
   V[''] = async () => {
     const d = await api.get('/api/me/overview');
-    const kpi = (ic, val, lbl, href, isMoney) => `<a class="card kpi card-hover" href="${href}"><span class="k-icon">${svg(ic)}</span><span class="k-val" data-count="${val}" ${isMoney ? 'data-money="1"' : ''}>0</span><span class="k-lbl">${h(lbl)}</span></a>`;
-    view.innerHTML = head(t('welcome_name', { n: me.full_name.split(' ')[0] }), t('dash_sub'), `<a class="btn btn-primary" href="/book.html">${svg('plus')} ${h(t('quick_book'))}</a>`) +
-      `${!me.mobile_verified && S.sms_ready ? `<p class="note warn" style="margin-bottom:16px">${svg('info')} ${h(t('verify_mobile_prompt'))} <a href="#/settings">${h(t('verify_now'))}</a></p>` : ''}
-      <div class="grid g-kpi">${kpi('cal', d.upcoming.length, t('upcoming'), '#/bookings')}${kpi('clock', d.pending.length, t('pending'), '#/bookings?tab=pending')}${kpi('wallet', d.due_total, t('total_due'), '#/payments', true)}
-        ${d.loyalty.enabled ? kpi('gift', d.loyalty.balance, d.loyalty.tier ? pick(d.loyalty.tier, 'name') : t('loyalty_points'), '#/loyalty') : ''}${kpi('repeat', d.recurring, t('recurring_active'), '#/recurring')}${kpi('bell', d.unread, t('unread'), '#/notifications')}</div>
-      <div class="split" style="margin-top:20px"><div class="stack">
-        ${d.active.length ? `<div class="card"><h2 style="font-size:var(--fs-h3)"><span class="live-dot"></span> ${h(t('active_now'))}</h2><div class="stack-sm">${d.active.map(bookingRow).join('')}</div></div>` : ''}
-        <div class="card"><div class="row between"><h2 style="font-size:var(--fs-h3);margin:0">${h(t('upcoming_bookings'))}</h2><a href="#/bookings">${h(t('view_all'))}</a></div><div class="stack-sm" style="margin-top:12px">${d.upcoming.length ? d.upcoming.map(bookingRow).join('') : emptyState({ icon: 'cal', title: t('no_upcoming'), text: t('no_upcoming_d'), action: `<a class="btn btn-primary" href="/book.html">${h(t('book_now'))}</a>` })}</div></div>
-        ${d.pending_payment.length ? `<div class="card"><h2 style="font-size:var(--fs-h3)">${h(t('pending_payment'))}</h2><div class="stack-sm">${d.pending_payment.map(bookingRow).join('')}</div></div>` : ''}
-        <div class="card"><div class="row between"><h2 style="font-size:var(--fs-h3);margin:0">${h(t('booking_history'))}</h2><a href="#/bookings?tab=history">${h(t('view_all'))}</a></div><div class="stack-sm" style="margin-top:12px">${d.history.length ? d.history.map(bookingRow).join('') : `<p class="muted">${h(t('no_history'))}</p>`}</div></div>
-      </div><div class="stack">
-        <div class="card"><div class="row nowrap"><span class="avatar lg">${me.photo ? `<img src="${h(me.photo)}" alt="">` : h(me.full_name[0])}</span><div><b>${h(me.full_name)}</b><div class="small muted num">${h(me.customer_code)}</div><div class="small muted">${h(me.mobile)} ${me.mobile_verified ? badge('verified') : ''}</div></div></div>
-          <div class="stat-strip" style="margin-top:16px"><div class="s"><b>${h(digits(d.stats.total))}</b><span>${h(t('bookings'))}</span></div><div class="s"><b>${h(digits(d.stats.completed || 0))}</b><span>${h(t('played'))}</span></div><div class="s"><b>${h(money(d.stats.spent))}</b><span>${h(t('spent'))}</span></div></div></div>
-        <div class="card"><div class="row between"><h3 style="margin:0">${h(t('recent_vouchers'))}</h3><a href="#/vouchers">${h(t('view_all'))}</a></div>${d.vouchers.length ? `<ul class="list">${d.vouchers.map((v) => `<li><span class="ico-circle">${svg('ticket')}</span><a href="/voucher.html?ref=${encodeURIComponent(v.booking.reference)}" style="flex:1"><b class="num">${h(v.voucher_no)}</b><br><small class="muted">${h(v.booking.date_label)}</small></a>${badge(v.status)}</li>`).join('')}</ul>` : `<p class="muted">${h(t('no_vouchers'))}</p>`}</div>
-        ${d.team_bookings && d.team_bookings.length ? `<div class="card"><h3>${svg('users')} ${h(t('team_bookings'))}</h3><ul class="list">${d.team_bookings.map((b) => `<li><span class="ico-circle">${actIcon(b.activity)}</span><a href="/booking.html?ref=${encodeURIComponent(b.reference)}" style="flex:1"><b>${h(actName(b.activity))}</b><br><small class="muted">${h(fmtDateTime(b.start_at))} · ${h(t('by_player', { n: b.owner }))}</small></a>${badge(b.status)}</li>`).join('')}</ul></div>` : ''}
+    const first = me.full_name.split(' ')[0];
+    const tierName = d.loyalty.enabled && d.loyalty.tier ? pick(d.loyalty.tier, 'name') : t('member');
+    const av = (cls = '') => `<span class="acc-av ${cls}">${me.photo ? `<img src="${h(me.photo)}" alt="">` : `<b>${h(me.full_name[0])}</b>`}${me.mobile_verified ? `<i class="acc-ok" title="${h(t('verified'))}">${svg('check')}</i>` : ''}</span>`;
+    const copyBtn = `<button type="button" class="acc-copy" data-copy="${h(me.customer_code)}" aria-label="${h(t('copy'))} ${h(me.customer_code)}">${svg('copy')}</button>`;
+    const stat = (ic, val, lbl, href, isMoney) => `<a class="acc-stat" href="${href}"><span class="acc-stat-ic">${svg(ic)}</span><b class="num" data-count="${val}" ${isMoney ? 'data-money="1"' : ''}>0</b><span>${h(lbl)}</span></a>`;
+    const tile = (k, ic, lbl, count) => `<a class="acc-tile" href="#/${k}"><span class="acc-tile-ic">${svg(ic)}${count ? `<b class="acc-count">${h(digits(count))}</b>` : ''}</span><span>${h(t(lbl))}</span></a>`;
+    const secH = (title, href, label = t('view_all')) => `<div class="acc-h"><h2>${h(title)}</h2>${href ? `<a href="${href}">${h(label)} ${svg('arrow')}</a>` : ''}</div>`;
+    const upRow = (b) => `<a class="acc-up" href="/booking.html?ref=${encodeURIComponent(b.reference)}"><span class="acc-up-ph">${NX7.picture(`gallery-${b.activity}-1`, { fallback: b.activity, sizes: '96px', alt: '' })}</span>
+      <span class="acc-up-tx"><b>${h(actName(b.activity))} ${sampleTag(b.is_sample)}</b><small>${h(fmtDateTime(b.start_at))}</small><span class="row">${badge(b.display_status)}${b.due > 0 && b.payment_status !== 'covered_by_series' ? `<span class="chip">${h(t('due'))} ${money(b.due)}</span>` : ''}</span></span>${svg('chev')}</a>`;
+    const since = me.member_since ? new Date(me.member_since * 1000).toLocaleDateString(NX7.lang === 'bn' ? 'bn-BD' : 'en-GB', { month: 'short', year: 'numeric', timeZone: 'Asia/Dhaka' }) : '';
+    const hub = (k, ic, lbl, extra = '') => `<a class="acc-hub-row${k === 'logout' ? ' out' : ''}" href="#/${k}">${svg(ic)}<span>${h(t(lbl))}</span>${extra}${svg('chev')}</a>`;
+
+    view.innerHTML = `<div class="acc-dash">
+      <section class="acc-hero" aria-label="${h(t('nav_player'))}">${av()}
+        <div class="acc-id"><p class="acc-hi">${h(t('welcome_name', { n: first }))}</p><h1>${h(me.full_name)}</h1>
+          <p class="acc-code"><span class="num">${h(me.customer_code)}</span>${copyBtn}</p>
+          <a class="acc-tier" href="#/loyalty">${svg('crown')} ${h(tierName)}</a></div>
+        <a class="btn btn-primary acc-book" href="/book.html">${svg('plus')} ${h(t('quick_book'))}</a></section>
+      ${!me.mobile_verified && S.sms_ready ? `<p class="note warn">${svg('info')} ${h(t('verify_mobile_prompt'))} <a href="#/settings">${h(t('verify_now'))}</a></p>` : ''}
+      <div class="acc-stats">${stat('cal', d.stats.total || 0, t('bookings'), '#/bookings')}${stat('wallet', d.stats.spent || 0, t('paid'), '#/payments', true)}${d.loyalty.enabled ? stat('star', d.loyalty.balance, t('points'), '#/loyalty') : stat('clock', d.upcoming.length, t('upcoming'), '#/bookings')}</div>
+
+      <div class="acc-cols"><div class="acc-col">
+        <section><div class="acc-h"><h2>${h(t('quick_access'))}</h2><button type="button" class="acc-all" data-allmenu aria-controls="accMenu">${h(t('view_all'))} ${svg('arrow')}</button></div>
+          <div class="acc-tiles">${tile('bookings', 'cal', 'nav_my_bookings', d.pending.length)}${tile('payments', 'wallet', 'nav_payments', 0)}${tile('vouchers', 'ticket', 'nav_vouchers', 0)}
+            ${tile('loyalty', 'star', 'nav_loyalty', 0)}${tile('messages', 'chat', 'nav_messages', d.unread_chat)}${tile('player', 'user', 'nav_player', d.pending_friends)}</div></section>
+
+        ${d.active.length ? `<section>${secH(t('active_now'))}<div class="stack-sm">${d.active.map(upRow).join('')}</div></section>` : ''}
+        <section>${secH(t('upcoming_bookings'), '#/bookings')}<div class="stack-sm">${d.upcoming.length ? d.upcoming.slice(0, 4).map(upRow).join('') : `<div class="acc-empty">${svg('cal')}<p>${h(t('no_upcoming'))}</p><a class="btn btn-primary btn-sm" href="/book.html">${svg('plus')} ${h(t('book_now'))}</a></div>`}</div></section>
+        ${d.pending_payment.length ? `<section>${secH(t('pending_payment'), '#/payments')}<div class="stack-sm">${d.pending_payment.map(bookingRow).join('')}</div></section>` : ''}
+
+        <section class="acc-card">${secH(t('booking_summary'), '#/bookings?tab=history')}
+          <div class="acc-sum"><div><span>${svg('cal')}</span><b class="num">${h(digits(d.stats.total || 0))}</b><small>${h(t('total_bookings'))}</small></div>
+            <div><span>${svg('check')}</span><b class="num">${h(digits(d.stats.completed || 0))}</b><small>${h(t('completed'))}</small></div>
+            <div><span>${svg('clock')}</span><b class="num">${h(digits(d.upcoming.length))}</b><small>${h(t('upcoming'))}</small></div></div></section>
+
+        ${d.history.length ? `<section>${secH(t('booking_history'), '#/bookings?tab=history')}<div class="stack-sm">${d.history.slice(0, 3).map(bookingRow).join('')}</div></section>` : ''}
+      </div><div class="acc-col">
+        <section class="acc-member" aria-label="${h(t('membership'))}"><span class="acc-member-mark" aria-hidden="true">N7</span>
+          <p class="acc-member-tier">${svg('crown')} ${h(tierName)}</p><b class="acc-member-name">${h(me.full_name)}</b><span class="num acc-member-code">${h(me.customer_code)}</span>
+          <div class="acc-member-foot">${d.loyalty.enabled ? `<a href="#/loyalty"><small>${h(t('membership_points'))}</small><b class="num">${h(digits(d.loyalty.balance))}</b></a>` : ''}${since ? `<div><small>${h(t('member_since'))}</small><b>${h(since)}</b></div>` : ''}</div></section>
+
+        <section>${secH(t('recent_activity'), '#/notifications')}${d.notifications.length ? `<div class="acc-feed">${d.notifications.slice(0, 4).map((n) => `<div class="acc-feed-row"><span class="acc-feed-ic">${svg(/tournament|team/i.test(n.type || n.title_en || '') ? 'trophy' : /pay/i.test(n.type || n.title_en || '') ? 'wallet' : 'bell')}</span><div><b>${h(pick(n, 'title'))}</b><small>${h(pick(n, 'body'))}</small></div>${n.created_at ? `<time class="small muted">${h(ago(n.created_at))}</time>` : ''}</div>`).join('')}</div>` : `<p class="muted small">${h(t('no_notifications'))}</p>`}</section>
+
+        ${d.vouchers.length ? `<section>${secH(t('recent_vouchers'), '#/vouchers')}<div class="acc-feed">${d.vouchers.slice(0, 3).map((v) => `<a class="acc-feed-row" href="/voucher.html?ref=${encodeURIComponent(v.booking.reference)}"><span class="acc-feed-ic">${svg('ticket')}</span><div><b class="num">${h(v.voucher_no)}</b><small>${h(v.booking.start_at ? fmtDateTime(v.booking.start_at) : v.booking.reference)}</small></div>${badge(v.status)}</a>`).join('')}</div></section>` : ''}
+        ${d.team_bookings && d.team_bookings.length ? `<section>${secH(t('team_bookings'))}<div class="acc-feed">${d.team_bookings.map((b) => `<a class="acc-feed-row" href="/booking.html?ref=${encodeURIComponent(b.reference)}"><span class="acc-feed-ic">${actIcon(b.activity)}</span><div><b>${h(actName(b.activity))}</b><small>${h(fmtDateTime(b.start_at))}</small></div></a>`).join('')}</div></section>` : ''}
         <div class="card pad-sm" id="pushCard" hidden></div>
-        <a class="card card-hover card-link" href="#/messages"><div class="row between"><span class="row nowrap"><span class="ico-circle">${svg('chat')}</span><b>${h(t('nav_messages'))}</b></span>${d.unread_chat ? `<span class="chip accent">${h(digits(d.unread_chat))} ${h(t('unread'))}</span>` : ''}${d.pending_friends ? `<span class="chip">${svg('userplus')} ${h(digits(d.pending_friends))}</span>` : ''}</div></a>
-        ${d.tournaments.length ? `<div class="card"><h3>${h(t('nav_my_tournaments'))}</h3><ul class="list">${d.tournaments.map((x) => `<li><span class="ico-circle">${svg('trophy')}</span><a href="/tournament.html?code=${h(x.code)}" style="flex:1"><b>${h(x.name_en)}</b><br><small class="muted">${h(x.team)}</small></a>${badge(x.status)}</li>`).join('')}</ul></div>` : ''}
-        <div class="card"><div class="row between"><h3 style="margin:0">${h(t('nav_notifications'))}</h3><a href="#/notifications">${h(t('view_all'))}</a></div>${d.notifications.length ? `<ul class="list">${d.notifications.map((n) => `<li><span class="ico-circle">${svg('bell')}</span><div><b>${h(pick(n, 'title'))}</b><div class="small muted">${h(pick(n, 'body'))}</div></div></li>`).join('')}</ul>` : `<p class="muted">${h(t('no_notifications'))}</p>`}</div>
-      </div></div>`;
+        <nav class="acc-hub" aria-label="${h(t('nav_account'))}">${hub('tournaments', 'trophy', 'nav_my_tournaments', d.tournaments.length ? `<b class="acc-count">${h(digits(d.tournaments.length))}</b>` : '')}${hub('notifications', 'bell', 'nav_notifications', d.unread ? `<b class="acc-count">${h(digits(d.unread))}</b>` : '')}${hub('recurring', 'repeat', 'nav_recurring', d.recurring ? `<b class="acc-count">${h(digits(d.recurring))}</b>` : '')}${hub('community', 'users', 'nav_community')}${hub('settings', 'settings', 'nav_settings')}${hub('logout', 'logout', 'logout')}</nav>
+      </div></div></div>`;
     NX7.counters(view);
+    $('[data-allmenu]', view)?.addEventListener('click', () => { if (matchMedia('(min-width: 1024px)').matches) $('#side a[data-k="bookings"]')?.focus(); else accToggle(true); });
+    $$('[data-copy]', view).forEach((b) => b.addEventListener('click', async () => { try { await navigator.clipboard.writeText(b.dataset.copy); toast(t('copied')); } catch { toast(b.dataset.copy); } }));
     // Game reminders on this device: offered on the dashboard until they are on.
     NX7.pushNotif.state().then((st) => { const c = $('#pushCard'); if (c && ['off', 'ios_home', 'denied'].includes(st)) { c.hidden = false; NX7.pushNotif.control(c); } }).catch(() => {});
   };
@@ -346,6 +377,7 @@
     const key = V[k] ? k : '';
     $$('[data-k]').forEach((a) => a.setAttribute('aria-current', a.dataset.k === key ? 'page' : 'false'));
     const curNav = NAV.find(([x]) => x === key); if (curNav) $('#accCur').textContent = t(curNav[2]);
+    document.body.classList.toggle('acc-home', key === ''); // the dashboard has its own header; "View all" opens the menu
     if (window.scrollY > 0) window.scrollTo({ top: 0, behavior: 'auto' }); // before the change, so nothing jumps afterwards
     if (!(await NX7.swap(view, () => V[key](new URLSearchParams(query || ''), rest.join('/')), { skel: NX7.skeleton(3) }))) return;
     view.querySelectorAll('.reveal').forEach((e) => e.classList.add('in')); // dashboard pages show at once — no scroll-reveal gaps

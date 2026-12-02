@@ -846,7 +846,7 @@
     $$('a', mn).forEach((a) => a.addEventListener('mouseenter', () => slideTo(mn, a, pill)));
     mn.addEventListener('mouseleave', () => slideTo(mn, curA, pill));
     // bottom nav
-    if (bnav && !String(active).startsWith('/account/')) {
+    if (bnav) { // v7.2: the bottom bar stays after login, on the account pages too
       // v5.10 bottom bar: raised round "Book" button with the N7 mark on the left, five tabs, and a curved raised
       // panel with an orange edge that glides to the current tab (transform only).
       const items = [['/', 'nav_home', 'home'], ['/facilities.html', 'nav_facilities', 'grid'], ['/shop.html', 'nav_shop', 'store'], ['/availability.html', 'nav_slots', 'cal'], cust ? ['/account/', 'nav_acct_short', 'user'] : ['/login.html', 'login', 'user']];
