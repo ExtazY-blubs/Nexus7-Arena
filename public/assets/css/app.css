@@ -2507,3 +2507,6 @@ body[data-page="login"] .desk-dock { display: none !important; }
 .acc-live-t { font: 700 1.9rem/1 var(--font-mono, ui-monospace, monospace); letter-spacing: -.02em; color: var(--ink); }
 .sess-card.completed .acc-live-dot, .sess-card.terminated .acc-live-dot { background: var(--muted); box-shadow: none; }
 .sess-card.completed, .sess-card.terminated { border-color: var(--line); }
+
+/* v7.3: the tournament page keeps its space while it loads, so the footer never flashes into view and jumps away */
+body[data-page="tournament"] #main { min-height: 100vh; }

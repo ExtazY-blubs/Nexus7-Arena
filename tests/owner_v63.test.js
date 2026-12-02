@@ -90,11 +90,11 @@ test('vouchers: admin list ties each voucher to its own booking + customer; gate
   const tok = db.get().prepare('SELECT qr_token FROM vouchers WHERE booking_id = ?').get(ba.id).qr_token;
   let s = await staff.get('/api/admin/vouchers/scan/' + encodeURIComponent('https://x.example/v/' + tok));
   assert.equal(s.data.found, true); assert.equal(s.data.can_checkin, true, JSON.stringify(s.data.checks));
-  assert.deepEqual(s.data.checks.map((c) => c.key), ['authentic', 'booking', 'time', 'payment', 'valid']);
+  assert.deepEqual(s.data.checks.map((c) => c.key), ['staff', 'voucher', 'approved', 'not_cancelled', 'payment', 'facility', 'time', 'first_checkin']);
   assert.equal((await staff.post('/api/admin/vouchers/checkin/' + tok)).status, 200);
   assert.equal((await staff.post('/api/admin/vouchers/checkin/' + tok)).status, 409, 'never twice');
   s = await staff.get('/api/admin/vouchers/scan/' + tok);
-  assert.equal(s.data.can_checkin, false); assert.match(s.data.message, /Already checked in/);
+  assert.equal(s.data.can_checkin, false); assert.match(s.data.message, /ALREADY CHECKED IN/);
   assert.equal((await staff.get('/api/admin/vouchers/scan/not-a-real-token')).data.found, false);
   const cashier = await T.newStaff('cashier');
   assert.ok([403, 200].includes((await cashier.get('/api/admin/vouchers/scan/' + tok)).status));
