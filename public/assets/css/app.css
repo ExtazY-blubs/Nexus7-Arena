@@ -1518,7 +1518,7 @@ html:not([lang="bn"]) .lang-btn { font-family: system-ui, -apple-system, "Segoe 
   .prod-card .price-big { font-size: 1.15rem; }
   .prod-card .chip { font-size: 11px; padding: 3px 8px; min-height: 0; }
   .prod-card p { font-size: 12px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin: 0; }
-  #cats { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-right: calc(-1 * var(--gutter)); padding-right: var(--gutter); }
+  #cats { flex: 1 1 100%; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-right: calc(-1 * var(--gutter)); padding-right: var(--gutter); }
   #cats::-webkit-scrollbar { display: none; }
   #cats > * { flex: none; }
 
@@ -2327,3 +2327,7 @@ textarea.ch-in { field-sizing: content; min-height: 46px; max-height: 132px; res
 .grp-list { display: grid; gap: 8px; }
 .grp-list a.cart-item { color: inherit; text-decoration: none; grid-template-columns: auto 1fr auto; }
 .grp-list a.cart-item:hover { border-color: var(--line-2); }
+
+/* v7.0: the category chips keep their row while products load, so the list below never jumps */
+body[data-page="shop"] #cats { min-height: 38px; }
+body[data-page="shop"] #list { min-height: 60vh; align-content: start; }
