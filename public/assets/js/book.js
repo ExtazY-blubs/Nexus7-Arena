@@ -14,7 +14,7 @@
       <div class="card" id="dateCard" hidden><h2 style="font-size:var(--fs-h3)">2 · ${h(t('choose_date'))}</h2><div class="days" id="days" role="group" aria-label="${h(t('choose_date'))}"></div><p class="small muted" id="dayNote"></p></div>
       <div class="card" id="timeCard" hidden><div class="row between"><h2 style="font-size:var(--fs-h3);margin:0">3 · ${h(t('choose_time'))}</h2><div class="legend"><span><i class="l-open"></i>${h(t('slot_open'))}</span><span><i class="l-sel"></i>${h(t('selected'))}</span><span><i class="l-booked"></i>${h(t('slot_booked'))}</span><span>● ${h(t('peak'))}</span></div></div>
         <div id="slots" style="margin-top:12px"></div>
-        <div class="row between" style="margin-top:16px" id="durRow" hidden><span class="label">${h(t('duration'))}</span><div class="stepper"><button type="button" id="dMinus" aria-label="${h(t('shorter'))}">−</button><output id="dOut" aria-live="polite"></output><button type="button" id="dPlus" aria-label="${h(t('longer'))}">+</button></div></div>
+        <div class="row between" style="margin-top:16px" id="durRow" hidden><span class="label">${h(t('duration'))}<small class="muted" id="durNote" hidden style="display:block;font-weight:400"></small></span><div class="stepper"><button type="button" id="dMinus" aria-label="${h(t('shorter'))}">−</button><output id="dOut" aria-live="polite"></output><button type="button" id="dPlus" aria-label="${h(t('longer'))}">+</button></div></div>
         <div id="unitBox" style="margin-top:16px"></div></div>
       <div class="card" id="detailCard" hidden><h2 style="font-size:var(--fs-h3)">4 · ${h(t('your_details'))}</h2><div id="who"></div>
         <form id="extra" class="form-grid" style="margin-top:12px" novalidate>
@@ -44,7 +44,7 @@
 
   // ------------------------------------------------ step 1: facility
   $('#acts').innerHTML = inf.activities.map((a) => `<button type="button" class="unit card-hover" aria-pressed="false" data-a="${a.code}" ${a.active ? '' : 'disabled'} style="display:flex;gap:12px;align-items:center">
-    <span class="ico-circle">${actIcon(a.code)}</span><span><b>${h(pick(a, 'name'))}</b><br><small class="muted">${a.active ? (a.rates.price_set ? `${h(t('from'))} ${money(a.rates.from)}/${h(t('hr'))}` : h(t('price_not_set'))) : h(NX7.facState(a)[1])}</small></span></button>`).join('');
+    <span class="ico-circle">${actIcon(a.code)}</span><span><b>${h(pick(a, 'name'))}</b><br><small class="muted">${a.active ? (a.rates.price_set ? (a.max_minutes < 60 ? `${h(t('from'))} ${money(Math.ceil(a.rates.from * a.max_minutes / 60))}/${h(t('n_min_short', { n: digits(a.max_minutes) }))}` : `${h(t('from'))} ${money(a.rates.from)}/${h(t('hr'))}`) : h(t('price_not_set'))) : h(NX7.facState(a)[1])}</small></span></button>`).join('');
   $('#acts').addEventListener('click', (e) => { const b = e.target.closest('[data-a]'); if (b && !b.disabled) pickAct(b.dataset.a); });
 
   async function pickAct(code, keep = {}) {
@@ -100,7 +100,10 @@
       }).join('')}</div></div>`;
     }).join('') : NX7.emptyState({ icon: 'cal', title: t('no_slots_day'), text: t('no_slots_day_d') });
     $('#durRow').hidden = st.minute == null;
-    $('#dOut').textContent = digits(st.dur / 60) + ' ' + t(st.dur === 60 ? 'hour' : 'hours');
+    $('#dOut').textContent = st.dur < 60 ? t('n_minutes', { n: digits(st.dur) }) : digits(st.dur / 60) + ' ' + t(st.dur === 60 ? 'hour' : 'hours');
+    const fixed = st.act.min_minutes === st.act.max_minutes;
+    $('#dMinus').hidden = fixed; $('#dPlus').hidden = fixed;
+    $('#durNote').hidden = !fixed; $('#durNote').textContent = fixed ? t('fixed_session', { n: digits(st.act.min_minutes) }) : '';
     paintUnits();
   }
   $('#slots').addEventListener('click', (e) => {

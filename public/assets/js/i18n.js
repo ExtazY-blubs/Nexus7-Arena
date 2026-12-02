@@ -5,6 +5,8 @@
   const R = [
     // ---- core / shell
     // v7.0 several slots per day + booking agents
+    ['n_minutes', '{n} minutes', '{n} মিনিট'], ['n_min_short', '{n} min', '{n} মিনিট'],
+    ['fixed_session', 'Each game is {n} minutes. Add more sessions with “Add another slot”.', 'প্রতিটি গেম {n} মিনিট। আরও সেশন নিতে “আরেকটি স্লট যোগ করুন” চাপুন।'],
     ['add_another_slot', 'Add another slot', 'আরেকটি স্লট যোগ করুন'], ['your_slots', 'Your slots', 'আপনার স্লট'], ['clear_all', 'Clear all', 'সব মুছুন'],
     ['slots_that_day', '{n} slot(s) that day', 'সেদিন {n}টি স্লট'], ['slot_in_basket', 'That time is already in your list.', 'এই সময়টি আগেই তালিকায় আছে।'],
     ['basket_full', 'Up to 24 slots in one request.', 'একবারে সর্বোচ্চ ২৪টি স্লট।'], ['slot_added', 'Slot added — pick another time or game', 'স্লট যোগ হয়েছে — আরেকটি সময় বা খেলা বাছুন'],

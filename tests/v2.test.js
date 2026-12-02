@@ -98,7 +98,7 @@ test('single-unit facilities: one badminton court, two pool boards, mini bar hal
   assert.equal((await book(a, bd)).status, 201);
   const r = await book(b, bd);
   assert.equal(r.status, 409); assert.equal(r.data.error, 'slot_taken');
-  const pool = { activity: 'pool_8ball', date: day(8), start_minute: H(18), duration_minutes: 60, players: 2 };
+  const pool = { activity: 'pool_8ball', date: day(8), start_minute: H(18), duration_minutes: 30, players: 2 };
   const p1 = await book(a, pool), p2 = await book(b, pool), p3 = await book(a, pool);
   assert.deepEqual([p1.status, p2.status, p3.status], [201, 201, 409]);
   assert.deepEqual([p1.data.booking.unit_labels, p2.data.booking.unit_labels], ['Board 01', 'Board 02']);

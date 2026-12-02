@@ -17,7 +17,7 @@ test('three slots on one day across games: booked together, no agent needed, eac
   const items = [
     { activity: 'football', date: day(5), start_minute: H(8), duration_minutes: 120 },
     { activity: 'badminton', date: day(5), start_minute: H(11), duration_minutes: 60 },
-    { activity: 'pool_8ball', date: day(5), start_minute: H(13), duration_minutes: 60, players: 2 },
+    { activity: 'pool_8ball', date: day(5), start_minute: H(13), duration_minutes: 30, players: 2 },
     { activity: 'cricket', date: day(6), start_minute: H(8), duration_minutes: 120 },
   ];
   const r = await c.post('/api/booking-groups', { items });
@@ -124,4 +124,27 @@ test('agent list and staff management need the right permissions', async () => {
   assert.equal(r.status, 200); assert.equal(r.data.can_manage, false);
   const counter = await T.newStaff('counter_staff');
   assert.equal((await counter.get('/api/admin/booking-groups')).status, 403);
+});
+
+test('8-Ball Pool is a 30-minute game: one session = 30 min, priced per session; 5+ sessions in a day go to an agent', async () => {
+  const c = await T.newCustomer(); clean();
+  const act = db.get().prepare(`SELECT slot_minutes, min_minutes, max_minutes FROM activities WHERE code = 'pool_8ball'`).get();
+  assert.deepEqual(act, { slot_minutes: 30, min_minutes: 30, max_minutes: 30 });
+  const d = day(11);
+  assert.equal((await c.post('/api/bookings', { activity: 'pool_8ball', date: d, start_minute: H(15), duration_minutes: 60, players: 2 })).status, 400, 'never 1 hour');
+  const q = (await c.post('/api/public/quote', { activity: 'pool_8ball', date: d, start_minute: H(15) + 30, duration_minutes: 30 })).data;
+  const rate = db.get().prepare(`SELECT MIN(rate_per_hour) r FROM pricing_rules WHERE activity = 'pool_8ball' AND active = 1 AND label = 'normal'`).get().r;
+  assert.equal(q.price_set, true); assert.equal(q.total, Math.ceil(rate / 2));
+  // back-to-back and separate sessions, 2–4 players each; 5 sessions on one day = agent request (not a limit)
+  const items = [[15, 0], [15, 30], [16, 0], [18, 30], [21, 0]].map(([hh, m], i) => ({ activity: 'pool_8ball', date: d, start_minute: H(hh) + m, duration_minutes: 30, players: 2 + (i % 3) }));
+  const r = await c.post('/api/booking-groups', { items });
+  assert.equal(r.status, 201, JSON.stringify(r.data));
+  assert.equal(r.data.group.needs_agent, true); assert.equal(r.data.group.bookings.length, 5);
+  assert.ok(r.data.group.bookings.every((b) => b.end_at - b.start_at === 1800));
+  assert.deepEqual(r.data.group.bookings.map((b) => b.players), [2, 3, 4, 2, 3]);
+  assert.equal(r.data.group.total, r.data.group.bookings.reduce((n, b) => n + b.total, 0));
+  const owner = await T.newStaff('super_admin');
+  const gid = db.get().prepare('SELECT id FROM booking_groups WHERE code = ?').get(r.data.group.code).id;
+  const det = (await owner.get('/api/admin/booking-groups/' + gid)).data;
+  assert.ok(det.bookings.every((b) => b.players >= 2 && b.end_at - b.start_at === 1800));
 });

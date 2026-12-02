@@ -15,7 +15,7 @@ the Admin panel or `.env` on the server machine — never into code, chat, the z
 | Player community | `src/social.js` (friends, chat, posts, booking teams), `src/realtime.js` (WebSocket), `public/assets/js/community.js` (4-tab hub) |
 | Admin (hidden) | `public/admin/` (`admin-core.js` nav/router, `admin-ops.js`, `admin-biz.js`, `admin-system.js`, `admin.css`) |
 | Server | `server.js`, `src/` (business logic), `src/routes/` (`public.js`, `authRoutes.js`, `admin*.js`) |
-| Database changes | `db/migrations/` — run in filename order, once each. Latest: `026_booking_groups_agents.js`. A new change = a **new** numbered file; never edit an old one |
+| Database changes | `db/migrations/` — run in filename order, once each. Latest: `027_pool_30min.js`. A new change = a **new** numbered file; never edit an old one |
 | Tests | `tests/*.test.js` (unit, `npm test`), `tests/e2e/*.js` (browser suites) |
 | Release history | `VERSIONS.md` (one row per version), zips in `versions/`, local tags `vX.Y` |
 | Owner guides | `LAUNCH.md` (launch-day checklist), `HOSTING.md` (laptop server, Cloudflare, domain), `README.md`, `STATUS.md` (older, v3.2-era overview) |
@@ -30,7 +30,7 @@ the Admin panel or `.env` on the server machine — never into code, chat, the z
   adds the `VERSIONS.md` row and `versions/nexus7-vX.Y.zip`) → `git push origin main` (tags are not pushed).
 - **All 7 suites must pass before a release:** `npm test`, `npm run test:flow`, `test:ui`, `test:contrast`, `test:a11y`,
   `test:pwa`, `test:perf` (`test:perf` also runs `tests/e2e/smooth.js`: older-phone ≥ 40 fps, animations transform/opacity
-  only, no layout jumps, no surprise reload). Last full run at v7.0: 127 unit tests + all 6 browser suites green.
+  only, no layout jumps, no surprise reload). Last full run at v7.0: 128 unit tests + all 6 browser suites green.
 - **When front-end files change:** bump `VERSION` in `public/sw.js` (now `nx7-shell-v53`) so phones get the new files.
 - **Deliver to the owner:** a runnable zip (`git ls-files -z ':!versions' | xargs -0 zip -q -X nexus7-vX.Y.zip`) plus
   screenshots of what changed. Don't ask about routine choices — decide, do, test, push.
@@ -96,6 +96,8 @@ Payment Confirmed → Approved / Rejected, all slots + payments + full history) 
 agent with their own number; "online" = switched on + signed in within 15 min). The agent records the advance once
 (split over the slots, TrxID kept on the first part only); slots of such a request can't be approved one by one or
 auto-approved until the request is approved (`bookings.approve`). The threshold is a trigger, never a limit.
+**8-Ball Pool is a 30-minute game** (migration 027: slot/min/max 30 min; price = hourly rate × ½ per session; 2–4
+players each); more sessions go through the basket. The staff "Edit photos" button never shows on the login page.
 
 **New in v6.3 (owner's list):** advance per sport (`activities.advance_amount`: Football/Cricket ৳500, Mini Bar ৳300;
 empty = general rule; editable in Admin → Facilities; tests null it in `tests/helpers/setup.js` and test it in

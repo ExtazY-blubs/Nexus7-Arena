@@ -201,6 +201,7 @@
   // slot's shape on the server, saved as WebP in 3 sizes). The server re-checks the permission on every upload.
   function photoEditor() {
     if (!infoData || !infoData.photo_editor || $('#photoEdit')) return;
+    if (document.body.dataset.page === 'login') return; // the sign-in screen stays clean (owner's request)
     const fab = document.createElement('button');
     fab.id = 'photoEdit'; fab.type = 'button'; fab.className = 'photo-edit-fab glass';
     fab.innerHTML = `${svg('image')}<span>${h(t('edit_photos'))}</span>`;
@@ -581,7 +582,7 @@
     if (!acts.length) { location.href = '/book.html'; return; }
     const tile = (a) => {
       const [st, lbl] = facState(a);
-      const sub = a.active ? (a.rates && a.rates.price_set ? `${t('from')} ${money(a.rates.from)}/${t('hr')}` : t('price_not_set')) : lbl;
+      const sub = a.active ? (a.rates && a.rates.price_set ? (a.max_minutes < 60 ? `${t('from')} ${money(Math.ceil(a.rates.from * a.max_minutes / 60))}/${t('n_min_short', { n: digits(a.max_minutes) })}` : `${t('from')} ${money(a.rates.from)}/${t('hr')}`) : t('price_not_set')) : lbl;
       return `<a class="pick-tile${a.active ? '' : ' off'}" ${a.active ? `href="/book.html?activity=${encodeURIComponent(a.code)}"` : 'aria-disabled="true" tabindex="-1"'} data-tone="${h(a.code)}">
         <span class="pick-ph">${picture('activity-' + a.code, { fallback: a.code, sizes: '200px' })}</span><span class="pick-tx"><b>${h(pick(a, 'name'))}</b><small class="${st}">${h(sub)}</small></span></a>`;
     };

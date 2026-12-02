@@ -32,7 +32,7 @@
       <div class="card reveal"><h3>${h(t('areas_resources'))}</h3><ul class="list">${a.units.map((u) => `<li><span class="ico-circle">${actIcon(a.code)}</span><div><b>${h(pick(u, 'name'))}</b>${a.unit_mode === 'capacity' ? `<div class="muted small">${h(t('capacity_n', { n: digits(u.capacity) }))}</div>` : ''}</div></li>`).join('')}</ul></div>
       <div class="card reveal"><h3>${h(t('booking_rules'))}</h3><ul class="list">
         <li><span class="ico-circle">${svg('info')}</span><span>${h(pick(a, 'rules') || '')}</span></li>
-        <li><span class="ico-circle">${svg('clock')}</span><span>${h(t('rule_duration', { min: digits(a.min_minutes / 60), max: digits(a.max_minutes / 60) }))}</span></li>
+        <li><span class="ico-circle">${svg('clock')}</span><span>${h(a.min_minutes === a.max_minutes && a.max_minutes < 60 ? t('fixed_session', { n: digits(a.max_minutes) }) : t('rule_duration', { min: digits(a.min_minutes / 60), max: digits(a.max_minutes / 60) }))}</span></li>
         <li><span class="ico-circle">${svg('lock')}</span><span>${h(t('rule_hold', { n: digits(s.pending_hold_minutes) }))}</span></li>
         <li><span class="ico-circle">${svg('refresh')}</span><span>${h(pick(s, 'cancellation_policy'))}</span></li></ul></div>
       ${feats.length ? `<div class="card reveal"><h3>${h(t('features'))}</h3><div class="row">${feats.map((f) => `<span class="chip">${svg('check')} ${h(f)}</span>`).join('')}</div></div>` : ''}

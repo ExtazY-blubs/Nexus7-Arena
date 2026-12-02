@@ -37,7 +37,7 @@ test('advance per sport: Football ৳500, Cricket ৳500, Mini Bar ৳300; other
 
 test('8-Ball Pool: 2, 3 or 4 players must be chosen; shown on the booking', async () => {
   const c = await T.newCustomer(); cleanLimits();
-  const base = { activity: 'pool_8ball', date: day(7), start_minute: H(15), duration_minutes: 60 };
+  const base = { activity: 'pool_8ball', date: day(7), start_minute: H(15), duration_minutes: 30 };
   assert.equal((await c.post('/api/bookings', base)).status, 400);
   assert.equal((await c.post('/api/bookings', { ...base, players: 5 })).status, 400);
   assert.equal((await c.post('/api/bookings', { ...base, players: 1 })).status, 400);
