@@ -119,13 +119,14 @@ function create(input, ctx) {
       ctx.guestVerified ? 1 : 0, activity.code, iv.date, iv.startAt, iv.endAt, players, quantity, unitLabels,
       JSON.stringify(snapshot), q.total, q.discount || 0, q.coupon || null, q.points_used || 0, advance, q.total,
       status, ctx.recurringId ? 'covered_by_series' : 'unpaid', ctx.source, ctx.recurringId || null,
-      ctx.isStaff || ctx.recurringId ? null : t + holdMin * 60,
+      ctx.isStaff || ctx.recurringId ? null : (ctx.holdUntil || t + holdMin * 60),
       input.customer_note ? String(input.customer_note).slice(0, 500) : null,
       ctx.isStaff && input.internal_note ? String(input.internal_note).slice(0, 1000) : null,
       ctx.staffId || null,
       status === 'approved' ? ctx.staffId : null, status === 'approved' ? t : null, ctx.isSample ? 1 : 0, t, t,
     );
     const bookingId = Number(res.lastInsertRowid);
+    if (ctx.groupId) db.get().prepare('UPDATE bookings SET group_id = ? WHERE id = ?').run(ctx.groupId, bookingId);
     R.reserve({ kind: 'booking', bookingId, activity: activity.code, startAt: iv.startAt, endAt: iv.endAt, units: units.map(({ unit_id, quantity: qn }) => ({ unit_id, quantity: qn })), createdBy: ctx.staffId || null });
     if (q.coupon_id) {
       const couponAmt = (q.discount_lines || []).find((l) => l.kind === 'coupon')?.amount || 0;
@@ -137,7 +138,7 @@ function create(input, ctx) {
     audit.log(ctx.actor, 'booking.create', 'booking', bookingId, null,
       { reference: ref, activity: activity.code, start_at: iv.startAt, end_at: iv.endAt, units: unitLabels, total: q.total, discount: q.discount, source: ctx.source, status }, null, ctx.ip);
     if (status === 'approved') vouchers.issueForBooking(b, ctx.actor);
-    if (!ctx.recurringId) {
+    if (!ctx.recurringId && !ctx.quiet) {
       notify.customer(status === 'approved' ? 'booking_approved' : 'booking_received', b);
       if (status === 'pending') notify.staff(ctx.source === 'guest' ? 'guest_booking_received' : 'booking_received', b);
     }
@@ -155,6 +156,9 @@ function transition(bookingId, to, { actor, reason = null, ip = null, staffId = 
     if (['rejected', 'on_hold', 'cancelled', 'no_show'].includes(to) && actor.type === 'staff' && !reason) fail(400, 'reason_required', 'Please give a reason.');
     if (['completed', 'no_show'].includes(to) && b.start_at > db.now()) fail(409, 'not_started', 'Only possible after the booking has started.');
 
+    if (to === 'approved' && b.group_id && require('./groups').blocksApproval(b)) {
+      fail(409, 'agent_approval_needed', 'This slot is part of a multi-slot request: record the advance and approve it under Agent requests.');
+    }
     if (to === 'approved') {
       // Recheck at approval: the slot must still be held (or be re-acquired) without conflicts.
       if (b.end_at <= db.now()) fail(409, 'in_past', 'This slot has already passed.');
@@ -187,6 +191,7 @@ function transition(bookingId, to, { actor, reason = null, ip = null, staffId = 
     if (to === 'completed') { vouchers.markUsedIfApproved(b.id); discounts.earnForBooking(nb); nb = byId(b.id); }
     const ev = { approved: 'booking_approved', rejected: 'booking_rejected', on_hold: 'booking_on_hold', cancelled: 'booking_cancelled', expired: 'booking_expired', no_show: 'booking_no_show' }[to];
     if (ev && !silent) notify.customer(ev, nb);
+    if (b.group_id) require('./groups').refresh(b.group_id);
     return nb;
   });
 }
@@ -249,6 +254,7 @@ function recalcPayment(bookingId) {
   else status = 'unpaid';
   d.prepare('UPDATE bookings SET paid_amount = ?, due_amount = ?, payment_status = ?, updated_at = ? WHERE id = ?')
     .run(paid, Math.max(0, b.total_amount - paid), status, db.now(), bookingId);
+  if (b.group_id) require('./groups').refresh(b.group_id);
   return byId(bookingId);
 }
 
@@ -257,6 +263,7 @@ function maybeAutoApprove(bookingId) {
   if (!settings.get('auto_approve_after_verified')) return null;
   const b = byId(bookingId);
   if (!b || !['pending', 'on_hold'].includes(b.booking_status) || b.paid_amount < b.advance_amount || b.recurring_id) return null;
+  if (b.group_id && require('./groups').blocksApproval(b)) return null; // a multi-slot request waits for its agent
   try {
     return transition(b.id, 'approved', { actor: { type: 'system', id: null }, reason: 'Auto-approved: verified payment covers the advance' });
   } catch (e) {
@@ -329,7 +336,7 @@ function displayStatus(b) {
 }
 
 /** Customer-facing view: no internal notes, no PIN hash. */
-function publicView(b, { lang } = {}) {
+function publicView(b, { lang, noGroup = false } = {}) {
   if (!b) return null;
   const snap = JSON.parse(b.price_snapshot);
   const act = getActivity(b.activity);
@@ -355,6 +362,7 @@ function publicView(b, { lang } = {}) {
     voucher: v ? { voucher_no: v.voucher_no, status: vouchers.effectiveStatus(v, b) } : null,
     hold_expires_at: b.booking_status === 'pending' ? b.hold_expires_at : null,
     recurring_code: rec ? rec.code : null,
+    group: b.group_id && !noGroup ? require('./groups').publicView(require('./groups').byId(b.group_id)) : null,
     can_cancel: ['pending', 'on_hold', 'approved'].includes(b.booking_status) && hoursBefore > 0,
     refund_eligible_if_cancelled: hoursBefore >= (settings.get('refund_window_hours') || 72),
     name: b.guest_name || null,

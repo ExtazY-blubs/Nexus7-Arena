@@ -164,13 +164,14 @@ function decide(paymentId, decision, { staff, reason, ip }) {
 }
 
 /** Staff record a payment taken in person (cash at counter, or a wallet payment checked on the business phone). */
-function recordFor(kind, id, input, { staff, ip, shiftId = null }) {
+function recordFor(kind, id, input, { staff, ip, shiftId = null, groupPart = false, quiet = false }) {
   const m = method(input.method);
   if (!m) fail(400, 'bad_method', 'Unknown payment method.');
   const amount = int(input.amount);
   if (!amount || amount <= 0) fail(400, 'bad_amount', 'Enter the amount received.');
-  const trx = m.code === 'cash' ? null : normTrx(input.trx_id);
-  if (m.code !== 'cash' && !/^[A-Z0-9]{6,30}$/.test(trx)) fail(400, 'bad_trx', 'Enter the transaction ID.');
+  // One TrxID paid for a whole multi-slot request: it is stored on the first part only (TrxIDs stay unique).
+  const trx = m.code === 'cash' || groupPart ? null : normTrx(input.trx_id);
+  if (m.code !== 'cash' && !groupPart && !/^[A-Z0-9]{6,30}$/.test(trx)) fail(400, 'bad_trx', 'Enter the transaction ID.');
   const note = String(input.note || '').trim().slice(0, 300);
   return db.immediate(() => {
     const pa = payable(kind, id);
@@ -189,7 +190,7 @@ function recordFor(kind, id, input, { staff, ip, shiftId = null }) {
     if (kind === 'booking') db.get().prepare('UPDATE bookings SET hold_expires_at = NULL WHERE id = ?').run(pa.id);
     pa.recalc();
     audit.log({ type: 'staff', id: staff.id }, 'payment.record', 'payment', pid, null, { [kind]: pa.ref, method: m.code, amount, trx_id: trx, receipt }, note, ip);
-    notifyPayable(pa, 'payment_verified');
+    if (!quiet) notifyPayable(pa, 'payment_verified');
     return byId(pid);
   });
 }

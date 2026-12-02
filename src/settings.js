@@ -95,6 +95,8 @@ const DEFAULTS = {
   whatsapp_provider: 'none',
   reminder_minutes_before: 30,
   notify_events: {},               // { event: false } turns an event off
+  agent_slot_threshold: 3,         // v7.0: more than this many slots on one day (all games) needs a booking agent — a trigger, not a limit
+  agent_hold_minutes: 120,         // slots of such a request stay reserved this long while the customer calls the agent
   hand_cash_hold_minutes: 120,     // a customer who chooses Hand Cash keeps the slot this long for staff to record the cash
   sms_module_enabled: false,       // SIM SMS (sending codes/messages by SMS + SMS inbox & auto-match) stays hidden until the owner switches it on
   otp_test_mode: true,             // until an SMS provider is connected, codes are shown on screen in test mode only
@@ -121,7 +123,7 @@ const PUBLIC_KEYS = [
   'cancellation_policy_en', 'cancellation_policy_bn', 'floodlights_included', 'taxes_note_en', 'taxes_note_bn', 'swimming_mode',
   'business_city_en', 'business_city_bn', 'venue_lat', 'venue_lng', 'photos_are_stock', 'show_staff_login',
   'player_ratings_enabled', 'loyalty_enabled', 'loyalty_tier_silver_min', 'loyalty_tier_gold_min', 'loyalty_point_value', 'loyalty_min_redeem', 'loyalty_max_redeem_percent', 'loyalty_points_per_100',
-  'shop_public', 'online_ordering_enabled', 'otp_test_mode', 'human_check', 'turnstile_site_key',
+  'shop_public', 'online_ordering_enabled', 'otp_test_mode', 'human_check', 'turnstile_site_key', 'agent_slot_threshold', 'agent_hold_minutes',
 ];
 
 function getAll() {

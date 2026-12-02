@@ -25,6 +25,7 @@ router.use('/', require('./adminSms'));
 router.use('/', require('./adminOps'));
 router.use('/', require('./adminShop'));
 router.use('/', require('./adminSystem'));
+router.use('/', require('./adminGroups'));
 
 function staffBookingView(b, req) {
   const v = bookings.publicView(b);
@@ -37,7 +38,7 @@ function staffBookingView(b, req) {
     ...v, id: b.id, customer, internal_note: b.internal_note, customer_note: b.customer_note, source: b.source,
     created_by: b.created_by_staff ? db.get().prepare('SELECT full_name FROM staff WHERE id = ?').get(b.created_by_staff)?.full_name : null,
     approved_by: b.approved_by ? db.get().prepare('SELECT full_name FROM staff WHERE id = ?').get(b.approved_by)?.full_name : null,
-    approved_at: b.approved_at, updated_at: b.updated_at, allowed_transitions: bookings.TRANSITIONS[b.booking_status], recurring_id: b.recurring_id,
+    approved_at: b.approved_at, updated_at: b.updated_at, allowed_transitions: bookings.TRANSITIONS[b.booking_status], recurring_id: b.recurring_id, group_id: b.group_id || null,
   };
 }
 

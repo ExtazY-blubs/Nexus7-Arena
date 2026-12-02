@@ -120,7 +120,7 @@ function runAutomations(nowSec = db.now()) {
 
 const EVENTS = {
   customer: Object.keys(T).concat(['tournament_update', 'loyalty_update', 'community_update', 'broadcast']),
-  staff: Object.keys(STAFF_T).concat(['low_stock', 'new_sale', 'tournament_registration', 'system']).map((e) => 'staff_' + e),
+  staff: Object.keys(STAFF_T).concat(['low_stock', 'new_sale', 'tournament_registration', 'system', 'agent_request']).map((e) => 'staff_' + e),
 };
 
 module.exports = { customer, staff, staffAlert, toCustomer, loyalty, runAutomations, EVENTS, enabled };

@@ -189,14 +189,9 @@ function loadOwnedBooking(req) {
   return b;
 }
 
-router.post('/bookings', rl.perIp('booking_create', 20, 3600), (req, res) => {
-  const body = req.body || {};
+/** Who is booking (customer or guest session) — shared by single bookings and multi-slot requests. */
+function bookerCtx(req, body, input) {
   const ctx = { ip: req.ip, isStaff: false };
-  const input = {
-    activity: str(body.activity, 40), date: str(body.date, 10), start_minute: body.start_minute, duration_minutes: body.duration_minutes,
-    unit_code: body.unit_code ? str(body.unit_code, 40) : null, players: body.players, quantity: body.quantity,
-    customer_note: str(body.note, 500) || null, coupon_code: str(body.coupon_code, 40) || null, points: int(body.points) || 0,
-  };
   if (req.customer) {
     Object.assign(ctx, { customerId: req.customer.id, source: 'online', actor: { type: 'customer', id: req.customer.id } });
   } else {
@@ -211,18 +206,71 @@ router.post('/bookings', rl.perIp('booking_create', 20, 3600), (req, res) => {
     // A guest who came in with the picture code (no code could be sent) is not number-verified: staff see that.
     Object.assign(ctx, { source: 'guest', guestVerified: !!g.verified_mobile, actor: { type: 'guest', id: null } });
   }
+  return ctx;
+}
+function rememberGuestBookings(req, ids) {
+  if (req.customer) return;
+  const g = req.guestSession;
+  g.data.bookings = [...new Set([...(g.data.bookings || []), ...ids])].slice(-50);
+  auth.saveSessionData(g);
+}
+
+router.post('/bookings', rl.perIp('booking_create', 20, 3600), (req, res) => {
+  const body = req.body || {};
+  const input = {
+    activity: str(body.activity, 40), date: str(body.date, 10), start_minute: body.start_minute, duration_minutes: body.duration_minutes,
+    unit_code: body.unit_code ? str(body.unit_code, 40) : null, players: body.players, quantity: body.quantity,
+    customer_note: str(body.note, 500) || null, coupon_code: str(body.coupon_code, 40) || null, points: int(body.points) || 0,
+  };
+  const ctx = bookerCtx(req, body, input);
+  const groups = require('../groups');
+  // More than the threshold of slots on one day (counting what this customer already booked): the slot is still
+  // booked and held, but as a request a booking agent approves (v7.0). Never a refusal.
+  if (groups.check([input], { customerId: ctx.customerId, guestMobile: input.guest_mobile }).needs_agent) {
+    const out = groups.create([input], input, ctx);
+    rememberGuestBookings(req, out.bookings.map((b) => b.id));
+    return res.status(201).json({ booking: bookings.publicView(out.bookings[0]), group: groups.publicView(out.group), team_members: [] });
+  }
   // Friends picked as the match team are checked before anything is booked (friends only).
   const team = req.customer && Array.isArray(body.team_member_ids) ? body.team_member_ids : [];
   const social = require('../social');
   if (team.some((id) => !social.areFriends(req.customer.id, int(id)))) fail(400, 'validation', 'You can only add friends to your team.', { fields: { team_member_ids: 'Friends only.' } });
   const booking = bookings.create(input, ctx);
   const teamMembers = team.length ? social.addBookingTeam(req.customer, booking.id, team) : [];
-  if (!req.customer) {
-    const g = req.guestSession;
-    g.data.bookings = [...new Set([...(g.data.bookings || []), booking.id])].slice(-50);
-    auth.saveSessionData(g);
-  }
+  rememberGuestBookings(req, [booking.id]);
   res.status(201).json({ booking: bookings.publicView(booking), team_members: teamMembers });
+});
+
+// ---------------------------------------------------------------- v7.0 several slots in one request (any game, any day)
+router.post('/booking-groups/check', rl.perIp('group_check', 120, 3600), (req, res) => {
+  const items = Array.isArray(req.body?.items) ? req.body.items.slice(0, 24).map((i) => ({ date: str(i.date, 10) })) : [];
+  const g = req.guestSession?.data || {};
+  const who = req.customer ? { customerId: req.customer.id } : { guestMobile: g.verified_mobile || g.quick_mobile || null };
+  const out = who.customerId || who.guestMobile ? require('../groups').check(items, who) : require('../groups').check(items, { guestMobile: '-' });
+  res.json(out);
+});
+router.post('/booking-groups', rl.perIp('booking_create', 20, 3600), (req, res) => {
+  const body = req.body || {};
+  const base = { customer_note: str(body.note, 500) || null };
+  const ctx = bookerCtx(req, body, base);
+  const groups = require('../groups');
+  const items = Array.isArray(body.items) ? body.items : [];
+  const out = groups.create(items, base, ctx);
+  rememberGuestBookings(req, out.bookings.map((b) => b.id));
+  res.status(201).json({ group: groups.publicView(out.group), booking: bookings.publicView(out.bookings[0]) });
+});
+router.get('/booking-groups/:code', (req, res) => {
+  bookings.expireStale();
+  const groups = require('../groups');
+  const g = groups.byCode(req.params.code);
+  const first = g ? groups.bookingsOf(g.id)[0] : null;
+  if (!g || !first) fail(404, 'not_found', 'Request not found.');
+  req.params.ref = first.reference;
+  loadOwnedBooking(req); // same owner rule as a single booking
+  res.json({ group: groups.publicView(g) });
+});
+router.get('/public/agent', rl.perIp('agent_contact', 120, 3600), (req, res) => {
+  res.json(require('../groups').contact());
 });
 
 router.get('/bookings/:ref', (req, res) => {

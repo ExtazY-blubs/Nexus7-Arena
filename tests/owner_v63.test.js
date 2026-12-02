@@ -78,7 +78,7 @@ test('vouchers: admin list ties each voucher to its own booking + customer; gate
     return bk;
   };
   const nowMin = Math.floor(((db.now() + 6 * 3600) % 86400) / 60);
-  const start = Math.ceil((nowMin + 30) / 30) * 30; // starts within the next hour: check-in is open
+  const start = Math.floor(nowMin / 60) * 60 + 60; // next hour on the grid (within 60 minutes): check-in is open
   if (start + 60 > 24 * 60) return; // too close to midnight for this test
   const ba = await mk(a, start);
   const list = (await staff.get('/api/admin/vouchers?q=' + encodeURIComponent(ba.reference))).data.vouchers;
