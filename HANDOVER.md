@@ -15,7 +15,7 @@ the Admin panel or `.env` on the server machine — never into code, chat, the z
 | Player community | `src/social.js` (friends, chat, posts, booking teams), `src/realtime.js` (WebSocket), `public/assets/js/community.js` (4-tab hub) |
 | Admin (hidden) | `public/admin/` (`admin-core.js` nav/router, `admin-ops.js`, `admin-biz.js`, `admin-system.js`, `admin.css`) |
 | Server | `server.js`, `src/` (business logic), `src/routes/` (`public.js`, `authRoutes.js`, `admin*.js`) |
-| Database changes | `db/migrations/` — run in filename order, once each. Latest: `023_push_subscriptions.js`. A new change = a **new** numbered file; never edit an old one |
+| Database changes | `db/migrations/` — run in filename order, once each. Latest: `024_e2ee_reports.js`. A new change = a **new** numbered file; never edit an old one |
 | Tests | `tests/*.test.js` (unit, `npm test`), `tests/e2e/*.js` (browser suites) |
 | Release history | `VERSIONS.md` (one row per version), zips in `versions/`, local tags `vX.Y` |
 | Owner guides | `LAUNCH.md` (launch-day checklist), `HOSTING.md` (laptop server, Cloudflare, domain), `README.md`, `STATUS.md` (older, v3.2-era overview) |
@@ -30,7 +30,7 @@ the Admin panel or `.env` on the server machine — never into code, chat, the z
   adds the `VERSIONS.md` row and `versions/nexus7-vX.Y.zip`) → `git push origin main` (tags are not pushed).
 - **All 7 suites must pass before a release:** `npm test`, `npm run test:flow`, `test:ui`, `test:contrast`, `test:a11y`,
   `test:pwa`, `test:perf` (`test:perf` also runs `tests/e2e/smooth.js`: older-phone ≥ 40 fps, animations transform/opacity
-  only, no layout jumps, no surprise reload). Last full run at v6.1: 110 unit tests + all 6 browser suites green.
+  only, no layout jumps, no surprise reload). Last full run at v6.2: 116 unit tests + all 6 browser suites green.
 - **When front-end files change:** bump `VERSION` in `public/sw.js` (now `nx7-shell-v52`) so phones get the new files.
 - **Deliver to the owner:** a runnable zip (`git ls-files -z ':!versions' | xargs -0 zip -q -X nexus7-vX.Y.zip`) plus
   screenshots of what changed. Don't ask about routine choices — decide, do, test, push.
@@ -71,6 +71,19 @@ default white **glass**, text size, Enter to send) and privacy (last seen / read
 (Web Push, `web-push`, VAPID keys created on first use and stored in the DB as a secret setting): every in-app notice also
 goes to the player's phones/computers that allowed it — incl. the game reminder 30 min before, also for match-team
 friends. Needs https (Cloudflare Tunnel is fine); iPhone needs the site on the Home Screen (iOS 16.4+). Migrations 022–023.
+
+**New in v6.2:** player chat is **end-to-end encrypted** (`public/assets/js/e2ee.js`, shared with Node tests via
+`tests/helpers/e2ee.js`): per-device ECDH/ECDSA P-256 keys made in the browser as non-extractable CryptoKeys (IndexedDB),
+AES-256-GCM per message, key wrapped for every device of both players, envelope signed. Server stores only envelopes
+(`chat_messages.enc`), public keys (`chat_devices`) and encrypted photo blobs in `<db folder>/chat-blobs` (not backed up
+with the DB). Plain-text sends are refused; older messages show "Sent before encryption". Reactions are encrypted;
+reply quotes are resolved on the device; notifications never contain text. A device added later cannot read older
+messages (by design). Secure chat needs https or localhost (WebCrypto). Admin has **no** chat routes (a test checks the
+admin route files never mention chat tables). New: disappearing messages, per-chat mute, security code, device list,
+messenger-style inbox / conversation / info screen (gradient bubbles default). Staff post management: reports queue,
+edit (reason required, old text in audit log, post shows "Edited by the venue"), hide/remove posts, hide comments.
+Service worker keeps every page shell + page script on the device (warmed when idle, not on Data Saver) and opens them
+instantly (stale-while-revalidate); signed-in shells fall back to the offline page when offline.
 
 ### Before v5.13 (v5.12)
 

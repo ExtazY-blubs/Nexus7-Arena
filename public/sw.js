@@ -51,8 +51,10 @@ self.addEventListener('fetch', (e) => {
     e.respondWith(caches.open(VERSION).then(async (c) => {
       const hit = await c.match(shellKey);
       const net = fetch(req).then((res) => { if (res.ok && !res.redirected) c.put(shellKey, res.clone()); return res; });
-      if (hit) { e.waitUntil(net.catch(() => {})); return hit; }
-      return net.catch(() => caches.match('/offline.html'));
+      // Signed-in pages need live data: offline they show the honest offline page instead of an empty shell.
+      const needsData = SHELL_PAGES.includes(url.pathname);
+      if (hit && !(needsData && self.navigator && self.navigator.onLine === false)) { e.waitUntil(net.catch(() => {})); return hit; }
+      return net.catch(() => (needsData ? caches.match('/offline.html') : (hit || caches.match('/offline.html'))));
     }));
     return;
   }
