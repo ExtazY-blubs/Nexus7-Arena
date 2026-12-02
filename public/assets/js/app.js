@@ -936,6 +936,7 @@
     const s = inf ? inf.settings : {};
     const cur = (p) => (p === active || (p !== '/' && active.startsWith(p.replace('.html', ''))) ? ' aria-current="page"' : '');
     const cust = who.customer;
+    const onAcc = String(active).startsWith('/account/');
     // test-mode banner
     if (s && s.go_live === false) document.body.insertAdjacentHTML('afterbegin', `<div class="testbar" role="region" aria-label="${h(t('test_mode'))}"><div class="wrap">${svg('warn')}<span>${h(t('test_banner'))}</span></div></div>`);
     document.body.insertAdjacentHTML('afterbegin', `<a class="skip" href="#main">${h(t('skip'))}</a>`);
@@ -949,10 +950,11 @@
         ${cust ? `<a class="icon-btn" href="/account/#/notifications" aria-label="${h(t('nav_notifications'))}" id="bellBtn">${svg('bell')}</a>` : ''}
         <a class="btn btn-primary btn-sm btn-book" href="/book.html">${svg('plus')}<span>${h(t('book_now'))}</span></a>
         <a class="icon-btn head-user" href="${cust ? '/account/' : '/login.html'}" aria-label="${h(cust ? t('nav_account') : t('login'))}">${cust && cust.photo ? `<img class="avatar" style="width:40px;height:40px" src="${h(cust.photo)}" alt="">` : svg('user')}</a>
-        <button class="icon-btn" type="button" id="menuBtn" aria-label="${h(t('menu'))}" aria-expanded="false" aria-controls="drawer">${svg('menu')}</button>
+        ${onAcc ? '' : `<button class="icon-btn" type="button" id="menuBtn" aria-label="${h(t('menu'))}" aria-expanded="false" aria-controls="drawer">${svg('menu')}</button>`}
       </div></div>`;
     document.body.insertBefore(head, $('main'));
-    // drawer
+    // drawer (the site menu) — not on the account pages: they have their own account menu and the bottom bar (owner, v7.6)
+    if (!onAcc) {
     const back = document.createElement('div'); back.className = 'drawer-back'; back.hidden = true;
     const dr = document.createElement('nav'); dr.className = 'drawer'; dr.id = 'drawer'; dr.setAttribute('aria-label', t('menu'));
     dr.innerHTML = `<div class="row between"><span data-logo></span><button class="icon-btn" type="button" data-close aria-label="${h(t('close'))}">${svg('x')}</button></div>
@@ -972,6 +974,7 @@
     back.addEventListener('click', () => open(false)); dr.querySelector('[data-close]').addEventListener('click', () => open(false));
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && dr.classList.contains('on')) open(false); });
     $('#motionSw').addEventListener('change', (e) => setMotion(e.target.checked));
+    }
     $('#langBtn').addEventListener('click', () => setLang(lang === 'bn' ? 'en' : 'bn'));
     $('#themeBtn').addEventListener('click', toggleTheme);
     $$('[data-install]').forEach((b) => { b.hidden = !deferredInstall; b.addEventListener('click', install); });
@@ -1039,7 +1042,7 @@
       dk.addEventListener('click', (e) => {
         const b = e.target.closest('[data-dk]'); if (!b) return;
         if (b.dataset.dk === 'back') { if (history.length > 1 && document.referrer && new URL(document.referrer).origin === location.origin) history.back(); else location.href = '/'; }
-        else if (b.dataset.dk === 'menu') $('#menuBtn').click();
+        else if (b.dataset.dk === 'menu') $('#menuBtn')?.click();
         else scrollTo({ top: 0, behavior: reducedMotion() ? 'auto' : 'smooth' });
       });
       const sync = () => dk.classList.toggle('scrolled', scrollY > 400);
