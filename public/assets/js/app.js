@@ -757,6 +757,9 @@
       let reloaded = false;
       navigator.serviceWorker.addEventListener('controllerchange', () => { if (wantUpdate && !reloaded) { reloaded = true; location.reload(); } });
       maybeOfferInstall(); // iPhone has no install event: the sheet shows the Share → Add to Home Screen steps instead
+      // App-like: once the page is idle, the service worker quietly keeps every page ready on this device (not on Data Saver).
+      const idle = window.requestIdleCallback || ((f) => setTimeout(f, 2500));
+      navigator.serviceWorker.ready.then((r) => idle(() => { if (!(navigator.connection && navigator.connection.saveData) && r.active) r.active.postMessage('warm'); }, { timeout: 8000 })).catch(() => {});
     }).catch(() => {}));
   }
   function offlineWatch() {
@@ -854,7 +857,7 @@
       // A friend's message while you are elsewhere on the site: a short note you can tap.
       NX7Bus.on('chat:message', (m) => {
         if (m.mine || window.__nx7ChatWith === m.from) return;
-        toast(`${(m.sender && m.sender.name) || t('nav_messages')}: ${String(m.body).slice(0, 80)}`);
+        toast(`${(m.sender && m.sender.name) || t('nav_messages')}: 🔒 ${t('new_message')}`);
       });
     }
     return { info: inf, me: who };

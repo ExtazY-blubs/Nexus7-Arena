@@ -61,10 +61,10 @@ test('30 minutes before the game: owner and match-team friends get the reminder 
   void oid;
 });
 
-test('glass is the default chat bubble; a "last seen" row does not change it', async () => {
+test('the messenger-style bubble is the default; a "last seen" row does not change it', async () => {
   const c = await T.newCustomer();
-  assert.equal((await c.get('/api/me/chat-prefs')).data.prefs.bubble, 'glass');
+  assert.equal((await c.get('/api/me/chat-prefs')).data.prefs.bubble, 'insta');
   require('../src/social').touchLastSeen(idOf(c));
-  assert.equal((await c.get('/api/me/chat-prefs')).data.prefs.bubble, 'glass');
+  assert.equal((await c.get('/api/me/chat-prefs')).data.prefs.bubble, 'insta');
   assert.equal((await c.req('PUT', '/api/me/chat-prefs', { bubble: 'brand' })).data.prefs.bubble, 'brand');
 });

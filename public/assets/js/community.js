@@ -42,11 +42,11 @@
   const postCard = (p) => `<article class="card cm-post reveal" data-post="${p.id}">
       <header class="cm-ph">${av(p.author)}<div class="cm-pw"><b>${h(p.author.name)}</b> ${sampleTag(p.author.is_sample)}<small class="muted">${h(ago(p.at))}</small></div>
         <span class="row" style="gap:6px"><span class="chip">${h(t('post_cat_' + p.category))}</span>${p.sport ? `<span class="chip">${actIcon(p.sport)} ${h(actName(p.sport))}</span>` : ''}</span></header>
-      ${p.rating ? stars(p.rating) : ''}<p class="cm-body">${h(p.body).replace(/\n/g, '<br>')}</p>
+      ${p.rating ? stars(p.rating) : ''}<p class="cm-body">${h(p.body).replace(/\n/g, '<br>')}</p>${p.edited_by_staff ? `<small class="cm-edited">✎ ${h(t('edited_by_staff'))}</small>` : ''}
       ${p.image ? `<div class="cm-img"><img src="${h(p.image)}" alt="${h(t('post_photo'))}" loading="lazy" decoding="async"></div>` : ''}
       <footer class="cm-actions"><button type="button" class="cm-act${p.liked ? ' on' : ''}" data-like aria-pressed="${p.liked}">${svg('heart')}<i class="sr-only">${h(t('like'))}</i><span>${h(digits(p.likes))}</span></button>
         <button type="button" class="cm-act" data-cm aria-expanded="false">${svg('chat')}<i class="sr-only">${h(t('comments'))}</i><span>${h(digits(p.comments))}</span></button>
-        ${p.mine ? `<button type="button" class="cm-act cm-del" data-del aria-label="${h(t('post_delete'))}">${svg('trash')}</button>` : ''}</footer>
+        ${p.mine ? `<button type="button" class="cm-act cm-del" data-del aria-label="${h(t('post_delete'))}">${svg('trash')}</button>` : `<button type="button" class="cm-act cm-del" data-report-post aria-label="${h(t('report_post'))}">${svg('flag')}</button>`}</footer>
       <div class="cm-comments" hidden></div></article>`;
   async function loadFeed(append = false) {
     const qs = new URLSearchParams({ ...(sport ? { sport } : {}), ...(category ? { category } : {}), ...(append && posts.length ? { before: posts[posts.length - 1].id } : {}) });
@@ -72,7 +72,7 @@
   }
   function paintComments(card, list) {
     const box = $('.cm-comments', card), id = card.dataset.post;
-    box.innerHTML = (list.length ? `<ul class="cm-clist">${list.map((c) => `<li>${av(c.author, 'sm')}<div><b>${h(c.author.name)}</b> <small class="muted">${h(ago(c.at))}</small><p>${h(c.body)}</p></div></li>`).join('')}</ul>` : `<p class="muted small">${h(t('no_comments'))}</p>`)
+    box.innerHTML = (list.length ? `<ul class="cm-clist">${list.map((c) => `<li>${av(c.author, 'sm')}<div style="flex:1"><b>${h(c.author.name)}</b> <small class="muted">${h(ago(c.at))}</small><p>${h(c.body)}</p></div>${me && !c.mine ? `<button type="button" class="linkbtn small" data-report-comment="${c.id}">${h(t('report'))}</button>` : ''}</li>`).join('')}</ul>` : `<p class="muted small">${h(t('no_comments'))}</p>`)
       + (me ? `<form class="cm-cform" novalidate><label class="sr-only" for="cc${id}">${h(t('write_comment'))}</label><input id="cc${id}" class="input" maxlength="600" placeholder="${h(t('write_comment'))}" autocomplete="off"><button class="btn btn-primary btn-sm" type="submit" aria-label="${h(t('send'))}">${svg('send')}</button></form>` : '');
     const n = $('[data-cm] span', card); if (n) n.textContent = digits(list.length);
     $('.cm-cform', box)?.addEventListener('submit', async (e) => {
@@ -170,7 +170,14 @@
     if (el.id === 'moreBtn') { el.disabled = true; try { await loadFeed(true); paintFeed(); } catch (err) { toast(err.message, 'err'); el.disabled = false; } return; }
     const card = el.closest('[data-post]');
     if (card && el.matches('[data-cm]')) return toggleComments(card, $('.cm-comments', card).hidden);
-    if (!me && (el.matches('[data-like],[data-add],[data-join],[data-leave]'))) return needLogin();
+    if (!me && (el.matches('[data-like],[data-add],[data-join],[data-leave],[data-report-post],[data-report-comment]'))) return needLogin();
+    if (el.matches('[data-report-post],[data-report-comment]')) {
+      const reason = await NX7.modal({ title: t(el.dataset.reportComment ? 'report_comment' : 'report_post'), body: `<p class="muted">${h(t('report_reason'))}</p><div class="cd-choose">${['spam', 'abuse', 'fake', 'unsafe', 'other'].map((r) => `<button type="button" data-v="${r}">${h(t('rep_' + r))}</button>`).join('')}</div>`,
+        onOpen: (m, done) => m.addEventListener('click', (ev) => { const b = ev.target.closest('[data-v]'); if (b) done(b.dataset.v); }) });
+      if (!reason) return;
+      try { await api.post('/api/me/report', el.dataset.reportComment ? { comment_id: +el.dataset.reportComment, reason } : { post_id: +card.dataset.post, reason }); toast(t('report_sent')); } catch (err) { toast(err.message, 'err'); }
+      return;
+    }
     if (el.disabled) return;
     try {
       if (card && el.matches('[data-like]')) {

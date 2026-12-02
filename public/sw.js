@@ -1,13 +1,21 @@
-/* Nexus7 service worker: offline SHELL only.
-   - Never caches /api (bookings, payments, personal data), /admin or voucher checks (/v/).
+/* Nexus7 service worker — app-like loading (v6.2).
+   - Never caches /api (bookings, payments, chats, personal data), /admin or voucher checks (/v/).
    - Static assets (CSS, JS, fonts, icons): cache, refreshed in the background.
-   - Pages: network first; if offline, the cached copy of public pages or /offline.html. */
+   - Pages: every page shell (public pages, the player profile, booking and voucher pages — HTML only, which holds no
+     personal data) is fetched in the background after the first visit and then opens instantly from this phone,
+     while a fresh copy is fetched behind the scenes for next time. Offline: the cached page or /offline.html. */
 'use strict';
-const VERSION = 'nx7-shell-v51';
+const VERSION = 'nx7-shell-v52';
 const SHELL = [
   '/offline.html', '/assets/css/tokens.css', '/assets/css/app.css', '/assets/js/boot.js', '/assets/js/i18n.js', '/assets/js/app.js', '/assets/js/offline.js',
   '/brand/logo-mark.svg', '/brand/icon-192.png', '/brand/favicon.svg', '/brand/logo-lockup-dark.svg', '/brand/logo-lockup-light.svg',
 ];
+// Page shells kept ready on the device (no personal data in them — that always comes live from /api).
+const SHELL_PAGES = ['/account/', '/booking.html', '/voucher.html'];
+// Everything a page switch needs, fetched quietly in the background after the first visit.
+const WARM = ['/assets/js/home.js', '/assets/js/facilities.js', '/assets/js/facility.js', '/assets/js/availability.js', '/assets/js/book.js', '/assets/js/shop.js', '/assets/js/tournaments.js',
+  '/assets/js/tournament.js', '/assets/js/community.js', '/assets/js/about.js', '/assets/js/track.js', '/assets/js/login.js', '/assets/js/account.js', '/assets/js/booking.js', '/assets/js/voucher.js',
+  '/assets/js/chat.js', '/assets/js/e2ee.js', '/brand/theme.css', '/manifest.webmanifest'];
 const PUBLIC_PAGES = ['/', '/index.html', '/facilities.html', '/facility.html', '/availability.html', '/book.html', '/shop.html', '/tournaments.html', '/tournament.html', '/community.html', '/about.html', '/track.html', '/login.html'];
 
 self.addEventListener('install', (e) => {
@@ -15,7 +23,15 @@ self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL)).then(() => (self.registration.active ? null : self.skipWaiting())));
 });
 
-self.addEventListener('message', (e) => { if (e.data === 'skipWaiting') self.skipWaiting(); });
+// Fill the cache in the background, one file at a time (never blocks the page; a failed file is simply skipped).
+async function warm() {
+  const c = await caches.open(VERSION);
+  for (const u of [...PUBLIC_PAGES.filter((x) => x !== '/index.html'), ...SHELL_PAGES, ...WARM]) {
+    if (await c.match(u)) continue;
+    try { const res = await fetch(u, { credentials: 'same-origin' }); if (res.ok && !res.redirected) await c.put(u, res); } catch { /* offline: next time */ }
+  }
+}
+self.addEventListener('message', (e) => { if (e.data === 'skipWaiting') self.skipWaiting(); if (e.data === 'warm') e.waitUntil(warm()); });
 
 self.addEventListener('activate', (e) => {
   e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== VERSION).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
@@ -29,8 +45,19 @@ self.addEventListener('fetch', (e) => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
+  // Page shells: open instantly from the device, refresh in the background (stale-while-revalidate).
+  const shellKey = url.pathname === '/index.html' ? '/' : url.pathname;
+  if (req.mode === 'navigate' && (PUBLIC_PAGES.includes(url.pathname) || SHELL_PAGES.includes(url.pathname))) {
+    e.respondWith(caches.open(VERSION).then(async (c) => {
+      const hit = await c.match(shellKey);
+      const net = fetch(req).then((res) => { if (res.ok && !res.redirected) c.put(shellKey, res.clone()); return res; });
+      if (hit) { e.waitUntil(net.catch(() => {})); return hit; }
+      return net.catch(() => caches.match('/offline.html'));
+    }));
+    return;
+  }
   if (isPrivate(url)) {
-    // Personal pages are never stored. Offline → the honest offline page.
+    // Personal data is never stored. Offline → the honest offline page.
     if (req.mode === 'navigate') e.respondWith(fetch(req).catch(() => caches.match('/offline.html')));
     return;
   }

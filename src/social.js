@@ -122,7 +122,7 @@ function mustBeFriends(me, other) { if (!areFriends(me, other)) fail(403, 'not_f
 const DELETE_WINDOW = 3600; // "delete for everyone" within one hour
 const DISAPPEAR = [0, 86400, 7 * 86400, 90 * 86400];
 const B64U = /^[A-Za-z0-9_-]+$/;
-const PREF_DEFAULTS = { wallpaper: 'arena', bubble: 'glass', text_size: 'm', enter_send: true, show_last_seen: true, read_receipts: true };
+const PREF_DEFAULTS = { wallpaper: 'plain', bubble: 'insta', text_size: 'm', enter_send: true, show_last_seen: true, read_receipts: true };
 const WALLPAPERS = ['arena', 'pitch', 'night', 'sunset', 'plain', 'paper'];
 const BUBBLES = ['glass', 'brand', 'insta', 'green', 'blue', 'purple', 'rose', 'slate'];
 

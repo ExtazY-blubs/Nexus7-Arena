@@ -4,6 +4,33 @@
   'use strict';
   const R = [
     // ---- core / shell
+    // v6.2 encrypted chat, inbox, info screen, reports
+    ['chat_active_now', 'Active now', 'এখন সক্রিয়'], ['off_cap', 'Off', 'বন্ধ'],
+    ['new_message', 'New message', 'নতুন মেসেজ'], ['now_short', 'now', 'এখন'], ['active_ago', 'Active {t} ago', '{t} আগে সক্রিয়'], ['say_hi', 'Say hi', 'হাই বলুন'],
+    ['n_new_messages', '{n} new messages', '{n}টি নতুন মেসেজ'], ['one_new_message', '1 new message', '১টি নতুন মেসেজ'], ['sent_ago', 'Sent {t} ago', '{t} আগে পাঠানো'], ['e2ee_message', 'Encrypted message', 'এনক্রিপ্টেড মেসেজ'],
+    ['search', 'Search', 'খুঁজুন'], ['unread_cap', 'Unread', 'অপঠিত'], ['requests_cap', 'Requests', 'অনুরোধ'], ['e2ee_title', 'End-to-end encrypted chat', 'এন্ড-টু-এন্ড এনক্রিপ্টেড চ্যাট'],
+    ['e2ee_need_https', 'Secure chat works on the secure (https) address of the site, or on this computer. Open the site from its https link to chat.', 'নিরাপদ চ্যাট সাইটের https ঠিকানায় চলে। চ্যাট করতে https লিংক থেকে সাইট খুলুন।'],
+    ['e2ee_friend_no_device', 'Your friend has not opened chat on any device yet. Ask them to open Messages once.', 'আপনার বন্ধু এখনো কোনো ডিভাইসে চ্যাট খোলেননি। তাঁকে একবার মেসেজ খুলতে বলুন।'],
+    ['chat_info', 'Chat info', 'চ্যাটের তথ্য'], ['message_ph', 'Message…', 'মেসেজ…'], ['take_photo', 'Take a photo', 'ছবি তুলুন'], ['saved_replies', 'Saved replies', 'সংরক্ষিত উত্তর'], ['send_location', 'Venue location', 'ভেন্যুর লোকেশন'],
+    ['e2ee_locked', 'Sent before this device was added — open it on your other phone or computer.', 'এই ডিভাইস যোগ হওয়ার আগে পাঠানো — আপনার অন্য ফোন বা কম্পিউটারে দেখুন।'], ['e2ee_broken', 'This message could not be verified.', 'এই মেসেজ যাচাই করা যায়নি।'],
+    ['e2ee_legacy', 'Sent before encryption', 'এনক্রিপশনের আগে পাঠানো'], ['disappearing', 'Disappearing messages', 'হারিয়ে যাওয়া মেসেজ'],
+    ['e2ee_banner', 'Messages are end-to-end encrypted. No one outside this chat — not even Nexus7 staff — can read them.', 'মেসেজ এন্ড-টু-এন্ড এনক্রিপ্টেড। এই চ্যাটের বাইরে কেউ — Nexus7 স্টাফও না — পড়তে পারবে না।'],
+    ['disappear_on', 'New messages disappear after {d}', 'নতুন মেসেজ {d} পরে মুছে যাবে'], ['dis_86400', '24 hours', '২৪ ঘণ্টা'], ['dis_604800', '7 days', '৭ দিন'], ['dis_7776000', '90 days', '৯০ দিন'],
+    ['replying_to', 'Replying to {n}', '{n}-কে উত্তর'], ['yourself', 'yourself', 'নিজেকে'], ['mute', 'Mute', 'মিউট'], ['unmute', 'Unmute', 'আনমিউট'], ['options', 'Options', 'অপশন'], ['customize', 'Customize', 'সাজান'],
+    ['theme_font', 'Theme and font', 'থিম ও ফন্ট'], ['privacy_safety', 'Privacy & safety', 'গোপনীয়তা ও নিরাপত্তা'], ['e2ee_short', 'End-to-end encrypted', 'এন্ড-টু-এন্ড এনক্রিপ্টেড'], ['nicknames', 'Nicknames', 'ডাকনাম'],
+    ['nick_hint', 'Only you see it, on this device.', 'শুধু আপনি দেখবেন, এই ডিভাইসে।'], ['shared_photos', 'Shared photos', 'শেয়ার করা ছবি'], ['no_shared_photos', 'Photos you share appear here.', 'শেয়ার করা ছবি এখানে দেখাবে।'],
+    ['mute_1h', 'For 1 hour', '১ ঘণ্টার জন্য'], ['mute_8h', 'For 8 hours', '৮ ঘণ্টার জন্য'], ['mute_1d', 'For 1 day', '১ দিনের জন্য'], ['mute_1w', 'For 1 week', '১ সপ্তাহের জন্য'], ['mute_always', 'Until I turn it back on', 'আবার চালু না করা পর্যন্ত'],
+    ['muted_ok', 'Notifications muted for this chat', 'এই চ্যাটের নোটিফিকেশন মিউট'], ['unmuted_ok', 'Notifications on for this chat', 'এই চ্যাটের নোটিফিকেশন চালু'],
+    ['disappear_help', 'New messages in this chat disappear for both of you after the time you choose.', 'বেছে নেওয়া সময় পরে এই চ্যাটের নতুন মেসেজ দুজনের কাছ থেকেই মুছে যাবে।'],
+    ['saved_reply_new', 'New saved reply…', 'নতুন সংরক্ষিত উত্তর…'], ['add', 'Add', 'যোগ করুন'], ['saved_replies_none', 'No saved replies yet. They stay on this device.', 'এখনো কোনো সংরক্ষিত উত্তর নেই। এগুলো এই ডিভাইসেই থাকে।'], ['delete', 'Delete', 'মুছুন'],
+    ['security_code', 'Security code', 'নিরাপত্তা কোড'], ['security_code_help', 'Compare this code with {n} in person. If it matches, no one is listening in.', '{n}-এর সাথে সামনাসামনি কোডটি মিলিয়ে নিন। মিললে কেউ আড়ি পাতছে না।'],
+    ['my_devices', 'My devices with secure chat', 'নিরাপদ চ্যাট থাকা আমার ডিভাইস'], ['device', 'Device', 'ডিভাইস'], ['this_device', 'This device', 'এই ডিভাইস'],
+    ['devices_help', 'Each phone or computer has its own keys that never leave it. Remove a device you no longer use.', 'প্রতিটি ফোন বা কম্পিউটারের নিজস্ব চাবি থাকে, যা কখনো বাইরে যায় না। ব্যবহার না করা ডিভাইস সরিয়ে দিন।'],
+    ['remove_device_q', 'Remove this device? It will not receive new messages any more.', 'এই ডিভাইস সরাবেন? এটি আর নতুন মেসেজ পাবে না।'],
+    ['e2ee_explain', 'Messages, photos and reactions are encrypted on your device and can only be opened on your and your friend’s devices. Nexus7 and its staff cannot read them.', 'মেসেজ, ছবি ও রিঅ্যাকশন আপনার ডিভাইসেই এনক্রিপ্ট হয় এবং শুধু আপনার ও বন্ধুর ডিভাইসে খোলে। Nexus7 বা স্টাফ পড়তে পারে না।'],
+    ['bubble_insta', 'Gradient', 'গ্রেডিয়েন্ট'], ['report', 'Report', 'রিপোর্ট'], ['report_post', 'Report post', 'পোস্ট রিপোর্ট'], ['report_comment', 'Report comment', 'মন্তব্য রিপোর্ট'], ['report_reason', 'Why are you reporting this?', 'কেন রিপোর্ট করছেন?'],
+    ['report_sent', 'Thanks — the venue team will review it.', 'ধন্যবাদ — ভেন্যু টিম দেখে নেবে।'], ['rep_spam', 'Spam or selling', 'স্প্যাম বা বিক্রি'], ['rep_abuse', 'Rude or abusive', 'অভদ্র বা গালিগালাজ'], ['rep_fake', 'False information', 'ভুল তথ্য'],
+    ['rep_unsafe', 'Unsafe or harmful', 'ঝুঁকিপূর্ণ বা ক্ষতিকর'], ['rep_other', 'Something else', 'অন্য কিছু'], ['edited_by_staff', 'Edited by the venue', 'ভেন্যু সম্পাদনা করেছে'],
     // v6.1 device notifications
     ['push_title', 'Game reminders on this device', 'এই ডিভাইসে খেলার রিমাইন্ডার'], ['push_turn_on', 'Turn on', 'চালু করুন'], ['push_turn_off', 'Turn off', 'বন্ধ করুন'], ['push_test', 'Send a test', 'টেস্ট পাঠান'],
     ['push_st_on', 'On — we notify you 30 minutes before your game, and about chats and bookings.', 'চালু — খেলার ৩০ মিনিট আগে এবং চ্যাট ও বুকিং নিয়ে জানাব।'],

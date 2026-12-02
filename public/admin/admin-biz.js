@@ -350,12 +350,50 @@
       `<div class="tabs">${[['', 'All'], ['visible', 'Visible'], ['hidden', 'Hidden'], ['deleted', 'Deleted by author']].map(([k, l]) => `<a href="#/community/posts${k ? '?status=' + k : ''}" ${k === st ? 'aria-selected="true" class="on"' : ''}>${h(l)}</a>`).join('')}</div>
       <div class="card pad-sm">${A.table([['Player', (x) => `<b>${h(x.author.name)}</b><div class="small muted">${A.dt(x.at)}</div>`], ['Post', (x) => `<span class="chip">${h(A.label(x.category))}</span>${x.sport ? ` <span class="chip">${h(A.act(x.sport).name_en)}</span>` : ''}${x.rating ? ` ${'★'.repeat(x.rating)}` : ''}<div style="max-width:520px;white-space:pre-wrap;overflow-wrap:anywhere">${h(x.body)}</div>${x.image ? `<a href="${h(x.image)}" target="_blank" rel="noopener" class="small">Photo</a>` : ''}`],
         ['Likes / comments', (x) => `${x.likes} / ${x.comments}`], ['Status', (x) => `${A.badge(x.status === 'visible' ? 'active' : x.status === 'hidden' ? 'on_hold' : 'cancelled', A.label(x.status))}${x.hidden_reason ? `<div class="small muted">${h(x.hidden_reason)}</div>` : ''}`],
-        ['', (x) => A.can('community.moderate') && x.status !== 'deleted' ? `<button class="btn btn-sm ${x.status === 'hidden' ? 'btn-ok' : 'btn-danger'}" type="button" data-mod="${x.id}" data-a="${x.status === 'hidden' ? 'show' : 'hide'}">${x.status === 'hidden' ? 'Show again' : 'Hide'}</button>` : '', { cls: 'actions' }]],
+        ['', (x) => A.can('community.moderate') && x.status !== 'deleted' ? `<button class="btn btn-sm btn-glass" type="button" data-edit="${x.id}">Edit</button> <button class="btn btn-sm ${x.status === 'hidden' ? 'btn-ok' : 'btn-danger'}" type="button" data-mod="${x.id}" data-a="${x.status === 'hidden' ? 'show' : 'hide'}">${x.status === 'hidden' ? 'Show again' : 'Hide'}</button> <button class="btn btn-sm btn-danger" type="button" data-mod="${x.id}" data-a="remove">Remove</button>` : '', { cls: 'actions' }]],
       d.posts, { empty: A.empty('users', 'No posts yet', 'Posts appear here as soon as players share them.') })}</div>`;
     $$('[data-mod]', v).forEach((b) => b.addEventListener('click', async () => {
       let reason = null;
       if (b.dataset.a === 'hide') { reason = await A.reason('Hide this post', { text: 'The player and everyone else will no longer see it. Give a reason (saved in the audit log).' }); if (!reason) return; }
-      A.act$(() => api.post(`/api/admin/community/posts/${b.dataset.mod}/moderate`, { action: b.dataset.a, reason }), b.dataset.a === 'hide' ? 'Post hidden' : 'Post visible again');
+      if (b.dataset.a === 'remove') { reason = await A.reason('Remove this post', { text: 'Removed posts cannot be shown again. Give a reason (saved in the audit log).', cls: 'btn-danger' }); if (!reason) return; }
+      A.act$(() => api.post(`/api/admin/community/posts/${b.dataset.mod}/moderate`, { action: b.dataset.a, reason }), b.dataset.a === 'hide' ? 'Post hidden' : b.dataset.a === 'remove' ? 'Post removed' : 'Post visible again');
+    }));
+    // Edit (e.g. remove a phone number or a rude word): the old text stays in the audit log and the post shows "Edited by the venue".
+    v.querySelectorAll('[data-edit]').forEach((b) => b.addEventListener('click', () => {
+      const x = d.posts.find((p) => String(p.id) === b.dataset.edit); if (!x) return;
+      A.form({ title: 'Edit post', fields: [{ name: 'body', label: 'Text', type: 'textarea', value: x.body, required: true, full: true }, { name: 'category', label: 'Category', type: 'select', options: [['match', 'Match'], ['experience', 'Experience'], ['service', 'Our service'], ['general', 'General']], value: x.category },
+        ...(x.image ? [{ name: 'remove_image', label: 'Remove the photo', type: 'checkbox' }] : []), { name: 'reason', label: 'Reason (saved in the audit log)', required: true, full: true }],
+        submit: async (f) => { await api.patch(`/api/admin/community/posts/${x.id}`, { ...f, remove_image: f.remove_image === true }); toast('Post updated'); A.reload(); } });
+    }));
+  } });
+  // v6.2: what players reported (posts and comments). Hide the item (all reports on it close) or dismiss.
+  A.page('community/reports', { title: 'Community reports', perm: 'community.view', async render(v, p, q) {
+    const st = q.get('status') || 'open';
+    const d = await api.get('/api/admin/community/reports?status=' + st);
+    v.innerHTML = A.head('Community reports', 'Posts and comments players reported. Private chats are end-to-end encrypted and can never be seen or reported here.') +
+      `<div class="tabs">${[['open', 'Open'], ['actioned', 'Hidden'], ['dismissed', 'Dismissed']].map(([k, l]) => `<a href="#/community/reports?status=${k}" ${k === st ? 'aria-selected="true" class="on"' : ''}>${h(l)}</a>`).join('')}</div>
+      <div class="card pad-sm">${A.table([['Reported', (r) => `<b>${h(A.label(r.reason))}</b><div class="small muted">by ${h(r.reporter)} · ${A.dt(r.at)}</div>${r.note ? `<div class="small">${h(r.note)}</div>` : ''}`],
+        ['Content', (r) => r.target ? `<span class="chip">${h(A.label(r.target.type))}</span> <b>${h(r.target.author)}</b><div style="max-width:520px;white-space:pre-wrap;overflow-wrap:anywhere">${h(r.target.body || '')}</div>${r.target.image ? `<a href="${h(r.target.image)}" target="_blank" rel="noopener" class="small">Photo</a>` : ''}<div class="small muted">Now: ${h(A.label(r.target.status))}</div>` : '—'],
+        ['', (r) => r.status === 'open' && A.can('community.moderate') ? `<button class="btn btn-sm btn-danger" type="button" data-rep="${r.id}" data-a="hide">Hide it</button> <button class="btn btn-sm btn-glass" type="button" data-rep="${r.id}" data-a="dismiss">Dismiss</button>` : '', { cls: 'actions' }]],
+      d.reports, { empty: A.empty('flag', st === 'open' ? 'No open reports' : 'Nothing here', st === 'open' ? 'When players report a post or comment, it appears here.' : '') })}</div>`;
+    v.querySelectorAll('[data-rep]').forEach((b) => b.addEventListener('click', async () => {
+      const note = b.dataset.a === 'hide' ? await A.reason('Hide the reported content', { text: 'Optional note for the audit log.', optional: true }) : '';
+      if (note == null) return;
+      A.act$(() => api.post(`/api/admin/community/reports/${b.dataset.rep}`, { action: b.dataset.a, note }), b.dataset.a === 'hide' ? 'Hidden' : 'Dismissed');
+    }));
+  } });
+  A.page('community/comments', { title: 'Community comments', perm: 'community.view', async render(v, p, q) {
+    const st = q.get('status') || '';
+    const d = await api.get('/api/admin/community/comments' + (st ? '?status=' + st : ''));
+    v.innerHTML = A.head('Community comments', 'Comments on community posts. Hide anything rude or unsafe (a reason is required and saved in the audit log).') +
+      `<div class="tabs">${[['', 'All'], ['visible', 'Visible'], ['hidden', 'Hidden']].map(([k, l]) => `<a href="#/community/comments${k ? '?status=' + k : ''}" ${k === st ? 'aria-selected="true" class="on"' : ''}>${h(l)}</a>`).join('')}</div>
+      <div class="card pad-sm">${A.table([['Player', (c) => `<b>${h(c.author)}</b><div class="small muted">${A.dt(c.at)} · post #${c.post_id}</div>`], ['Comment', (c) => `<div style="max-width:560px;white-space:pre-wrap;overflow-wrap:anywhere">${h(c.body)}</div>`], ['Status', (c) => A.badge(c.status === 'visible' ? 'active' : 'on_hold', A.label(c.status))],
+        ['', (c) => A.can('community.moderate') && c.status !== 'deleted' ? `<button class="btn btn-sm ${c.status === 'hidden' ? 'btn-ok' : 'btn-danger'}" type="button" data-cmod="${c.id}" data-a="${c.status === 'hidden' ? 'show' : 'hide'}">${c.status === 'hidden' ? 'Show again' : 'Hide'}</button>` : '', { cls: 'actions' }]],
+      d.comments, { empty: A.empty('users', 'No comments yet') })}</div>`;
+    v.querySelectorAll('[data-cmod]').forEach((b) => b.addEventListener('click', async () => {
+      let reason = null;
+      if (b.dataset.a === 'hide') { reason = await A.reason('Hide this comment', { text: 'Give a reason (saved in the audit log).' }); if (!reason) return; }
+      A.act$(() => api.post(`/api/admin/community/comments/${b.dataset.cmod}/moderate`, { action: b.dataset.a, reason }), b.dataset.a === 'hide' ? 'Comment hidden' : 'Comment visible again');
     }));
   } });
   A.page('community/ratings', { title: 'Player ratings', perm: 'community.view', async render(v) {
