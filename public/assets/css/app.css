@@ -2451,6 +2451,7 @@ body[data-page="login"] .desk-dock { display: none !important; }
 .acc-member { position: relative; overflow: hidden; padding: 18px; border-radius: 22px; color: #F6EFE6; isolation: isolate;
   background: linear-gradient(135deg, #2A1F16 0%, #15100C 55%, #1E140C 100%); border: 1px solid rgba(255, 196, 102, .28); box-shadow: var(--shadow-2); }
 .acc-member::before { content: ''; position: absolute; right: -30%; bottom: -60%; width: 80%; height: 140%; z-index: -1; transform: rotate(-28deg); background: linear-gradient(90deg, transparent, rgba(255, 196, 102, .28), transparent); }
+.acc-member-mark::after { content: "N7"; }
 .acc-member-mark { position: absolute; right: 18px; top: 22px; z-index: -1; font: 800 3.4rem/1 var(--font-display); color: rgba(255, 255, 255, .06); }
 .acc-member-tier { margin: 0; display: flex; align-items: center; gap: 8px; color: #FFD08A; font-weight: 800; font-size: .92rem; }
 .acc-member-tier svg { width: 22px; height: 22px; }

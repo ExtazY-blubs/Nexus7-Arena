@@ -88,7 +88,7 @@
 
         ${d.history.length ? `<section>${secH(t('booking_history'), '#/bookings?tab=history')}<div class="stack-sm">${d.history.slice(0, 3).map(bookingRow).join('')}</div></section>` : ''}
       </div><div class="acc-col">
-        <section class="acc-member" aria-label="${h(t('membership'))}"><span class="acc-member-mark" aria-hidden="true">N7</span>
+        <section class="acc-member" aria-label="${h(t('membership'))}"><span class="acc-member-mark" aria-hidden="true"></span>
           <p class="acc-member-tier">${svg('crown')} ${h(tierName)}</p><b class="acc-member-name">${h(me.full_name)}</b><span class="num acc-member-code">${h(me.customer_code)}</span>
           <div class="acc-member-foot">${d.loyalty.enabled ? `<a href="#/loyalty"><small>${h(t('membership_points'))}</small><b class="num">${h(digits(d.loyalty.balance))}</b></a>` : ''}${since ? `<div><small>${h(t('member_since'))}</small><b>${h(since)}</b></div>` : ''}</div></section>
 
