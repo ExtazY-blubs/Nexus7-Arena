@@ -875,3 +875,6 @@ body.admin .chart-tip { position: absolute; }
 }
 @media (prefers-reduced-motion: reduce) { .goal-t i { transition: none; } }
 html[data-motion="reduced"] .goal-t i { transition: none; }
+/* v8.3 desktop vs phone proportions (admin): 3-column analytics grid on wide desktops, single stack on phones. */
+@media (min-width: 1500px) { body.admin .dash-grid.v81 { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 760px) { body.admin .dash-grid.v81 { grid-template-columns: minmax(0, 1fr); gap: 12px; } body.admin .dash-insights { flex-direction: column; align-items: flex-start; } body.admin { overflow-x: clip; } }

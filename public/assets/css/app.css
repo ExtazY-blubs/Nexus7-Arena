@@ -2495,3 +2495,48 @@ html[data-motion="reduced"] .modal-back.sheet .modal { animation: none; }
 .shot-prev img { width: 56px; height: 56px; object-fit: cover; border-radius: 8px; flex: none; }
 .shot-prev > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .shot-prev[hidden] { display: none; }
+
+/* =====================================================================================================================
+   v8.3 SEPARATE DESKTOP vs PHONE PROPORTIONS
+   Desktop (≥ 1024 px): landscape banners (16:9, 21:9 on very wide screens), multi-column grids, horizontal split cards.
+   Phone (≤ 760 px): tall / compact cards (4:3, 4:5, 1:1), vertical stacks, bottom sheets, safe-area padding, no sideways
+   overflow. Tablet keeps the existing in-between layout. The phone-only html zoom never applies on desktop widths.
+   ===================================================================================================================== */
+@media (min-width: 1024px) {
+  html:has(body:not(.admin)) { zoom: 1; }
+  .hero { aspect-ratio: 16 / 9; min-height: 560px; max-height: 88vh; }
+  .media.wide, .media.ultra { aspect-ratio: 16 / 9; }
+  .fac-card .media { aspect-ratio: 16 / 10; }
+  .cm-img { aspect-ratio: 16 / 9; }
+  .pick-tile .pick-ph { aspect-ratio: 16 / 10; }
+  .map-frame { aspect-ratio: 21 / 9; }
+  .sx-wrap { max-width: 1180px; }
+  .sx-cats2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .sx-cat { min-height: 200px; }
+}
+@media (min-width: 1280px) {
+  /* large facility cards become full-width horizontal split cards: 16:9 photo left, details right */
+  .fac-grid > .fac-lg { grid-column: span 12; }
+  .fac-card.fac-lg { flex-direction: row; }
+  .fac-card.fac-lg .media { flex: 0 0 58%; aspect-ratio: 16 / 9; }
+  .fac-card.fac-lg .body { justify-content: center; padding: clamp(24px, 2vw, 36px); }
+  .acc-dash .acc-cols { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
+}
+@media (min-width: 1600px) {
+  .hero { aspect-ratio: 21 / 9; }
+  .media.ultra, .map-frame { aspect-ratio: 21 / 9; }
+}
+@media (max-width: 760px) {
+  html, body { overflow-x: clip; }
+  .media.wide, .media.ultra { aspect-ratio: 4 / 3; }
+  .media.tall { aspect-ratio: 4 / 5; }
+  .fac-card .media, .fac-card.fac-lg .media { aspect-ratio: 4 / 3; }
+  .cm-img { aspect-ratio: 4 / 5; }
+  .pick-tile .pick-ph { aspect-ratio: 1; }
+  .map-frame { aspect-ratio: 4 / 3; }
+  .sport-tile { aspect-ratio: 4 / 5; }
+  .fac-grid, .sx-grid { grid-auto-flow: row; }
+  .acc-hero { grid-template-columns: auto minmax(0, 1fr); }
+  main { padding-bottom: env(safe-area-inset-bottom); }
+  img, video, svg, iframe { max-width: 100%; }
+}
