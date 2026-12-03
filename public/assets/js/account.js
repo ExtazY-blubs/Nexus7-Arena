@@ -336,7 +336,7 @@
     const row = ([k, ic, l, , add]) => {
       const v = shown(k), locked = k === 'mobile';
       const inner = `<span class="pr-ic">${svg(ic)}</span><span class="pr-tx"><small>${h(t(l))}</small>${v ? `<b class="${k === 'mobile' ? 'num' : ''}">${h(v)}</b>` : `<b class="pr-add">${h(t(add))}</b>`}</span>${locked ? `<span class="pr-end" title="${h(t('mobile_change_note'))}">${svg('lock')}</span>` : `<span class="pr-end">${svg('chev')}</span>`}`;
-      return locked ? `<div class="pr-row locked" role="listitem">${inner}</div>` : `<button type="button" class="pr-row${v ? '' : ' is-empty'}" data-edit="${k}" role="listitem">${inner}</button>`;
+      return locked ? `<div class="pr-row locked">${inner}</div>` : `<button type="button" class="pr-row${v ? '' : ' is-empty'}" data-edit="${k}">${inner}</button>`;
     };
     const box = document.createElement('div'); box.className = 'pr'; view.replaceChildren(box); // listeners live on this view only
     const paint = () => {
@@ -349,13 +349,13 @@
           <div class="pr-badges">${tier && lo.enabled ? `<span class="pr-tier">${svg('crown')} ${h(NX7.pick(tier, 'name') || tier.code || '')}</span>` : `<span class="pr-tier">${svg('user')} ${h(t('member'))}</span>`}${who.photo ? `<button class="linkbtn small" type="button" id="pfRm">${h(t('remove_photo'))}</button>` : ''}</div>
         </section>
         <p class="pr-sec">${h(t('personal_details'))}</p>
-        <section class="pr-card" role="list" aria-label="${h(t('personal_details'))}">${ROWS.map(row).join('')}</section>
+        <section class="pr-card" role="group" aria-label="${h(t('personal_details'))}">${ROWS.map(row).join('')}</section>
         <p class="pr-note">${svg('lock')} ${h(t('only_you_see'))}</p>
         <p class="pr-sec">${h(t('my_passes'))}</p>
-        <div class="pr-passes" role="list">
-          <div class="pr-pass dark" role="listitem"><small>${h(t('membership_id'))}</small><b class="num">${h(who.customer_code)}</b><button type="button" class="pr-copy" data-copy="${h(who.customer_code)}">${svg('copy')} ${h(t('copy'))}</button></div>
-          <a class="pr-pass" role="listitem" href="#/vouchers"><small>${h(t('active_vouchers'))}</small><b class="num">${h(digits(ov.active_vouchers || 0))}</b><span>${h(t('view_all'))} ›</span></a>
-          ${lo.enabled ? `<a class="pr-pass warm" role="listitem" href="#/loyalty"><small>${h(t('loyalty_points'))}</small><b class="num">${h(digits(lo.balance || 0))}</b><span>${tier && tier.next ? h(t('pts_to_next', { n: digits(tier.next.needed) })) : h(t('nav_loyalty'))}</span></a>` : ''}
+        <div class="pr-passes" role="group" aria-label="Passes">
+          <div class="pr-pass dark"><small>${h(t('membership_id'))}</small><b class="num">${h(who.customer_code)}</b><button type="button" class="pr-copy" data-copy="${h(who.customer_code)}">${svg('copy')} ${h(t('copy'))}</button></div>
+          <a class="pr-pass" href="#/vouchers"><small>${h(t('active_vouchers'))}</small><b class="num">${h(digits(ov.active_vouchers || 0))}</b><span>${h(t('view_all'))} ›</span></a>
+          ${lo.enabled ? `<a class="pr-pass warm" href="#/loyalty"><small>${h(t('loyalty_points'))}</small><b class="num">${h(digits(lo.balance || 0))}</b><span>${tier && tier.next ? h(t('pts_to_next', { n: digits(tier.next.needed) })) : h(t('nav_loyalty'))}</span></a>` : ''}
         </div>
         <p class="pr-sec">${h(t('records'))}</p>
         <nav class="pr-card" aria-label="${h(t('records'))}">

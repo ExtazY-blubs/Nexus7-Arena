@@ -387,13 +387,13 @@
           <label class="pr-pen" for="stPh" title="Change photo"><span class="sr-only">Change photo</span>${svg('edit')}</label><input id="stPh" type="file" accept="image/*" hidden></div>
           <h2>${h(s.full_name)}</h2><div class="pr-badges"><span class="pr-tier">${svg('shield')} ${h(s.role_label)}</span>${s.photo ? `<button class="linkbtn small" type="button" id="stRm">Remove photo</button>` : ''}</div></section>
         <p class="pr-sec">Personal details</p>
-        <section class="pr-card" role="list" aria-label="Personal details">${ROWS.map(([k, ic, l, , add]) => `<button type="button" class="pr-row${s[k] ? '' : ' is-empty'}" data-edit="${k}" role="listitem"><span class="pr-ic">${svg(ic)}</span><span class="pr-tx"><small>${h(l)}</small>${s[k] ? `<b class="${k === 'mobile' ? 'num' : ''}">${h(s[k])}</b>` : `<b class="pr-add">${h(add)}</b>`}</span><span class="pr-end">${svg('chev')}</span></button>`).join('')}</section>
+        <section class="pr-card" role="group" aria-label="Personal details">${ROWS.map(([k, ic, l, , add]) => `<button type="button" class="pr-row${s[k] ? '' : ' is-empty'}" data-edit="${k}"><span class="pr-ic">${svg(ic)}</span><span class="pr-tx"><small>${h(l)}</small>${s[k] ? `<b class="${k === 'mobile' ? 'num' : ''}">${h(s[k])}</b>` : `<b class="pr-add">${h(add)}</b>`}</span><span class="pr-end">${svg('chev')}</span></button>`).join('')}</section>
         <p class="pr-note">${svg('lock')} Only you and the Super Admin can see these.${s.email && !s.email_verified ? ' A new e-mail needs confirming again before password resets use it.' : ''}</p>
         <p class="pr-sec">Passes</p>
-        <div class="pr-passes" role="list">
-          <div class="pr-pass dark" role="listitem"><small>Staff ID</small><b class="num">${h(s.staff_code)}</b><button type="button" class="pr-copy" data-copy="${h(s.staff_code)}">${svg('copy')} Copy</button></div>
-          <div class="pr-pass" role="listitem"><small>Role & permissions</small><b>${h(s.role_label)}</b><span>${s.role === 'super_admin' ? 'Full access' : h(NX7.plural(s.permissions.length, 'permission'))}</span></div>
-          <div class="pr-pass warm" role="listitem"><small>Counter / check-in access</small><b>${access.length ? h(access.join(' · ')) : 'None'}</b><span>${access.length ? 'Allowed for your role' : 'Ask the Super Admin'}</span></div>
+        <div class="pr-passes" role="group" aria-label="Passes">
+          <div class="pr-pass dark"><small>Staff ID</small><b class="num">${h(s.staff_code)}</b><button type="button" class="pr-copy" data-copy="${h(s.staff_code)}">${svg('copy')} Copy</button></div>
+          <div class="pr-pass"><small>Role & permissions</small><b>${h(s.role_label)}</b><span>${s.role === 'super_admin' ? 'Full access' : h(NX7.plural(s.permissions.length, 'permission'))}</span></div>
+          <div class="pr-pass warm"><small>Counter / check-in access</small><b>${access.length ? h(access.join(' · ')) : 'None'}</b><span>${access.length ? 'Allowed for your role' : 'Ask the Super Admin'}</span></div>
         </div>
         <p class="pr-sec">Records</p>
         <nav class="pr-card" aria-label="Records">

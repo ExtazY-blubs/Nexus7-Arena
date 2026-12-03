@@ -266,6 +266,48 @@ function requestCustomerRefund(b, amount, reason) {
   return id;
 }
 
+/**
+ * v8.1.1 Can the booking's owner ask for their money back? Yes when the booking ended without being played (cancelled
+ * by the venue, rejected, or expired) and verified money is left. Not when the customer cancelled inside the
+ * no-refund window themselves (the cancellation policy). A request is never a refund: staff approve, then pay it out.
+ */
+function customerRefundState(b) {
+  const out = { can: false, amount: 0, why: null };
+  if (!b || !['cancelled', 'rejected', 'expired'].includes(b.booking_status)) return out;
+  const d = db.get();
+  if (d.prepare(`SELECT 1 FROM refunds WHERE booking_id = ? AND status <> 'rejected'`).get(b.id)) return { ...out, why: 'exists' };
+  out.amount = refundableFor(b);
+  if (out.amount <= 0) return { ...out, why: 'nothing' };
+  const late = d.prepare(`SELECT 1 FROM booking_cancellations WHERE booking_id = ? AND refund_eligible = 0 AND requested_by_type IN ('customer','guest')`).get(b.id);
+  if (late) return { ...out, why: 'late_cancel' };
+  return { ...out, can: true };
+}
+
+/** v8.1.1 The owner asks for a refund of a cancelled / rejected booking. Creates a *requested* refund for staff. */
+function customerRefundRequest(b, input, { actor, ip }) {
+  const m = method(String(input.method || ''));
+  const fields = {};
+  if (!m || m.code === 'bank') fields.method = 'Choose how you want the money back.';
+  const to = m && m.code !== 'cash' ? normMobile(String(input.to_number || '')) : null;
+  if (m && m.code !== 'cash' && !to) fields.to_number = 'Enter the 11-digit number to send the money to.';
+  if (Object.keys(fields).length) fail(400, 'validation', Object.values(fields)[0], { fields });
+  const note = String(input.note || '').trim().slice(0, 200);
+  return db.immediate(() => {
+    const fresh = bookings.byId(b.id);
+    const st = customerRefundState(fresh);
+    if (!st.can) {
+      const msg = { exists: 'A refund for this booking is already being handled.', nothing: 'There is no verified payment to refund on this booking.',
+        late_cancel: 'This booking was cancelled inside the no-refund window, so the cancellation policy does not allow a refund. Please contact the venue if you think this is wrong.' }[st.why] || 'This booking cannot be refunded.';
+      fail(409, st.why === 'exists' ? 'refund_exists' : 'not_refundable', msg);
+    }
+    const reason = `Customer asked for a refund (booking ${fresh.booking_status}). Send to: ${m.code === 'cash' ? 'cash at the counter' : `${m.name_en} ${to}`}.${note ? ` Note: ${note}` : ''}`;
+    const id = insertRefund({ bookingId: fresh.id, amount: st.amount, methodCode: m.code, reason, status: 'requested', origin: 'customer_request' });
+    audit.log(actor, 'refund.request', 'refund', id, null, { booking: fresh.reference, amount: st.amount, method: m.code }, reason, ip);
+    notify.staff('refund_request', fresh);
+    return db.get().prepare('SELECT amount, status, reason, created_at, decided_at FROM refunds WHERE id = ?').get(id);
+  });
+}
+
 function createRefund(booking, input, { staff, canApprove, ip }) {
   const amount = int(input.amount);
   const reason = String(input.reason || '').trim().slice(0, 300);
@@ -323,6 +365,6 @@ function decideRefund(refundId, action, { staff, note, ip }) {
 }
 
 module.exports = { chooseHandCash,
-  refundable, refundableFor, requestCustomerRefund, createRefund, teamRefund, decideRefund, methods, method, publicMethods, onlineUsable,
+  refundable, refundableFor, requestCustomerRefund, customerRefundState, customerRefundRequest, createRefund, teamRefund, decideRefund, methods, method, publicMethods, onlineUsable,
   submit, submitFor, decide, record, recordFor, forBooking, forPayable, customerView, byId, payable, payableOf, verifiedSum, refundedSum, receiptNo,
 };

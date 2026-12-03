@@ -2386,3 +2386,8 @@ html[data-motion="reduced"] .switch.jelly .track, html[data-motion="reduced"] .s
 @keyframes pr-sheet-in { from { transform: translateY(100%); } to { transform: none; } }
 html[data-motion="reduced"] .modal-back.sheet .modal { animation: none; }
 @media (prefers-reduced-motion: reduce) { .modal-back.sheet .modal { animation: none; } }
+
+/* v8.1.1 refund card on the booking page */
+.rf-item { padding: 12px 14px; border: 1px solid var(--line); border-radius: 14px; }
+.rf-ask { display: grid; gap: 12px; padding: 14px; border-radius: 14px; background: color-mix(in srgb, var(--accent) 8%, transparent); }
+.rf-ask .btn { justify-self: start; }

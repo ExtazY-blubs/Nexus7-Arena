@@ -44,6 +44,22 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   ok(await p.evaluate(() => { const e = document.querySelector('.modal-back.sheet .err'); return !!e && !e.hidden && e.textContent.length > 3; }), 'profile: an invalid e-mail shows a message in the sheet');
   await p.keyboard.press('Escape'); await wait(300);
   ok(await noSideways(p), 'profile: no sideways scrolling on a phone');
+  // v8.1.1 refund request on a booking the venue cancelled after a verified payment
+  {
+    const db = require(R + 'src/db'); const bookings = require(R + 'src/bookings'); const payments = require(R + 'src/payments');
+    const cid = db.get().prepare(`SELECT id FROM customers WHERE mobile = '01900000001'`).get().id;
+    const bk = db.get().prepare(`SELECT b.* FROM bookings b WHERE b.customer_id = ? AND b.booking_status IN ('approved','pending') AND b.recurring_id IS NULL AND b.group_id IS NULL AND b.start_at > ? AND NOT EXISTS (SELECT 1 FROM refunds r WHERE r.booking_id = b.id) ORDER BY b.start_at DESC LIMIT 1`).get(cid, db.now());
+    const staffId = db.get().prepare(`SELECT id FROM staff WHERE role = 'super_admin' LIMIT 1`).get().id;
+    if (!payments.refundableFor(bk)) payments.record(bk, { method: 'cash', amount: 500 }, { staff: { id: staffId }, ip: '127.0.0.1' });
+    bookings.transition(bk.id, 'cancelled', { actor: { type: 'staff', id: staffId }, reason: 'Pitch closed (SAMPLE test)', staffId });
+    await p.goto(base + '/booking.html?ref=' + encodeURIComponent(bk.reference)); await p.waitForSelector('#rfAsk');
+    ok(!(await p.$('.steps')), 'refund: a cancelled booking hides the progress steps');
+    await p.click('#rfAsk'); await p.waitForSelector('.modal-back.sheet #rfM');
+    ok(await p.evaluate(() => document.getElementById('rfM').value !== ''), 'refund: a method is pre-selected'); await p.selectOption('#rfM', 'cash'); ok(await p.evaluate(() => document.getElementById('rfToF').hidden), 'refund: cash at the counter needs no number');
+    await p.click('.modal-back.sheet .btn-primary'); await p.waitForSelector('#refundCard .rf-item'); await wait(300);
+    ok(!(await p.$('#rfAsk')) && /staff/i.test(await p.textContent('#refundCard')), 'refund: the request shows "waiting for staff" and cannot be sent twice');
+    ok(await noSideways(p), 'refund: no sideways scrolling on a phone');
+  }
   // reduce animations: notifications appear without motion
   await p.evaluate(() => { document.documentElement.dataset.motion = 'reduced'; NX7.notify.error('Test'); }); await wait(120);
   ok(await p.evaluate(() => { const n = document.querySelector('.nt-shake'); return !!n && getComputedStyle(n).animationName === 'none'; }), 'Reduce animations: the error note does not shake');

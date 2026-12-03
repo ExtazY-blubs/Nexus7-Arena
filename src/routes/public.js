@@ -288,6 +288,7 @@ router.get('/bookings/:ref', (req, res) => {
     payments: b.recurring_id ? [] : payments.forBooking(b.id).map(payments.customerView),
     refunds: db.get().prepare('SELECT amount, status, reason, created_at, decided_at FROM refunds WHERE booking_id = ? ORDER BY id').all(b.id),
     payment_methods: payments.publicMethods(),
+    refund_request: payments.customerRefundState(b), // v8.1.1
     cancellation_policy: { hours: settings.get('refund_window_hours'), en: settings.get('cancellation_policy_en'), bn: settings.get('cancellation_policy_bn') },
   });
 });
@@ -317,6 +318,13 @@ router.get('/pay/bkash/callback', rl.perIp('bkash_callback', 60, 600), asyncH(as
 router.post('/bookings/:ref/hand-cash', rl.perIp('hand_cash', 20, 3600), (req, res) => {
   const b = loadOwnedBooking(req);
   res.json(payments.chooseHandCash(b, { actor: req.customer ? { type: 'customer', id: req.customer.id } : { type: 'guest', id: null }, ip: req.ip }));
+});
+// v8.1.1 Ask for your money back on a cancelled / rejected booking (staff approve and pay it out; nothing is automatic).
+router.post('/bookings/:ref/refund-request', rl.perIp('refund_request', 10, 3600), (req, res) => {
+  const b = loadOwnedBooking(req);
+  const actor = req.customer ? { type: 'customer', id: req.customer.id } : { type: 'guest', id: null };
+  const refund = payments.customerRefundRequest(b, req.body || {}, { actor, ip: req.ip });
+  res.status(201).json({ refund, refund_request: payments.customerRefundState(bookings.byId(b.id)) });
 });
 router.post('/bookings/:ref/cancel', (req, res) => {
   const b = loadOwnedBooking(req);

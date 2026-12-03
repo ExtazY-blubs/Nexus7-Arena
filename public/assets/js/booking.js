@@ -50,7 +50,7 @@
         <div class="row">${badge(ds)} ${badge(b.payment_status)}</div></div>
         ${owner && b.hold_expires_at ? `<div class="note warn"><svg class="ring" viewBox="0 0 44 44" aria-hidden="true"><circle class="bg" cx="22" cy="22" r="18"/><circle class="fg" cx="22" cy="22" r="18" stroke-dasharray="113" id="ringFg"/></svg><div><b class="timer" id="timer"></b><div>${h(t('hold_explain'))}</div></div></div>` : ''}
         ${b.status_reason && ['rejected', 'cancelled', 'on_hold', 'no_show'].includes(b.booking_status) ? `<p class="note bad">${svg('info')} ${h(b.status_reason)}</p>` : ''}
-        <ol class="steps" aria-label="${h(t('progress'))}">${stages.map(([k, done], i) => `<li class="${done ? 'done' : (stages.findIndex((x) => !x[1]) === i ? 'on' : '')}">${h(t('stage_' + k))}</li>`).join('')}</ol>
+        ${['cancelled', 'rejected', 'expired', 'no_show'].includes(b.booking_status) ? '' : `<ol class="steps" aria-label="${h(t('progress'))}">${stages.map(([k, done], i) => `<li class="${done ? 'done' : (stages.findIndex((x) => !x[1]) === i ? 'on' : '')}">${h(t('stage_' + k))}</li>`).join('')}</ol>`}
         <dl class="kv"><dt>${h(t('date'))}</dt><dd>${h(b.date_label)}</dd><dt>${h(t('time'))}</dt><dd class="num">${h(b.time_label)}</dd><dt>${h(t('resource'))}</dt><dd>${h(b.units.map((u) => pick(u, 'name')).join(', ') || b.unit_labels)}</dd>
           ${b.quantity > 1 ? `<dt>${h(t('swimmers'))}</dt><dd>${h(digits(b.quantity))}</dd>` : ''}${b.recurring_code ? `<dt>${h(t('recurring_booking'))}</dt><dd><a href="/account/#/recurring/${h(b.recurring_code)}">${h(b.recurring_code)}</a></dd>` : ''}</dl>
         <div class="divider"></div>
@@ -72,8 +72,9 @@
           ${b.hand_cash ? '' : `<button class="btn btn-glass" type="button" id="handCash">${svg('cash')} ${h(t('hand_cash_btn'))}</button>`}</div>` : ''}</div>` : ''}
       ${d.payments.length ? `<div class="card"><h2 style="font-size:var(--fs-h3)">${h(t('payments'))}</h2><div class="table-wrap"><table class="table cards"><thead><tr><th>${h(t('method'))}</th><th>${h(t('amount'))}</th><th>TrxID</th><th>${h(t('status'))}</th><th>${h(t('receipt'))}</th></tr></thead><tbody>
         ${d.payments.map((p) => `<tr><td data-label="${h(t('method'))}">${h(p.method)}</td><td data-label="${h(t('amount'))}" class="num">${money(p.amount)}</td><td data-label="TrxID" class="num">${h(p.trx_id || '—')}</td><td data-label="${h(t('status'))}">${badge(p.status)}${p.reason ? `<div class="small muted">${h(p.reason)}</div>` : ''}</td><td data-label="${h(t('receipt'))}" class="num">${h(p.receipt_no || '—')}</td></tr>`).join('')}</tbody></table></div></div>` : ''}
-      ${d.refunds.length ? `<div class="card"><h2 style="font-size:var(--fs-h3)">${h(t('refunds'))}</h2>${d.refunds.map((x) => `<div class="sum-row"><span>${badge(x.status)} ${h(x.reason)}</span><b class="num">${money(x.amount)}</b></div>`).join('')}</div>` : ''}`;
+      ${refundCard(d, owner)}`;
     wireTeam(d, owner);
+    wireRefund(d);
     if (d.booking.session && d.booking.session.status === 'running') NX7.sessionTicker($('#box'), d.booking.session.server_now, () => load());
     const payRes = qs('pay');
     if (payRes && ['paid', 'cancelled', 'failed', 'pending'].includes(payRes)) {
@@ -126,6 +127,35 @@
       const reason = await NX7.askReason(t('cancel_booking'), { text: b.paid > 0 ? (eligible ? t('cancel_refund_yes', { h: digits(d.cancellation_policy.hours) }) : t('cancel_refund_no', { h: digits(d.cancellation_policy.hours) })) : t('cancel_nothing_paid'), okLabel: t('cancel_booking'), cls: 'btn-danger', optional: true });
       if (reason == null) return;
       try { const out = await api.post(`/api/bookings/${encodeURIComponent(ref)}/cancel`, { reason }); toast(out.refund_requested ? t('cancelled_refund_requested') : t('cancelled')); load(); } catch (e) { toast(e.message, 'err'); }
+    });
+  }
+  // ---------------------------------------------------------------- v8.1.1 refunds: status in plain words + "Get your money back"
+  const RF_STEP = { requested: 'rf_requested', approved: 'rf_approved', paid: 'rf_paid', rejected: 'rf_rejected' };
+  function refundCard(d, owner) {
+    const rq = d.refund_request || {};
+    const list = d.refunds.map((x) => `<div class="rf-item"><div class="row between nowrap"><span>${badge(x.status === 'paid' ? 'refunded' : x.status)}</span><b class="num">${money(x.amount)}</b></div>
+      <p class="small" style="margin:6px 0 0">${h(t(RF_STEP[x.status] || 'rf_requested'))}</p><p class="small muted" style="margin:2px 0 0">${h(NX7.fmtDateTime(x.decided_at || x.created_at))}</p></div>`).join('');
+    const ask = owner && rq.can ? `<div class="rf-ask"><p style="margin:0">${h(t('rf_ask_d', { a: money(rq.amount) }))}</p><button class="btn btn-primary" type="button" id="rfAsk">${svg('wallet')} ${h(t('rf_ask'))}</button></div>` : '';
+    const late = owner && rq.why === 'late_cancel' && !d.refunds.length ? `<p class="note warn" style="margin:0">${svg('info')} ${h(t('rf_late', { h: digits(d.cancellation_policy?.hours || 72) }))}</p>` : '';
+    if (!list && !ask && !late) return '';
+    return `<div class="card stack" id="refundCard"><h2 style="font-size:var(--fs-h3);margin:0">${svg('wallet')} ${h(t(ask ? 'rf_title' : 'refunds'))}</h2>${list}${ask}${late}</div>`;
+  }
+  function wireRefund(d) {
+    $('#rfAsk')?.addEventListener('click', () => {
+      const ms = (d.payment_methods || []).filter((m) => ['bkash', 'nagad', 'rocket', 'cash'].includes(m.code));
+      const opts = (ms.length ? ms : [{ code: 'cash', name_en: 'Cash at venue', name_bn: 'ভেন্যুতে নগদ' }]);
+      const paidWith = ((d.payments || []).filter((p) => p.status === 'verified').pop() || {}).method;
+      NX7.modal({ title: t('rf_ask'), sheet: true,
+        body: `<p class="muted" style="margin-top:0">${h(t('rf_how', { a: money(d.refund_request.amount) }))}</p>
+          <div class="field"><label for="rfM">${h(t('rf_method'))}</label><select id="rfM" name="method" class="input">${opts.map((m) => `<option value="${h(m.code)}"${m.code === paidWith ? ' selected' : ''}>${h(pick(m, 'name'))}</option>`).join('')}</select></div>
+          <div class="field" id="rfToF"><label for="rfTo">${h(t('rf_to'))}</label><input id="rfTo" name="to_number" class="input num" inputmode="tel" autocomplete="tel" placeholder="01XXXXXXXXX" value="${h(r.me.customer?.mobile || '')}"></div>
+          <div class="field"><label for="rfNote">${h(t('rf_note'))}</label><textarea id="rfNote" name="note" class="input" maxlength="200"></textarea></div>
+          <p class="note small" style="margin:0">${svg('shield')} ${h(t('rf_staff_check'))}</p>`,
+        onOpen: (m) => { const sync = () => { $('#rfToF', m).hidden = $('#rfM', m).value === 'cash'; }; $('#rfM', m).addEventListener('change', sync); sync(); },
+        actions: [{ label: t('cancel'), value: null }, { label: t('rf_send'), cls: 'btn-primary', handler: async (m) => {
+          await api.post(`/api/bookings/${encodeURIComponent(ref)}/refund-request`, { method: $('#rfM', m).value, to_number: $('#rfTo', m).value, note: $('#rfNote', m).value });
+          return true;
+        } }] }).then((ok) => { if (ok) { NX7.notify.slide(t('rf_sent')); load(); } });
     });
   }
   // ---------------------------------------------------------------- match team (v6.0)

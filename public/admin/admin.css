@@ -684,3 +684,8 @@ html[data-motion="reduced"] .hb-t i, html[data-motion="reduced"] .chart-box .cha
 .rec-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .rec-list li { display: grid; gap: 2px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; }
 .rec-list small, .rec-list span { color: var(--muted); font-size: 12.5px; }
+/* v8.1 contrast: the featured KPI tile is a deeper blue so white text, the change pill and "vs previous" all reach 4.5:1 */
+.admin .grid.g-kpi.kpi2 > .kpi:first-child { background: linear-gradient(135deg, #3D5BE0 0%, #3247CC 55%, #2B3BB8 100%); }
+.admin .grid.g-kpi.kpi2 > .kpi:first-child .k-vs { color: #EEF1FF; }
+.admin .grid.g-kpi.kpi2 > .kpi:first-child .k-delta { color: #FFFFFF !important; background: rgba(255, 255, 255, .18); }
+.k-delta.up { color: #0B6A4B; } .k-delta.down { color: #A62B2B; }
