@@ -2599,3 +2599,7 @@ html[data-motion="reduced"] .lamp-cone { transition: none; }
 .shot-add .req { color: var(--bad, #C0392B); font-weight: 800; }
 .field.invalid .shot-add { border-color: var(--bad, #C0392B); }
 .shot-err[hidden] { display: none; }
+
+.pay-shot { display: flex; align-items: center; gap: 4px; margin-top: 4px; color: var(--muted); }
+.pay-shot svg { width: 14px; height: 14px; flex: none; }
+.pay-shot.exp { color: var(--warn-ink, var(--muted)); }

@@ -1682,6 +1682,12 @@
       <input type="file" class="shot-file" name="screenshot" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" hidden aria-label="${h(t('add_screenshot'))}">
       <div class="shot-prev" hidden></div><span class="hint" id="${id}-shotd">${h(t('screenshot_hint'))}</span><p class="err shot-err" role="alert" hidden></p>`;
   }
+  /** v8.3 customer payment status: badge + rejection reason + resubmission + screenshot state (received / expired). */
+  function payStatus(p) {
+    const shot = p.screenshot === 'expired' ? `<div class="small pay-shot exp">${svg('clock')} ${h(t('pm_screenshot_expired'))}</div>`
+      : p.screenshot === 'stored' || p.screenshot === 'legacy' ? `<div class="small pay-shot">${svg('image')} ${h(t('screenshot_on_file'))}</div>` : '';
+    return `${badge(p.status)}${p.resubmission ? ` <span class="badge b-info">${h(t('resubmission'))}</span>` : ''}${p.reason ? `<div class="small muted">${h(p.reason)}</div>` : ''}${shot}`;
+  }
   function contactInput(id) {
     return `<div class="bd-tel"><span class="bd-cc" aria-hidden="true">+88</span><input id="${id}" name="contact_number" class="input num" type="tel" inputmode="numeric" autocomplete="tel-national" maxlength="11" placeholder="01XXXXXXXXX" required aria-required="true" aria-describedby="${id}-h"></div><span class="hint" id="${id}-h">${h(t('contact_hint'))}</span>`;
   }
@@ -1795,6 +1801,6 @@
     bus: NX7Bus, realtime, pushNotif, rulesHtml, showRules, attachPwToggles, productArt, facCard, facSizes, settingsNow: () => settings || {}, t, lang, h, $, $$, qs, api, info, me: () => me, whoami, money, num, digits, pick, fmtTime, fmtDate, fmtYmd, fmtDay, fmtMinute, fmtDateTime, ago, toEpoch,
     svg, actIcon, art, emptyArt, picture, hasPhoto, toast, modal, confirmBox, askReason, showErr, formData, bindForm, skeleton, emptyState, errorState, load,
     badge, facState, foodTile, pwPanel, timePicker, pickGame, tmScan, sampleTag, reveal, counters, swap, themeWipe, dodge, pwToggle, waLink, agentCard, sessionTicker, cameraCapture, mountChart, barsSvg, confetti, slideTo, tabs, barChart, donut, logoHtml, paintLogos, setTheme, toggleTheme, setLang, setMotion, reducedMotion,
-    notify, jelly, lamp, clockHtml, clockStart, trxInput, contactInput, contactCheck, shotCheck, shotWire, paySubmit, pmText, plural, sparkSvg, areaSvg, barSvg, donutSvg, editSheet, install, shell, onboarding, humanCheck, captcha, otpInputs, applyI18n, LS, settings: () => settings, media: () => media, ICON: P,
+    notify, jelly, lamp, clockHtml, clockStart, trxInput, payStatus, contactInput, contactCheck, shotCheck, shotWire, paySubmit, pmText, plural, sparkSvg, areaSvg, barSvg, donutSvg, editSheet, install, shell, onboarding, humanCheck, captcha, otpInputs, applyI18n, LS, settings: () => settings, media: () => media, ICON: P,
   };
 })();

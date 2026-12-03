@@ -39,6 +39,10 @@ function enabled(event) {
 }
 
 function insert(recipientType, recipientId, event, titleEn, titleBn, bodyEn, bodyBn, link, { bookingId = null, tournamentId = null, tag = null } = {}) {
+  // v8.3: payment notifications are never duplicated — the same message to the same person within 60 seconds is dropped
+  // (double taps, retried requests, repeated staff clicks). Decisions are also idempotent in src/payments.js.
+  if (/^payment_/.test(event) && db.get().prepare(`SELECT 1 FROM notifications WHERE recipient_type = ? AND recipient_id IS ? AND event = ? AND booking_id IS ? AND body_en IS ? AND created_at >= ? LIMIT 1`)
+    .get(recipientType, recipientId, event, bookingId, bodyEn, db.now() - 60)) return;
   db.get().prepare(`INSERT INTO notifications(recipient_type, recipient_id, event, title_en, title_bn, body_en, body_bn, link, booking_id, tournament_id, channel, delivery_status, created_at)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'in_app', 'delivered', ?)`).run(recipientType, recipientId, event, titleEn, titleBn, bodyEn, bodyBn, link, bookingId, tournamentId, db.now());
   if (recipientType === 'customer') {
