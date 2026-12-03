@@ -978,7 +978,7 @@
   // gate_checker_access switch (Super Admin → Staff → Access). The server checks the same permission.
   A.page('gate', { title: 'Gate Checker', perm: 'gate_checker_access', async render(v) {
     v.innerHTML = `<div class="gd">
-      <header class="gd-top"><div><h1 class="gd-h">Gate Checker</h1><p class="muted" style="margin:2px 0 0">Today <b class="num" id="gdDate">—</b> · arrivals, scanner and check-in feed</p></div>${NX7.clockHtml({ cls: 'gd-clock' })}</header>
+      <header class="gd-top"><div><h1 class="gd-h">Gate Checker</h1><p class="muted" style="margin:2px 0 0">Today <b class="num" id="gdDate">—</b> · arrivals, scanner and check-in feed</p></div>${NX7.clockHtml({ cls: 'gd-clock', size: 'widget' })}</header>
       <div class="gd-kpis" id="gdK" aria-live="polite"></div>
       <div class="gd-grid"><section class="gd-scan" id="gdScan" aria-label="Scanner"></section>
         <aside class="gd-side"><section class="card gd-arr"><div class="row between"><h2>Today's arrivals</h2><button class="btn btn-sm btn-glass" type="button" id="gdRef" aria-label="Refresh">${svg('refresh')}</button></div>

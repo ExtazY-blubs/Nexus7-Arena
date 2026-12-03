@@ -690,12 +690,10 @@ html[data-motion="reduced"] .hb-t i, html[data-motion="reduced"] .chart-box .cha
 .admin .grid.g-kpi.kpi2 > .kpi:first-child .k-delta { color: #FFFFFF !important; background: rgba(255, 255, 255, .18); }
 .k-delta.up { color: #0B6A4B; } .k-delta.down { color: #A62B2B; }
 
-/* v8.2 admin top bar: the shared seconds clock */
-.adm-clock .nx-clock { background: var(--adm-panel); border-color: var(--adm-line); color: var(--adm-ink, var(--ink)); }
-@media (max-width: 720px) { .adm-clock .nx-clock .ck-d { display: none; } }
+/* v8.4 admin top bar: the shared analog clock */
 .adm-top .adm-clock { border: 0; padding: 0; height: auto; background: none; }
 @media (max-width: 700px) { .admin .adm-top #liveClock { display: inline-flex; } }
-@media (max-width: 640px) { .adm-clock .nx-clock { padding: 5px 8px; font-size: .74rem; gap: 5px; } }
+@media (max-width: 640px) { .adm-clock .ck-bar { --ck: 30px; } }
 
 /* ===================================================================== v8.2 Batch 1 — gate, cancellations, access toggle */
 /* scanner frame: four corner brackets + a sweeping line (no full outline) */
@@ -725,7 +723,7 @@ html[data-motion="reduced"] .hb-t i, html[data-motion="reduced"] .chart-box .cha
 .gd { display: grid; gap: 16px; }
 .gd-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .gd-h { margin: 0; font-size: clamp(22px, 3vw, 28px); }
-.gd-clock.nx-clock { font-size: clamp(20px, 3.4vw, 30px); padding: 10px 18px; }
+.gd-clock.nx-clock .ck-tip { color: var(--adm-ink, var(--ink)); }
 .gd-kpis { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; position: relative; padding-bottom: 14px; }
 .gd-kpi { display: grid; gap: 2px; padding: 14px; border-radius: 14px; background: var(--adm-card); border: 1px solid var(--adm-line); }
 .gd-kpi svg { width: 20px; height: 20px; color: var(--adm-muted); }

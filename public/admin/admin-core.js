@@ -291,7 +291,7 @@
     document.addEventListener('click', async (e) => { if (e.target.closest('[data-logout]')) { e.preventDefault(); await api.post('/api/admin/auth/logout'); location.href = '/admin/login.html'; } });
     // Business date (dd/mm/yy) and live Dhaka clock.
     // v8.2 the shared seconds clock (same component as the public site and the gate dashboard)
-    $('#liveClock').innerHTML = NX7.clockHtml({ cls: 'adm-nx-clock' }); NX7.clockStart();
+    $('#liveClock').innerHTML = NX7.clockHtml({ cls: 'adm-nx-clock', size: 'bar' }); NX7.clockStart();
     // Sync: manual button + automatic every 30 s while the tab is visible (badges always; the dashboard re-reads its data).
     const sync = async (manual) => {
       const b = $('#syncBtn'); b.classList.add('spin');

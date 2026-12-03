@@ -1777,31 +1777,101 @@
       throw err;
     } finally { form._paying = false; $$('[type="submit"]', form).forEach((b) => { b.disabled = false; }); }
   }
-  function clockHtml({ date = true, cls = '' } = {}) {
-    return `<span class="nx-clock ${cls}" role="timer" aria-live="off" aria-label="${h(t('clock_label'))}">${date ? '<b class="ck-d"></b>' : ''}<span class="ck-t"><span class="ck-hm"></span><span class="ck-s"></span><small class="ck-ap"></small></span></span>`;
+  // v8.4 Red squircle ANALOG clock (one shared component: public header, customer panel, admin top bar, Gate dashboard).
+  // Pure SVG + CSS. Time is always Asia/Dhaka (UTC+6) whatever the device's time zone. One ticker drives every clock on
+  // the page: smooth second sweep (requestAnimationFrame), a discrete 1-second tick when "Reduce animations" /
+  // prefers-reduced-motion is on, paused while the tab is hidden and stopped when no clock is left on the page.
+  // A hidden text time (h:mm:ss AM · dd/mm/yy) serves screen readers; the same text is the hover / tap tooltip.
+  let clockSeq = 0;
+  function clockFace(u) {
+    const ticks = [];
+    for (let i = 0; i < 60; i++) {
+      const hr = i % 5 === 0;
+      ticks.push(`<line x1="50" y1="${hr ? 18.6 : 16.4}" x2="50" y2="14.2" transform="rotate(${i * 6} 50 50)" class="${hr ? 'tk-h' : 'tk-m'}"/>`);
+    }
+    return `<svg class="ck-svg" viewBox="0 0 100 100" aria-hidden="true" focusable="false">
+      <defs><linearGradient id="ckBody${u}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#EE6A5E"/><stop offset=".55" stop-color="#E0463A"/><stop offset="1" stop-color="#C2352B"/></linearGradient>
+        <linearGradient id="ckBez${u}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#F06559"/><stop offset="1" stop-color="#C93B30"/></linearGradient>
+        <radialGradient id="ckDial${u}" cx="50%" cy="46%" r="54%"><stop offset=".78" stop-color="#F4F4F2"/><stop offset="1" stop-color="#DCDCD8"/></radialGradient></defs>
+      <rect class="ck-body" x="3" y="3" width="94" height="94" rx="27" fill="url(#ckBody${u})"/>
+      <rect x="4.2" y="4.2" width="91.6" height="91.6" rx="26" fill="none" stroke="rgba(255,255,255,.28)" stroke-width=".8"/>
+      <circle cx="50" cy="51.2" r="41" fill="rgba(80,10,6,.28)"/>
+      <circle cx="50" cy="50" r="41" fill="url(#ckBez${u})"/>
+      <circle cx="50" cy="50" r="36.2" fill="rgba(90,14,8,.35)"/>
+      <circle cx="50" cy="50.6" r="35.4" fill="url(#ckDial${u})"/>
+      <g class="ck-ticks">${ticks.join('')}</g>
+      <circle cx="50" cy="50" r="23" fill="none" stroke="#141414" stroke-width=".55"/>
+      <circle cx="50" cy="50" r="3.4" fill="none" stroke="#141414" stroke-width=".5"/>
+      <g class="ck-hh"><rect x="48.35" y="29" width="3.3" height="24" rx="1.65" fill="#141414"/></g>
+      <g class="ck-mh"><rect x="48.75" y="18.5" width="2.5" height="34.5" rx="1.25" fill="#141414"/></g>
+      <g class="ck-sh"><line x1="50" y1="61" x2="50" y2="16" stroke="#E0463A" stroke-width=".9" stroke-linecap="round"/><circle cx="50" cy="58.4" r="2.3" fill="#E0463A"/></g>
+      <circle cx="50" cy="50" r="2" fill="#E0463A"/><circle cx="50" cy="50" r=".7" fill="#7A1A13"/>
+    </svg>`;
   }
-  let clockTimer = null;
-  function clockTick() {
-    const now = Math.floor(Date.now() / 1000), p = dk(now);
-    const sec = new Date(Date.now() + OFF * 1000).getUTCSeconds();
-    const hm = digits(`${((p.h + 11) % 12) + 1}:${p2(p.min)}`), ss = digits(':' + p2(sec)), ap = lang === 'bn' ? (p.h < 12 ? 'এএম' : 'পিএম') : (p.h < 12 ? 'AM' : 'PM');
-    const dd = fmtDate(now);
-    for (const c of document.querySelectorAll('.nx-clock')) {
-      const d = c.querySelector('.ck-d'); if (d && d.textContent !== dd) d.textContent = dd;
-      c.querySelector('.ck-hm').textContent = hm; c.querySelector('.ck-s').textContent = ss; c.querySelector('.ck-ap').textContent = ap;
+  /** size: 'nav' (header, compact) | 'bar' (admin top bar) | 'widget' (Gate dashboard). `date` is kept for old callers. */
+  function clockHtml({ cls = '', size = 'nav' } = {}) {
+    const u = 'c' + (++clockSeq);
+    return `<span class="nx-clock ck-${size} ${cls}" role="timer" tabindex="0" aria-live="off" aria-label="${h(t('clock_label'))}">${clockFace(u)}<span class="ck-tip" aria-hidden="true"></span><span class="sr-only ck-txt"></span></span>`;
+  }
+  /** Dhaka wall-clock parts from a millisecond timestamp (device time zone ignored). */
+  function dhakaNow(ms = Date.now()) {
+    const d = new Date(ms + OFF * 1000);
+    return { h: d.getUTCHours(), m: d.getUTCMinutes(), s: d.getUTCSeconds(), ms: d.getUTCMilliseconds(), sec: Math.floor(ms / 1000) };
+  }
+  /** Hand angles in degrees for a Dhaka time (smooth = fractional seconds). */
+  function clockAngles(p, smooth = true) {
+    const s = p.s + (smooth ? p.ms / 1000 : 0);
+    return { s: s * 6, m: (p.m + s / 60) * 6, h: ((p.h % 12) + p.m / 60 + s / 3600) * 30 };
+  }
+  /** 'HH:MM:SS AM · dd/mm/yy' (Bangla digits in Bangla). */
+  function clockText(p) {
+    const ap = lang === 'bn' ? (p.h < 12 ? 'এএম' : 'পিএম') : (p.h < 12 ? 'AM' : 'PM');
+    return `${digits(`${p2(((p.h + 11) % 12) + 1)}:${p2(p.m)}:${p2(p.s)}`)} ${ap} · ${fmtDate(p.sec)}`;
+  }
+  let clockTimer = null, clockRaf = 0, clockLastSec = -1;
+  function clockPaint(smooth) {
+    const all = document.querySelectorAll('.nx-clock');
+    if (!all.length) return false;
+    const p = dhakaNow(), a = clockAngles(p, smooth), txt = p.sec !== clockLastSec ? clockText(p) : null;
+    for (const c of all) {
+      const sh = c.querySelector('.ck-sh'); if (sh) sh.setAttribute('transform', `rotate(${a.s.toFixed(2)} 50 50)`);
+      if (txt) {
+        c.querySelector('.ck-mh')?.setAttribute('transform', `rotate(${a.m.toFixed(2)} 50 50)`);
+        c.querySelector('.ck-hh')?.setAttribute('transform', `rotate(${a.h.toFixed(2)} 50 50)`);
+        const tx = c.querySelector('.ck-txt'); if (tx) tx.textContent = txt;
+        const tp = c.querySelector('.ck-tip'); if (tp) tp.textContent = txt;
+        c.title = txt;
+      }
+    }
+    if (txt) clockLastSec = p.sec;
+    return true;
+  }
+  function clockStop() { clearTimeout(clockTimer); cancelAnimationFrame(clockRaf); clockTimer = null; clockRaf = 0; }
+  function clockStart() {
+    clockStop(); clockLastSec = -1;
+    if (document.hidden) return;
+    if (reducedMotion()) { // discrete tick, aligned to the second
+      const loop = () => { if (!clockPaint(false)) return clockStop(); clockTimer = setTimeout(loop, 1000 - (Date.now() % 1000) + 5); };
+      loop();
+    } else { // smooth sweep
+      const frame = () => { if (!clockPaint(true)) return clockStop(); clockRaf = requestAnimationFrame(frame); };
+      frame();
     }
   }
-  function clockStart() {
-    clearTimeout(clockTimer); clockTick();
-    const loop = () => { clockTick(); clockTimer = setTimeout(loop, 1000 - (Date.now() % 1000) + 5); };
-    clockTimer = setTimeout(loop, 1000 - (Date.now() % 1000) + 5);
-  }
-  document.addEventListener('visibilitychange', () => { if (document.hidden) clearTimeout(clockTimer); else clockStart(); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) clockStop(); else clockStart(); });
+  // tap shows the time tooltip on touch screens (hover / keyboard focus show it via CSS)
+  document.addEventListener('click', (e) => {
+    const c = e.target.closest && e.target.closest('.nx-clock');
+    document.querySelectorAll('.nx-clock.tip-on').forEach((x) => { if (x !== c) x.classList.remove('tip-on'); });
+    if (c) c.classList.toggle('tip-on');
+  });
+  // the "Reduce animations" switch changes data-motion on <html>: restart in the right mode
+  new MutationObserver(() => clockStart()).observe(root, { attributes: true, attributeFilter: ['data-motion'] });
 
   window.NX7 = {
     bus: NX7Bus, realtime, pushNotif, rulesHtml, showRules, attachPwToggles, productArt, facCard, facSizes, settingsNow: () => settings || {}, t, lang, h, $, $$, qs, api, info, me: () => me, whoami, money, num, digits, pick, fmtTime, fmtDate, fmtYmd, fmtDay, fmtMinute, fmtDateTime, ago, toEpoch,
     svg, actIcon, art, emptyArt, picture, hasPhoto, toast, modal, confirmBox, askReason, showErr, formData, bindForm, skeleton, emptyState, errorState, load,
     badge, facState, foodTile, pwPanel, timePicker, pickGame, tmScan, sampleTag, reveal, counters, swap, themeWipe, dodge, pwToggle, waLink, agentCard, sessionTicker, cameraCapture, mountChart, barsSvg, confetti, slideTo, tabs, barChart, donut, logoHtml, paintLogos, setTheme, toggleTheme, setLang, setMotion, reducedMotion,
-    notify, jelly, lamp, clockHtml, clockStart, trxInput, payStatus, contactInput, contactCheck, shotCheck, shotWire, paySubmit, pmText, plural, sparkSvg, areaSvg, barSvg, donutSvg, editSheet, install, shell, onboarding, humanCheck, captcha, otpInputs, applyI18n, LS, settings: () => settings, media: () => media, ICON: P,
+    notify, jelly, lamp, clockHtml, clockStart, clockStop, clockAngles, clockText, dhakaNow, trxInput, payStatus, contactInput, contactCheck, shotCheck, shotWire, paySubmit, pmText, plural, sparkSvg, areaSvg, barSvg, donutSvg, editSheet, install, shell, onboarding, humanCheck, captcha, otpInputs, applyI18n, LS, settings: () => settings, media: () => media, ICON: P,
   };
 })();
