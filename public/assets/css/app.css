@@ -2540,3 +2540,8 @@ html[data-motion="reduced"] .modal-back.sheet .modal { animation: none; }
   main { padding-bottom: env(safe-area-inset-bottom); }
   img, video, svg, iframe { max-width: 100%; }
 }
+
+/* v8.3: no bottom-left floating keys. The photo editor panel opens under the header (top-right), never over the footer. */
+.photo-edit-fab, .desk-dock { display: none !important; }
+.photo-edit-panel { left: auto !important; right: 16px; bottom: auto !important; top: calc(env(safe-area-inset-top) + 84px); max-height: calc(100vh - 120px); }
+@media (max-width: 760px) { .photo-edit-panel { right: 10px; left: 10px !important; width: auto; top: calc(env(safe-area-inset-top) + 72px); } }

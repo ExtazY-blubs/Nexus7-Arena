@@ -774,7 +774,7 @@
         ${!done && ok ? `<button class="btn btn-primary btn-lg btn-block gate-go" type="button" id="ci">${svg('check')} CONFIRM CHECK-IN</button>` : ''}
         <button class="btn btn-glass btn-lg btn-block" type="button" data-next>${svg('qr')} Scan next booking</button>
         <a class="btn btn-ghost btn-block" href="#/bookings/${r.booking_id}">Open booking</a></div>`;
-      if (done && sess.status === 'RUNNING') countdown = setInterval(() => { const el = $('#gLeft'); if (!el) return clearInterval(countdown); el.textContent = fmtLeft(sess.ends_at - nowSrv()); }, 1000);
+      if (done && sess.status === 'RUNNING') countdown = A.every(() => { const el = $('#gLeft'); if (!el) return clearInterval(countdown); el.textContent = fmtLeft(sess.ends_at - nowSrv()); }, 1000);
       $('#ci')?.addEventListener('click', async (e) => {
         const bt = e.currentTarget; // keep it: currentTarget is gone after the await below
         if (!(await A.confirm(`Check in ${r.customer.name || r.reference}?`, `${r.facility} · ${r.start}–${r.end}. This can be done only once.`, 'Check in'))) return;
@@ -859,7 +859,7 @@
       catch { torchOn = false; toast('This phone does not allow the light from the browser.', 'err'); $('#torch').hidden = true; }
     });
     $('#camOff').addEventListener('click', stop);
-    addEventListener('hashchange', () => { stop(); clearInterval(countdown); clearInterval(liveTimer); }, { once: true });
+    A.onLeave(() => { stop(); clearInterval(countdown); clearInterval(liveTimer); });
     $('#refF').addEventListener('submit', (e) => { e.preventDefault(); const ref = $('#refIn').value.trim(); if (!ref) { $('#refIn').focus(); return; } lastRaw = ''; check(ref.includes('/v/') ? { token: ref } : { ref }); });
     v.gateLookup = (ref) => { $('#refIn').value = ref; lastRaw = ''; check({ ref }); }; // the dashboard's arrivals list opens a booking here
 
@@ -879,7 +879,7 @@
         submit: async (f) => { await api.post(`/api/admin/gate/sessions/${b.dataset.ext}/extend`, f); toast('Session extended'); loadLive(); } })));
       $$('[data-end]', $('#live')).forEach((b) => b.addEventListener('click', async () => { const reason = await A.reason('End session now', { cls: 'btn-danger', text: 'The timer stops for everyone. This is saved in the session history.' }); if (reason) A.act$(() => api.post(`/api/admin/gate/sessions/${b.dataset.end}/end`, { reason }), 'Session ended'); }));
     }
-    liveTimer = setInterval(() => {
+    clearInterval(liveTimer); liveTimer = A.every(() => {
       if (!$('#live')) { clearInterval(liveTimer); return; }
       $$('[data-ends]', $('#live')).forEach((el) => { const left = +el.dataset.ends - nowSrv(); el.textContent = fmtLeft(left); if (left <= 0 && !el.dataset.done) { el.dataset.done = '1'; setTimeout(loadLive, 1500); } });
     }, 1000);
@@ -928,8 +928,8 @@
     $('#gdArr').addEventListener('click', (e) => { const b = e.target.closest('[data-ref]'); if (b && scan.gateLookup) { scan.gateLookup(b.dataset.ref); scan.scrollIntoView({ behavior: NX7.reducedMotion() ? 'auto' : 'smooth', block: 'start' }); } });
     const onIn = () => load();
     addEventListener('nx7:checkin', onIn);
-    timer = setInterval(load, 15000);
-    addEventListener('hashchange', () => { clearInterval(timer); removeEventListener('nx7:checkin', onIn); }, { once: true });
+    timer = A.every(load, 15000);
+    A.onLeave(() => removeEventListener('nx7:checkin', onIn));
     load();
   } });
 

@@ -216,8 +216,11 @@
     fab.setAttribute('aria-pressed', 'false');
     // v7.8: lives in the header (next to the other header buttons), never as a floating pill over the footer / content
     const ha = $('body:not(.admin) .site-head .head-actions');
-    if (ha) { fab.className = 'icon-btn photo-edit-head'; fab.setAttribute('aria-label', t('edit_photos')); fab.title = t('edit_photos'); ha.prepend(fab); }
-    else document.body.appendChild(fab);
+    // v8.3: never a floating pill — header actions on the site, the admin top bar on staff pages, or not at all.
+    const host = ha || $('.adm-top-actions, .adm-top');
+    if (!host) return;
+    fab.className = 'icon-btn photo-edit-head'; fab.setAttribute('aria-label', t('edit_photos')); fab.title = t('edit_photos');
+    if (ha) ha.prepend(fab); else host.append(fab);
     const panel = document.createElement('div'); panel.className = 'photo-edit-panel glass'; panel.hidden = true; document.body.appendChild(panel);
     const fi = document.createElement('input'); fi.type = 'file'; fi.accept = 'image/jpeg,image/png,image/webp,image/avif'; fi.hidden = true; document.body.appendChild(fi);
     let target = null, labels = {};
@@ -1070,23 +1073,7 @@
       NX7Bus.on('chat:message', countCF); NX7Bus.on('chat:readlocal', countCF);
     }
     footer(s);
-    // Desktop / laptop (v6.3): a fixed corner bar — back, ⋮ all sections, and back to top — always within reach,
-    // so you can switch sections without scrolling to the header. Phones keep their bottom bar.
-    {
-      const dk = document.createElement('nav'); dk.className = 'desk-dock'; dk.setAttribute('aria-label', t('quick_nav'));
-      dk.innerHTML = `<button type="button" class="icon-btn" data-dk="back" aria-label="${h(t('back'))}">${svg('back')}</button>
-        <button type="button" class="icon-btn" data-dk="menu" aria-label="${h(t('menu'))}" aria-haspopup="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg></button>
-        <button type="button" class="icon-btn" data-dk="top" aria-label="${h(t('back_to_top'))}">${svg('chev')}</button>`;
-      document.body.appendChild(dk);
-      dk.addEventListener('click', (e) => {
-        const b = e.target.closest('[data-dk]'); if (!b) return;
-        if (b.dataset.dk === 'back') { if (history.length > 1 && document.referrer && new URL(document.referrer).origin === location.origin) history.back(); else location.href = '/'; }
-        else if (b.dataset.dk === 'menu') $('#menuBtn')?.click();
-        else scrollTo({ top: 0, behavior: reducedMotion() ? 'auto' : 'smooth' });
-      });
-      const sync = () => dk.classList.toggle('scrolled', scrollY > 400);
-      addEventListener('scroll', sync, { passive: true }); sync();
-    }
+    // v8.3: the bottom-left desktop corner bar (back / menu / top) is gone; the header menu and the browser cover it.
     paintLogos(); applyI18n(); reveal(); offlineWatch(); photoEditor();
     jellify(document); jellyObs.observe(document.body, { childList: true, subtree: true }); magnetic();
     loadMotion(); touchMotion();

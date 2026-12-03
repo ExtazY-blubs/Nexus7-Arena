@@ -225,7 +225,12 @@
 
   // ---------------------------------------------------------------- router
   let current = null;
+  // v8.3 view lifecycle: pages register cleanups (timers, camera, listeners) that run before the next view renders.
+  const leaving = [];
+  ADM.onLeave = (fn) => { if (typeof fn === 'function') leaving.push(fn); };
+  ADM.every = (fn, ms) => { const id = setInterval(fn, ms); leaving.push(() => clearInterval(id)); return id; };
   async function route() {
+    while (leaving.length) { try { leaving.pop()(); } catch { /* a cleanup never blocks navigation */ } }
     const raw = location.hash.replace(/^#\/?/, '');
     const [path, query] = raw.split('?');
     const parts = path.split('/').filter(Boolean);
