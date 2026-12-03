@@ -85,6 +85,30 @@ edit (reason required, old text in audit log, post shows "Edited by the venue"),
 Service worker keeps every page shell + page script on the device (warmed when idle, not on Data Saver) and opens them
 instantly (stale-while-revalidate); signed-in shells fall back to the offline page when offline.
 
+**v8.2 Batch 1:** one date format everywhere — dd/mm/yy (Asia/Dhaka): server `time.fmtDate / fmtYmd / fmtDateTime`,
+client `NX7.fmtDate / fmtYmd / fmtDateTime` (`tests/e2e/dates.js` crawls public, panel and ~45 admin pages, EN + বাংলা).
+Live seconds clock `NX7.clockHtml()` + `NX7.clockStart()` (one ticker) on the public header, customer panel, admin bar
+and Gate dashboard. Tournament cards and the detail hero show **Register Now** / Registered / Full / Closed from the server
+(`tournaments.regState`). Rules auto-scroll keeps a float position (no stall at 125 %/150 %); hover/wheel/touch/keys only
+hold it, Pause is the only stop. Notifications: `.ntf.is-unread` (tint, accent bar, dot, bold) vs `.ntf.is-read`.
+**Recurring:** month plan `{ months: 1–12, weekdays_mask with 1–2 days }` (`recurring.applyPlan`, cap ≥110 dates), ONE
+grouped notification on create, one-tap **Confirm all** (list + detail, only once the advance is verified), master voucher
+`/series.html?code=` + `/api/me/recurring/:code/voucher(.pdf)` (QR = series code; the gate resolves it to today's date),
+customer cancels chosen dates `POST /api/me/recurring/:code/cancel-dates` — only dates ≥72 h away (`dateCancelState`).
+**Cancellation workflow (migration 031):** `booking_cancellations.status` requested → refund_pending → refunded (or
+cancelled when nothing is owed). Money owed = a REQUEST, slot stays held; Admin → Cancellations: **Confirm Cancellation**
+(`cancellations.confirm`: slot freed, approved refund, "Cancelled (Refund Pending)") and **Refund Completed (✓)**
+(`cancellations.refunded`: refund paid, "Refund Completed" EN/BN). Dates cancelled together share a `batch`; both buttons
+act on the batch. Policy text (EN/BN) on every cancel dialog and in the request notification (`bookings.CANCEL_POLICY`).
+**Slot-freed broadcast** (`src/slotFreed.js`): every cancel of a future held slot → in-app `slot_freed` to every active
+player except the owner + their devices' Web Push (high urgency, `push.broadcast` when in-app is off); `slotFreed.batch()`
+sends ONE message per facility for bulk cancels; Book Now link `/book.html?activity=&date=`. Setting
+`slot_freed_broadcast: false` turns it off. **Gate:** role `gate_checker` + permission `gate_checker_access` (Admin/Super
+Admin have it; Super Admin switches it on per person in Staff → Access, "Gate only" preset). `#/gate` dashboard: KPIs,
+today's arrivals, search, feed, embedded scanner; big GREEN (VALID / CHECKED IN) / RED (INVALID / DUE BALANCE / ALREADY
+USED) verdict, due warning; manual lookup by voucher, booking ID or mobile (`gate.resolve`). `GET /api/admin/gate/dashboard`
+needs `gate_checker_access`; scan/check-in accept it or `vouchers.checkin`. Tests: `tests/v82.test.js`, `tests/e2e/v82.js`.
+
 **v8.1 dashboard, chart tooltips and unified Profile:** one tooltip manager for every `NX7.mountChart` chart — only one
 tooltip open on the whole page, mouse = hover, touch = tap only (drags/scrolls never open one), tap again / tap outside /
 scroll / Escape closes it, columns where every value is 0 (`data-z="1"`) never show one, the pill is clamped inside its
