@@ -65,7 +65,7 @@
       NX7.bindForm($('#regForm'), async (d) => {
         d.players = $$('[data-p]').map((i) => ({ name: i.value.trim() })).filter((p) => p.name);
         await api.post(`/api/me/tournaments/${encodeURIComponent(tr.code)}/register`, d);
-        NX7.confetti(); toast(t('team_registered')); location.reload();
+        NX7.notify.achievement(t('team_registered'), { title: t('nav_tournaments') }); location.reload();
       });
     }
     $$('[data-pay]').forEach((b) => b.addEventListener('click', () => payFee(+b.dataset.pay, +b.dataset.due)));

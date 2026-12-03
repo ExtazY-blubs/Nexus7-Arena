@@ -108,7 +108,7 @@
     NX7.counters(view);
     if ((d.sessions || []).length) NX7.sessionTicker(view, d.server_now, () => route());
     $('[data-allmenu]', view)?.addEventListener('click', () => { if (wide.matches) $('#side a[data-k="bookings"]')?.focus(); else accToggle(true); });
-    $$('[data-copy]', view).forEach((b) => b.addEventListener('click', async () => { try { await navigator.clipboard.writeText(b.dataset.copy); toast(t('copied')); } catch { toast(b.dataset.copy); } }));
+    $$('[data-copy]', view).forEach((b) => b.addEventListener('click', async () => { try { await navigator.clipboard.writeText(b.dataset.copy); NX7.notify.bubble(t('copied')); } catch { toast(b.dataset.copy); } }));
     // Game reminders on this device: offered on the dashboard until they are on.
     NX7.pushNotif.state().then((st) => { const c = $('#pushCard'); if (c && ['off', 'ios_home', 'denied'].includes(st)) { c.hidden = false; NX7.pushNotif.control(c); } }).catch(() => {});
   };
@@ -203,7 +203,7 @@
         $('#pv').innerHTML = `<div class="card solid stack-sm"><div class="row"><span class="chip accent">${h(digits(p.occurrences))} ${h(t('sessions'))}</span>${p.skipped ? `<span class="chip">${h(digits(p.skipped))} ${h(t('skipped'))}</span>` : ''}<span class="chip">${h(t('total'))} ${money(p.total)}</span><span class="chip">${h(t('min_advance'))} ${money(p.min_advance)}</span></div>
           <div class="table-wrap" style="max-height:280px;overflow:auto"><table class="table"><tbody>${p.rows.map((x) => `<tr><td>${h(fmtDay(x.date))}</td><td>${x.ok ? `${h(x.time_label)}` : `<span class="muted">${h(x.reason)}</span>`}</td><td class="num">${x.ok ? money(x.price) : ''}</td><td>${x.ok ? badge('available', t('free')) : badge('unavailable', t('skipped'))}</td></tr>`).join('')}</tbody></table></div>
           <p class="note">${svg('info')} ${h(t('recurring_advance_note', { n: digits(p.min_advance_slots) }))}</p><button class="btn btn-primary btn-lg" type="button" id="mk" ${p.occurrences ? '' : 'disabled'}>${svg('check')} ${h(t('request_recurring'))}</button></div>`;
-        $('#mk')?.addEventListener('click', async () => { try { const out = await api.post('/api/me/recurring', body()); NX7.confetti(); toast(t('recurring_requested')); location.hash = '#/recurring/' + out.series.code; } catch (e) { toast(e.message, 'err'); } });
+        $('#mk')?.addEventListener('click', async () => { try { const out = await api.post('/api/me/recurring', body()); NX7.notify.confetti(t('recurring_requested')); location.hash = '#/recurring/' + out.series.code; } catch (e) { toast(e.message, 'err'); } });
       } catch (e) { NX7.showErr($('#rf'), e); }
     });
   }
@@ -345,7 +345,9 @@
     $$('.pf-field input, .pf-field textarea', view).forEach((i) => i.addEventListener('input', () => i.closest('.pf-field').classList.toggle('missing', !i.value.trim())));
     NX7.bindForm($('#pf'), async (f) => {
       await api.patch('/api/me/profile', { full_name: f.full_name, email: f.email, date_of_birth: f.date_of_birth, address: f.address, bio: f.bio, language: f.language });
-      toast(t('saved')); if (f.language !== NX7.lang) { NX7.setLang(f.language); return; } route();
+      const was = filled(), now = [f.full_name, f.email, who.mobile, f.date_of_birth, f.address, f.bio, who.photo].filter((x) => x && String(x).trim()).length;
+      if (now === 7 && was < 7) NX7.notify.achievement(t('profile_complete', { n: digits(100) }), { title: t('profile_100') }); else NX7.notify.progress(t('saved'));
+      if (f.language !== NX7.lang) { NX7.setLang(f.language); return; } route();
     });
     $('#pfPh').addEventListener('change', async (e) => { const file = e.target.files[0]; if (!file) return; try { const out = await api.upload('/api/me/profile/photo', file); $('#pfAv').innerHTML = `<img src="${h(out.photo)}" alt="">`; toast(t('saved')); } catch (err) { toast(err.message, 'err'); } });
     $('#pfRm')?.addEventListener('click', async () => { await api.del('/api/me/profile/photo'); route(); });

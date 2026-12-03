@@ -251,7 +251,7 @@
           if (el.tagName === 'IMG') { el.src = `${im.src}?v=${im.v}`; el.srcset = im.srcset.split(', ').map((x) => x.replace(' ', `?v=${im.v} `)).join(', '); el.nextElementSibling?.classList.contains('photo-tag') && el.nextElementSibling.remove(); }
           else el.outerHTML = picture(slot);
         });
-        toast(t('photo_changed')); confetti();
+        notify.confetti(t('photo_changed'));
         paintPanel();
       } catch (e) { toast(e.message, 'err'); }
       finally { $$('.pe-busy').forEach((x) => x.classList.remove('pe-busy')); }
@@ -259,12 +259,7 @@
   }
 
   // ---------------------------------------------------------------- toasts, modals
-  function toast(msg, kind) {
-    let host = $('.toast-host');
-    if (!host) { host = document.createElement('div'); host.className = 'toast-host'; host.setAttribute('role', 'status'); host.setAttribute('aria-live', 'polite'); document.body.appendChild(host); }
-    const n = document.createElement('div'); n.className = 'toast' + (kind === 'err' ? ' err' : ''); n.textContent = msg; host.appendChild(n);
-    setTimeout(() => { n.style.opacity = '0'; n.style.transform = 'translateY(8px)'; n.style.transition = 'all .25s'; setTimeout(() => n.remove(), 260); }, 4200);
-  }
+  function toast(msg, kind) { return kind === 'err' ? notify.error(String(msg)) : notify.slide(String(msg)); }
   /** modal({ title, body (html), wide, actions: [{label, cls, value}] }) -> Promise(value|null). onOpen(el) for wiring. */
   function modal({ title = '', body = '', wide = false, actions = [{ label: t('close'), cls: 'btn-glass', value: null }], onOpen, dismissable = true } = {}) {
     return new Promise((resolve) => {
@@ -875,7 +870,7 @@
   function paintLogos() { $$('[data-logo]').forEach((el) => { el.innerHTML = logoHtml({ mark: el.dataset.logo === 'mark', onDark: (!!el.closest('body:not(.admin) .site-head') && overPhoto()) || (!!el.closest('.acc-menu') && root.dataset.theme !== 'light') || el.hasAttribute('data-on-dark') }); if (!el.getAttribute('href') && el.tagName === 'A') el.href = '/'; }); }
 
   // ---------------------------------------------------------------- theme / language / motion
-  function setTheme(th) { root.dataset.theme = th; LS.set('nx7_theme', th); paintLogos(); $$('[data-theme-ico]').forEach((b) => { b.innerHTML = svg(th === 'dark' ? 'sun' : 'moon'); }); }
+  function setTheme(th) { root.dataset.theme = th; LS.set('nx7_theme', th); paintLogos(); $$('[data-theme-ico]').forEach((b) => { b.innerHTML = svg(th === 'dark' ? 'sun' : 'moon'); }); document.dispatchEvent(new CustomEvent('nx7:theme')); }
   const toggleTheme = (ev) => { const next = root.dataset.theme === 'dark' ? 'light' : 'dark'; themeWipe(ev, () => setTheme(next)); };
   function setLang(l) { LS.set('nx7_lang', l); location.reload(); }
   function setMotion(reduced) { if (reduced) { root.dataset.motion = 'reduced'; LS.set('nx7_motion', 'reduced'); } else { delete root.dataset.motion; LS.del('nx7_motion'); } }
@@ -939,7 +934,7 @@
     }).catch(() => {}));
   }
   function offlineWatch() {
-    const show = () => { let b = $('.offbar'); if (!navigator.onLine) { if (!b) { b = document.createElement('div'); b.className = 'offbar'; b.setAttribute('role', 'status'); b.textContent = t('offline_bar'); document.body.appendChild(b); } } else if (b) b.remove(); };
+    const show = (e) => { if (e && e.type === 'online') notify.ticker(t('back_online'), { kind: 'info', icon: 'bolt' }); let b = $('.offbar'); if (!navigator.onLine) { if (!b) { b = document.createElement('div'); b.className = 'offbar'; b.setAttribute('role', 'status'); b.textContent = t('offline_bar'); document.body.appendChild(b); } } else if (b) b.remove(); };
     addEventListener('online', show); addEventListener('offline', show); show();
   }
 
@@ -994,7 +989,7 @@
     $('#motionSw').addEventListener('change', (e) => setMotion(e.target.checked));
     }
     $('#langBtn').addEventListener('click', () => setLang(lang === 'bn' ? 'en' : 'bn'));
-    $('#themeBtn').addEventListener('click', toggleTheme);
+    lamp($('#themeBtn'));
     $$('[data-install]').forEach((b) => { b.hidden = !deferredInstall; b.addEventListener('click', install); });
     $$('[data-logout]').forEach((a) => a.addEventListener('click', async (e) => { e.preventDefault(); await api.post('/api/auth/logout'); location.href = '/'; }));
     // Header turns solid once the page scrolls (transparent over photo heroes at the top).
@@ -1068,6 +1063,7 @@
       addEventListener('scroll', sync, { passive: true }); sync();
     }
     paintLogos(); applyI18n(); reveal(); offlineWatch(); photoEditor();
+    jellify(document); jellyObs.observe(document.body, { childList: true, subtree: true }); magnetic();
     loadMotion(); touchMotion();
     if (cust) {
       notifBell($('#bellBtn'));
@@ -1075,7 +1071,7 @@
       // A friend's message while you are elsewhere on the site: a short note you can tap.
       NX7Bus.on('chat:message', (m) => {
         if (m.mine || window.__nx7ChatWith === m.from) return;
-        toast(`${(m.sender && m.sender.name) || t('nav_messages')}: 🔒 ${t('new_message')}`);
+        notify.island(`🔒 ${t('new_message')}`, { title: (m.sender && m.sender.name) || t('nav_messages'), onTap: () => { try { sessionStorage.setItem('nx7_msg_from', location.pathname + location.search + location.hash); } catch { /* private mode */ } location.href = '/messages.html#/' + encodeURIComponent(m.from); } });
       });
     }
     return { info: inf, me: who };
@@ -1407,10 +1403,145 @@
     return { value: () => ins.map((x) => x.value).join(''), clear: () => { ins.forEach((x) => (x.value = '')); ins[0].focus(); }, focus: () => ins[0].focus() };
   }
 
+  // ---------------------------------------------------------------- v8.0 notification manager
+  /* NX7.notify(msg, { style, kind, title, duration, action: {label, fn}, icon }) — ten styles:
+     slide (default) · stack (older notes fan out behind the newest) · progress (countdown bar) · confetti (success burst)
+     · island (top pill that grows, for live events) · undo (Undo button, 6 s) · shake (errors) · bubble (tiny pill)
+     · ticker (one scrolling line) · achievement (badge card). Max 3 on screen; hover / focus pauses the timer;
+     "Reduce animations" = no movement (they simply appear and fade). Errors are announced assertively. */
+  const notify = (() => {
+    const MAX = 3, ICO = { ok: 'check', err: 'warn', info: 'bell', undo: 'repeat', achievement: 'trophy', island: 'chat' };
+    const host = () => {
+      let el = $('.nt-host');
+      if (!el) {
+        el = document.createElement('div'); el.className = 'nt-host'; el.setAttribute('role', 'status'); el.setAttribute('aria-live', 'polite'); document.body.appendChild(el);
+        el.addEventListener('pointerenter', () => el.classList.add('open')); el.addEventListener('pointerleave', () => el.classList.remove('open'));
+        el.addEventListener('focusin', () => el.classList.add('open')); el.addEventListener('focusout', () => el.classList.remove('open'));
+      }
+      return el;
+    };
+    const topHost = () => { let el = $('.nt-top'); if (!el) { el = document.createElement('div'); el.className = 'nt-top'; el.setAttribute('role', 'status'); el.setAttribute('aria-live', 'polite'); document.body.appendChild(el); } return el; };
+    const restack = (el) => { const items = $$('.nt:not(.out)', el).reverse(); items.forEach((n, i) => { n.style.setProperty('--i', i); n.classList.toggle('behind', i > 0); }); el.classList.toggle('stacked', items.length > 1); items.slice(MAX).forEach((n) => n._close()); };
+    function show(msg, o = {}) {
+      const style = o.style || 'slide', kind = o.kind || (style === 'shake' ? 'err' : 'ok');
+      const top = style === 'island' || style === 'ticker' || style === 'achievement';
+      const box = top ? topHost() : host();
+      if (top) $$('.nt', box).forEach((n) => n._close()); // one top note at a time
+      const n = document.createElement('div');
+      n.className = `nt nt-${style} nt-${kind}`;
+      if (kind === 'err') n.setAttribute('role', 'alert');
+      const dur = o.duration || ({ undo: 6000, achievement: 5200, ticker: 7000, bubble: 2200, island: 3800 }[style] || (kind === 'err' ? 6000 : 4200));
+      n.style.setProperty('--d', dur + 'ms');
+      const ico = o.icon || ICO[style] || ICO[kind];
+      const txt = style === 'ticker' ? `<span class="nt-tk"><span>${h(msg)}</span></span>` : `<span class="nt-tx">${o.title ? `<b>${h(o.title)}</b>` : ''}<span>${h(msg)}</span></span>`;
+      const act = o.action || (style === 'undo' && o.undo ? { label: t('undo'), fn: o.undo } : null);
+      n.innerHTML = `${style === 'bubble' ? '' : `<span class="nt-ico" aria-hidden="true">${svg(ico)}</span>`}${txt}${act ? `<button type="button" class="nt-act">${h(act.label)}</button>` : ''}`
+        + `${style === 'undo' || style === 'achievement' || kind === 'err' ? `<button type="button" class="nt-x" aria-label="${h(t('close'))}">${svg('x')}</button>` : ''}`
+        + `${style === 'progress' || style === 'undo' ? '<i class="nt-bar" aria-hidden="true"></i>' : ''}`;
+      let left = dur, started = Date.now(), timer = 0, done = false;
+      const close = () => { if (done) return; done = true; clearTimeout(timer); n.classList.add('out'); setTimeout(() => { n.remove(); if (!top) restack(box); }, reducedMotion() ? 0 : 260); };
+      n._close = close;
+      const run = () => { started = Date.now(); timer = setTimeout(close, left); n.classList.remove('paused'); };
+      const pause = () => { clearTimeout(timer); left = Math.max(800, left - (Date.now() - started)); n.classList.add('paused'); };
+      n.addEventListener('pointerenter', pause); n.addEventListener('pointerleave', run);
+      n.addEventListener('focusin', pause); n.addEventListener('focusout', run);
+      n.addEventListener('click', (e) => {
+        if (e.target.closest('.nt-act')) { try { act.fn(); } catch { /* the action's own error */ } close(); return; }
+        if (e.target.closest('.nt-x')) { close(); return; }
+        if (o.onTap) { o.onTap(); close(); }
+      });
+      if (top) box.appendChild(n); else { box.appendChild(n); restack(box); }
+      requestAnimationFrame(() => n.classList.add('in'));
+      if (style === 'confetti' || style === 'achievement') confetti();
+      if (style === 'ticker') requestAnimationFrame(() => { const s = $('.nt-tk > span', n); if (s && s.scrollWidth > s.parentElement.clientWidth + 4) n.style.setProperty('--tk', `-${s.scrollWidth - s.parentElement.clientWidth + 24}px`); else n.classList.add('nt-tk-fit'); });
+      run();
+      return { close };
+    }
+    const api2 = (msg, o) => show(msg, o);
+    ['slide', 'stack', 'progress', 'confetti', 'island', 'shake', 'bubble', 'ticker', 'achievement'].forEach((s) => { api2[s] = (msg, o = {}) => show(msg, { ...o, style: s }); });
+    api2.undo = (msg, fn, o = {}) => show(msg, { ...o, style: 'undo', kind: 'info', undo: fn });
+    api2.error = (msg, o = {}) => show(msg, { ...o, style: 'shake', kind: 'err' });
+    return api2;
+  })();
+
+  // ---------------------------------------------------------------- v8.0 pull-cord lamp (day / night)
+  /* The header theme button is a hanging lamp. Tap it, press Enter / Space, or pull the cord down to switch.
+     Light theme = lamp on (warm glow); dark = off. The cord stretches and springs back (no spring under reduced motion). */
+  function lampHtml() {
+    return `<span class="lamp" aria-hidden="true"><svg viewBox="0 0 32 32" class="lamp-svg"><path class="lamp-wire" d="M16 0v7"/><path class="lamp-shade" d="M8 17c0-5 3.6-9 8-9s8 4 8 9z"/><ellipse class="lamp-bulb" cx="16" cy="18.6" rx="3.4" ry="2.6"/><path class="lamp-rays" d="M16 24v3M10.5 22.5l-2 2M21.5 22.5l2 2"/></svg><i class="lamp-cord"><b></b></i></span>`;
+  }
+  function lamp(btn) {
+    if (!btn || btn.dataset.lamp) return;
+    btn.dataset.lamp = '1'; btn.classList.add('lamp-btn'); btn.removeAttribute('data-theme-ico');
+    btn.innerHTML = lampHtml();
+    const sync = () => { const on = root.dataset.theme !== 'dark'; btn.classList.toggle('lit', on); btn.setAttribute('aria-pressed', String(!on)); };
+    sync(); document.addEventListener('nx7:theme', sync);
+    const cord = $('.lamp-cord', btn);
+    const tug = () => { if (reducedMotion()) return; btn.classList.remove('tug'); void btn.offsetWidth; btn.classList.add('tug'); setTimeout(() => btn.classList.remove('tug'), 520); };
+    btn.addEventListener('click', (e) => { if (btn._dragged) { btn._dragged = false; e.preventDefault(); return; } tug(); toggleTheme(e); });
+    // Pull: drag the cord down at least 14 px (pointer deltas are divided by the page zoom).
+    cord.addEventListener('pointerdown', (e) => {
+      const z = parseFloat(getComputedStyle(root).zoom) || 1, y0 = e.clientY; let dy = 0;
+      cord.setPointerCapture(e.pointerId); btn.classList.add('pulling');
+      const move = (ev) => { dy = Math.max(0, Math.min(26, (ev.clientY - y0) / z)); btn.style.setProperty('--pull', dy + 'px'); };
+      const up = () => {
+        cord.removeEventListener('pointermove', move); btn.classList.remove('pulling'); btn.style.removeProperty('--pull');
+        if (dy >= 14) { btn._dragged = true; tug(); toggleTheme({ currentTarget: btn }); }
+      };
+      cord.addEventListener('pointermove', move); cord.addEventListener('pointerup', up, { once: true }); cord.addEventListener('pointercancel', up, { once: true });
+    });
+  }
+
+  // ---------------------------------------------------------------- v8.0 jelly switch
+  /* Every `.switch` checkbox becomes a role="switch" (screen readers say "on / off") and its knob wobbles like jelly
+     when flipped. NX7.jelly({id, checked, label, hideLabel}) returns the markup for a new one. */
+  function jelly({ id, checked = false, label = '', hideLabel = false, name = '' } = {}) {
+    return `<label class="switch jelly"><input type="checkbox" role="switch" id="${h(id)}"${name ? ` name="${h(name)}"` : ''} ${checked ? 'checked' : ''}${hideLabel ? ` aria-label="${h(label)}"` : ''}><span class="track"></span>${hideLabel ? '' : h(label)}</label>`;
+  }
+  const jellify = (scope) => $$('.switch input[type="checkbox"]:not([role])', scope).forEach((i) => { i.setAttribute('role', 'switch'); i.closest('.switch').classList.add('jelly'); });
+  document.addEventListener('change', (e) => {
+    const i = e.target; if (!(i instanceof HTMLInputElement) || !i.closest('.switch')) return;
+    if (!i.hasAttribute('role')) jellify(i.closest('.switch').parentElement);
+    if (reducedMotion()) return;
+    const tr = i.closest('.switch').querySelector('.track'); if (!tr) return;
+    tr.classList.remove('wob'); void tr.offsetWidth; tr.classList.add('wob'); setTimeout(() => tr.classList.remove('wob'), 620);
+  });
+  const jellyObs = new MutationObserver((ms) => { for (const m of ms) for (const nd of m.addedNodes) if (nd.nodeType === 1 && (nd.matches?.('.switch') || nd.querySelector?.('.switch'))) { jellify(nd.parentElement || nd); return; } });
+
+  // ---------------------------------------------------------------- v8.0 magnetic cards
+  /* Clickable cards lean a few pixels toward a mouse pointer. Fine pointers with hover only (never touch), not in the
+     admin and never in the Food & Stationery shop; off under "Reduce animations". Both the pointer and the card box come
+     from the same viewport space (clientX / getBoundingClientRect), then the shift is divided by the page zoom. */
+  function magnetic() {
+    if (document.body.classList.contains('admin') || document.body.dataset.page === 'shop') return;
+    const fine = matchMedia('(hover: hover) and (pointer: fine)');
+    let cur = null, raf = 0, last = null;
+    const SEL = '.card-link, .card-hover, .fac-card, .card.offer, [data-magnetic]';
+    const reset = (c) => { if (!c) return; c.classList.remove('mag-on'); c.style.removeProperty('--mag-x'); c.style.removeProperty('--mag-y'); };
+    document.addEventListener('pointermove', (e) => {
+      if (e.pointerType !== 'mouse' || !fine.matches || reducedMotion()) { if (cur) { reset(cur); cur = null; } return; }
+      const c = e.target.closest?.(SEL); if (c && c.closest('.sx, .admin')) return;
+      if (c !== cur) { reset(cur); cur = c; }
+      if (!c) return;
+      last = e;
+      if (raf) return;
+      raf = requestAnimationFrame(() => {
+        raf = 0; if (!cur || !last) return;
+        const r = cur.getBoundingClientRect(), z = parseFloat(getComputedStyle(root).zoom) || 1;
+        const dx = (last.clientX - (r.left + r.width / 2)) / (r.width / 2), dy = (last.clientY - (r.top + r.height / 2)) / (r.height / 2);
+        cur.classList.add('mag-on');
+        cur.style.setProperty('--mag-x', (Math.max(-1, Math.min(1, dx)) * 6 / z).toFixed(2) + 'px');
+        cur.style.setProperty('--mag-y', (Math.max(-1, Math.min(1, dy)) * 5 / z).toFixed(2) + 'px');
+      });
+    }, { passive: true });
+    document.documentElement.addEventListener('pointerleave', () => { reset(cur); cur = null; });
+    addEventListener('blur', () => { reset(cur); cur = null; });
+  }
+
   window.NX7 = {
     bus: NX7Bus, realtime, pushNotif, rulesHtml, showRules, attachPwToggles, productArt, facCard, facSizes, settingsNow: () => settings || {}, t, lang, h, $, $$, qs, api, info, me: () => me, whoami, money, num, digits, pick, fmtTime, fmtDate, fmtDay, fmtMinute, fmtDateTime, ago, toEpoch,
     svg, actIcon, art, emptyArt, picture, hasPhoto, toast, modal, confirmBox, askReason, showErr, formData, bindForm, skeleton, emptyState, errorState, load,
     badge, facState, foodTile, pwPanel, timePicker, pickGame, tmScan, sampleTag, reveal, counters, swap, themeWipe, dodge, pwToggle, waLink, agentCard, sessionTicker, cameraCapture, mountChart, barsSvg, confetti, slideTo, tabs, barChart, donut, logoHtml, paintLogos, setTheme, toggleTheme, setLang, setMotion, reducedMotion,
-    install, shell, onboarding, humanCheck, captcha, otpInputs, applyI18n, LS, settings: () => settings, media: () => media, ICON: P,
+    notify, jelly, lamp, install, shell, onboarding, humanCheck, captcha, otpInputs, applyI18n, LS, settings: () => settings, media: () => media, ICON: P,
   };
 })();

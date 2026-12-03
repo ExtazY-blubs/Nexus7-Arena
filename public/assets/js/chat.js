@@ -214,7 +214,7 @@
       if (rq) {
         rq.disabled = true;
         api.post(`/api/me/friends/${rq.dataset.accept || rq.dataset.decline}/respond`, { accept: !!rq.dataset.accept })
-          .then(() => { if (rq.dataset.accept) { NX7.toast(t('request_accepted')); NX7.confetti && NX7.confetti(); } load(); })
+          .then(() => { if (rq.dataset.accept) { NX7.notify.confetti(t('request_accepted')); } load(); })
           .catch((err) => { rq.disabled = false; NX7.toast(err.message, 'err'); });
         return;
       }
@@ -552,7 +552,7 @@
         if (!a) return;
         closeSheet();
         if (a.dataset.do === 'reply') setReply(m);
-        else if (a.dataset.do === 'copy') { try { await navigator.clipboard.writeText(c.t); toast(t('copied')); } catch { toast(c.t); } }
+        else if (a.dataset.do === 'copy') { try { await navigator.clipboard.writeText(c.t); NX7.notify.bubble(t('copied')); } catch { toast(c.t); } }
         else if (a.dataset.do === 'delete') {
           if (!(await NX7.confirmBox(t('delete_everyone'), t('delete_everyone_q'), t('delete_everyone'), 'btn-danger'))) return;
           try { await api.del(`/api/me/chat/messages/${m.id}`); Object.assign(m, { deleted: true, enc: null, reactions: [], can_delete: false }); plain.set(m.id, { deleted: true }); paint(false); } catch (err) { toast(err.message, 'err'); }

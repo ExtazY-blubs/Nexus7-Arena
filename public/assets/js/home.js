@@ -81,7 +81,7 @@
       lb.innerHTML = `<div class="stack-sm"><p class="eyebrow">${h(t('loyalty_eyebrow'))}</p><h3 style="font-size:var(--fs-h3)">${h(t('loyalty_title'))}</h3><p class="muted" style="margin:0">${h(t('loyalty_lead', { n: digits(d.loyalty.per_100) }))}</p></div>
         <div class="tiers">${d.loyalty.tiers.map((x) => `<div class="tier tier-${h(x.code)}"><span class="tier-badge">${svg('crown')}</span><b>${h(pick(x, 'name'))}</b><small class="muted">${h(t('tier_from', { n: digits(x.min) }))}</small><span class="small">${h(pick(x, 'perk') || '')}</span></div>`).join('')}</div>`;
     }
-    $('#offerList').addEventListener('click', async (e) => { const b = e.target.closest('[data-copy]'); if (!b) return; try { await navigator.clipboard.writeText(b.dataset.copy); } catch { /* clipboard blocked */ } NX7.toast(t('code_copied') + ': ' + b.dataset.copy); });
+    $('#offerList').addEventListener('click', async (e) => { const b = e.target.closest('[data-copy]'); if (!b) return; try { await navigator.clipboard.writeText(b.dataset.copy); } catch { /* clipboard blocked */ } NX7.notify.bubble(t('code_copied') + ': ' + b.dataset.copy); });
     reveal();
   }
 

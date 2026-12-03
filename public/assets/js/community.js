@@ -204,7 +204,7 @@
         await api.del(`/api/me/friends/${el.dataset.remove}`); await paintFriends();
       } else if (el.dataset.join) {
         const msg = await NX7.askReason(t('join'), { label: t('message_optional'), okLabel: t('join'), optional: true }); if (msg == null) return;
-        await api.post(`/api/me/community/${el.dataset.join}/join`, { message: msg }); NX7.confetti(); toast(t('joined')); show();
+        await api.post(`/api/me/community/${el.dataset.join}/join`, { message: msg }); NX7.notify.confetti(t('joined')); show();
       } else if (el.dataset.leave) { await api.post(`/api/me/community/${el.dataset.leave}/leave`); toast(t('left')); show(); }
     } catch (err) { toast(err.message, 'err'); el.disabled = false; }
   });

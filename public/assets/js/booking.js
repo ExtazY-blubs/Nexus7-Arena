@@ -107,7 +107,7 @@
           try { const out = await api.post(`/api/bookings/${encodeURIComponent(ref)}/bkash`, { amount: +$('#amt').value }); location.href = out.url; }
           catch (err) { toast(err.message, 'err'); bt.disabled = false; }
         });
-        $('#copyNum').addEventListener('click', () => navigator.clipboard?.writeText(m.receiving_number).then(() => toast(t('copied'))));
+        $('#copyNum').addEventListener('click', () => navigator.clipboard?.writeText(m.receiving_number).then(() => NX7.notify.bubble(t('copied'))));
         $('#snd').closest('.field').hidden = code === 'bank';
       };
       $('#mSeg').addEventListener('click', (e) => { const bt = e.target.closest('[data-m]'); if (bt) setM(bt.dataset.m); });

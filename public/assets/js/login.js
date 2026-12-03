@@ -65,7 +65,7 @@
         try { await api.post('/api/auth/register', { ...d, ...cap() }); }
         catch (e) { cap.reload().catch(() => {}); throw e; } // every try uses a fresh picture
         if (file) { try { await api.upload('/api/me/profile/photo', file); } catch (e) { toast(e.message, 'err'); } }
-        NX7.confetti(); toast(t('account_created'));
+        NX7.notify.achievement(t('account_created'), { title: t('lets_start') });
         // Offer to link guest bookings made with this number.
         try { const l = await api.post('/api/auth/link-guest-bookings'); if (l.linked) toast(t('guest_linked', { n: NX7.digits(l.linked) })); } catch { /* needs verified mobile */ }
         setTimeout(() => { location.href = next; }, 600);

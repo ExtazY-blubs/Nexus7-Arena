@@ -85,6 +85,14 @@ edit (reason required, old text in audit log, post shows "Edited by the venue"),
 Service worker keeps every page shell + page script on the device (warmed when idle, not on Data Saver) and opens them
 instantly (stale-while-revalidate); signed-in shells fall back to the offline page when offline.
 
+**v8.0 interaction system (all in `app.js` + `app.css`):** `NX7.notify(msg, {style})` with 10 styles — slide, stack
+(automatic when several are open; hover spreads them), progress, confetti, island (live chat message; tap opens the chat),
+undo, shake (every error toast), bubble (copy actions), ticker (back online), achievement (profile 100%, account created,
+team registered). `NX7.toast()` still works and routes through it. The header theme button `#themeBtn` is a pull-cord
+lamp (tap, Enter/Space, or drag the cord ≥14 px). Every `.switch` checkbox gets `role="switch"` and a jelly wobble
+(`NX7.jelly({...})` builds one). Magnetic cards: mouse + hover devices only, never admin or the shop. All of it is still
+under "Reduce animations" / prefers-reduced-motion.
+
 **v7.9 Food & Stationery redesign (`shop.js`, `shop.css`, body class `shop-v2`):** white canvas, tabs For you / New /
 Food & Drinks / Gear & Stationery, search + 2 category cards, "The usual" shelves (recent / favorites / most added,
 Edit = Customize sheet), italic serif arc carousel with dots, 2-column #F7F7F7 grid with "+", product sheet (photo,
