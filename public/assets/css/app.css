@@ -2431,6 +2431,10 @@ html[data-motion="reduced"] .modal-back.sheet .modal { animation: none; }
   border-radius: 30%; line-height: 0; outline-offset: 3px; }
 .nx-clock .ck-svg { width: 100%; height: 100%; display: block; overflow: visible;
   filter: drop-shadow(0 1px 1px rgba(60, 8, 4, .35)) drop-shadow(0 3px 6px rgba(60, 8, 4, .22)); }
+.nx-clock .ck-sec { position: absolute; top: 0; left: calc(50% - var(--ck) / 2); width: var(--ck); height: var(--ck); pointer-events: none; line-height: 0; }
+.nx-clock .ck-sec svg { width: 100%; height: 100%; display: block; overflow: visible; }
+.nx-clock .ck-sec.run { animation: ck-sweep 60s linear infinite; will-change: transform; }
+@keyframes ck-sweep { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
 .nx-clock .tk-m { stroke: #141414; stroke-width: .55; }
 .nx-clock .tk-h { stroke: #141414; stroke-width: 1.6; }
 .nx-clock .ck-tip { position: absolute; top: calc(100% + 8px); left: 50%; transform: translateX(-50%); z-index: 60; white-space: nowrap; line-height: 1.2;

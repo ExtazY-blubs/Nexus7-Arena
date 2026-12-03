@@ -1820,9 +1820,8 @@
       <circle cx="50" cy="50" r="3.4" fill="none" stroke="#141414" stroke-width=".5"/>
       <g class="ck-hh"><rect x="48.35" y="29" width="3.3" height="24" rx="1.65" fill="#141414"/></g>
       <g class="ck-mh"><rect x="48.75" y="18.5" width="2.5" height="34.5" rx="1.25" fill="#141414"/></g>
-      <g class="ck-sh"><line x1="50" y1="61" x2="50" y2="16" stroke="#E0463A" stroke-width=".9" stroke-linecap="round"/><circle cx="50" cy="58.4" r="2.3" fill="#E0463A"/></g>
-      <circle cx="50" cy="50" r="2" fill="#E0463A"/><circle cx="50" cy="50" r=".7" fill="#7A1A13"/>
-    </svg>`;
+    </svg>
+    <span class="ck-sec" aria-hidden="true"><svg viewBox="0 0 100 100" focusable="false"><line x1="50" y1="61" x2="50" y2="16" stroke="#E0463A" stroke-width=".9" stroke-linecap="round"/><circle cx="50" cy="58.4" r="2.3" fill="#E0463A"/><circle cx="50" cy="50" r="2" fill="#E0463A"/><circle cx="50" cy="50" r=".7" fill="#7A1A13"/></svg></span>`;
   }
   /** size: 'nav' (header, compact) | 'bar' (admin top bar) | 'widget' (Gate dashboard). `date` is kept for old callers. */
   function clockHtml({ cls = '', size = 'nav' } = {}) {
@@ -1844,13 +1843,19 @@
     const ap = lang === 'bn' ? (p.h < 12 ? 'এএম' : 'পিএম') : (p.h < 12 ? 'AM' : 'PM');
     return `${digits(`${p2(((p.h + 11) % 12) + 1)}:${p2(p.m)}:${p2(p.s)}`)} ${ap} · ${fmtDate(p.sec)}`;
   }
-  let clockTimer = null, clockRaf = 0, clockLastSec = -1;
+  // Performance: the second hand is its own small layer (.ck-sec) rotated by a CSS animation on the compositor, so the
+  // smooth sweep costs no JavaScript and no repaint of the (filtered) clock face; JS only moves the hour / minute hands
+  // and the text once a second. With reduced motion the CSS sweep is off and JS sets the second hand once a second.
+  let clockTimer = null, clockLastSec = -1;
   function clockPaint(smooth) {
     const all = document.querySelectorAll('.nx-clock');
     if (!all.length) return false;
     const p = dhakaNow(), a = clockAngles(p, smooth), txt = p.sec !== clockLastSec ? clockText(p) : null;
     for (const c of all) {
-      const sh = c.querySelector('.ck-sh'); if (sh) sh.setAttribute('transform', `rotate(${a.s.toFixed(2)} 50 50)`);
+      const sh = c.querySelector('.ck-sec');
+      if (sh && smooth && !sh.dataset.sync) { // start the 60 s CSS sweep at the current Dhaka second
+        sh.style.transform = ''; sh.style.animationDelay = `-${(p.s + p.ms / 1000).toFixed(3)}s`; sh.classList.add('run'); sh.dataset.sync = '1';
+      } else if (sh && !smooth) sh.style.transform = `rotate(${a.s}deg)`;
       if (txt) {
         c.querySelector('.ck-mh')?.setAttribute('transform', `rotate(${a.m.toFixed(2)} 50 50)`);
         c.querySelector('.ck-hh')?.setAttribute('transform', `rotate(${a.h.toFixed(2)} 50 50)`);
@@ -1862,17 +1867,14 @@
     if (txt) clockLastSec = p.sec;
     return true;
   }
-  function clockStop() { clearTimeout(clockTimer); cancelAnimationFrame(clockRaf); clockTimer = null; clockRaf = 0; }
+  function clockStop() { clearTimeout(clockTimer); clockTimer = null; }
   function clockStart() {
     clockStop(); clockLastSec = -1;
+    document.querySelectorAll('.nx-clock .ck-sec').forEach((s) => { s.classList.remove('run'); delete s.dataset.sync; s.style.animationDelay = ''; });
     if (document.hidden) return;
-    if (reducedMotion()) { // discrete tick, aligned to the second
-      const loop = () => { if (!clockPaint(false)) return clockStop(); clockTimer = setTimeout(loop, 1000 - (Date.now() % 1000) + 5); };
-      loop();
-    } else { // smooth sweep
-      const frame = () => { if (!clockPaint(true)) return clockStop(); clockRaf = requestAnimationFrame(frame); };
-      frame();
-    }
+    const smooth = !reducedMotion(); // smooth: CSS sweep; reduced: discrete 1-second tick
+    const loop = () => { if (!clockPaint(smooth)) return clockStop(); clockTimer = setTimeout(loop, 1000 - (Date.now() % 1000) + 5); };
+    loop();
   }
   document.addEventListener('visibilitychange', () => { if (document.hidden) clockStop(); else clockStart(); });
   // tap shows the time tooltip on touch screens (hover / keyboard focus show it via CSS)
