@@ -5,7 +5,7 @@
      personal data) is fetched in the background after the first visit and then opens instantly from this phone,
      while a fresh copy is fetched behind the scenes for next time. Offline: the cached page or /offline.html. */
 'use strict';
-const VERSION = 'nx7-shell-v68';
+const VERSION = 'nx7-shell-v69';
 const SHELL = [
   '/offline.html', '/assets/css/tokens.css', '/assets/css/app.css', '/assets/css/account.css', '/assets/css/chat.css', '/assets/css/messages.css', '/assets/js/boot.js', '/assets/js/i18n.js', '/assets/js/app.js', '/assets/js/offline.js',
   '/brand/logo-mark.svg', '/brand/icon-192.png', '/brand/favicon.svg', '/brand/logo-lockup-dark.svg', '/brand/logo-lockup-light.svg',
@@ -13,7 +13,7 @@ const SHELL = [
 // Page shells kept ready on the device (no personal data in them — that always comes live from /api).
 const SHELL_PAGES = ['/account/', '/messages.html', '/booking.html', '/voucher.html'];
 // Everything a page switch needs, fetched quietly in the background after the first visit.
-const WARM = ['/assets/js/home.js', '/assets/js/facilities.js', '/assets/js/facility.js', '/assets/js/availability.js', '/assets/js/book.js', '/assets/js/shop.js', '/assets/js/tournaments.js',
+const WARM = ['/assets/js/home.js', '/assets/js/facilities.js', '/assets/js/facility.js', '/assets/js/availability.js', '/assets/js/book.js', '/assets/js/shop.js', '/assets/css/shop.css', '/assets/js/tournaments.js',
   '/assets/js/tournament.js', '/assets/js/community.js', '/assets/js/about.js', '/assets/js/track.js', '/assets/js/login.js', '/assets/js/account.js', '/assets/js/booking.js', '/assets/js/voucher.js',
   '/assets/js/chat.js', '/assets/js/e2ee.js', '/assets/js/rules.js', '/brand/theme.css', '/manifest.webmanifest'];
 const PUBLIC_PAGES = ['/', '/index.html', '/rules.html', '/facilities.html', '/facility.html', '/availability.html', '/book.html', '/shop.html', '/tournaments.html', '/tournament.html', '/community.html', '/about.html', '/track.html', '/login.html'];

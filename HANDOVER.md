@@ -85,6 +85,13 @@ edit (reason required, old text in audit log, post shows "Edited by the venue"),
 Service worker keeps every page shell + page script on the device (warmed when idle, not on Data Saver) and opens them
 instantly (stale-while-revalidate); signed-in shells fall back to the offline page when offline.
 
+**v7.9 Food & Stationery redesign (`shop.js`, `shop.css`, body class `shop-v2`):** white canvas, tabs For you / New /
+Food & Drinks / Gear & Stationery, search + 2 category cards, "The usual" shelves (recent / favorites / most added,
+Edit = Customize sheet), italic serif arc carousel with dots, 2-column #F7F7F7 grid with "+", product sheet (photo,
+add-ons, Custom chips, 4 specs, ×1–3, swipe-to-add with click/→ fallback). Online ordering is OFF, so "+" only fills a
+**counter list on this phone** (localStorage `nx7_counter_list`) shown at the counter — nothing is sent or paid online.
+Nutrition is shown as "—" until real facts are entered. No magnetic/hover effects inside the shop.
+
 **v7.8 Phase 1 fixes:** voucher PDF is one column with a dark web-style header (`src/voucherView.js`, rows measure
 their own height); tab underline uses offset positions (zoom-safe); avatar opens a profile menu (`#userBtn`, Edit
 profile / My account / Log out; one header menu at a time via `NX7Bus` `menu:open`); notifications panel closes on any
