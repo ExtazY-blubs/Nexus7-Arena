@@ -777,3 +777,9 @@ html[data-motion="reduced"] .hb-t i, html[data-motion="reduced"] .chart-box .cha
 .acc-switch input:checked + .acc-sw::after { transform: translateX(18px); }
 .acc-switch input:focus-visible + .acc-sw { outline: 3px solid var(--adm-accent); outline-offset: 2px; }
 .gate-res, .gd-scan { scroll-margin-top: 136px; }
+
+/* v8.2 payment screenshots */
+.shot-btn { margin-top: 4px; height: 28px !important; min-height: 28px !important; font-size: .76rem; gap: 4px; }
+.shot-btn svg { width: 14px; height: 14px; }
+.shots { display: grid; gap: 12px; }
+.shots img { display: block; width: 100%; height: auto; max-height: 72vh; object-fit: contain; border-radius: 10px; border: 1px solid var(--adm-line); background: var(--adm-card-2); }

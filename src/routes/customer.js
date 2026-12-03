@@ -177,6 +177,11 @@ router.post('/recurring/:code/payments', (req, res) => {
   const p = payments.submitFor('recurring', s.id, req.body || {}, { actor: { type: 'customer', id: req.customer.id }, source: 'customer', ip: req.ip });
   res.status(201).json({ payment: payments.customerView(p), series: recurring.view(recurring.byId(s.id)) });
 });
+router.post('/recurring/:code/payments/:pid/screenshot', raw, asyncH(async (req, res) => {
+  const s = recurring.byCode(req.params.code);
+  if (!s || s.customer_id !== req.customer.id) fail(404, 'not_found', 'Not found.');
+  res.status(201).json(await require('../paymentProofs').attach(int(req.params.pid), { col: 'recurring_id', id: s.id }, req.body, { actor: { type: 'customer', id: req.customer.id }, ip: req.ip }));
+}));
 router.post('/recurring/:code/cancel', (req, res) => {
   const s = recurring.byCode(req.params.code);
   if (!s || s.customer_id !== req.customer.id) fail(404, 'not_found', 'Not found.');
@@ -290,6 +295,11 @@ router.post('/tournaments/teams/:id/payments', (req, res) => {
   const p = payments.submitFor('team', tm.id, req.body || {}, { actor: { type: 'customer', id: req.customer.id }, source: 'customer', ip: req.ip });
   res.status(201).json({ payment: payments.customerView(p), team: tournaments.teamById(tm.id) });
 });
+router.post('/tournaments/teams/:id/payments/:pid/screenshot', raw, asyncH(async (req, res) => {
+  const tm = tournaments.teamById(int(req.params.id));
+  if (!tm || tm.captain_customer_id !== req.customer.id) fail(404, 'not_found', 'Team not found.');
+  res.status(201).json(await require('../paymentProofs').attach(int(req.params.pid), { col: 'team_id', id: tm.id }, req.body, { actor: { type: 'customer', id: req.customer.id }, ip: req.ip }));
+}));
 
 // ---------------------------------------------------------------- loyalty (§17)
 router.get('/loyalty', (req, res) => {

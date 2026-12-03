@@ -301,6 +301,14 @@ router.post('/bookings/:ref/payments', rl.perIp('payment_submit', 30, 3600), (re
   res.status(201).json({ payment: payments.customerView(p), booking: bookings.publicView(bookings.byId(b.id)) });
 });
 
+// Optional payment screenshot (v8.2). Raw image body; evidence for staff only, never verifies the payment.
+const rawImg = require('express').raw({ type: () => true, limit: '12mb' });
+router.post('/bookings/:ref/payments/:pid/screenshot', rl.perIp('payment_screenshot', 30, 3600), rawImg, asyncH(async (req, res) => {
+  const b = loadOwnedBooking(req);
+  const actor = req.customer ? { type: 'customer', id: req.customer.id } : { type: 'guest', id: null };
+  res.status(201).json(await require('../paymentProofs').attach(int(req.params.pid), { col: 'booking_id', id: b.id }, req.body, { actor, ip: req.ip }));
+}));
+
 // bKash checkout (merchant API). Only works when Admin > Payment accounts shows "bKash checkout: Ready".
 router.post('/bookings/:ref/bkash', rl.perIp('payment_submit', 30, 3600), asyncH(async (req, res) => {
   const b = loadOwnedBooking(req);

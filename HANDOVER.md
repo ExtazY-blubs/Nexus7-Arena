@@ -85,6 +85,12 @@ edit (reason required, old text in audit log, post shows "Edited by the venue"),
 Service worker keeps every page shell + page script on the device (warmed when idle, not on Data Saver) and opens them
 instantly (stale-while-revalidate); signed-in shells fall back to the offline page when offline.
 
+**v8.2 payment screenshot:** every TrxID field (booking, recurring, tournament) has an optional "Add screenshot" button
+(`NX7.trxInput / shotWire / shotSend`). The image uploads after the payment is created (`POST …/payments/:pid/screenshot`), is
+re-encoded to WebP (EXIF stripped), stored in the `payment_proofs` table (append-only, private, max 3, only while pending), and staff
+with `payments.view` open it from the "Screenshot" button in Payments (`/api/admin/payments/:id/screenshots`). It never verifies a payment.
+Tests: `tests/proofs.test.js`, `tests/e2e/payshot.js`.
+
 **v8.2 Batch 1:** one date format everywhere — dd/mm/yy (Asia/Dhaka): server `time.fmtDate / fmtYmd / fmtDateTime`,
 client `NX7.fmtDate / fmtYmd / fmtDateTime` (`tests/e2e/dates.js` crawls public, panel and ~45 admin pages, EN + বাংলা).
 Live seconds clock `NX7.clockHtml()` + `NX7.clockStart()` (one ticker) on the public header, customer panel, admin bar

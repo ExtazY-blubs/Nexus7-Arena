@@ -197,7 +197,8 @@ function recordFor(kind, id, input, { staff, ip, shiftId = null, groupPart = fal
 const record = (booking, input, ctx) => recordFor('booking', booking.id, input, ctx);
 
 const PAY_COLS = `p.id, p.booking_id, p.recurring_id, p.team_id, p.method, p.amount, p.trx_id, p.sender_number, p.status, p.source, p.submitted_at, p.decided_at,
-  p.decision_reason, p.receipt_no, p.verified_via, p.matched_sms_id, p.review_status, p.review_reason`;
+  p.decision_reason, p.receipt_no, p.verified_via, p.matched_sms_id, p.review_status, p.review_reason,
+  (SELECT COUNT(*) FROM payment_proofs pp WHERE pp.payment_id = p.id) AS screenshots`;
 function forBooking(bookingId) {
   return db.get().prepare(`SELECT ${PAY_COLS}, s.full_name AS decided_by_name FROM payments p LEFT JOIN staff s ON s.id = p.decided_by WHERE p.booking_id = ? ORDER BY p.id`).all(bookingId);
 }
@@ -209,7 +210,8 @@ function forPayable(kind, id) {
 /** Customer-safe payment history (masks sender number, hides staff identity). */
 function customerView(p) {
   return {
-    method: p.method, amount: p.amount, trx_id: p.trx_id,
+    id: p.id, method: p.method, amount: p.amount, trx_id: p.trx_id,
+    screenshots: require('./paymentProofs').count(p.id),
     sender_number: p.sender_number ? p.sender_number.slice(0, 3) + '****' + p.sender_number.slice(-4) : null,
     status: p.status, submitted_at: p.submitted_at, decided_at: p.decided_at,
     reason: p.status === 'rejected' ? p.decision_reason : null, receipt_no: p.receipt_no,

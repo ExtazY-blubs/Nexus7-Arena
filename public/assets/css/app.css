@@ -2484,3 +2484,14 @@ html[data-motion="reduced"] .modal-back.sheet .modal { animation: none; }
 .cx-state { display: flex; gap: 10px; align-items: flex-start; } .cx-state > svg { flex: none; width: 22px; height: 22px; }
 .note.ok { background: var(--ok-bg); color: var(--ok); border-color: transparent; }
 @media print { .mv-dates { max-height: none; overflow: visible; } }
+
+/* v8.2 TrxID + Add screenshot */
+.trx-wrap { display: flex; flex-wrap: wrap; gap: 8px; align-items: stretch; }
+.trx-wrap .input { flex: 1 1 190px; min-width: 0; }
+.trx-wrap .shot-add { flex: 1 0 auto; justify-content: center; gap: 6px; white-space: nowrap; padding: 0 14px; min-height: 44px; }
+.trx-wrap .shot-add svg { width: 18px; height: 18px; }
+.trx-wrap .shot-add.has { border-color: rgb(var(--brand-accent-rgb) / .6); }
+.shot-prev { display: flex; gap: 10px; align-items: center; margin-top: 8px; padding: 8px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-2); }
+.shot-prev img { width: 56px; height: 56px; object-fit: cover; border-radius: 8px; flex: none; }
+.shot-prev > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.shot-prev[hidden] { display: none; }

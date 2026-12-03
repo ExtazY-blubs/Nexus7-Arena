@@ -1629,6 +1629,40 @@
   }
   // ---------------------------------------------------------------- v8.2 live clock (Asia/Dhaka, h:mm:ss AM/PM)
   // One ticker for every .nx-clock on the page, aligned to the second; paused while the tab is hidden.
+  // v8.2: TrxID input with an "Add screenshot" button. The screenshot is optional evidence for staff; it is uploaded
+  // after the payment is submitted and never verifies the payment by itself.
+  function trxInput(id, attrs = '') {
+    return `<div class="trx-wrap"><input id="${id}" name="trx_id" class="input" autocomplete="off" style="text-transform:uppercase" required ${attrs}>
+      <button class="btn btn-glass shot-add" type="button" aria-describedby="${id}-shotd">${svg('image')}<span>${h(t('add_screenshot'))}</span></button></div>
+      <input type="file" class="shot-file" accept="image/*" hidden aria-label="${h(t('add_screenshot'))}">
+      <div class="shot-prev" hidden></div><span class="hint" id="${id}-shotd">${h(t('screenshot_hint'))}</span>`;
+  }
+  function shotWire(root) {
+    let file = null, url = null;
+    const fi = $('.shot-file', root), prev = $('.shot-prev', root), btn = $('.shot-add', root);
+    if (!fi || !btn) return { file: () => null };
+    const paint = () => {
+      if (url) URL.revokeObjectURL(url); url = file ? URL.createObjectURL(file) : null;
+      prev.hidden = !file; btn.classList.toggle('has', !!file);
+      $('span', btn).textContent = t(file ? 'change_screenshot' : 'add_screenshot');
+      prev.innerHTML = file ? `<img src="${url}" alt="${h(t('screenshot'))}"><span class="small"><b>${h(t('screenshot'))}</b><br><span class="muted">${h(file.name || '')}</span></span><button class="icon-btn" type="button" aria-label="${h(t('remove'))}">${svg('x')}</button>` : '';
+      $('button', prev)?.addEventListener('click', () => { file = null; fi.value = ''; paint(); btn.focus(); });
+    };
+    btn.addEventListener('click', () => fi.click());
+    fi.addEventListener('change', () => {
+      const f = fi.files[0]; if (!f) return;
+      if (!/^image\//.test(f.type)) { toast(t('screenshot_bad'), 'err'); fi.value = ''; return; }
+      if (f.size > 12 * 1024 * 1024) { toast(t('screenshot_big'), 'err'); fi.value = ''; return; }
+      file = f; paint();
+    });
+    return { file: () => file };
+  }
+  /** After a payment is created, attach the chosen screenshot (if any). A failed upload does not undo the payment. */
+  async function shotSend(urlBase, payment, picker) {
+    const f = picker && picker.file(); if (!f || !payment || !payment.id) return;
+    try { await api.upload(`${urlBase}/${payment.id}/screenshot`, f, { 'Content-Type': f.type || 'application/octet-stream' }); toast(t('screenshot_sent')); }
+    catch (e) { toast(t('screenshot_failed') + ' ' + e.message, 'err'); }
+  }
   function clockHtml({ date = true, cls = '' } = {}) {
     return `<span class="nx-clock ${cls}" role="timer" aria-live="off" aria-label="${h(t('clock_label'))}">${date ? '<b class="ck-d"></b>' : ''}<span class="ck-t"><span class="ck-hm"></span><span class="ck-s"></span><small class="ck-ap"></small></span></span>`;
   }
@@ -1654,6 +1688,6 @@
     bus: NX7Bus, realtime, pushNotif, rulesHtml, showRules, attachPwToggles, productArt, facCard, facSizes, settingsNow: () => settings || {}, t, lang, h, $, $$, qs, api, info, me: () => me, whoami, money, num, digits, pick, fmtTime, fmtDate, fmtYmd, fmtDay, fmtMinute, fmtDateTime, ago, toEpoch,
     svg, actIcon, art, emptyArt, picture, hasPhoto, toast, modal, confirmBox, askReason, showErr, formData, bindForm, skeleton, emptyState, errorState, load,
     badge, facState, foodTile, pwPanel, timePicker, pickGame, tmScan, sampleTag, reveal, counters, swap, themeWipe, dodge, pwToggle, waLink, agentCard, sessionTicker, cameraCapture, mountChart, barsSvg, confetti, slideTo, tabs, barChart, donut, logoHtml, paintLogos, setTheme, toggleTheme, setLang, setMotion, reducedMotion,
-    notify, jelly, lamp, clockHtml, clockStart, plural, sparkSvg, areaSvg, donutSvg, editSheet, install, shell, onboarding, humanCheck, captcha, otpInputs, applyI18n, LS, settings: () => settings, media: () => media, ICON: P,
+    notify, jelly, lamp, clockHtml, clockStart, trxInput, shotWire, shotSend, plural, sparkSvg, areaSvg, donutSvg, editSheet, install, shell, onboarding, humanCheck, captcha, otpInputs, applyI18n, LS, settings: () => settings, media: () => media, ICON: P,
   };
 })();

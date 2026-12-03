@@ -327,7 +327,16 @@ router.get('/payments', P('payments.view'), (req, res) => {
   // Has an SMS with this TrxID arrived? (status only; raw text stays in the SMS Inbox)
   const rp = db.get().prepare('SELECT id, provider, amount, status FROM received_payments WHERE trx_id = ? ORDER BY id LIMIT 1');
   const reviewCount = db.get().prepare(`SELECT COUNT(*) c FROM payments WHERE status = 'pending_verification' AND review_status = 'needs_review'`).get().c;
-  res.json({ page, has_more: rows.length > 50, needs_review: reviewCount, payments: rows.slice(0, 50).map((p) => ({ ...p, sms_match: p.trx_id ? rp.get(p.trx_id) || null : null })) });
+  const list = rows.slice(0, 50), shots = require('../paymentProofs').counts(list.map((p) => p.id));
+  res.json({ page, has_more: rows.length > 50, needs_review: reviewCount, payments: list.map((p) => ({ ...p, screenshots: shots[p.id] || 0, sms_match: p.trx_id ? rp.get(p.trx_id) || null : null })) });
+});
+// Payment screenshots the customer attached (v8.2). Evidence only: staff still check the money arrived before verifying.
+router.get('/payments/:id/screenshots', P('payments.view'), (req, res) => res.json({ screenshots: require('../paymentProofs').listFor(int(req.params.id)) }));
+router.get('/payments/:id/screenshots/:sid', P('payments.view'), (req, res) => {
+  const img = require('../paymentProofs').image(int(req.params.id), int(req.params.sid));
+  if (!img) fail(404, 'not_found', 'Screenshot not found.');
+  res.set({ 'Content-Type': img.mime, 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff', 'Content-Disposition': 'inline' });
+  res.send(img.data);
 });
 
 router.post('/payments/:id/decide', P('payments.verify'), (req, res) => {
