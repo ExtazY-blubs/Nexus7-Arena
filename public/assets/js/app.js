@@ -1599,6 +1599,24 @@
     });
     return o + '</svg>';
   }
+  /** v8.3 vertical bar chart (one series, rounded glowing bars, hover / tap columns). rows: [{label, v}] */
+  function barSvg(W, rows, { money = false, aria = '', color = 'var(--chart-1)' } = {}) {
+    const H = W < 460 ? 200 : 230, n = Math.max(1, rows.length);
+    const max = Math.max(money ? 1 : 2, ...rows.map((r) => r.v || 0)), step = money ? niceStep(max / 4) : Math.max(1, Math.ceil(max / 4)), top = step * 4;
+    const ax = (v) => (money ? '৳' : '') + compact(v);
+    const P = { l: Math.max(26, ...[0, 1, 2, 3, 4].map((i) => ax(step * i).length * 6.6 + 12)), r: 6, t: 14, b: 28 };
+    const cw = (W - P.l - P.r) / n, bw = Math.max(3, Math.min(26, cw * 0.62)), y = (v) => P.t + (H - P.t - P.b) * (1 - v / top);
+    let o = `<svg class="chart-svg bars" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${h(aria || t('chart'))}">`;
+    for (let i = 0; i <= 4; i++) o += `<line class="gl" x1="${P.l}" x2="${W - P.r}" y1="${y(step * i).toFixed(1)}" y2="${y(step * i).toFixed(1)}"/><text class="ya" x="${P.l - 8}" y="${(y(step * i) + 4).toFixed(1)}" text-anchor="end">${h(ax(step * i))}</text>`;
+    const every = Math.max(1, Math.ceil(44 / Math.max(1, cw)));
+    rows.forEach((r, i) => {
+      const cx = P.l + cw * i + cw / 2, yy = y(r.v || 0), bh = Math.max(r.v ? 2 : 0, y(0) - yy);
+      if (bh) o += `<rect class="bar" x="${(cx - bw / 2).toFixed(1)}" y="${(y(0) - bh).toFixed(1)}" width="${bw.toFixed(1)}" height="${bh.toFixed(1)}" rx="${Math.min(6, bw / 2).toFixed(1)}" style="fill:${color}"/>`;
+      if (i % every === 0 || i === n - 1) o += `<text class="xa" x="${cx.toFixed(1)}" y="${H - 9}" text-anchor="middle">${h(r.label)}</text>`;
+      o += `<rect class="hit" data-i="${i}"${r.v ? '' : ' data-z="1"'} x="${(P.l + cw * i).toFixed(1)}" y="${P.t}" width="${cw.toFixed(1)}" height="${H - P.t - P.b}" fill="transparent"/>`;
+    });
+    return o + '</svg>';
+  }
   /** Donut with hover / tap slices (use with mountChart(..., {place: 'point'})). parts: [{label, value, color}] */
   function donutSvg(W, parts, { center = '', sub = '', aria = '' } = {}) {
     const S = Math.min(W, 220), r = S / 2 - 14, cx = W / 2, cy = S / 2, total = parts.reduce((a, p) => a + p.value, 0);
@@ -1688,6 +1706,6 @@
     bus: NX7Bus, realtime, pushNotif, rulesHtml, showRules, attachPwToggles, productArt, facCard, facSizes, settingsNow: () => settings || {}, t, lang, h, $, $$, qs, api, info, me: () => me, whoami, money, num, digits, pick, fmtTime, fmtDate, fmtYmd, fmtDay, fmtMinute, fmtDateTime, ago, toEpoch,
     svg, actIcon, art, emptyArt, picture, hasPhoto, toast, modal, confirmBox, askReason, showErr, formData, bindForm, skeleton, emptyState, errorState, load,
     badge, facState, foodTile, pwPanel, timePicker, pickGame, tmScan, sampleTag, reveal, counters, swap, themeWipe, dodge, pwToggle, waLink, agentCard, sessionTicker, cameraCapture, mountChart, barsSvg, confetti, slideTo, tabs, barChart, donut, logoHtml, paintLogos, setTheme, toggleTheme, setLang, setMotion, reducedMotion,
-    notify, jelly, lamp, clockHtml, clockStart, trxInput, shotWire, shotSend, plural, sparkSvg, areaSvg, donutSvg, editSheet, install, shell, onboarding, humanCheck, captcha, otpInputs, applyI18n, LS, settings: () => settings, media: () => media, ICON: P,
+    notify, jelly, lamp, clockHtml, clockStart, trxInput, shotWire, shotSend, plural, sparkSvg, areaSvg, barSvg, donutSvg, editSheet, install, shell, onboarding, humanCheck, captcha, otpInputs, applyI18n, LS, settings: () => settings, media: () => media, ICON: P,
   };
 })();

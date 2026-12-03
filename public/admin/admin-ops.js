@@ -23,6 +23,21 @@
   const pctChange = (cur, prev) => (prev > 0 ? Math.round(((cur - prev) / prev) * 100) : cur > 0 ? null : 0);
   const delta = (cur, prev, n) => { const p = pctChange(cur, prev); const cls = p == null || p > 0 ? 'up' : p < 0 ? 'down' : 'flat';
     return `<span class="k-delta ${cls}">${p == null ? 'New' : `${p > 0 ? '▲' : p < 0 ? '▼' : '•'} ${Math.abs(p)}%`}</span><span class="k-vs">vs previous ${plural(n, 'day')}</span>`; };
+  // v8.3 Floodlight: one colour per facility, transaction tones, and the insights banner.
+  const FAC_COLORS = ['var(--fl-orange)', 'var(--fl-emerald)', 'var(--fl-gold)', 'var(--fl-coral)', 'var(--fl-violet)', 'var(--fl-sky)'];
+  const TXN_TONE = { verified: 'ok', pending_verification: 'warn', rejected: 'bad' };
+  const TXN_LABEL = { verified: 'Approved', pending_verification: 'Pending', rejected: 'Rejected' };
+  function insights(d, fac, showMoney) {
+    const k = d.kpis, top = fac.slice().sort((a, b) => (showMoney ? b.revenue - a.revenue : b.bookings - a.bookings))[0];
+    const util = (d.utilization || []).slice().sort((a, b) => b.pct - a.pct)[0];
+    const bits = [];
+    if (top && (showMoney ? top.revenue : top.bookings)) bits.push(`<b>${h(top.label)}</b> leads this month with ${h(showMoney ? money(top.revenue) : plural(top.bookings, 'booking'))}`);
+    if (util && util.pct) bits.push(`busiest by hours: <b>${h(util.facility)}</b> at ${h(String(util.pct))}%`);
+    if (k.pending_payments) bits.push(`<b>${h(plural(k.pending_payments, 'payment'))}</b> waiting for verification`);
+    if (k.pending_approvals) bits.push(`<b>${h(num(k.pending_approvals))}</b> waiting for approval`);
+    if (!bits.length) bits.push('All clear — nothing is waiting for you right now');
+    return `<section class="dash-insights span-full" data-sec="insights" aria-label="Insights"><span class="di-ic">${svg('bolt')}</span><p><b>Insights</b> · ${bits.join(' · ')}.</p></section>`;
+  }
   const STATUS = [['approved', 'Approved', 'var(--c1)'], ['completed', 'Completed', 'var(--c2)'], ['pending', 'Waiting', 'var(--c3)'], ['cancelled', 'Cancelled / no-show', 'var(--c4)']];
   const STATUS_OF = { approved: 'approved', completed: 'completed', pending: 'pending', on_hold: 'pending', cancelled: 'cancelled', rejected: 'cancelled', no_show: 'cancelled' };
   const FUNNEL = { requested: 'Requested', paid_submitted: 'Payment sent', verified: 'Payment verified', approved: 'Approved', checked_in: 'Checked in' };
@@ -45,10 +60,18 @@
       <div class="dash-range" data-sec="kpis"><span class="small muted" id="rangeLbl"></span><div class="seg-mini" role="group" aria-label="Period">${[7, 14, 30].map((n) => `<button type="button" data-range="${n}" aria-pressed="${n === range}">${n}D</button>`).join('')}</div></div>
       <div class="grid g-kpi kpi2" data-sec="kpis" id="kpis"></div>
       <div class="dash-grid v81">
-        <div class="card dash-card span-2" data-sec="trend"><div class="dc-head"><div><h2>${svg('chart')} ${showMoney ? 'Revenue' : 'Bookings'}</h2><p class="dc-sub" id="areaSub"></p></div>${showMoney && A.can('reports.view') ? `<a class="dc-link" href="#/reports">Reports ↗</a>` : ''}</div>
+        ${insights(d, fac, showMoney)}
+        <div class="card dash-card span-2" data-sec="trend"><div class="dc-head"><div><h2>${svg('chart')} ${showMoney ? 'Revenue Overview' : 'Bookings'}</h2><p class="dc-sub" id="areaSub"></p></div>${showMoney && A.can('reports.view') ? `<a class="dc-link" href="#/reports">Reports ↗</a>` : ''}</div>
           <div class="sum-strip" id="sumStrip"></div><div id="areaChart"></div></div>
         <div class="card dash-card" data-sec="mix"><div class="dc-head"><div><h2>${svg('cal')} Bookings this month</h2><p class="dc-sub">By status · ${h(plural(mixTotal, 'booking'))}</p></div></div>
           ${mixTotal ? `<div id="mixChart" class="mix-chart"></div><ul class="mix-legend">${mix.map((p) => `<li><i style="background:${p.color}"></i><span>${h(p.label)}</span><b class="num">${h(num(p.value))}</b><small>${mixTotal ? Math.round((p.value / mixTotal) * 100) : 0}%</small></li>`).join('')}</ul>` : A.empty('cal', 'No bookings this month yet')}</div>
+        ${showMoney ? `<div class="card dash-card" data-sec="facdonut"><div class="dc-head"><div><h2>${svg('store')} Facility Breakdown</h2><p class="dc-sub">This month · booking revenue by facility</p></div></div>
+          ${(() => { const tot = fac.reduce((a, f) => a + f.revenue, 0); return tot ? `<div id="facDonut" class="mix-chart"></div><ul class="mix-legend fac-legend">${fac.map((f, i) => `<li><i style="background:${FAC_COLORS[i % FAC_COLORS.length]}"></i><span>${h(f.label)}</span><b class="num">${h(money(f.revenue))}</b><small>${Math.round((f.revenue / tot) * 1000) / 10}%</small></li>`).join('')}</ul>` : A.empty('store', 'No booking revenue this month yet'); })()}</div>
+        <div class="card dash-card span-2" data-sec="cashflow"><div class="dc-head"><div><h2>${svg('cash')} Cash Flow</h2><p class="dc-sub" id="cashSub"></p></div></div><div id="cashChart"></div></div>` : ''}
+        ${(d.utilization || []).length ? `<div class="card dash-card" data-sec="goals"><div class="dc-head"><div><h2>${svg('bolt')} Goals · Utilisation</h2><p class="dc-sub">This month · hours booked of opening hours</p></div></div>
+          <div class="goals">${d.utilization.map((u, i) => `<div class="goal"><div class="row between"><span>${h(u.facility)}</span><b class="num">${h(String(u.pct))}%</b></div><span class="goal-t"><i style="--w:${Math.min(1, u.pct / 100).toFixed(3)};background:${FAC_COLORS[i % FAC_COLORS.length]}"></i></span><small class="muted num">${h(String(u.hours))} h of ${h(String(Math.round(u.open)))} h</small></div>`).join('')}</div></div>` : ''}
+        ${d.recent_payments ? `<div class="card dash-card" data-sec="txns"><div class="dc-head"><h2>${svg('wallet')} Recent Transactions</h2><a class="dc-link" href="#/payments">All payments ↗</a></div>
+          ${d.recent_payments.length ? `<ul class="txn-list">${d.recent_payments.map((p) => `<li><span class="txn-ic ${TXN_TONE[p.status] || ''}">${svg(p.status === 'rejected' ? 'x' : p.status === 'verified' ? 'check' : 'clock')}</span><span class="txn-m"><b>${h(p.customer_name || '—')}</b><small class="num">${h(p.reference || '')} · ${h(A.dt(p.submitted_at))}</small></span><span class="txn-r"><b class="num">${h(money(p.amount))}</b><span class="tag ${TXN_TONE[p.status] || ''}">${h(TXN_LABEL[p.status] || p.status)}</span></span></li>`).join('')}</ul>` : A.empty('wallet', 'No payments yet')}</div>` : ''}
         <div class="card dash-card" data-sec="facility"><div class="dc-head"><div><h2>${svg('store')} By facility</h2><p class="dc-sub">This month · ${showMoney ? 'booking revenue' : 'bookings'}</p></div></div>
           <div class="hbars" role="list">${(() => { const key = showMoney ? 'revenue' : 'bookings', max = Math.max(1, ...fac.map((f) => f[key])); return fac.slice().sort((a, b) => b[key] - a[key]).map((f, i) => `<div class="hb" role="listitem"><span class="hb-l">${h(f.label)}</span><span class="hb-v num">${h(showMoney ? money(f.revenue) : num(f.bookings))}</span><span class="hb-t"><i style="--w:${(f[key] / max).toFixed(3)};background:var(--c${(i % 6) + 1})"></i></span><small class="hb-s">${h(plural(f.bookings, 'booking'))} · ${h(plural(f.hours, 'hour'))}</small></div>`).join(''); })()}</div></div>
         <div class="card dash-card" data-sec="funnel"><div class="dc-head"><div><h2>${svg('filter')} Booking funnel</h2><p class="dc-sub">This month · from request to check-in</p></div></div>
@@ -105,16 +128,25 @@
         .map(([l, val], i) => `<div><small>${h(l)}</small><b>${i === 3 ? val : h(val)}</b></div>`).join('');
       $('#areaSub').textContent = `Last ${plural(n, 'day')} · ${showMoney ? 'booking + POS revenue by business day' : 'bookings by business day'}`;
       const rows = cur.map((r) => ({ label: fmtShort(r.date).slice(0, 5), v: r[key] || 0, r }));
-      mountChart($('#areaChart'), (w) => NX7.areaSvg(w, rows, { money: showMoney, aria: `${showMoney ? 'Revenue' : 'Bookings'}, last ${n} days` }),
+      if (showMoney && $('#cashChart')) {
+        let run = 0; const cum = cur.map((r) => ({ label: fmtShort(r.date).slice(0, 5), v: (run += r.revenue || 0), r }));
+        $('#cashSub').textContent = `Last ${plural(n, 'day')} · cumulative cash in · ${money(run)}`;
+        mountChart($('#cashChart'), (w) => NX7.areaSvg(w, cum, { money: true, aria: `Cumulative cash in, last ${n} days`, color: 'var(--fl-orange)' }),
+          (i) => `<b>${h(fmtShort(cum[i].r.date))}</b><span><i style="background:var(--fl-orange)"></i>${h(money(cum[i].v))} so far</span><span>${h(money(cum[i].r.revenue || 0))} that day</span>`);
+      }
+      mountChart($('#areaChart'), (w) => NX7.barSvg(w, rows, { money: showMoney, aria: `${showMoney ? 'Revenue' : 'Bookings'}, last ${n} days`, color: 'var(--fl-orange)' }),
         (i) => { const r = rows[i].r; return `<b>${h(fmtShort(r.date))}</b>${showMoney ? `<span><i style="background:var(--chart-1)"></i>${h(money(r.revenue))}</span>` : ''}<span>${h(plural(r.total, 'booking'))} · ${h(num(r.approved))} approved</span>`; });
       $$('[data-range]', v).forEach((b) => b.setAttribute('aria-pressed', String(+b.dataset.range === n)));
     };
     paint(range);
     if ($('#mixChart')) mountChart($('#mixChart'), (w) => NX7.donutSvg(w, mix, { center: num(mixTotal), sub: plural(mixTotal, 'booking', null, { num: false }), aria: 'Bookings this month by status' }),
       (i) => `<b>${h(mix[i].label)}</b><span>${h(plural(mix[i].value, 'booking'))} · ${Math.round((mix[i].value / Math.max(1, mixTotal)) * 100)}%</span>`, { place: 'point' });
+    if ($('#facDonut')) { const parts = fac.map((f, i) => ({ label: f.label, value: f.revenue, color: FAC_COLORS[i % FAC_COLORS.length] })), tot = parts.reduce((a, p) => a + p.value, 0);
+      mountChart($('#facDonut'), (w) => NX7.donutSvg(w, parts, { center: money(tot), sub: 'this month', aria: 'Booking revenue by facility this month' }),
+        (i) => `<b>${h(parts[i].label)}</b><span>${h(money(parts[i].value))} · ${Math.round((parts[i].value / Math.max(1, tot)) * 1000) / 10}%</span>`, { place: 'point' }); }
     $$('[data-sec]', v).forEach((el) => { el.hidden = hide.has(el.dataset.sec); });
     // Customize: which parts of the dashboard show, and the default period.
-    const SECTIONS = [['stats', 'Greeting stats (revenue today / this month / waiting)'], ['kpis', 'Figure tiles'], ['trend', showMoney ? 'Revenue chart' : 'Bookings chart'], ['mix', 'Bookings by status'], ['facility', 'By facility'], ['funnel', 'Booking funnel'],
+    const SECTIONS = [['stats', 'Greeting stats (revenue today / this month / waiting)'], ['kpis', 'Figure tiles'], ['insights', 'Insights banner'], ['trend', showMoney ? 'Revenue overview' : 'Bookings chart'], ['facdonut', 'Facility breakdown'], ['cashflow', 'Cash flow'], ['goals', 'Goals · utilisation'], ['txns', 'Recent transactions'], ['mix', 'Bookings by status'], ['facility', 'By facility'], ['funnel', 'Booking funnel'],
       ['topfac', 'Top facilities'], ['topitems', 'Top POS items'], ['recent', 'Recent bookings'], ['streams', 'Revenue streams & net position'], ['quick', 'Quick operations'], ['upcoming', 'Coming up'], ['live', 'Live right now']].filter(([key]) => $(`[data-sec="${key}"]`, v));
     $('#dashCust')?.addEventListener('click', () => A.form({ title: 'Customize dashboard', intro: '<p class="small muted">Saved on this device. Every section stays available from the menu.</p>',
       fields: [...SECTIONS.map(([key, l]) => ({ name: 's_' + key, label: l, type: 'checkbox', value: !hide.has(key), full: true })),

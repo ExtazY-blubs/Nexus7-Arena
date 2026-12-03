@@ -61,6 +61,14 @@ router.get('/overview', P('overview.view'), (req, res) => {
   const money = out.kpis.today_revenue !== undefined, ex = dash.extra;
   out.extra = { from: ex.from, status_mix: ex.status_mix, funnel: ex.funnel, top_facilities: ex.top_facilities.map((r) => (money ? r : { ...r, revenue: undefined })), top_items: money ? ex.top_items : [] };
   out.recent = ex.recent.map((id) => staffBookingView(bookings.byId(id), req));
+  // v8.3 Floodlight dashboard: utilisation goals per facility (month to date) and recent transactions (money roles only).
+  const today = dash.today || require('../time').today();
+  out.utilization = require('../reports').run('facilities', `${today.slice(0, 7)}-01`, today).rows.map((r) => ({ facility: r.facility, pct: r.utilisation_pct, hours: r.hours_booked, open: r.open_hours }));
+  if (money && auth.can(req, 'payments.view')) {
+    out.recent_payments = d.prepare(`SELECT p.id, p.amount, p.method, p.status, p.submitted_at, COALESCE(b.reference, r.code, 'Team: ' || tt.name) AS reference, COALESCE(c.full_name, b.guest_name, tt.captain_name) AS customer_name
+      FROM payments p LEFT JOIN bookings b ON b.id = p.booking_id LEFT JOIN recurring_bookings r ON r.id = p.recurring_id LEFT JOIN tournament_teams tt ON tt.id = p.team_id
+      LEFT JOIN customers c ON c.id = COALESCE(b.customer_id, r.customer_id, tt.captain_customer_id) ORDER BY p.submitted_at DESC, p.id DESC LIMIT 6`).all();
+  }
   // Live status per unit right now.
   const units = d.prepare(`SELECT * FROM resources WHERE bookable = 1 AND active = 1 ORDER BY sort`).all();
   out.live = units.map((u) => {
