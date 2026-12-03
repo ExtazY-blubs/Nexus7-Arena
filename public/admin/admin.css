@@ -614,7 +614,8 @@ html[data-motion="reduced"] .admin * { animation: none !important; transition: n
 .admin .grid.g-kpi.kpi2 { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
 .admin .kpi2 .kpi { position: relative; grid-template-columns: minmax(0, 1fr) auto; align-items: end; row-gap: 6px; min-height: 120px; }
 .admin .kpi2 .kpi .k-lbl { grid-column: 1 / -1; }
-.admin .kpi2 .kpi .k-val { grid-column: 1; font-size: 28px; overflow-wrap: anywhere; }
+.admin .kpi2 .kpi .k-val { grid-column: 1; font-size: clamp(20px, 2.1vw, 28px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.admin .kpi2 .kpi .spark { max-width: 84px; }
 .admin .kpi2 .kpi .spark { grid-column: 2; grid-row: 2; align-self: center; }
 .admin .kpi2 .kpi .k-foot, .admin .kpi2 .kpi .k-sub { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 12px; color: var(--adm-muted); }
 .k-delta { display: inline-flex; align-items: center; gap: 3px; padding: 2px 7px; border-radius: 999px; font: 700 11.5px var(--font-mono); }

@@ -336,7 +336,7 @@
     const row = ([k, ic, l, , add]) => {
       const v = shown(k), locked = k === 'mobile';
       const inner = `<span class="pr-ic">${svg(ic)}</span><span class="pr-tx"><small>${h(t(l))}</small>${v ? `<b class="${k === 'mobile' ? 'num' : ''}">${h(v)}</b>` : `<b class="pr-add">${h(t(add))}</b>`}</span>${locked ? `<span class="pr-end" title="${h(t('mobile_change_note'))}">${svg('lock')}</span>` : `<span class="pr-end">${svg('chev')}</span>`}`;
-      return locked ? `<div class="pr-row locked" role="listitem">${inner}</div>` : `<button type="button" class="pr-row${v ? '' : ' empty'}" data-edit="${k}" role="listitem">${inner}</button>`;
+      return locked ? `<div class="pr-row locked" role="listitem">${inner}</div>` : `<button type="button" class="pr-row${v ? '' : ' is-empty'}" data-edit="${k}" role="listitem">${inner}</button>`;
     };
     const box = document.createElement('div'); box.className = 'pr'; view.replaceChildren(box); // listeners live on this view only
     const paint = () => {

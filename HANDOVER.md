@@ -85,6 +85,19 @@ edit (reason required, old text in audit log, post shows "Edited by the venue"),
 Service worker keeps every page shell + page script on the device (warmed when idle, not on Data Saver) and opens them
 instantly (stale-while-revalidate); signed-in shells fall back to the offline page when offline.
 
+**v8.1 dashboard, chart tooltips and unified Profile:** one tooltip manager for every `NX7.mountChart` chart — only one
+tooltip open on the whole page, mouse = hover, touch = tap only (drags/scrolls never open one), tap again / tap outside /
+scroll / Escape closes it, columns where every value is 0 (`data-z="1"`) never show one, the pill is clamped inside its
+chart and wraps instead of clipping. Admin Dashboard (`admin-ops.js`): one period selector (7/14/30 days) for KPI tiles
+(sparkline + change vs previous period; Revenue only for money roles), revenue area chart + summary strip, status donut,
+facility bars, booking funnel, top facilities / POS items, recent bookings, then the existing cards. Server extras in
+`reports.dashboard().extra` (money fields stripped in `routes/admin.js` for roles without money access). Labels use
+`NX7.plural()`. Profile (customer `account.js` `V.profile`, staff `admin-system.js` page `me`): top bar ← / Profile /
+gear, avatar with pencil, Tier or Role badge, Personal details rows that open a bottom sheet (`NX7.editSheet`) and save
+through `PATCH /api/me/profile` or `PATCH /api/admin/me/profile` (partial; unknown fields 400; staff can never change
+role; a new staff e-mail must be confirmed again), passes strip, actions card. Migration 030 adds staff department /
+branch / photo. Tests: `tests/v81.test.js`, `tests/e2e/v81.js` (in test:flow).
+
 **v8.0 interaction system (all in `app.js` + `app.css`):** `NX7.notify(msg, {style})` with 10 styles — slide, stack
 (automatic when several are open; hover spreads them), progress, confetti, island (live chat message; tap opens the chat),
 undo, shake (every error toast), bubble (copy actions), ticker (back online), achievement (profile 100%, account created,

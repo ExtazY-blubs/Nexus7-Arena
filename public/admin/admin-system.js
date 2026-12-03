@@ -387,7 +387,7 @@
           <label class="pr-pen" for="stPh" title="Change photo"><span class="sr-only">Change photo</span>${svg('edit')}</label><input id="stPh" type="file" accept="image/*" hidden></div>
           <h2>${h(s.full_name)}</h2><div class="pr-badges"><span class="pr-tier">${svg('shield')} ${h(s.role_label)}</span>${s.photo ? `<button class="linkbtn small" type="button" id="stRm">Remove photo</button>` : ''}</div></section>
         <p class="pr-sec">Personal details</p>
-        <section class="pr-card" role="list" aria-label="Personal details">${ROWS.map(([k, ic, l, , add]) => `<button type="button" class="pr-row${s[k] ? '' : ' empty'}" data-edit="${k}" role="listitem"><span class="pr-ic">${svg(ic)}</span><span class="pr-tx"><small>${h(l)}</small>${s[k] ? `<b class="${k === 'mobile' ? 'num' : ''}">${h(s[k])}</b>` : `<b class="pr-add">${h(add)}</b>`}</span><span class="pr-end">${svg('chev')}</span></button>`).join('')}</section>
+        <section class="pr-card" role="list" aria-label="Personal details">${ROWS.map(([k, ic, l, , add]) => `<button type="button" class="pr-row${s[k] ? '' : ' is-empty'}" data-edit="${k}" role="listitem"><span class="pr-ic">${svg(ic)}</span><span class="pr-tx"><small>${h(l)}</small>${s[k] ? `<b class="${k === 'mobile' ? 'num' : ''}">${h(s[k])}</b>` : `<b class="pr-add">${h(add)}</b>`}</span><span class="pr-end">${svg('chev')}</span></button>`).join('')}</section>
         <p class="pr-note">${svg('lock')} Only you and the Super Admin can see these.${s.email && !s.email_verified ? ' A new e-mail needs confirming again before password resets use it.' : ''}</p>
         <p class="pr-sec">Passes</p>
         <div class="pr-passes" role="list">
