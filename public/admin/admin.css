@@ -806,7 +806,7 @@ body.admin {
   --adm-ink: #17120E; --adm-ink-2: #3A322B; --adm-muted: #6B625A;
   --adm-accent: #C2410C; --adm-accent-strong: #C2410C; --adm-accent-text: #B13A0A; --adm-accent-soft: rgba(234, 88, 12, .10);
   --adm-dark: #C2410C; --adm-dark-ink: #FFFFFF; --adm-dark-muted: #FFE7D6; --accent-ink: #FFFFFF;
-  --fl-ok: #047857; --fl-warn: #B45309; --fl-bad: #BE123C;
+  --fl-ok: #046C4E; --fl-warn: #9A4508; --fl-bad: #BE123C;
   --c1: #EA580C; --c2: #059669; --c3: #D97706; --c4: #E11D48; --c5: #7C3AED; --c6: #0284C7;
   --chart-1: #EA580C; --chart-2: #059669; --chart-grid: #F0EAE3; --chart-ink: #6B625A;
 }
@@ -825,7 +825,7 @@ body.admin .grid.g-kpi > .kpi:first-child .k-lbl, body.admin .grid.g-kpi > .kpi:
 body.admin .grid.g-kpi > .kpi:first-child .k-vs, body.admin .grid.g-kpi.kpi2 > .kpi:first-child .k-vs, body.admin .grid.g-kpi.kpi2 > .kpi:first-child .k-delta { color: var(--adm-dark-ink) !important; }
 body.admin .grid.g-kpi > .kpi:first-child .k-lbl::before { background: var(--adm-dark-ink); }
 body.admin .grid.g-kpi.kpi2 > .kpi:first-child .k-delta { background: rgba(0, 0, 0, .14); }
-[data-theme="light"] body.admin .grid.g-kpi.kpi2 > .kpi:first-child .k-delta { background: rgba(255, 255, 255, .2); }
+[data-theme="light"] body.admin .grid.g-kpi.kpi2 > .kpi:first-child .k-delta { background: rgba(0, 0, 0, .22) !important; }
 body.admin .grid.g-kpi > .kpi:first-child .spark path { stroke: var(--adm-dark-ink) !important; fill: var(--adm-dark-ink) !important; }
 body.admin .grid.g-kpi > .kpi:first-child .spark path:last-child { fill: none !important; }
 /* green / red deltas */

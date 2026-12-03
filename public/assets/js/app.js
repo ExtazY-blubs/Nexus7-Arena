@@ -1479,8 +1479,13 @@
   // ---------------------------------------------------------------- v8.0 pull-cord lamp (day / night)
   /* The header theme button is a hanging lamp. Tap it, press Enter / Space, or pull the cord down to switch.
      Light theme = lamp on (warm glow); dark = off. The cord stretches and springs back (no spring under reduced motion). */
+  // v8.3 realistic pull-cord lamp: shade + glass bulb with a tungsten filament, a soft downward light cone when lit (day),
+  // a dark glass bulb at night; a cord with bead + tassel that stretches when pulled, snaps at a threshold and springs
+  // back with damping; the whole lamp sways like a pendulum on hover / sideways pull. Tap, drag and Enter / Space all work.
+  // Transform / opacity only; with "Reduce animations" it simply toggles.
   function lampHtml() {
-    return `<span class="lamp" aria-hidden="true"><svg viewBox="0 0 32 32" class="lamp-svg"><path class="lamp-wire" d="M16 0v7"/><path class="lamp-shade" d="M8 17c0-5 3.6-9 8-9s8 4 8 9z"/><ellipse class="lamp-bulb" cx="16" cy="18.6" rx="3.4" ry="2.6"/><path class="lamp-rays" d="M16 24v3M10.5 22.5l-2 2M21.5 22.5l2 2"/></svg><i class="lamp-cord"><b></b></i></span>`;
+    return `<span class="lamp" aria-hidden="true"><span class="lamp-swing"><span class="lamp-cone"></span><svg viewBox="0 0 32 32" class="lamp-svg"><path class="lamp-wire" d="M16 0v7"/><path class="lamp-shade" d="M8 17c0-5 3.6-9 8-9s8 4 8 9z"/><ellipse class="lamp-bulb" cx="16" cy="18.8" rx="3.4" ry="2.7"/><path class="lamp-fil" d="M14 18.6c.6-1.3 1.3-1.3 2 0s1.4 1.3 2 0"/></svg>
+      <span class="lamp-cord"><i class="lamp-line"></i><span class="lamp-pull"><b class="lamp-bead"></b><i class="lamp-tassel"></i></span></span></span></span>`;
   }
   function lamp(btn) {
     if (!btn || btn.dataset.lamp) return;
@@ -1488,20 +1493,47 @@
     btn.innerHTML = lampHtml();
     const sync = () => { const on = root.dataset.theme !== 'dark'; btn.classList.toggle('lit', on); btn.setAttribute('aria-pressed', String(!on)); };
     sync(); document.addEventListener('nx7:theme', sync);
-    const cord = $('.lamp-cord', btn);
-    const tug = () => { if (reducedMotion()) return; btn.classList.remove('tug'); void btn.offsetWidth; btn.classList.add('tug'); setTimeout(() => btn.classList.remove('tug'), 520); };
-    btn.addEventListener('click', (e) => { if (btn._dragged) { btn._dragged = false; e.preventDefault(); return; } tug(); toggleTheme(e); });
-    // Pull: drag the cord down at least 14 px (pointer deltas are divided by the page zoom).
+    const cord = $('.lamp-cord', btn), line = $('.lamp-line', btn), pull = $('.lamp-pull', btn), swing = $('.lamp-swing', btn);
+    const MAX = 26, SNAP = 14;
+    let y = 0, vy = 0, a = 0, va = 0, raf = 0, dragging = false, snapped = false;
+    const paint = () => {
+      line.style.transform = `scaleY(${(1 + y / 14).toFixed(3)})`;
+      pull.style.transform = `translate3d(0, ${y.toFixed(2)}px, 0)`;
+      swing.style.transform = `rotate(${a.toFixed(2)}deg)`;
+    };
+    // damped springs: stretch (k 0.22, damping 0.78) and pendulum angle (k 0.06, damping 0.9)
+    const step = () => {
+      raf = 0;
+      if (!dragging) { vy = (vy - y * 0.22) * 0.78; y += vy; }
+      va = (va - a * 0.06) * 0.9; a += va;
+      if (!dragging && Math.abs(y) < 0.05 && Math.abs(vy) < 0.05 && Math.abs(a) < 0.05 && Math.abs(va) < 0.05) { y = vy = a = va = 0; paint(); return; }
+      paint(); raf = requestAnimationFrame(step);
+    };
+    const run = () => { if (!raf && btn.isConnected) raf = requestAnimationFrame(step); };
+    const kick = (dy, dang) => { if (reducedMotion()) return; vy += dy; va += dang; run(); };
+    const toggle = () => { kick(9, 0); toggleTheme({ currentTarget: btn }); };
+    btn.addEventListener('click', (e) => { if (btn._dragged) { btn._dragged = false; e.preventDefault(); return; } kick(9, 3.5); toggleTheme(e); });
+    btn.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse' && !dragging) kick(0, 2.2); });
     cord.addEventListener('pointerdown', (e) => {
-      const z = parseFloat(getComputedStyle(root).zoom) || 1, y0 = e.clientY; let dy = 0;
-      cord.setPointerCapture(e.pointerId); btn.classList.add('pulling');
-      const move = (ev) => { dy = Math.max(0, Math.min(26, (ev.clientY - y0) / z)); btn.style.setProperty('--pull', dy + 'px'); };
+      e.preventDefault();
+      const z = parseFloat(getComputedStyle(root).zoom) || 1, x0 = e.clientX, y0 = e.clientY;
+      dragging = true; snapped = false; cord.setPointerCapture(e.pointerId); btn.classList.add('pulling');
+      const move = (ev) => {
+        const dy = Math.max(0, (ev.clientY - y0) / z), dx = (ev.clientX - x0) / z;
+        y = MAX * (1 - Math.exp(-dy / MAX));           // rubber-band: stiffer the further it stretches
+        if (!reducedMotion()) { a = Math.max(-18, Math.min(18, -dx * 0.9)); va = 0; }
+        if (!snapped && y >= SNAP) { snapped = true; btn.classList.add('snap'); if (navigator.vibrate) try { navigator.vibrate(8); } catch { /* ignore */ } }
+        if (snapped && y < SNAP - 4) { snapped = false; btn.classList.remove('snap'); }
+        paint();
+      };
       const up = () => {
-        cord.removeEventListener('pointermove', move); btn.classList.remove('pulling'); btn.style.removeProperty('--pull');
-        if (dy >= 14) { btn._dragged = true; tug(); toggleTheme({ currentTarget: btn }); }
+        cord.removeEventListener('pointermove', move); dragging = false; btn.classList.remove('pulling', 'snap');
+        if (snapped) { btn._dragged = true; toggleTheme({ currentTarget: btn }); }
+        if (reducedMotion()) { y = a = 0; paint(); } else run();
       };
       cord.addEventListener('pointermove', move); cord.addEventListener('pointerup', up, { once: true }); cord.addEventListener('pointercancel', up, { once: true });
     });
+    btn._lampToggle = toggle;
   }
 
   // ---------------------------------------------------------------- v8.0 jelly switch

@@ -2560,3 +2560,33 @@ html[data-motion="reduced"] .modal-back.sheet .modal { animation: none; }
 @keyframes jelly-track { 30% { scale: 1.05 .93; } 60% { scale: .98 1.03; } 100% { scale: 1 1; } }
 html[data-motion="reduced"] :is(.track, .acc-sw), html[data-motion="reduced"] :is(.track, .acc-sw)::after { animation: none !important; transition: none !important; }
 @media (prefers-reduced-motion: reduce) { :is(.track, .acc-sw), :is(.track, .acc-sw)::after { animation: none !important; transition: none !important; } }
+
+/* ================================================================ v8.3 realistic pull-cord lamp */
+.lamp-btn { position: relative; overflow: visible; }
+.lamp { position: relative; display: block; width: 24px; height: 24px; }
+.lamp-swing { position: absolute; inset: 0; transform-origin: 50% 0; will-change: transform; }
+.lamp-svg { position: relative; z-index: 1; animation: none !important; }
+.lamp-shade { fill: currentColor; fill-opacity: .16; }
+.lamp-bulb { fill: #23232A; stroke: currentColor; stroke-opacity: .55; filter: none; transition: none; }
+.lamp-fil { stroke: #6B5A44; stroke-width: 1; fill: none; opacity: .7; }
+.lamp-rays { display: none; }
+.lamp-btn.lit .lamp-bulb { fill: #FFE7A8; stroke: #E3A92B; stroke-opacity: 1; filter: drop-shadow(0 0 4px rgba(255, 190, 70, .95)); }
+.lamp-btn.lit .lamp-fil { stroke: #FF8A00; opacity: 1; filter: drop-shadow(0 0 2px rgba(255, 140, 0, .9)); }
+/* soft radial downward light cone (day / lit) — opacity only */
+.lamp-cone { position: absolute; z-index: 0; left: 50%; top: 13px; width: 46px; height: 40px; margin-left: -23px; pointer-events: none;
+  background: radial-gradient(60% 100% at 50% 0%, rgba(255, 214, 120, .55), rgba(255, 196, 80, .18) 55%, transparent 75%);
+  clip-path: polygon(34% 0, 66% 0, 100% 100%, 0 100%); opacity: 0; transition: opacity .35s ease; }
+.lamp-btn.lit .lamp-cone { opacity: 1; }
+/* cord: line scales, bead + tassel translate (no layout properties) */
+.lamp-cord { --pull: 0px; position: absolute; left: calc(50% + 7px); top: 15px; width: 14px; height: 18px !important; display: block; cursor: grab; touch-action: none; transition: none !important; animation: none !important; z-index: 2; }
+.lamp-cord::before { display: none; }
+.lamp-line { position: absolute; left: 6px; top: 0; width: 1.4px; height: 11px; background: currentColor; opacity: .7; transform-origin: 50% 0; will-change: transform; }
+.lamp-pull { position: absolute; left: 3px; top: 10px; width: 8px; height: 12px; will-change: transform; }
+.lamp-bead { position: absolute; left: 0; top: 0; width: 8px; height: 8px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #FFE2B8, var(--accent) 60%, #9A3F00);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .4); }
+.lamp-tassel { position: absolute; left: 2px; top: 7px; width: 4px; height: 6px; border-radius: 0 0 2px 2px; background: repeating-linear-gradient(90deg, var(--accent) 0 1px, transparent 1px 2px); opacity: .85; }
+.lamp-btn.pulling .lamp-cord { cursor: grabbing; }
+.lamp-btn.snap .lamp-bead { box-shadow: 0 0 0 2px rgba(255, 107, 0, .45), 0 0 10px rgba(255, 140, 40, .8); }
+.lamp-btn.tug .lamp-cord, .lamp-btn.tug .lamp-svg { animation: none !important; }
+html[data-motion="reduced"] .lamp-cone { transition: none; }
+@media (prefers-reduced-motion: reduce) { .lamp-cone { transition: none; } }
