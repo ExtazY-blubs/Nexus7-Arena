@@ -689,6 +689,13 @@
     const bkState = bk.ready ? ['active', 'Ready — customers see “Pay with bKash”'] : !bk.configured ? ['disabled', 'Not connected (no merchant keys)'] : !bk.tested_ok ? ['pending', 'Keys found — run Test connection'] : ['pending', 'Tested — switched off'];
     const isSample = (m) => m.receiving_number && SAMPLE_NOS.includes(m.receiving_number);
     v.innerHTML = A.head('Payment settings', 'A wallet only appears on the website when it is enabled AND has a receiving number. Cash can be offered online only if "Pay at venue" is on (General settings).') +
+      `<div class="card stack-sm pm-admin" style="margin-bottom:16px"><div class="row between"><h3 style="margin:0">${svg('wallet')} Payment Methods</h3><span class="small muted">Shown side by side at checkout</span></div>
+        <ul class="list">${['cash', 'bkash', 'rocket', 'nagad', 'card'].map((c) => d.methods.find((m) => m.code === c)).filter(Boolean).map((m) => {
+          const wallet = ['bkash', 'rocket', 'nagad'].includes(m.code);
+          const warn = m.enabled && wallet && !m.receiving_number ? '<div class="small">On, but no receiving number yet: customers still see it locked. Add the number with Edit below.</div>' : '';
+          return `<li class="row between nowrap"><div><b>${h(m.name_en)}</b> <span class="small muted">${h(m.name_bn)}</span><div class="small muted">${wallet ? `${h(m.receiving_number || 'No number')} · ${h(TYPES[m.account_type] || m.account_type)} · TrxID + screenshot` : 'Paid at the counter, no TrxID or screenshot'}</div>${warn}</div>
+            ${A.can('payment_methods.edit') ? NX7.jelly({ id: 'pmT_' + m.code, checked: !!m.enabled, label: (m.enabled ? 'Turn off ' : 'Turn on ') + m.name_en, hideLabel: true }) : A.badge(m.enabled ? 'active' : 'disabled', m.enabled ? 'On' : 'Off')}</li>`;
+        }).join('')}</ul></div>` +
       `<div class="grid g2">${d.methods.map((m) => `<div class="card stack-sm"><div class="row between"><h3 style="margin:0">${h(m.name_en)}</h3><span>${isSample(m) ? A.badge('pending', 'SAMPLE number') + ' ' : ''}${A.badge(m.enabled ? 'active' : 'disabled', m.enabled ? 'Enabled' : 'Off')}</span></div>
       <dl class="kv"><dt>Receiving</dt><dd class="num">${h(m.receiving_number || '—')}</dd><dt>Account name</dt><dd>${h(m.account_name || '—')}</dd>${m.code !== 'cash' && m.code !== 'bank' ? `<dt>Account type</dt><dd>${h(TYPES[m.account_type] || m.account_type)}</dd><dt>Send Money</dt><dd>${m.accept_send_money ? 'Accepted' : '<b>Not accepted</b> — “Payment” only'}</dd>` : ''}<dt>Min / max</dt><dd>${money(m.min_amount)} / ${m.max_amount ? money(m.max_amount) : '—'}</dd></dl>
       ${isSample(m) ? `<p class="small" style="margin:0">This is a SAMPLE number. Put in your real number or switch this method off before going live.</p>` : ''}
@@ -700,7 +707,7 @@
         ${A.can('payment_methods.edit') ? `<div class="row"><button class="btn btn-sm btn-glass" type="button" id="bkTest" ${bk.configured ? '' : 'disabled'}>Test connection</button>${bk.enabled ? `<button class="btn btn-sm btn-danger" type="button" id="bkOff">Switch off</button>` : `<button class="btn btn-sm btn-primary" type="button" id="bkOn" ${bk.tested_ok ? '' : 'disabled'}>Switch on</button>`}<a class="btn btn-sm btn-glass" href="#/payments/bkash">Checkout log</a></div>` : ''}</div>`;
     $$('[data-m]', v).forEach((b) => b.addEventListener('click', () => {
       const m = d.methods.find((x) => x.code === b.dataset.m);
-      const wallet = m.code !== 'cash' && m.code !== 'bank';
+      const wallet = ['bkash', 'rocket', 'nagad'].includes(m.code);
       A.form({ title: 'Edit ' + m.name_en, fields: [{ name: 'enabled', label: 'Enabled', type: 'checkbox', value: !!m.enabled },
         { name: 'receiving_number', label: m.code === 'bank' ? 'Account number' : (m.account_type === 'merchant' ? 'Merchant number' : 'Receiving number'), value: m.receiving_number || '' },
         { name: 'account_name', label: 'Account name', value: m.account_name || '' },
@@ -711,6 +718,12 @@
         { name: 'instructions_en', label: 'Instructions for customers (English)', type: 'textarea', max: 600, value: m.instructions_en || '' },
         { name: 'instructions_bn', label: 'Instructions for customers (বাংলা)', type: 'textarea', max: 600, value: m.instructions_bn || '' }],
       submit: async (f) => { await api.patch('/api/admin/payment-methods/' + m.code, f); toast('Saved'); A.reload(); } });
+    }));
+    // v8.4 Payment Methods jelly switches (RBAC: payment_methods.edit; the server audit-logs every change)
+    $$('[id^="pmT_"]', v).forEach((sw) => sw.addEventListener('change', async () => {
+      const code = sw.id.slice(4);
+      try { await api.patch('/api/admin/payment-methods/' + code, { enabled: sw.checked }); toast(`${d.methods.find((m) => m.code === code).name_en} ${sw.checked ? 'is on at checkout' : 'switched off'}`); setTimeout(() => A.reload(), 450); }
+      catch (err) { sw.checked = !sw.checked; toast(err.message, 'err'); }
     }));
     $('#bkTest', v)?.addEventListener('click', async (e) => { e.currentTarget.disabled = true; try { const r = await api.post('/api/admin/bkash/test', {}); toast(r.status.tested_ok ? 'bKash accepted the keys' : 'bKash test failed', r.status.tested_ok ? undefined : 'err'); } catch (err) { toast(err.message, 'err'); } A.reload(); });
     $('#bkOn', v)?.addEventListener('click', () => A.act$(() => api.post('/api/admin/bkash/enabled', { enabled: true }), 'bKash checkout switched on'));

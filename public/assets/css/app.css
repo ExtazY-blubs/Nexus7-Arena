@@ -2611,3 +2611,26 @@ html[data-motion="reduced"] .lamp-cone { transition: none; }
 .pay-shot { display: flex; align-items: center; gap: 4px; margin-top: 4px; color: var(--muted); }
 .pay-shot svg { width: 14px; height: 14px; flex: none; }
 .pay-shot.exp { color: var(--warn-ink, var(--muted)); }
+
+/* v8.4 payment methods side by side: 2 columns on phones (Cash at Counter + bKash on top), one row on desktop */
+.pm-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+@media (min-width: 760px) { .pm-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
+.pm-card { position: relative; display: grid; justify-items: start; align-content: start; gap: 6px; min-height: 104px; padding: 12px; text-align: left; cursor: pointer;
+  border-radius: 16px; border: 1.5px solid var(--line-2, var(--line)); background: var(--surface-solid, var(--surface)); color: var(--ink); font: inherit;
+  transition: border-color var(--t-fast), box-shadow var(--t-fast), transform var(--t-fast); }
+.pm-card b { font-size: .95rem; line-height: 1.2; }
+.pm-card small { color: var(--muted); font-weight: 700; font-size: .74rem; }
+.pm-card .pm-logo { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 10px; color: #fff; background: var(--pm, #5B6B62); }
+.pm-card .pm-logo svg { width: 20px; height: 20px; }
+.pm-card:hover:not(:disabled) { border-color: var(--pm, var(--accent)); }
+.pm-card:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.pm-card.on, .pm-card[aria-checked="true"] { border-color: var(--pm, var(--accent)); box-shadow: 0 0 0 3px color-mix(in srgb, var(--pm, var(--accent)) 22%, transparent); }
+.pm-card.on::after { content: '✓'; position: absolute; top: 10px; right: 12px; font-weight: 900; color: var(--pm, var(--accent)); }
+.pm-card:disabled { cursor: not-allowed; opacity: .62; filter: grayscale(.55); }
+.pm-card .pm-lock { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px; font-size: .7rem; font-weight: 800; color: var(--muted); background: var(--surface); border: 1px solid var(--line); }
+.pm-card .pm-lock svg { width: 12px; height: 12px; }
+.pm-cash { --pm: #1F7A4D; } .pm-bkash { --pm: #E2136E; } .pm-rocket { --pm: #8C3494; } .pm-nagad { --pm: #EC1C24; }
+.pm-grid .pm-card.pm-card[data-m="card"] { --pm: #1A1F71; }
+.pm-facts { margin-top: 8px; }
+@media (prefers-reduced-motion: reduce) { .pm-card { transition: none; } }
+:root[data-motion="reduced"] .pm-card { transition: none; }

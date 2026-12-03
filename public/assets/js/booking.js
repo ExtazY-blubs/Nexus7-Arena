@@ -36,9 +36,15 @@
     const b = d.booking, ds = b.display_status;
     const isNew = qs('new') === '1';
     const stages = [['created', true], ['payment', ['pending_verification', 'pending_approval', 'approved', 'completed'].includes(ds) || b.paid > 0], ['verified', b.paid > 0 || b.payment_status === 'covered_by_series'], ['approved', ['approved', 'completed'].includes(b.booking_status)], ['voucher', !!b.voucher]];
-    const methods = d.payment_methods.filter((m) => m.available && m.code !== 'cash');
-    // Hand Cash: pay the advance in cash at the counter; staff record it (it then shows as a verified "Hand Cash" payment).
-    const handCash = b.booking_status === 'pending' && !b.recurring_code && d.payment_methods.some((m) => m.code === 'cash' && m.enabled);
+    // v8.4 side-by-side method cards: Cash at Counter + bKash first, then Rocket, Nagad and Card. A method the Admin
+    // switched off (or a wallet without a receiving number) stays visible, locked, with "Currently unavailable".
+    const ORDER = ['cash', 'bkash', 'rocket', 'nagad', 'card'];
+    const grid = ORDER.map((c) => d.payment_methods.find((m) => m.code === c)).filter(Boolean)
+      .concat(d.payment_methods.filter((m) => !ORDER.includes(m.code) && m.usable));
+    const methods = d.payment_methods.filter((m) => m.available && m.kind === 'wallet');
+    // Counter methods (cash / card): pay the advance at the counter; staff record it (then a verified payment + receipt).
+    const counterOk = b.booking_status === 'pending' && !b.recurring_code;
+    const handCash = counterOk && grid.some((m) => m.kind === 'counter' && m.usable);
     const pend = d.payments.filter((p) => p.status === 'pending_verification').reduce((a, p) => a + p.amount, 0);
     const open = b.total - b.paid - pend;
     const owner = d.is_owner !== false; // friends in the match team see the booking, never payments or cancelling
@@ -63,14 +69,16 @@
           ${owner && b.can_cancel ? `<button class="btn btn-danger" type="button" id="cancelBtn">${svg('ban')} ${h(t('cancel_booking'))}</button>` : ''}<a class="btn btn-glass" href="${r.me.customer ? (owner ? '/account/#/bookings' : '/account/') : '/track.html'}">${h(t('back'))}</a></div></div>
       ${teamCard(d, owner)}
       ${canPay ? `<div class="card stack" id="payCard"><h2 style="font-size:var(--fs-h3)">${svg('wallet')} ${h(t('pay_advance'))}</h2><p class="muted">${h(t('pay_how'))}</p>
-        ${methods.length ? `<div class="seg" id="mSeg" role="radiogroup">${methods.map((m, i) => `<button type="button" aria-pressed="${i === 0}" data-m="${m.code}">${h(pick(m, 'name'))}</button>`).join('')}</div><div id="mInfo"></div>
-        <form id="payForm" class="form-grid" novalidate><input type="hidden" name="method"><div class="field"><label for="amt">${h(t('amount_sent'))}</label><input id="amt" name="amount" type="number" inputmode="numeric" min="1" value="${Math.min(open, Math.max(0, b.advance - b.paid - pend)) || open}"><span class="hint">${h(t('advance_hint', { a: money(Math.max(0, b.advance - b.paid - pend)), f: money(open) }))}</span></div>
+        <div class="pm-grid" id="mSeg" role="radiogroup" aria-label="${h(t('method'))}">${grid.map((m) => { const on = m.usable && (m.kind !== 'counter' || counterOk); return `<button type="button" class="pm-card pm-${h(m.code)}" role="radio" aria-checked="false" data-m="${h(m.code)}" ${on ? '' : 'disabled aria-disabled="true"'}>
+          <span class="pm-logo" aria-hidden="true">${svg(m.kind === 'counter' ? (m.code === 'card' ? 'card' : 'cash') : 'wallet')}</span><b>${h(pick(m, 'name'))}</b>
+          ${on ? `<small>${h(t(m.kind === 'counter' ? 'pm_pay_counter' : 'pm_pay_trx'))}</small>` : `<span class="pm-lock">${svg('lock')} ${h(t('pm_unavailable'))}</span>`}</button>`; }).join('')}</div><div id="mInfo"></div>
+        ${methods.length ? `
+        <form id="payForm" class="form-grid" novalidate hidden><input type="hidden" name="method"><div class="field"><label for="amt">${h(t('amount_sent'))}</label><input id="amt" name="amount" type="number" inputmode="numeric" min="1" value="${Math.min(open, Math.max(0, b.advance - b.paid - pend)) || open}"><span class="hint">${h(t('advance_hint', { a: money(Math.max(0, b.advance - b.paid - pend)), f: money(open) }))}</span></div>
           <div class="field"><label for="trx">${h(t('trx_id'))}</label>${NX7.trxInput('trx')}</div>
           <div class="field"><label for="snd">${h(t('contact_number'))}</label>${NX7.contactInput('snd')}</div>
           <div class="full"><p class="note">${svg('shield')} ${h(t('trx_note'))}</p><button class="btn btn-primary btn-lg" type="submit">${svg('check')} ${h(t('submit_payment'))}</button><p class="form-err" hidden></p></div></form>`
-          : `<p class="note warn">${svg('info')} ${h(t('no_online_methods'))}</p>`}
-        ${handCash ? `<div class="card solid pad-sm stack-sm hand-cash"><div class="row nowrap">${svg('cash')}<div><b>${h(t('hand_cash'))}</b><div class="small muted">${h(t(b.hand_cash ? 'hand_cash_chosen' : 'hand_cash_d', { a: money(Math.max(0, b.advance - b.paid - pend)), t: b.hold_expires_at ? NX7.fmtTime(b.hold_expires_at) : '' }))}</div></div></div>
-          ${b.hand_cash ? '' : `<button class="btn btn-glass" type="button" id="handCash">${svg('cash')} ${h(t('hand_cash_btn'))}</button>`}</div>` : ''}</div>` : ''}
+          : ''}
+        ${!methods.length && !handCash ? `<p class="note warn">${svg('info')} ${h(t('no_online_methods'))}</p>` : ''}</div>` : ''}
       ${d.payments.length ? `<div class="card"><h2 style="font-size:var(--fs-h3)">${h(t('payments'))}</h2><div class="table-wrap"><table class="table cards"><thead><tr><th>${h(t('method'))}</th><th>${h(t('amount'))}</th><th>TrxID</th><th>${h(t('status'))}</th><th>${h(t('receipt'))}</th></tr></thead><tbody>
         ${d.payments.map((p) => `<tr><td data-label="${h(t('method'))}">${h(p.method)}</td><td data-label="${h(t('amount'))}" class="num">${money(p.amount)}</td><td data-label="TrxID" class="num">${h(p.trx_id || '—')}</td><td data-label="${h(t('status'))}">${NX7.payStatus(p)}</td><td data-label="${h(t('receipt'))}" class="num">${h(p.receipt_no || '—')}</td></tr>`).join('')}</tbody></table></div></div>` : ''}
       ${refundCard(d, owner)}`;
@@ -97,32 +105,45 @@
       upd(); tick = setInterval(upd, 1000);
     }
     // payment form
-    if (canPay && methods.length) {
+    if (canPay && grid.length) {
+      const due = Math.max(0, b.advance - b.paid - pend) || open;
       const setM = (code) => {
-        const m = methods.find((x) => x.code === code);
-        $$('#mSeg button').forEach((bt) => bt.setAttribute('aria-pressed', String(bt.dataset.m === code)));
+        const m = grid.find((x) => x.code === code);
+        if (!m) return;
+        $$('#mSeg .pm-card').forEach((bt) => { bt.setAttribute('aria-checked', String(bt.dataset.m === code)); bt.classList.toggle('on', bt.dataset.m === code); });
+        const form = $('#payForm');
+        if (m.kind === 'counter') { // no TrxID / screenshot: counter instructions and one tap to continue
+          if (form) form.hidden = true;
+          $('#mInfo').innerHTML = `<div class="card solid pad-sm stack-sm hand-cash"><div class="row nowrap">${svg(m.code === 'card' ? 'card' : 'cash')}<div><b>${h(pick(m, 'name'))}</b><div class="small muted">${h(t(b.hand_cash ? 'hand_cash_chosen' : 'pm_counter_d', { a: money(due), t: b.hold_expires_at ? NX7.fmtTime(b.hold_expires_at) : '' }))}</div></div></div>
+            <p class="small muted" style="margin:0">${h(pick(m, 'instructions'))}</p>
+            ${b.hand_cash ? '' : `<button class="btn btn-primary" type="button" id="handCash" data-method="${h(m.code)}">${svg('check')} ${h(t('pm_counter_btn'))}</button>`}</div>`;
+          $('#handCash')?.addEventListener('click', counterGo);
+          return;
+        }
+        if (form) form.hidden = false;
         $('#payForm [name="method"]').value = code;
         const merchantOnly = m.accept_send_money === false;
-        $('#mInfo').innerHTML = `${m.checkout ? `<div class="card solid pad-sm stack-sm"><button class="btn btn-primary btn-lg" type="button" id="bkPay">${svg('wallet')} ${h(t('pay_with_bkash'))}</button><p class="small muted" style="margin:0">${h(t('pay_with_bkash_d'))}</p></div><p class="label" style="margin:12px 0 6px">${h(t('or_pay_manual'))}</p>` : ''}<div class="card solid pad-sm row between"><div><div class="label">${h(t(merchantOnly ? 'merchant_no' : 'send_to'))}</div><b class="num" style="font-size:1.4rem">${h(m.receiving_number)}</b>${m.account_name ? `<div class="small muted">${h(m.account_name)}</div>` : ''}</div><button class="btn btn-sm btn-glass" type="button" id="copyNum">${svg('copy')} ${h(t('copy'))}</button></div>${merchantOnly ? `<p class="note warn" style="margin-top:8px">${svg('info')} <span><b>${h(t('payment_only'))}.</b> ${h(t('payment_only_note'))}</span></p>` : ''}<p class="small muted" style="margin-top:8px">${h(pick(m, 'instructions'))}</p>`;
+        $('#mInfo').innerHTML = `${m.checkout ? `<div class="card solid pad-sm stack-sm"><button class="btn btn-primary btn-lg" type="button" id="bkPay">${svg('wallet')} ${h(t('pay_with_bkash'))}</button><p class="small muted" style="margin:0">${h(t('pay_with_bkash_d'))}</p></div><p class="label" style="margin:12px 0 6px">${h(t('or_pay_manual'))}</p>` : ''}<div class="card solid pad-sm row between"><div><div class="label">${h(t(merchantOnly ? 'merchant_no' : 'send_to'))}</div><b class="num" style="font-size:1.4rem">${h(m.receiving_number)}</b>${m.account_name ? `<div class="small muted">${h(m.account_name)}</div>` : ''}</div><button class="btn btn-sm btn-glass" type="button" id="copyNum">${svg('copy')} ${h(t('copy'))}</button></div>${merchantOnly ? `<p class="note warn" style="margin-top:8px">${svg('info')} <span><b>${h(t('payment_only'))}.</b> ${h(t('payment_only_note'))}</span></p>` : ''}<dl class="kv pm-facts"><dt>${h(t('pm_account_type'))}</dt><dd>${h(t('acct_' + (m.account_type || 'personal')))}</dd><dt>${h(t('pm_payable'))}</dt><dd class="num"><b>${money(due)}</b></dd></dl><p class="small muted" style="margin-top:8px">${h(pick(m, 'instructions'))}</p>`;
         $('#bkPay')?.addEventListener('click', async (e) => {
           const bt = e.currentTarget; bt.disabled = true;
           try { const out = await api.post(`/api/bookings/${encodeURIComponent(ref)}/bkash`, { amount: +$('#amt').value }); location.href = out.url; }
           catch (err) { toast(err.message, 'err'); bt.disabled = false; }
         });
-        $('#copyNum').addEventListener('click', () => navigator.clipboard?.writeText(m.receiving_number).then(() => NX7.notify.bubble(t('copied'))));
+        $('#copyNum').addEventListener('click', async () => { try { await navigator.clipboard.writeText(m.receiving_number); toast(t('copied')); } catch { toast(m.receiving_number); } });
       };
-      $('#mSeg').addEventListener('click', (e) => { const bt = e.target.closest('[data-m]'); if (bt) setM(bt.dataset.m); });
-      setM(methods[0].code);
-      const shot = NX7.shotWire($('#payForm'));
-      NX7.bindForm($('#payForm'), async (f) => {
+      $('#mSeg').addEventListener('click', (e) => { const bt = e.target.closest('[data-m]'); if (bt && !bt.disabled) setM(bt.dataset.m); });
+      const first = grid.find((m) => m.usable && (m.kind !== 'counter' || counterOk) && (b.hand_cash ? m.kind === 'counter' : m.code === 'bkash')) || grid.find((m) => m.usable && (m.kind !== 'counter' || counterOk));
+      if (first) setM(first.code);
+      const shot = $('#payForm') ? NX7.shotWire($('#payForm')) : null;
+      if ($('#payForm')) NX7.bindForm($('#payForm'), async (f) => {
         await NX7.paySubmit(`/api/bookings/${encodeURIComponent(ref)}/payments`, $('#payForm'), shot, { amount: +f.amount });
         toast(t('payment_submitted')); await load();
       });
     }
-    $('#handCash')?.addEventListener('click', async (e) => {
+    async function counterGo(e) {
       const bt = e.currentTarget; bt.disabled = true;
-      try { await api.post(`/api/bookings/${encodeURIComponent(ref)}/hand-cash`); toast(t('hand_cash_ok')); await load(); } catch (err) { toast(err.message, 'err'); bt.disabled = false; }
-    });
+      try { await api.post(`/api/bookings/${encodeURIComponent(ref)}/hand-cash`, { method: bt.dataset.method || 'cash' }); toast(t('hand_cash_ok')); await load(); } catch (err) { toast(err.message, 'err'); bt.disabled = false; }
+    }
     $('#cancelBtn')?.addEventListener('click', async () => {
       const eligible = b.refund_eligible_if_cancelled && b.paid > 0;
       const reason = await NX7.askReason(t('cancel_booking'), { text: b.paid > 0 ? (eligible ? `${t('cancel_refund_yes', { h: digits(d.cancellation_policy.hours) })} ${t('cx_policy')}` : t('cancel_refund_no', { h: digits(d.cancellation_policy.hours) })) : t('cancel_nothing_paid'), okLabel: t('cancel_booking'), cls: 'btn-danger', optional: true });

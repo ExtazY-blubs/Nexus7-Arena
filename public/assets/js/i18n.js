@@ -6,6 +6,10 @@
     // ---- core / shell
     // v8.2 batch 1
     ['tr_register_now', 'Register Now', 'রেজিস্ট্রেশন করুন'],
+    ['pm_unavailable', 'Currently unavailable', 'শীঘ্রই আসছে'], ['pm_pay_counter', 'Pay at the counter', 'কাউন্টারে পরিশোধ'], ['pm_pay_trx', 'TrxID + screenshot', 'TrxID + স্ক্রিনশট'],
+    ['pm_counter_d', 'Pay the advance ({a}) at the Nexus7 counter. No TrxID or screenshot needed — staff record it and give you a receipt.', 'অগ্রিম ({a}) Nexus7 কাউন্টারে দিন। TrxID বা স্ক্রিনশট লাগবে না — স্টাফ লিখে রাখবেন এবং রসিদ দেবেন।'],
+    ['pm_counter_btn', 'Continue — I will pay at the counter', 'চালিয়ে যান — কাউন্টারে পরিশোধ করব'], ['pm_account_type', 'Account type', 'অ্যাকাউন্টের ধরন'], ['pm_payable', 'Payable now', 'এখন পরিশোধযোগ্য'],
+    ['acct_personal', 'Personal', 'পার্সোনাল'], ['acct_merchant', 'Merchant', 'মার্চেন্ট'], ['acct_agent', 'Agent', 'এজেন্ট'],
     ['tr_no_limit', 'Open — no team limit', 'খোলা — দলের সীমা নেই'], ['no_limit', 'No limit', 'সীমা নেই'],
     ['user_id', 'Your User ID', 'আপনার ইউজার আইডি'], ['user_id_hint', 'Shown in your account menu, e.g. N7-CUS-20261203-0001.', 'অ্যাকাউন্ট মেনুতে দেখা যায়, যেমন N7-CUS-20261203-0001।'], ['tr_registered', 'Registered', 'রেজিস্টার্ড'], ['tr_full', 'Full — no spots left', 'পূর্ণ — কোনো জায়গা নেই'], ['tr_full_d', 'All team spots are taken. Watch this page in case a spot opens.', 'সব দলের জায়গা পূর্ণ। জায়গা খালি হলে এই পেজে দেখা যাবে।'], ['tr_spots_left', '{n} spots left', 'আর {n}টি জায়গা বাকি'],
     ['clock_label', 'Current time in Dhaka', 'ঢাকার বর্তমান সময়'],

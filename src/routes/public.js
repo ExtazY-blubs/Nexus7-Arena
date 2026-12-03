@@ -321,7 +321,7 @@ router.get('/pay/bkash/callback', rl.perIp('bkash_callback', 60, 600), asyncH(as
 
 router.post('/bookings/:ref/hand-cash', rl.perIp('hand_cash', 20, 3600), (req, res) => {
   const b = loadOwnedBooking(req);
-  res.json(payments.chooseHandCash(b, { actor: req.customer ? { type: 'customer', id: req.customer.id } : { type: 'guest', id: null }, ip: req.ip }));
+  res.json(payments.chooseHandCash(b, { actor: req.customer ? { type: 'customer', id: req.customer.id } : { type: 'guest', id: null }, ip: req.ip, methodCode: String((req.body || {}).method || 'cash') }));
 });
 // v8.1.1 Ask for your money back on a cancelled / rejected booking (staff approve and pay it out; nothing is automatic).
 router.post('/bookings/:ref/refund-request', rl.perIp('refund_request', 10, 3600), (req, res) => {

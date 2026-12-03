@@ -63,7 +63,7 @@ test('Hand Cash: customer chooses it (slot kept longer, staff alerted); staff re
   assert.ok([200, 201].includes(p.status), JSON.stringify(p.data));
   const pay = db.get().prepare(`SELECT * FROM payments WHERE booking_id = ? ORDER BY id DESC LIMIT 1`).get(b1.id);
   assert.equal(pay.method, 'cash'); assert.equal(pay.status, 'verified'); assert.ok(pay.receipt_no); assert.equal(pay.trx_id, null);
-  assert.equal(db.get().prepare(`SELECT name_en FROM payment_methods WHERE code = 'cash'`).get().name_en, 'Hand Cash');
+  assert.equal(db.get().prepare(`SELECT name_en FROM payment_methods WHERE code = 'cash'`).get().name_en, 'Cash at Counter'); // v8.4 name
 });
 
 test('vouchers: admin list ties each voucher to its own booking + customer; gate scan checks everything; one check-in only', async () => {

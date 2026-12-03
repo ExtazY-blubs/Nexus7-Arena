@@ -24,9 +24,16 @@ function onlineUsable(m) {
   return !!m.receiving_number;
 }
 
+// v8.4 Counter methods are paid at the venue (no TrxID / screenshot); wallets need a receiving number and a TrxID.
+const COUNTER = ['cash', 'card'];
+const WALLETS = ['bkash', 'rocket', 'nagad'];
+const UNAVAILABLE = 'Selected payment method is currently unavailable.';
+/** Usable at checkout right now: switched on by Admin, and a wallet also needs its receiving number. */
+const checkoutUsable = (m) => !!m && !!m.enabled && (COUNTER.includes(m.code) || !!m.receiving_number);
 function publicMethods() {
   return methods().map((m) => ({
     code: m.code, name_en: m.name_en, name_bn: m.name_bn, enabled: !!m.enabled,
+    kind: COUNTER.includes(m.code) ? 'counter' : WALLETS.includes(m.code) ? 'wallet' : 'bank', usable: checkoutUsable(m),
     available: onlineUsable(m),
     receiving_number: onlineUsable(m) ? m.receiving_number : null,
     account_name: onlineUsable(m) ? m.account_name : null,
@@ -127,8 +134,8 @@ function notifyPayable(pa, event) {
  */
 function submitFor(kind, id, input, { actor, source, ip, shot = null, idemKey = null }) {
   const m = method(input.method);
-  if (!m || !onlineUsable(m)) fail(400, 'method_unavailable', 'That payment method is not available.');
-  if (m.code === 'cash') fail(400, 'cash_at_venue', 'Cash is paid at the venue counter; nothing to submit online.');
+  if (!m || !m.enabled || !onlineUsable(m)) fail(400, 'method_unavailable', UNAVAILABLE); // v8.4 Admin switched it off
+  if (COUNTER.includes(m.code)) fail(400, 'cash_at_venue', 'This method is paid at the venue counter; nothing to submit online.');
   const amount = int(input.amount);
   const { raw: rawTrx, trx, contact } = checkFields(input);
   const sender = normMobile(contact);
@@ -204,6 +211,8 @@ function submitFor(kind, id, input, { actor, source, ip, shot = null, idemKey = 
  */
 const inflight = new Set();
 async function submitOnline(kind, id, input, file, { actor, source, ip, idemKey }) {
+  const pm = method(String(input.method || ''));
+  if (!pm || !pm.enabled || !onlineUsable(pm)) fail(400, 'method_unavailable', UNAVAILABLE); // v8.4: a switched-off method is refused first
   checkFields(input);
   if (!file || !file.data || !file.data.length) fail(400, 'screenshot_required', MSG.screenshot_required, { fields: { screenshot: MSG.screenshot_required } });
   const key = idemKey && /^[A-Za-z0-9_.:-]{8,100}$/.test(idemKey) ? idemKey : null;
@@ -229,16 +238,16 @@ const submit = (booking, input, ctx) => submitFor('booking', booking.id, input, 
  * kept a little longer (setting hand_cash_hold_minutes) and staff are told; staff then record the cash (recordFor),
  * which creates a verified "Hand Cash" payment with a receipt. A TrxID / online payment stays possible meanwhile.
  */
-function chooseHandCash(booking, { actor, ip }) {
-  const m = method('cash');
-  if (!m || !m.enabled) fail(400, 'method_unavailable', 'Hand cash is not accepted right now.');
+function chooseHandCash(booking, { actor, ip, methodCode = 'cash' }) {
+  const m = method(COUNTER.includes(methodCode) ? methodCode : '');
+  if (!m || !m.enabled) fail(400, 'method_unavailable', UNAVAILABLE);
   if (booking.booking_status !== 'pending' || booking.recurring_id) fail(409, 'booking_closed', 'This booking cannot take a hand cash promise.');
   if (booking.hand_cash_at) return { ok: true, hold_expires_at: booking.hold_expires_at, already: true };
   const mins = Math.max(15, Math.min(24 * 60, int(settings.get('hand_cash_hold_minutes')) || 120));
   const until = db.now() + mins * 60;
   db.get().prepare('UPDATE bookings SET hand_cash_at = ?, hold_expires_at = CASE WHEN hold_expires_at IS NULL THEN NULL ELSE MAX(hold_expires_at, ?) END, updated_at = ? WHERE id = ?').run(db.now(), until, db.now(), booking.id);
-  audit.log(actor, 'payment.hand_cash_chosen', 'booking', booking.id, null, { hold_until: until }, null, ip);
-  notify.staffAlert('payment_submitted', 'Hand cash advance coming', `${booking.reference}: the customer will pay the advance (৳${booking.advance_amount}) in hand cash at the counter.`, '/admin/#/bookings/' + booking.id);
+  audit.log(actor, 'payment.hand_cash_chosen', 'booking', booking.id, null, { hold_until: until, method: m.code }, null, ip);
+  notify.staffAlert('payment_submitted', m.code === 'card' ? 'Card payment at the counter' : 'Hand cash advance coming', `${booking.reference}: the customer will pay the advance (৳${booking.advance_amount}) ${m.code === 'card' ? 'by card' : 'in cash'} at the counter.`, '/admin/#/bookings/' + booking.id);
   return { ok: true, hold_expires_at: until };
 }
 
@@ -485,7 +494,7 @@ function decideRefund(refundId, action, { staff, note, ip, silent = false }) {
   });
 }
 
-module.exports = { chooseHandCash, insertRefund,
+module.exports = { chooseHandCash, insertRefund, COUNTER, WALLETS, UNAVAILABLE, checkoutUsable,
   refundable, refundableFor, requestCustomerRefund, customerRefundState, customerRefundRequest, createRefund, teamRefund, decideRefund, methods, method, publicMethods, onlineUsable,
   submit, submitFor, submitOnline, checkFields, contactNumber, MSG, MAX_TRX_ATTEMPTS, screenshotState, decide, record, recordFor, forBooking, forPayable, customerView, byId, payable, payableOf, verifiedSum, refundedSum, receiptNo,
 };

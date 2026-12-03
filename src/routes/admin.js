@@ -469,7 +469,7 @@ router.patch('/payment-methods/:code', P('payment_methods.edit'), (req, res) => 
     instructions_bn: b.instructions_bn === undefined ? m.instructions_bn : (str(b.instructions_bn, 600) || m.instructions_bn),
   };
   if (!['personal', 'merchant', 'agent'].includes(next.account_type)) fail(400, 'validation', 'Account type must be personal, merchant or agent.');
-  if (m.code !== 'cash' && m.code !== 'bank' && next.receiving_number && !normMobile(next.receiving_number)) fail(400, 'validation', 'Enter a valid mobile wallet number.');
+  if (['bkash', 'rocket', 'nagad'].includes(m.code) && next.receiving_number && !normMobile(next.receiving_number)) fail(400, 'validation', 'Enter a valid mobile wallet number.');
   db.get().prepare(`UPDATE payment_methods SET enabled = ?, receiving_number = ?, account_name = ?, min_amount = ?, max_amount = ?, recommended = ?,
       account_type = ?, accept_send_money = ?, instructions_en = ?, instructions_bn = ?, updated_at = ? WHERE code = ?`)
     .run(next.enabled, next.receiving_number, next.account_name, next.min_amount, next.max_amount, next.recommended,
