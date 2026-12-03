@@ -117,3 +117,16 @@ test('User ID: someone else\'s ID is refused; staff can register a team for a cu
   assert.equal(tm.captain_customer_id, oid);
   assert.equal(tm.captain_mobile, db.get().prepare('SELECT mobile FROM customers WHERE id = ?').get(oid).mobile);
 });
+
+test('v8.4.1 a tournament started by mistake can reopen registration until a result is recorded', async () => {
+  const t0 = mk();
+  tournaments.setStatus(t0.id, 'ongoing', { staff: st });
+  assert.equal((await detail(cust, t0)).reg, 'closed', 'started: closed');
+  tournaments.setStatus(t0.id, 'registration', { staff: st });
+  assert.equal((await detail(cust, t0)).reg, 'open', 'reopened: players can register again');
+  clearLimit();
+  assert.equal((await reg(cust, t0)).status, 201);
+  tournaments.setStatus(t0.id, 'ongoing', { staff: st });
+  db.get().prepare(`INSERT INTO tournament_matches(tournament_id, stage, round, match_no, status, home_score, away_score, updated_at) VALUES (?, 'final', 1, 1, 'completed', 2, 1, ?)`).run(t0.id, db.now());
+  assert.throws(() => tournaments.setStatus(t0.id, 'registration', { staff: st }), /results are already recorded/);
+});

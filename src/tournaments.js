@@ -100,18 +100,24 @@ function update(id, b, { staff, ip }) {
   return byId(id);
 }
 
-const STATUS_FLOW = { draft: ['registration', 'cancelled'], registration: ['ongoing', 'draft', 'cancelled'], ongoing: ['completed', 'cancelled'], completed: [], cancelled: [] };
+// v8.4.1 an "ongoing" tournament can go back to registration as long as no match has a result yet (a tournament that
+// was started by mistake before its dates closed registration and could not be reopened).
+const STATUS_FLOW = { draft: ['registration', 'cancelled'], registration: ['ongoing', 'draft', 'cancelled'], ongoing: ['completed', 'cancelled', 'registration'], completed: [], cancelled: [] };
 function setStatus(id, to, { staff, reason, ip }) {
   if (isOpenStatus(to)) to = 'registration'; // open / published / upcoming / active are the same state
   const t0 = byId(id);
   if (!t0) fail(404, 'not_found', 'Tournament not found.');
   if (!(STATUS_FLOW[isOpenStatus(t0.status) ? 'registration' : t0.status] || []).includes(to)) fail(409, 'bad_transition', `A ${t0.status} tournament cannot become ${to}.`);
   if (to === 'cancelled' && !reason) fail(400, 'reason_required', 'Please give a reason.');
+  if (t0.status === 'ongoing' && to === 'registration'
+    && db.get().prepare('SELECT 1 FROM tournament_matches WHERE tournament_id = ? AND (home_score IS NOT NULL OR away_score IS NOT NULL) LIMIT 1').get(id)) {
+    fail(409, 'results_recorded', 'Match results are already recorded, so registration cannot be reopened.');
+  }
   return db.immediate(() => {
     if (to === 'cancelled') for (const m of matches(id)) if (m.reservation_id) R.release(m.reservation_id);
     db.get().prepare('UPDATE tournaments SET status = ?, updated_at = ? WHERE id = ?').run(to, db.now(), id);
     audit.log({ type: 'staff', id: staff.id }, `tournament.${to}`, 'tournament', id, { status: t0.status }, { status: to }, reason, ip);
-    broadcast(id, `${t0.name_en}: ${{ registration: 'registration is open', ongoing: 'the tournament has started', completed: 'the tournament is complete', cancelled: 'the tournament was cancelled', draft: 'registration paused' }[to]}.`);
+    broadcast(id, `${t0.name_en}: ${{ registration: t0.status === 'ongoing' ? 'registration is open again' : 'registration is open', ongoing: 'the tournament has started', completed: 'the tournament is complete', cancelled: 'the tournament was cancelled', draft: 'registration paused' }[to]}.`);
     return byId(id);
   });
 }

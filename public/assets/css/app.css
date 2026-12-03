@@ -2428,33 +2428,40 @@ html[data-motion="reduced"] .modal-back.sheet .modal { animation: none; }
   .nx7-account .pr-right .pr-tx b, .admin .pr-right .pr-tx b { overflow-wrap: break-word; word-break: normal; }
 }
 
-/* v8.4 red squircle analog clock (shared). Compact in the header, larger on the Gate dashboard. */
-.nx-clock { --ck: 34px; position: relative; display: inline-grid; place-items: center; width: var(--ck); height: var(--ck); flex: none; cursor: default;
-  border-radius: 30%; line-height: 0; outline-offset: 3px; }
-.nx-clock .ck-svg { width: 100%; height: 100%; display: block; overflow: visible;
-  filter: drop-shadow(0 1px 1px rgba(60, 8, 4, .35)) drop-shadow(0 3px 6px rgba(60, 8, 4, .22)); }
-.nx-clock .ck-sec { position: absolute; top: 0; left: calc(50% - var(--ck) / 2); width: var(--ck); height: var(--ck); pointer-events: none; line-height: 0; }
-.nx-clock .ck-sec svg { width: 100%; height: 100%; display: block; overflow: visible; }
-.nx-clock .ck-sec.run { animation: ck-sweep 60s linear infinite; will-change: transform; }
-@keyframes ck-sweep { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
-.nx-clock .tk-m { stroke: #141414; stroke-width: .55; }
-.nx-clock .tk-h { stroke: #141414; stroke-width: 1.6; }
+/* v8.4.1 pill clock (shared): black capsule, orange minute ring + time; large black card on the Gate dashboard. */
+.nx-clock { --ck-on: #FF9F0A; position: relative; display: inline-flex; align-items: center; flex: none; cursor: default; line-height: 1; border-radius: 999px; outline-offset: 3px; }
+.nx-clock .ck-pill { display: inline-flex; align-items: center; gap: 7px; height: 30px; padding: 0 12px 0 7px; border-radius: 999px; background: #0A0A0B;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .09), 0 4px 14px rgba(0, 0, 0, .22); }
+.nx-clock .ck-ring { width: 18px; height: 18px; display: block; flex: none; overflow: visible; }
+.nx-clock .ck-ring circle { fill: none; stroke-width: 2.3; }
+.nx-clock .ck-ring .ck-track { stroke: rgba(255, 159, 10, .22); }
+.nx-clock .ck-ring .ck-prog { stroke: var(--ck-on); stroke-linecap: round; stroke-dasharray: 45.239; stroke-dashoffset: 45.239; }
+.nx-clock .ck-hm { font: 700 .86rem/1 var(--font-body); font-variant-numeric: tabular-nums; letter-spacing: .01em; color: var(--ck-on); white-space: nowrap; }
+.nx-clock.ck-smooth .ck-prog { transition: stroke-dashoffset 1s linear; }
+.nx-clock.ck-snap .ck-prog { transition: none; }
 .nx-clock .ck-tip { position: absolute; top: calc(100% + 8px); left: 50%; transform: translateX(-50%); z-index: 60; white-space: nowrap; line-height: 1.2;
   padding: 6px 10px; border-radius: 10px; font: 700 .78rem/1.2 var(--font-body); font-variant-numeric: tabular-nums; color: #F4F6F2; background: rgba(16, 23, 19, .92);
   box-shadow: 0 6px 18px rgba(0, 0, 0, .25); opacity: 0; visibility: hidden; pointer-events: none; transition: opacity var(--t-fast, .15s); }
 .nx-clock:hover .ck-tip, .nx-clock:focus-visible .ck-tip, .nx-clock.tip-on .ck-tip { opacity: 1; visibility: visible; }
-.ck-nav { --ck: 34px; } .ck-bar { --ck: 36px; } .ck-widget { --ck: clamp(76px, 10vw, 104px); }
-.ck-widget .ck-tip { opacity: 1; visibility: visible; position: static; transform: none; margin-top: 8px; background: none; box-shadow: none; color: var(--ink); padding: 0; font-size: .9rem; }
-.nx-clock.ck-widget { display: inline-flex; flex-direction: column; height: auto; border-radius: 0; line-height: 1; }
-.nx-clock.ck-widget .ck-svg { width: var(--ck); height: var(--ck); }
+.ck-bar .ck-pill { height: 32px; }
+.nx-clock.ck-widget { border-radius: 12.5% / 30.3%; }
+.ck-card { position: relative; display: grid; justify-items: center; align-content: center; gap: 4px; width: clamp(220px, 28vw, 320px); aspect-ratio: 320 / 132;
+  padding: 12px 24px; border-radius: 12.5% / 30.3%; background: #0A0A0B; color: #F5F5F4; box-shadow: 0 12px 32px rgba(0, 0, 0, .28); }
+.ck-card .ck-frame { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.ck-card .ck-frame rect { fill: none; stroke-width: 6; vector-effect: non-scaling-stroke; }
+.ck-card .ck-frame .ck-track { stroke: rgba(255, 255, 255, .12); }
+.ck-card .ck-frame .ck-prog { stroke: var(--ck-on); stroke-linecap: round; stroke-dasharray: 100; stroke-dashoffset: 100; }
+.ck-card .ck-big { display: inline-flex; align-items: baseline; gap: 6px; font: 800 clamp(2rem, 4vw, 3rem)/1 var(--font-body); font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
+.ck-card .ck-big .ck-hm { font: inherit; color: #F5F5F4; letter-spacing: inherit; }
+.ck-card .ck-ap { font-size: .36em; font-weight: 700; color: rgba(245, 245, 244, .62); }
+.ck-card .ck-sub { font: 600 .78rem/1.2 var(--font-body); color: rgba(245, 245, 244, .62); font-variant-numeric: tabular-nums; }
+.ck-widget .ck-tip { display: none; }
 .head-clock { margin-right: 2px; }
-@media (max-width: 899px) { .ck-nav { --ck: 30px; } }
-@media (max-width: 380px) { .ck-nav { --ck: 26px; } }
-@media (prefers-reduced-motion: reduce) { .nx-clock .ck-tip { transition: none; } }
-:root[data-motion="reduced"] .nx-clock .ck-tip { transition: none; }
+@media (max-width: 899px) { .ck-nav .ck-pill { height: 28px; padding: 0 10px 0 6px; gap: 6px; } .ck-nav .ck-ring { width: 16px; height: 16px; } .ck-nav .ck-hm { font-size: .8rem; } }
+@media (max-width: 380px) { .ck-nav .ck-hm { display: none; } .ck-nav .ck-pill { padding: 0 6px; } }
+@media (prefers-reduced-motion: reduce) { .nx-clock .ck-tip, .nx-clock .ck-prog { transition: none !important; } }
+:root[data-motion="reduced"] .nx-clock .ck-tip, :root[data-motion="reduced"] .nx-clock .ck-prog { transition: none !important; }
 @media (max-width: 1379px) { body:not(.admin) .site-head .mainnav { display: none; } }
-@media (max-width: 899px) { .head-clock { padding: 5px 9px; font-size: .74rem; gap: 6px; } .head-clock::before { width: 6px; height: 6px; } .head-clock .ck-ap { margin-left: 2px; } }
-@media (max-width: 380px) { .head-clock { padding: 4px 7px; font-size: .7rem; } .head-clock::before { display: none; } }
 
 /* v8.2 tournament Register Now CTA + state badges */
 .tr-cta { margin-top: 4px; justify-self: start; align-self: flex-start; pointer-events: none; }

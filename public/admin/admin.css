@@ -693,7 +693,7 @@ html[data-motion="reduced"] .hb-t i, html[data-motion="reduced"] .chart-box .cha
 /* v8.4 admin top bar: the shared analog clock */
 .adm-top .adm-clock { border: 0; padding: 0; height: auto; background: none; }
 @media (max-width: 700px) { .admin .adm-top #liveClock { display: inline-flex; } }
-@media (max-width: 640px) { .adm-clock .ck-bar { --ck: 30px; } }
+@media (max-width: 640px) { .adm-clock .ck-bar .ck-pill { height: 30px; } }
 
 /* ===================================================================== v8.2 Batch 1 — gate, cancellations, access toggle */
 /* scanner frame: four corner brackets + a sweeping line (no full outline) */
