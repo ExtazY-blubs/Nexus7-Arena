@@ -540,6 +540,22 @@ router.post('/me/forgot-password', require('../ratelimit').perIp('staff_self_for
 const backupFiles = () => (fs.existsSync(config.backupDir) ? fs.readdirSync(config.backupDir).filter((f) => /^nexus7-\d{8}-\d{6}\.db$/.test(f)).sort().reverse() : [])
   .map((f) => { const st = fs.statSync(path.join(config.backupDir, f)); return { file: f, size: st.size, created_at: Math.floor(st.mtimeMs / 1000) }; });
 router.get('/backups', P('backup.manage'), (req, res) => res.json({ nightly: settings.get('nightly_last') || null, nightly_at: '02:05', backups: backupFiles(), daily: config.backupDaily, keep: config.backupKeep, dir: path.relative(config.root, config.backupDir) || config.backupDir }));
+// v8.3.1 software updates from GitHub (Super Admin). Status is read-only; "update" makes a backup first.
+router.get('/system/update', P('backup.manage'), asyncH(async (req, res) => res.json(await require('../updater').status())));
+router.post('/system/update', P('security.manage'), asyncH(async (req, res) => {
+  const u = require('../updater');
+  if (req.body && typeof req.body.auto === 'boolean') {
+    settings.set('auto_update', req.body.auto, req.staff.id);
+    audit.log(actor(req), 'system.auto_update', 'system', 'update', null, { auto: req.body.auto }, null, req.ip);
+    return res.json(await u.status({ offline: true }));
+  }
+  try {
+    const r = await u.apply({ actor: actor(req), reason: 'manual', ip: req.ip });
+    res.json({ ok: true, result: r });
+  } catch (e) {
+    res.status(e.status || 500).json({ error: 'update_failed', message: e.message, result: e.result || null });
+  }
+}));
 router.post('/system/nightly-check', P('backup.manage'), (req, res) => {
   audit.log(actor(req), 'system.nightly_check_manual', 'system', 'nightly', null, null, null, req.ip);
   res.json({ nightly: require('../nightly').run({ reason: 'manual' }) });

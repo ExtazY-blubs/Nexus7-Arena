@@ -315,6 +315,39 @@
       <div class="row between" style="margin-top:12px">${page > 1 ? `<a class="btn btn-sm btn-glass" href="#/audit?page=${page - 1}">Newer</a>` : '<span></span>'}${d.has_more ? `<a class="btn btn-sm btn-glass" href="#/audit?page=${page + 1}">Older</a>` : ''}</div>`;
     $('#flt').addEventListener('submit', (e) => { e.preventDefault(); A.go('#/audit?' + new URLSearchParams(new FormData(e.target))); });
   } });
+  // v8.3.1 Software updates from GitHub: version, what is waiting, Update now (backup first), automatic nightly updates.
+  async function updatesCard(v) {
+    const host = document.createElement('div'); host.className = 'card stack upd-card'; host.style.marginBottom = '16px';
+    host.innerHTML = `<h2 style="margin:0;font-size:var(--fs-h3)">${svg('download')} Software updates</h2><p class="small muted" style="margin:0">Checking GitHub…</p>`;
+    const anchor = $('.split', v); if (anchor) anchor.before(host); else v.append(host);
+    const paint = (s) => {
+      const can = A.can('security.manage');
+      const last = s.last ? `${s.last.ok ? '✅' : '⚠️'} ${A.dt(s.last.at)} · ${h(s.last.updated ? `updated ${s.last.from_version} → ${s.last.to_version}` : s.last.error || 'already up to date')}` : 'Never';
+      host.innerHTML = `<div class="row between"><h2 style="margin:0;font-size:var(--fs-h3)">${svg('download')} Software updates</h2>${s.available ? A.badge('pending', 'Update available') : s.git && s.connected ? A.badge('verified', 'Up to date') : A.badge('draft', s.git ? 'Not connected' : 'Git not installed')}</div>
+        <dl class="kv"><dt>This computer</dt><dd class="num">v${h(s.version || '?')}${s.commit ? ` <span class="small muted">(${h(s.commit.slice(0, 7))})</span>` : ''}</dd>
+          <dt>Newest on GitHub</dt><dd class="num">${s.latest ? `${s.latest_version ? 'v' + h(s.latest_version) : ''} <span class="small muted">(${h(s.latest.slice(0, 7))})</span>` : h(s.error || '—')}</dd>
+          <dt>Last update</dt><dd class="small">${last}</dd></dl>
+        <p class="small muted" style="margin:0">Only program files change. Bookings, payments, photos and settings stay as they are, and a backup is made first. ${s.supervised ? 'The site restarts by itself after updating (about 10 seconds).' : 'This copy was started by hand: after updating, close and reopen go-online-windows.bat (or the server window).'}</p>
+        ${!s.git ? `<p class="note warn small">${svg('info')} Install Git once from git-scm.com (default options) on the computer that runs the site, then reload this page.</p>` : ''}
+        ${can ? `<div class="row"><button class="btn btn-primary btn-sm" type="button" id="updNow" ${!s.git || (!s.available && s.connected) || s.busy ? 'disabled' : ''}>${svg('download')} ${s.connected ? 'Update now' : 'Connect to GitHub and update'}</button>
+          <label class="switch"><input type="checkbox" id="updAuto" ${s.auto ? 'checked' : ''} ${s.connected ? '' : 'disabled'}><span class="track"></span><span>Automatic updates every night (after the 02:05 self-check)</span></label></div>` : '<p class="small muted">Only the Super Admin can update.</p>'}`;
+      $('#updNow', host)?.addEventListener('click', async (e) => {
+        if (!(await A.confirm('Update now?', 'A backup is made first. Program files are replaced with the newest version from GitHub; your data is not touched. The site restarts and is unavailable for about 10 seconds.', 'Update', 'btn-primary'))) return;
+        const b = e.currentTarget; b.disabled = true; b.classList.add('is-loading');
+        try {
+          const out = await api.post('/api/admin/system/update', {});
+          const r = out.result;
+          toast(r.updated ? `Updated to v${r.to_version}${r.restart === 'now' ? ' — restarting…' : ' — restart the site to finish'}` : 'Already up to date');
+          if (r.updated && r.restart === 'now') setTimeout(() => location.reload(), 12000); else load();
+        } catch (err) { toast(err.message, 'err'); b.disabled = false; b.classList.remove('is-loading'); }
+      });
+      $('#updAuto', host)?.addEventListener('change', async (e) => {
+        try { paint(await api.post('/api/admin/system/update', { auto: e.target.checked })); toast(e.target.checked ? 'Automatic updates on' : 'Automatic updates off'); } catch (err) { toast(err.message, 'err'); }
+      });
+    };
+    const load = async () => { try { paint(await api.get('/api/admin/system/update')); } catch (err) { host.innerHTML = `<p class="small muted">${h(err.message)}</p>`; } };
+    load();
+  }
   A.page('backups', { title: 'Backup & recovery', perm: 'backup.manage', async render(v) {
     const d = await api.get('/api/admin/backups');
     v.innerHTML = A.head('Backup & recovery', `Backups are consistent copies of the database (safe while running). ${d.daily ? 'A daily backup runs automatically.' : 'Daily automatic backup is OFF (BACKUP_DAILY in .env).'} Keeping the last ${d.keep}.`, `<button class="btn btn-primary" type="button" id="mk">${svg('download')} Back up now</button>`) +
@@ -325,6 +358,7 @@
       `<div class="split"><div class="card pad-sm">${A.table([['File', (b) => `<code class="k">${h(b.file)}</code>`], ['Created', (b) => A.dt(b.created_at)], ['Size', (b) => `${(b.size / 1024 / 1024).toFixed(2)} MB`], ['', (b) => `<a class="btn btn-sm btn-glass" href="/api/admin/backups/${h(b.file)}">${svg('download')} Download</a>`, { cls: 'actions' }]], d.backups, { empty: A.empty('download', 'No backups yet') })}</div>
       <div class="card stack"><h3>How to restore</h3><p class="muted">Restoring replaces all data, so it is done on the computer running the server, not from the browser:</p><ol class="small"><li>Stop the server (close the window or press Ctrl+C).</li><li>Run <code class="k">npm run restore -- backups/&lt;file&gt;.db</code> (the current database is kept as a copy).</li><li>Start the server again (<code class="k">npm start</code>).</li></ol><p class="small muted">Folder: <code class="k">${h(d.dir)}</code>. Copy backups to another drive or cloud storage regularly.</p></div></div>`;
     $('#mk').addEventListener('click', () => A.act$(() => api.post('/api/admin/backups'), 'Backup written'));
+    updatesCard(v);
     if (['super_admin', 'admin'].includes(A.me.role)) {
       $('#runCheck').insertAdjacentHTML('afterend', ` <a class="btn btn-glass btn-sm" href="/api/admin/export/database" download>${svg('download')} Export database (JSON)</a>`);
       if (A.me.role === 'super_admin') {

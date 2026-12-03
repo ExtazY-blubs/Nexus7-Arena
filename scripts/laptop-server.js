@@ -53,7 +53,7 @@ function power(on) {
 function task(on) {
   console.log('\n2. Start at power-on');
   if (on) {
-    const body = `@echo off\r\nREM Keeps Nexus7 running: restarts it 5 seconds after it stops. Started at power-on by the "${TASK}" task.\r\ncd /d "${ROOT}"\r\nif not exist logs mkdir logs\r\n:loop\r\n"${NODE}" server.js >> logs\\server.log 2>&1\r\ntimeout /t 5 /nobreak >nul\r\ngoto loop\r\n`;
+    const body = `@echo off\r\nREM Keeps Nexus7 running: restarts it 5 seconds after it stops. Started at power-on by the "${TASK}" task.\r\ncd /d "${ROOT}"\r\nset NX7_SUPERVISED=1\r\nif not exist logs mkdir logs\r\n:loop\r\n"${NODE}" server.js >> logs\\server.log 2>&1\r\ntimeout /t 5 /nobreak >nul\r\ngoto loop\r\n`;
     if (dry) console.log('  would write', CMD); else fs.writeFileSync(CMD, body);
     // The older "start when I sign in" shortcut would start a second copy: remove it.
     const vbs = path.join(process.env.APPDATA || '', 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'Startup', 'Nexus7 Arena.vbs');

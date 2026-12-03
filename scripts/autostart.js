@@ -40,7 +40,7 @@ const winVbs = () => path.join(winStartup(), 'Nexus7 Arena.vbs');
 const winCmd = path.join(ROOT, 'scripts', 'run-forever.cmd');
 function windows(on) {
   if (on) {
-    write(winCmd, `@echo off\r\nREM Keeps Nexus7 running: restarts it 5 seconds after it stops. Started hidden at login by "Nexus7 Arena.vbs".\r\ncd /d "${ROOT}"\r\nif not exist logs mkdir logs\r\n:loop\r\n"${NODE}" server.js >> logs\\server.log 2>&1\r\ntimeout /t 5 /nobreak >nul\r\ngoto loop\r\n`);
+    write(winCmd, `@echo off\r\nREM Keeps Nexus7 running: restarts it 5 seconds after it stops. Started hidden at login by "Nexus7 Arena.vbs".\r\ncd /d "${ROOT}"\r\nset NX7_SUPERVISED=1\r\nif not exist logs mkdir logs\r\n:loop\r\n"${NODE}" server.js >> logs\\server.log 2>&1\r\ntimeout /t 5 /nobreak >nul\r\ngoto loop\r\n`);
     write(winVbs(), `' Starts Nexus7 Arena hidden when you sign in to Windows (installed by npm run autostart:on).\r\nCreateObject("WScript.Shell").Run """${winCmd}""", 0, False\r\n`);
     if (!dry) run('wscript.exe', [winVbs()]);
     console.log('\nDone. Nexus7 now starts by itself when you sign in to Windows and restarts if it stops.');
@@ -63,6 +63,7 @@ function mac(on) {
   <key>WorkingDirectory</key><string>${ROOT}</string>
   <key>RunAtLoad</key><true/>
   <key>KeepAlive</key><true/>
+  <key>EnvironmentVariables</key><dict><key>NX7_SUPERVISED</key><string>1</string></dict>
   <key>ThrottleInterval</key><integer>5</integer>
   <key>StandardOutPath</key><string>${path.join(LOGS, 'server.log')}</string>
   <key>StandardErrorPath</key><string>${path.join(LOGS, 'server.log')}</string>
@@ -92,6 +93,7 @@ ExecStart=${NODE} ${path.join(ROOT, 'server.js')}
 Restart=always
 RestartSec=5
 Environment=NODE_ENV=production
+Environment=NX7_SUPERVISED=1
 
 [Install]
 WantedBy=default.target

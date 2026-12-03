@@ -32,7 +32,8 @@
     "test:a11y": "node tests/e2e/a11y.js",
     "test:pwa": "node tests/e2e/pwa.js",
     "pwa:screenshots": "node scripts/pwa-screenshots.js",
-    "release": "node scripts/release.js"
+    "release": "node scripts/release.js",
+    "update": "node scripts/update.js"
   },
   "license": "UNLICENSED",
   "dependencies": {

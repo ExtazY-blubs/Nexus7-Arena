@@ -1,0 +1,168 @@
+'use strict';
+// v8.3.1 Software updates from GitHub. The site's own computer downloads the newest version of the PROGRAM files from the
+// public GitHub repository (branch main), never the release zips in versions/ (sparse + partial fetch, ~10 MB).
+// Bookings, payments, photos and settings live in data/, storage/, backups/ and .env — those are not program files and are
+// never touched. Every update makes a verified backup first, refuses to overwrite program files changed on this computer,
+// installs new packages only when package-lock.json changed, and restarts the site when it runs under the auto-start
+// supervisor (laptop-server task / systemd: NX7_SUPERVISED=1). New database migrations run on that restart.
+// Automatic mode: once a night after the self-check (src/nightly.js), only after the owner connected the folder once.
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+const { spawn } = require('child_process');
+
+const DEFAULT_REPO = 'https://github.com/ExtazY-blubs/Nexus7-Arena.git';
+const repo = () => process.env.UPDATE_REPO || DEFAULT_REPO;
+const branch = () => process.env.UPDATE_BRANCH || 'main';
+const rootDir = (o = {}) => o.root || require('./config').root;
+let busy = false;
+
+function run(cmd, args, { cwd, timeout = 10 * 60 * 1000 } = {}) {
+  return new Promise((resolve) => {
+    let out = '', err = '', done = false;
+    let p;
+    try {
+      p = spawn(cmd, args, { cwd, shell: process.platform === 'win32' && cmd === 'npm', windowsHide: true, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } });
+    } catch (e) { resolve({ code: -1, out: '', err: e.message }); return; }
+    const timer = setTimeout(() => { if (!done) { p.kill(); resolve({ code: -1, out, err: err + '\ntimed out' }); done = true; } }, timeout);
+    p.stdout.on('data', (d) => { out += d; });
+    p.stderr.on('data', (d) => { err += d; });
+    p.on('error', (e) => { if (!done) { done = true; clearTimeout(timer); resolve({ code: -1, out, err: e.message }); } });
+    p.on('close', (code) => { if (!done) { done = true; clearTimeout(timer); resolve({ code, out, err }); } });
+  });
+}
+// The auto-start task runs as SYSTEM in a folder owned by the user: allow git to work there.
+const gitT = (root, timeout, ...a) => run('git', ['-c', 'safe.directory=*', '-c', 'core.autocrlf=false', ...a], { cwd: root, timeout });
+const git = (root, ...a) => gitT(root, 10 * 60 * 1000, ...a);
+async function must(p, what) {
+  const r = await p;
+  if (r.code !== 0) throw new Error(`${what}: ${(r.err || r.out || 'failed').trim().split('\n').slice(-2).join(' ')}`);
+  return r.out.trim();
+}
+const fileHash = (f) => { try { return crypto.createHash('sha256').update(fs.readFileSync(f)).digest('hex'); } catch { return null; } };
+const versionOf = (root) => { try { return JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).version; } catch { return null; } };
+const isConnected = (root) => fs.existsSync(path.join(root, '.git'));
+const supervised = () => process.env.NX7_SUPERVISED === '1';
+
+async function hasGit() { return (await run('git', ['--version'], { timeout: 10 * 1000 })).code === 0; }
+
+/** What is installed, what GitHub has, and whether an update is waiting. Never changes anything. */
+async function status(o = {}) {
+  const root = rootDir(o);
+  const settings = require('./settings');
+  const out = { version: versionOf(root), git: await hasGit(), connected: isConnected(root), commit: null, latest: null, latest_version: null,
+    available: false, auto: settings.get('auto_update') !== false, supervised: supervised(), busy, last: settings.get('update_last') || null, repo: repo().replace(/\.git$/, '') };
+  if (!out.git) return out;
+  if (out.connected) out.commit = (await git(root, 'rev-parse', 'HEAD')).out.trim() || null;
+  const ls = await gitT(root, 20 * 1000, 'ls-remote', repo(), `refs/heads/${branch()}`); // the status card never hangs
+  out.latest = ls.code === 0 ? (ls.out.split(/\s+/)[0] || null) : null;
+  if (ls.code !== 0) out.error = 'Could not reach GitHub (check the internet connection).';
+  out.available = !!out.latest && out.latest !== out.commit;
+  if (out.available && !o.offline) {
+    try {
+      const raw = repo().replace(/^https:\/\/github\.com\//, 'https://raw.githubusercontent.com/').replace(/\.git$/, '');
+      if (raw.startsWith('https://raw.githubusercontent.com/')) {
+        const r = await fetch(`${raw}/${out.latest}/package.json`, { signal: AbortSignal.timeout(8000) });
+        if (r.ok) out.latest_version = (await r.json()).version || null;
+      }
+    } catch { /* version label is optional */ }
+  }
+  return out;
+}
+
+/**
+ * Download and install the newest version. Safe to repeat (nothing happens when already up to date).
+ * Returns { updated, from, to, from_version, to_version, packages, restart: 'now' | 'manual' | null, log }.
+ */
+async function apply({ actor = { type: 'system', id: null }, reason = 'manual', root: r0, restart = true, ip = null } = {}) {
+  const root = rootDir({ root: r0 });
+  if (busy) { const e = new Error('An update is already running.'); e.status = 409; throw e; }
+  busy = true;
+  const log = [];
+  const settings = require('./settings');
+  const t0 = Math.floor(Date.now() / 1000);
+  const result = { updated: false, from: null, to: null, from_version: versionOf(root), to_version: null, packages: false, restart: null, log, reason };
+  try {
+    if (!(await hasGit())) throw new Error('Git is not installed on this computer. Install it from git-scm.com (default options), then try again.');
+    const first = !isConnected(root);
+    if (!first) {
+      result.from = (await git(root, 'rev-parse', 'HEAD')).out.trim() || null;
+      const dirty = await must(git(root, 'status', '--porcelain', '--untracked-files=no'), 'check for local changes');
+      if (dirty) throw new Error(`Program files were changed on this computer, so the update stopped instead of overwriting them: ${dirty.split('\n').map((l) => l.replace(/^\s*\S+\s+/, '')).slice(0, 5).join(', ')}`);
+    }
+    // 1. a verified backup of all data before anything changes
+    if (!r0) {
+      const f = require('../scripts/backup').run();
+      log.push(`Backup: ${path.basename(f)}`);
+    }
+    // 2. connect a folder that came from a zip (once): program files only, never versions/
+    if (first) {
+      await must(git(root, 'init', '-q'), 'git init');
+      await must(git(root, 'remote', 'add', 'origin', repo()), 'add GitHub address');
+      log.push('Connected this folder to GitHub');
+    } else {
+      await git(root, 'remote', 'set-url', 'origin', repo());
+    }
+    await must(git(root, 'sparse-checkout', 'set', '--no-cone', '/*', '!/versions/'), 'skip release zips');
+    // 3. download the newest version (only the latest snapshot, file contents on demand)
+    await must(git(root, 'fetch', '-q', '--filter=blob:none', '--depth=1', 'origin', branch()), 'download from GitHub');
+    const target = await must(git(root, 'rev-parse', 'FETCH_HEAD'), 'read the new version');
+    result.to = target;
+    if (target === result.from) {
+      log.push('Already up to date');
+      result.to_version = result.from_version;
+      return result;
+    }
+    // 4. replace the program files (data/, storage/, backups/, .env and node_modules are not program files)
+    const lockBefore = fileHash(path.join(root, 'package-lock.json'));
+    await must(git(root, 'checkout', '-q', '-f', '-B', branch(), target), 'install the new files');
+    result.updated = true;
+    result.to_version = versionOf(root);
+    log.push(`Installed ${result.from_version || '?'} → ${result.to_version || '?'}`);
+    // 5. packages only when they changed
+    if (fileHash(path.join(root, 'package-lock.json')) !== lockBefore) {
+      await must(run('npm', ['install', '--omit=dev', '--no-audit', '--no-fund'], { cwd: root, timeout: 20 * 60 * 1000 }), 'install packages');
+      result.packages = true;
+      log.push('Packages updated');
+    }
+    result.restart = restart && supervised() ? 'now' : 'manual';
+    return result;
+  } catch (e) {
+    result.error = e.message;
+    log.push('Stopped: ' + e.message);
+    throw Object.assign(e, { result });
+  } finally {
+    busy = false;
+    const summary = { at: Math.floor(Date.now() / 1000), started_at: t0, reason, ok: !result.error, updated: result.updated, from_version: result.from_version,
+      to_version: result.to_version, to: result.to, packages: result.packages, error: result.error || null, log };
+    try { settings.set('update_last', summary); } catch { /* database may be closed in tests */ }
+    try { require('./audit').log(actor, result.error ? 'system.update_failed' : result.updated ? 'system.update' : 'system.update_check', 'system', 'update', { version: result.from_version, commit: result.from }, { version: result.to_version, commit: result.to, packages: result.packages }, result.error || null, ip); } catch { /* ignore */ }
+    if (result.updated && !result.error && result.restart === 'now') {
+      try { require('./notify').staffAlert('system', `Updated to v${result.to_version}`, `The site restarts now with the new version (backup made first).`, '/admin/#/backups'); } catch { /* ignore */ }
+      setTimeout(() => process.exit(0), 1500).unref(); // the supervisor starts the new version; migrations run on start
+    }
+  }
+}
+
+/** Nightly automatic update: only when switched on, connected once by the owner, and running under the supervisor. */
+async function auto() {
+  const settings = require('./settings');
+  const root = rootDir();
+  if (settings.get('auto_update') === false || !isConnected(root) || !supervised()) return null;
+  try { return await apply({ reason: 'auto' }); } catch (e) { console.error('[update] automatic update stopped:', e.message); return null; }
+}
+
+// The command-line updater runs in a separate process: it leaves a note in data/ and the running site (when supervised)
+// restarts itself on its next minute tick.
+const restartFile = () => path.join(path.dirname(require('./config').dbPath), 'restart-requested');
+function requestRestart() { try { fs.writeFileSync(restartFile(), String(Date.now())); } catch { /* ignore */ } }
+function checkRestart() {
+  const f = restartFile();
+  if (!fs.existsSync(f) || !supervised()) return false;
+  try { fs.unlinkSync(f); } catch { return false; }
+  console.log('[update] restarting with the new version');
+  setTimeout(() => process.exit(0), 500).unref();
+  return true;
+}
+
+module.exports = { status, apply, auto, isConnected, supervised, requestRestart, checkRestart, DEFAULT_REPO };

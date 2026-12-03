@@ -70,3 +70,17 @@ A low-end laptop is enough: the app uses about 100–200 MB of memory, and a 256
 - Admin → Security → **Backup now**, and keep a weekly copy off the PC (Google Drive / USB).
 - Windows: the laptop setup (part C) stops sleep while plugged in; without it, set Settings → System → Power → Sleep: Never.
 - The yellow "Test mode" banner stays until you switch **Go live** in Admin → Security.
+
+## E. Automatic updates from GitHub (v8.3.1)
+
+Your PC can fetch each new version from GitHub by itself. Only the program files change: bookings, payments, photos, settings and `.env` are never touched, and a backup is made before every update.
+
+1. Install **Git** once from <https://git-scm.com> (Next → Next → Finish, default options).
+2. In the `C:\Nexus7` folder, double-click **`update-windows.bat`**. The first time, it connects the folder to GitHub (about 10 MB) and installs the newest version.
+3. Right-click **`laptop-server-windows.bat`** → *Run as administrator* once more, so the background server can restart itself after updates.
+
+After that:
+- **Every night**, right after the 02:05 self-check, the site installs any new version and restarts (about 10 seconds offline).
+- **Any time**: Admin → Backup & recovery → *Software updates* → **Update now**, or double-click `update-windows.bat`.
+- You can turn automatic updates off on the same card.
+- If you edited program files on the PC yourself, the update stops instead of overwriting them, and the card says which files.
