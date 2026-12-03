@@ -66,7 +66,7 @@
         ${methods.length ? `<div class="seg" id="mSeg" role="radiogroup">${methods.map((m, i) => `<button type="button" aria-pressed="${i === 0}" data-m="${m.code}">${h(pick(m, 'name'))}</button>`).join('')}</div><div id="mInfo"></div>
         <form id="payForm" class="form-grid" novalidate><input type="hidden" name="method"><div class="field"><label for="amt">${h(t('amount_sent'))}</label><input id="amt" name="amount" type="number" inputmode="numeric" min="1" value="${Math.min(open, Math.max(0, b.advance - b.paid - pend)) || open}"><span class="hint">${h(t('advance_hint', { a: money(Math.max(0, b.advance - b.paid - pend)), f: money(open) }))}</span></div>
           <div class="field"><label for="trx">${h(t('trx_id'))}</label>${NX7.trxInput('trx')}</div>
-          <div class="field"><label for="snd">${h(t('sender_number'))}</label><input id="snd" name="sender_number" class="input" inputmode="tel" placeholder="01XXXXXXXXX"></div>
+          <div class="field"><label for="snd">${h(t('contact_number'))}</label>${NX7.contactInput('snd')}</div>
           <div class="full"><p class="note">${svg('shield')} ${h(t('trx_note'))}</p><button class="btn btn-primary btn-lg" type="submit">${svg('check')} ${h(t('submit_payment'))}</button><p class="form-err" hidden></p></div></form>`
           : `<p class="note warn">${svg('info')} ${h(t('no_online_methods'))}</p>`}
         ${handCash ? `<div class="card solid pad-sm stack-sm hand-cash"><div class="row nowrap">${svg('cash')}<div><b>${h(t('hand_cash'))}</b><div class="small muted">${h(t(b.hand_cash ? 'hand_cash_chosen' : 'hand_cash_d', { a: money(Math.max(0, b.advance - b.paid - pend)), t: b.hold_expires_at ? NX7.fmtTime(b.hold_expires_at) : '' }))}</div></div></div>
@@ -110,14 +110,13 @@
           catch (err) { toast(err.message, 'err'); bt.disabled = false; }
         });
         $('#copyNum').addEventListener('click', () => navigator.clipboard?.writeText(m.receiving_number).then(() => NX7.notify.bubble(t('copied'))));
-        $('#snd').closest('.field').hidden = code === 'bank';
       };
       $('#mSeg').addEventListener('click', (e) => { const bt = e.target.closest('[data-m]'); if (bt) setM(bt.dataset.m); });
       setM(methods[0].code);
       const shot = NX7.shotWire($('#payForm'));
       NX7.bindForm($('#payForm'), async (f) => {
-        const out = await api.post(`/api/bookings/${encodeURIComponent(ref)}/payments`, { ...f, amount: +f.amount });
-        toast(t('payment_submitted')); await NX7.shotSend(`/api/bookings/${encodeURIComponent(ref)}/payments`, out.payment, shot); await load();
+        await NX7.paySubmit(`/api/bookings/${encodeURIComponent(ref)}/payments`, $('#payForm'), shot, { amount: +f.amount });
+        toast(t('payment_submitted')); await load();
       });
     }
     $('#handCash')?.addEventListener('click', async (e) => {

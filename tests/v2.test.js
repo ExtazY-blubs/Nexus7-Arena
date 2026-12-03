@@ -85,7 +85,7 @@ test('a customer cannot cancel while a payment is still being verified', async (
   const r = await book(c, fb(day(7), 8));
   const ref = r.data.booking.reference;
   db.get().prepare(`UPDATE payment_methods SET enabled = 1, receiving_number = '01700000000' WHERE code = 'bkash'`).run();
-  assert.equal((await c.post(`/api/bookings/${ref}/payments`, { method: 'bkash', amount: 500, trx_id: 'V2PEND0001', sender_number: c.mobile })).status, 201);
+  assert.equal((await c.pay(`/api/bookings/${ref}/payments`, { method: 'bkash', amount: 500, trx_id: 'V2PEND0001', sender_number: c.mobile })).status, 201);
   const x = await c.post(`/api/bookings/${ref}/cancel`, {});
   assert.equal(x.status, 409); assert.equal(x.data.error, 'payment_pending');
 });

@@ -105,7 +105,7 @@ test('merchant number: a Send Money SMS is never auto-verified; a merchant Payme
     const trx = kind === 'payment' ? 'MPAY0000A1' : 'SMNY0000A1';
     const sms = match.ingest({ senderId: 'bKash', text: text(trx, b.advance) });
     assert.equal(db.get().prepare('SELECT kind FROM received_payments WHERE id = ?').get(sms.id).kind, kind);
-    const r = await c.post(`/api/bookings/${b.reference}/payments`, { method: 'bkash', amount: b.advance, trx_id: trx, sender_number: '01712345678' });
+    const r = await c.pay(`/api/bookings/${b.reference}/payments`, { method: 'bkash', amount: b.advance, trx_id: trx, sender_number: '01712345678' });
     assert.equal(r.status, 201, JSON.stringify(r.data));
     const p = db.get().prepare('SELECT * FROM payments WHERE trx_id = ?').get(trx);
     assert.equal(p.status, expect, kind);

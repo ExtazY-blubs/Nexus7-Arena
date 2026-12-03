@@ -41,6 +41,43 @@ function publicMethods() {
 
 const normTrx = (v) => String(v || '').trim().toUpperCase().replace(/\s+/g, '');
 
+// v8.3 customer-facing messages (Bangla translations live in public/assets/js/i18n.js under the same codes).
+const MSG = {
+  screenshot_required: 'Please upload your payment screenshot.',
+  trx_required: 'Transaction ID is required.',
+  bad_contact: 'Please enter a valid 11-digit Bangladesh mobile number.',
+  bad_prefix: 'This mobile number prefix is not supported.',
+  trx_used: 'This Transaction ID has already been submitted.',
+  in_progress: 'Your payment submission is already being processed.',
+  duplicate_screenshot: 'This payment screenshot appears to have been submitted before.',
+  bad_screenshot: 'Screenshot upload failed. Please try again.',
+  server_error: 'Something went wrong. Please try again.',
+  screenshot_expired: 'Screenshot expired and was automatically deleted after 30 days.',
+};
+const MAX_TRX_ATTEMPTS = 3;
+
+/**
+ * Bangladesh contact number: the form shows a fixed "+88" and takes the 11 digits 01XXXXXXXXX (013–019 only).
+ * Also accepts a pasted +8801… / 8801… and Bangla digits. Returns "+8801XXXXXXXXX"; throws the exact message otherwise.
+ */
+function contactNumber(v) {
+  let s = String(v == null ? '' : v).replace(/[০-৯]/g, (c) => String(c.charCodeAt(0) - 0x09e6)).replace(/[\s-]/g, '');
+  if (s.startsWith('+88')) s = s.slice(3); else if (/^880\d{10}$/.test(s)) s = s.slice(2);
+  if (!/^01\d{9}$/.test(s)) fail(400, 'bad_contact', MSG.bad_contact, { fields: { contact_number: MSG.bad_contact } });
+  if (!/^01[3-9]/.test(s)) fail(400, 'bad_prefix', MSG.bad_prefix, { fields: { contact_number: MSG.bad_prefix } });
+  return '+88' + s;
+}
+
+/** Field checks shared by the HTTP layer (before the screenshot is processed) and submitFor. */
+function checkFields(input) {
+  const raw = String(input.trx_id == null ? '' : input.trx_id).slice(0, 80);
+  const trx = normTrx(raw);
+  if (!trx) fail(400, 'trx_required', MSG.trx_required, { fields: { trx_id: MSG.trx_required } });
+  if (!/^[A-Z0-9]{6,30}$/.test(trx)) fail(400, 'bad_trx', 'Enter the transaction ID exactly as shown in your SMS.', { fields: { trx_id: 'Enter the transaction ID exactly as shown in your SMS.' } });
+  const contact = contactNumber(input.contact_number != null && input.contact_number !== '' ? input.contact_number : input.sender_number);
+  return { raw: raw.trim(), trx, contact };
+}
+
 // ------------------------------------------------------------ payables
 function payable(kind, id) {
   const d = db.get();
@@ -81,40 +118,109 @@ function notifyPayable(pa, event) {
   }
 }
 
-/** Customer or guest submits payment details. Result is always pending_verification. */
-function submitFor(kind, id, input, { actor, source, ip }) {
+/**
+ * Customer or guest submits payment details. Result is ALWAYS pending_verification (a new submission is never approved).
+ * v8.3: normalised TrxID unique among live (pending / verified) payments; a TrxID whose only uses were rejected may be
+ * resubmitted by the same customer for the same booking, up to 3 attempts in total (new row, previous_payment_id set);
+ * optional server-side Idempotency-Key; `shot` = screenshot facts from paymentShots.prepare() (the HTTP layer makes it
+ * mandatory). Everything below runs in one IMMEDIATE transaction, so two racing submissions cannot both win.
+ */
+function submitFor(kind, id, input, { actor, source, ip, shot = null, idemKey = null }) {
   const m = method(input.method);
   if (!m || !onlineUsable(m)) fail(400, 'method_unavailable', 'That payment method is not available.');
   if (m.code === 'cash') fail(400, 'cash_at_venue', 'Cash is paid at the venue counter; nothing to submit online.');
   const amount = int(input.amount);
-  const trx = normTrx(input.trx_id);
-  const sender = normMobile(input.sender_number || '');
-  if (!/^[A-Z0-9]{6,30}$/.test(trx)) fail(400, 'bad_trx', 'Enter the transaction ID exactly as shown in your SMS.');
-  if (m.code !== 'bank' && !sender) fail(400, 'bad_sender', 'Enter the mobile number you paid from.');
+  const { raw: rawTrx, trx, contact } = checkFields(input);
+  const sender = normMobile(contact);
   if (!amount || amount <= 0) fail(400, 'bad_amount', 'Enter the amount you sent.');
   if (amount < m.min_amount) fail(400, 'bad_amount', `Minimum for ${m.name_en} is ৳${m.min_amount}.`);
   if (m.max_amount && amount > m.max_amount) fail(400, 'bad_amount', `Maximum for ${m.name_en} is ৳${m.max_amount}.`);
 
+  const scope = `${actor.type}:${actor.id == null ? '' : actor.id}:${kind}:${id}`;
   return db.immediate(() => {
+    const d = db.get();
+    if (idemKey) {
+      const seen = d.prepare('SELECT payment_id FROM payment_idempotency WHERE scope = ? AND key = ?').get(scope, idemKey);
+      if (seen && seen.payment_id) { const prev = byId(seen.payment_id); prev._replay = true; return prev; }
+      if (seen) fail(409, 'in_progress', MSG.in_progress);
+    }
     const pa = payable(kind, id);
     if (!pa) fail(404, 'not_found', 'Not found.');
     if (!pa.open) fail(409, 'booking_closed', 'This can no longer take payments.');
     const open = pa.total - verifiedSum(pa) - pendingSum(pa) + refundedSum(pa);
     if (amount > open) fail(400, 'over_amount', `The amount is more than what is still due (৳${Math.max(0, open)}).`);
-    if (db.get().prepare(`SELECT id FROM payments WHERE trx_id = ? AND status <> 'rejected'`).get(trx)) fail(409, 'trx_used', 'This transaction ID has already been used.');
+    // active-only uniqueness (the partial UNIQUE index uq_payments_ntrx_active is the final guard)
+    if (d.prepare(`SELECT id FROM payments WHERE (normalized_trx_id = ? OR trx_id = ?) AND status IN ('pending_verification','verified')`).get(trx, trx)) {
+      fail(409, 'trx_used', MSG.trx_used, { fields: { trx_id: MSG.trx_used } });
+    }
+    // only rejected uses exist: same customer + same booking may try again, max 3 attempts in total
+    const tries = d.prepare(`SELECT * FROM payments WHERE normalized_trx_id = ? OR trx_id = ? ORDER BY id`).all(trx, trx);
+    let previous = null;
+    if (tries.length) {
+      const mine = tries.every((x) => x[pa.col] === pa.id && x.submitted_by_type === actor.type && (actor.type === 'guest' || x.submitted_by_id === actor.id));
+      if (!mine) fail(409, 'trx_used', MSG.trx_used, { fields: { trx_id: MSG.trx_used } });
+      if (tries.length >= MAX_TRX_ATTEMPTS) fail(409, 'trx_attempts', MSG.trx_used, { fields: { trx_id: MSG.trx_used }, attempts: tries.length });
+      previous = tries[tries.length - 1].id;
+    }
     const t = db.now();
-    const pid = db.get().prepare(`INSERT INTO payments(${pa.col}, method, amount, trx_id, sender_number, status, source, submitted_by_type, submitted_by_id, submitted_at)
-      VALUES (?, ?, ?, ?, ?, 'pending_verification', ?, ?, ?, ?)`).run(pa.id, m.code, amount, trx, sender, source, actor.type, actor.id, t).lastInsertRowid;
+    const dup = shot ? require('./paymentShots').duplicateOf(d, shot) : null;
+    let pid;
+    try {
+      pid = d.prepare(`INSERT INTO payments(${pa.col}, method, amount, trx_id, sender_number, status, source, submitted_by_type, submitted_by_id, submitted_at,
+          raw_trx_id, normalized_trx_id, contact_number, previous_payment_id, idempotency_key,
+          screenshot_path, screenshot_mime, screenshot_bytes, original_bytes, screenshot_width, screenshot_height, original_sha256, optimized_sha256,
+          duplicate_screenshot_of, screenshot_expires_at, review_status, review_reason)
+        VALUES (?, ?, ?, ?, ?, 'pending_verification', ?, ?, ?, ?,  ?, ?, ?, ?, ?,  ?, ?, ?, ?, ?, ?, ?, ?,  ?, ?, ?, ?)`).run(
+        pa.id, m.code, amount, trx, sender, source, actor.type, actor.id, t,
+        rawTrx, trx, contact, previous, idemKey,
+        shot ? shot.path : null, shot ? shot.mime : null, shot ? shot.bytes : null, shot ? shot.original_bytes : null, shot ? shot.width : null, shot ? shot.height : null,
+        shot ? shot.original_sha256 : null, shot ? shot.optimized_sha256 : null,
+        dup, shot ? t + require('./paymentShots').KEEP_DAYS * 86400 : null,
+        dup ? 'needs_review' : null, dup ? `Screenshot matches payment #${dup}` : null).lastInsertRowid;
+    } catch (e) {
+      if (String(e.message).includes('UNIQUE')) fail(409, 'trx_used', MSG.trx_used, { fields: { trx_id: MSG.trx_used } });
+      throw e;
+    }
+    if (idemKey) d.prepare('INSERT INTO payment_idempotency(key, scope, payment_id, created_at) VALUES (?, ?, ?, ?)').run(idemKey, scope, pid, t);
     // §32.1: submitting a TrxID locks the slot into Pending Verification and stops the 15-minute timer.
     if (kind === 'booking') db.get().prepare('UPDATE bookings SET hold_expires_at = NULL WHERE id = ?').run(pa.id);
     pa.recalc();
-    audit.log(actor, 'payment.submit', 'payment', pid, null, { [kind]: pa.ref, method: m.code, amount, trx_id: trx }, null, ip);
+    audit.log(actor, previous ? 'payment.resubmit' : 'payment.submit', 'payment', pid, null,
+      { [kind]: pa.ref, method: m.code, amount, trx_id: trx, previous_payment_id: previous, screenshot: shot ? { bytes: shot.bytes, original_bytes: shot.original_bytes, sha256: shot.original_sha256 } : null, duplicate_screenshot_of: dup }, null, ip);
     notifyPayable(pa, 'payment_submitted');
     const auto = require('./sms/match').matchForPayment(Number(pid));
     if (auto !== 'verified' && kind === 'booking') notify.staff('payment_submitted', bookings.byId(pa.id));
     else if (auto !== 'verified') notify.staffAlert('payment_submitted', 'Payment verification required', `${pa.ref}: ৳${amount} via ${m.name_en}`, '/admin/#/payments/verify');
-    return byId(pid);
+    const row = byId(pid);
+    if (dup) row._duplicate = true;
+    return row;
   });
+}
+
+/**
+ * HTTP submission (customer / guest): fields + ONE mandatory screenshot (multipart). Field errors come first (cheap), then
+ * the screenshot is validated, optimised and written to private storage, then the database transaction runs. If the
+ * transaction fails, or an Idempotency-Key replay returns the earlier payment, the new file is removed again.
+ */
+const inflight = new Set();
+async function submitOnline(kind, id, input, file, { actor, source, ip, idemKey }) {
+  checkFields(input);
+  if (!file || !file.data || !file.data.length) fail(400, 'screenshot_required', MSG.screenshot_required, { fields: { screenshot: MSG.screenshot_required } });
+  const key = idemKey && /^[A-Za-z0-9_.:-]{8,100}$/.test(idemKey) ? idemKey : null;
+  const flight = key ? `${actor.type}:${actor.id}:${kind}:${id}:${key}` : null;
+  if (flight && inflight.has(flight)) fail(409, 'in_progress', MSG.in_progress);
+  if (flight) inflight.add(flight);
+  const shots = require('./paymentShots');
+  let shot = null;
+  try {
+    shot = await shots.prepare(file);
+    const p = submitFor(kind, id, input, { actor, source, ip, shot, idemKey: key });
+    if (p._replay) shots.discard(shot.path);
+    return p;
+  } catch (e) {
+    if (shot) shots.discard(shot.path);
+    throw e;
+  } finally { if (flight) inflight.delete(flight); }
 }
 const submit = (booking, input, ctx) => submitFor('booking', booking.id, input, ctx);
 
@@ -139,10 +245,12 @@ function chooseHandCash(booking, { actor, ip }) {
 /** Staff decision on a pending payment. Decided payments are immutable (DB trigger). */
 function decide(paymentId, decision, { staff, reason, ip }) {
   if (!['verified', 'rejected'].includes(decision)) fail(400, 'bad_decision', 'Unknown decision.');
-  if (decision === 'rejected' && !reason) fail(400, 'reason_required', 'Please give a reason for rejecting.');
+  if (decision === 'rejected' && !String(reason || '').trim()) fail(400, 'reason_required', 'Please give a reason for rejecting.');
   return db.immediate(() => {
     const p = byId(paymentId);
     if (!p) fail(404, 'not_found', 'Payment not found.');
+    // v8.3 idempotent: repeating the same decision changes nothing and sends no second notification
+    if (p.status === decision) { p._unchanged = true; return p; }
     if (p.status !== 'pending_verification') fail(409, 'already_decided', 'This payment was already decided.');
     const pa = payableOf(p);
     if (decision === 'verified' && verifiedSum(pa) - refundedSum(pa) + p.amount > pa.total) fail(409, 'overpayment', 'Verifying this would exceed the total. Reject it or record a refund.');
@@ -198,6 +306,8 @@ const record = (booking, input, ctx) => recordFor('booking', booking.id, input, 
 
 const PAY_COLS = `p.id, p.booking_id, p.recurring_id, p.team_id, p.method, p.amount, p.trx_id, p.sender_number, p.status, p.source, p.submitted_at, p.decided_at,
   p.decision_reason, p.receipt_no, p.verified_via, p.matched_sms_id, p.review_status, p.review_reason,
+  p.raw_trx_id, p.contact_number, p.previous_payment_id, p.duplicate_screenshot_of, p.screenshot_path IS NOT NULL AS has_screenshot,
+  p.screenshot_expires_at, p.screenshot_deleted_at,
   (SELECT COUNT(*) FROM payment_proofs pp WHERE pp.payment_id = p.id) AS screenshots`;
 function forBooking(bookingId) {
   return db.get().prepare(`SELECT ${PAY_COLS}, s.full_name AS decided_by_name FROM payments p LEFT JOIN staff s ON s.id = p.decided_by WHERE p.booking_id = ? ORDER BY p.id`).all(bookingId);
@@ -208,13 +318,22 @@ function forPayable(kind, id) {
 }
 
 /** Customer-safe payment history (masks sender number, hides staff identity). */
+function screenshotState(p) {
+  if (p.screenshot_deleted_at) return 'expired';
+  if (p.screenshot_path || p.has_screenshot) return 'stored';
+  return require('./paymentProofs').count(p.id) ? 'legacy' : 'none';
+}
 function customerView(p) {
+  const shot = screenshotState(p);
   return {
-    id: p.id, method: p.method, amount: p.amount, trx_id: p.trx_id,
-    screenshots: require('./paymentProofs').count(p.id),
+    id: p.id, method: p.method, amount: p.amount, trx_id: p.raw_trx_id || p.trx_id,
+    screenshots: shot === 'stored' || shot === 'legacy' ? 1 : 0, screenshot: shot,
+    screenshot_note: shot === 'expired' ? MSG.screenshot_expired : null,
     sender_number: p.sender_number ? p.sender_number.slice(0, 3) + '****' + p.sender_number.slice(-4) : null,
-    status: p.status, submitted_at: p.submitted_at, decided_at: p.decided_at,
+    contact_number: p.contact_number ? p.contact_number.slice(0, 6) + '****' + p.contact_number.slice(-4) : null,
+    status: p.status, submitted_at: p.submitted_at, decided_at: p.decided_at, resubmission: !!p.previous_payment_id,
     reason: p.status === 'rejected' ? p.decision_reason : null, receipt_no: p.receipt_no,
+    warning: p._duplicate ? 'duplicate_screenshot' : null, replay: !!p._replay,
   };
 }
 
@@ -368,5 +487,5 @@ function decideRefund(refundId, action, { staff, note, ip, silent = false }) {
 
 module.exports = { chooseHandCash, insertRefund,
   refundable, refundableFor, requestCustomerRefund, customerRefundState, customerRefundRequest, createRefund, teamRefund, decideRefund, methods, method, publicMethods, onlineUsable,
-  submit, submitFor, decide, record, recordFor, forBooking, forPayable, customerView, byId, payable, payableOf, verifiedSum, refundedSum, receiptNo,
+  submit, submitFor, submitOnline, checkFields, contactNumber, MSG, MAX_TRX_ATTEMPTS, screenshotState, decide, record, recordFor, forBooking, forPayable, customerView, byId, payable, payableOf, verifiedSum, refundedSum, receiptNo,
 };

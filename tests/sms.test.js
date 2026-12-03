@@ -47,7 +47,7 @@ async function freshBooking() {
   const ref = r.data.booking.reference;
   return { c, ref, id: db.get().prepare('SELECT id FROM bookings WHERE reference = ?').get(ref).id };
 }
-const pay = (bk, trx, amount = 750, method = 'bkash', sender = '01712345678') => bk.c.post(`/api/bookings/${bk.ref}/payments`, { method, amount, trx_id: trx, sender_number: sender });
+const pay = (bk, trx, amount = 750, method = 'bkash', sender = '01712345678') => bk.c.pay(`/api/bookings/${bk.ref}/payments`, { method, amount, trx_id: trx, sender_number: sender });
 const payment = (trx) => db.get().prepare('SELECT * FROM payments WHERE trx_id = ?').get(trx);
 const sms = (trx) => db.get().prepare('SELECT * FROM received_payments WHERE trx_id = ?').get(trx);
 

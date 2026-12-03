@@ -19,7 +19,7 @@ async function bookAndPay(c, trx) {
   const r = await c.post('/api/bookings', { activity: 'football', date: day(8), start_minute: H(7 + Math.floor(Math.random() * 10)), duration_minutes: 60 });
   assert.equal(r.status, 201, JSON.stringify(r.data));
   const b = r.data.booking;
-  const p = await c.post(`/api/bookings/${b.reference}/payments`, { method: 'bkash', amount: b.advance, trx_id: trx, sender_number: '01712345678' });
+  const p = await c.pay(`/api/bookings/${b.reference}/payments`, { method: 'bkash', amount: b.advance, trx_id: trx, sender_number: '01712345678' });
   assert.equal(p.status, 201, JSON.stringify(p.data));
   assert.ok(p.data.payment.id);
   assert.equal(p.data.payment.screenshots, 0);

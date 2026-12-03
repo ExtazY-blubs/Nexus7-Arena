@@ -2590,3 +2590,12 @@ html[data-motion="reduced"] :is(.track, .acc-sw), html[data-motion="reduced"] :i
 .lamp-btn.tug .lamp-cord, .lamp-btn.tug .lamp-svg { animation: none !important; }
 html[data-motion="reduced"] .lamp-cone { transition: none; }
 @media (prefers-reduced-motion: reduce) { .lamp-cone { transition: none; } }
+
+/* ================================================================ v8.3 payment form: fixed +88 contact prefix, required screenshot */
+.bd-tel { display: flex; align-items: stretch; min-width: 0; }
+.bd-tel .bd-cc { display: inline-flex; align-items: center; padding: 0 12px; border: 1px solid var(--line); border-right: 0; border-radius: var(--r-sm, 10px) 0 0 var(--r-sm, 10px);
+  background: var(--surface-2, rgba(127, 127, 127, .08)); font: 700 15px var(--font-mono, monospace); color: var(--ink); }
+.bd-tel .input { flex: 1 1 auto; min-width: 0; border-top-left-radius: 0; border-bottom-left-radius: 0; letter-spacing: .04em; }
+.shot-add .req { color: var(--bad, #C0392B); font-weight: 800; }
+.field.invalid .shot-add { border-color: var(--bad, #C0392B); }
+.shot-err[hidden] { display: none; }

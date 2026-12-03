@@ -171,7 +171,7 @@ test('booking-time team: friends only; teammates see the booking read-only and g
   r = await mate.get('/api/bookings/' + ref);
   assert.equal(r.status, 200); assert.equal(r.data.is_owner, false); assert.equal(r.data.owner, 'Mamun Khan');
   assert.deepEqual(r.data.payments, []); assert.deepEqual(r.data.payment_methods, []);
-  assert.equal((await mate.post(`/api/bookings/${ref}/payments`, { method: 'bkash', amount: 100, trx_id: 'ABC1234567', payer_number: '01700000000' })).status, 404);
+  assert.equal((await mate.pay(`/api/bookings/${ref}/payments`, { method: 'bkash', amount: 100, trx_id: 'ABC1234567', payer_number: '01700000000' })).status, 404);
   assert.equal((await mate.post(`/api/bookings/${ref}/cancel`, { reason: 'x' })).status, 404);
   assert.equal((await stranger.get('/api/bookings/' + ref)).status, 404);
   // owner sees the team; the teammate sees it on the dashboard

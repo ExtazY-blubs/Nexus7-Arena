@@ -9,7 +9,7 @@ const GROUPS = [
   ['Bookings', ['bookings.view', 'bookings.create', 'bookings.edit', 'bookings.approve', 'bookings.cancel', 'bookings.reschedule', 'calendar.view']],
   ['Facilities', ['facilities.view', 'facilities.edit', 'maintenance.manage', 'pricing.view', 'pricing.edit']],
   ['Customers', ['customers.view', 'customers.edit', 'customers.block']],
-  ['Payments', ['payments.view', 'payments.verify', 'payments.record', 'payment_methods.edit', 'refunds.request', 'refunds.approve']],
+  ['Payments', ['payments.view', 'payments.verify', 'payments.reject', 'payments.record', 'payment_methods.edit', 'refunds.request', 'refunds.approve']],
   ['Recurring', ['recurring.view', 'recurring.manage']],
   ['Vouchers', ['vouchers.view', 'vouchers.manage', 'vouchers.checkin']],
   ['Gate', ['gate_checker_access']], // v8.2 Gate Checker Dashboard (Super Admin switches it on per staff member)
@@ -41,7 +41,7 @@ const DEFAULT_ROLES = {
       'tournaments.view', 'tournaments.manage', 'community.view', 'community.moderate', 'discounts.view', 'expenses.view',
       'staff.view', 'notifications.view', 'reports.view', 'reviews.manage', 'sms.view'] },
   accountant: { name: 'Accountant', description: 'Payments, refunds, revenue and expenses.',
-    perms: ['overview.view', 'bookings.view', 'calendar.view', 'customers.view', 'payments.view', 'payments.verify', 'payments.record',
+    perms: ['overview.view', 'bookings.view', 'calendar.view', 'customers.view', 'payments.view', 'payments.verify', 'payments.reject', 'payments.record',
       'refunds.request', 'refunds.approve', 'recurring.view', 'vouchers.view', 'products.view', 'sales.view', 'sales.void', 'shifts.view_all',
       'purchases.manage', 'tournaments.view', 'discounts.view', 'finance.view', 'expenses.view', 'expenses.edit', 'notifications.view',
       'reports.view', 'reports.export', 'pricing.view', 'sms.view', 'sms.raw', 'sms.manage'] },

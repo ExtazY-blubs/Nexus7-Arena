@@ -43,21 +43,41 @@ class Client {
       if (/Max-Age=0/.test(c)) delete this.jar[k]; else this.jar[k] = v;
     }
   }
-  async req(method, url, body) {
+  async req(method, url, body, extra = {}) {
     if (!this.jar.nx7_csrf && method !== 'GET') await this.req('GET', '/api/csrf');
-    const headers = { cookie: this.cookieHeader() };
-    if (body !== undefined) headers['content-type'] = 'application/json';
+    const headers = { cookie: this.cookieHeader(), ...extra };
+    const form = body instanceof FormData;
+    if (body !== undefined && !form) headers['content-type'] = 'application/json';
     if (this.jar.nx7_csrf) headers['x-csrf-token'] = decodeURIComponent(this.jar.nx7_csrf);
-    const res = await fetch(base + url, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), redirect: 'manual' });
+    const res = await fetch(base + url, { method, headers, body: body === undefined ? undefined : form ? body : JSON.stringify(body), redirect: 'manual' });
     this.store(res);
     const ct = res.headers.get('content-type') || '';
     const data = ct.includes('json') ? await res.json() : await res.text();
     return { status: res.status, data, headers: res.headers };
   }
   get(u) { return this.req('GET', u); }
+  /** v8.3 payment submission: multipart form with the fields + a screenshot (a fresh unique PNG unless `shot` is given;
+   *  shot === null sends none). opts.key sets the Idempotency-Key header. */
+  async pay(u, fields = {}, shot, opts = {}) {
+    const fd = new FormData();
+    for (const [k, v] of Object.entries(fields)) if (v !== undefined && v !== null) fd.append(k, String(v));
+    if (shot === undefined) shot = await testShot();
+    if (shot) fd.append('screenshot', new Blob([shot.data || shot], { type: shot.type || 'image/png' }), shot.name || 'payment.png');
+    return this.req('POST', u, fd, opts.key ? { 'idempotency-key': opts.key } : {});
+  }
   post(u, b = {}) { return this.req('POST', u, b); }
   patch(u, b = {}) { return this.req('PATCH', u, b); }
   put(u, b = {}) { return this.req('PUT', u, b); }
+}
+
+let shotN = 0;
+/** A unique, valid PNG payment screenshot (noise so every one has its own hash). */
+async function testShot(w = 360, h = 640) {
+  shotN++;
+  const px = Buffer.alloc(w * h * 3);
+  for (let i = 0; i < px.length; i++) px[i] = (i * 7 + shotN * 131 + ((i / 3) | 0) % 97) & 255;
+  px[0] = shotN & 255; px[1] = (shotN >> 8) & 255;
+  return require('sharp')(px, { raw: { width: w, height: h, channels: 3 } }).png().toBuffer();
 }
 
 let custN = 0;
@@ -108,4 +128,4 @@ async function newGuest(mobile, name = 'Sample Guest') {
 const day = (n = 1) => time.addDays(time.today(), n);
 const H = (h) => h * 60;
 
-module.exports = { dir, db, start, stop, Client, newCustomer, newStaff, newGuest, day, H, time };
+module.exports = { testShot, dir, db, start, stop, Client, newCustomer, newStaff, newGuest, day, H, time };

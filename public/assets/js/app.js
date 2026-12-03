@@ -52,13 +52,13 @@
   async function ensureCsrf(force) { if (csrf() && !force) return; if (force) csrfP = null; csrfP ||= fetch('/api/csrf', { credentials: 'same-origin', cache: 'no-store' }); await csrfP; }
   async function api(method, url, body, extra = {}, retried = false) {
     if (method !== 'GET') await ensureCsrf();
-    const isBlob = body instanceof Blob;
+    const isBlob = body instanceof Blob, isForm = typeof FormData !== 'undefined' && body instanceof FormData;
     let res;
     try {
       res = await fetch(url, {
         method, credentials: 'same-origin',
-        headers: { ...(body !== undefined && !isBlob ? { 'Content-Type': 'application/json' } : {}), ...(isBlob ? { 'Content-Type': 'application/octet-stream' } : {}), ...(method !== 'GET' ? { 'X-CSRF-Token': csrf() || '' } : {}), ...(extra.headers || {}) },
-        body: body === undefined ? undefined : isBlob ? body : JSON.stringify(body),
+        headers: { ...(body !== undefined && !isBlob && !isForm ? { 'Content-Type': 'application/json' } : {}), ...(isBlob ? { 'Content-Type': 'application/octet-stream' } : {}), ...(method !== 'GET' ? { 'X-CSRF-Token': csrf() || '' } : {}), ...(extra.headers || {}) },
+        body: body === undefined ? undefined : isBlob || isForm ? body : JSON.stringify(body),
       });
     } catch { const e = new Error(t('err_network')); e.network = true; throw e; }
     let data = null;
@@ -1671,18 +1671,55 @@
   }
   // ---------------------------------------------------------------- v8.2 live clock (Asia/Dhaka, h:mm:ss AM/PM)
   // One ticker for every .nx-clock on the page, aligned to the second; paused while the tab is hidden.
-  // v8.2: TrxID input with an "Add screenshot" button. The screenshot is optional evidence for staff; it is uploaded
-  // after the payment is submitted and never verifies the payment by itself.
+  // v8.3 payment submission: TrxID + mandatory screenshot + BD contact number, sent together as ONE multipart form.
+  // The browser checks everything first (type by magic bytes, decodes the image, size, TrxID, +88 01[3-9]XXXXXXXX) and
+  // shows inline errors; the server repeats every check. An Idempotency-Key makes a double tap / retry safe.
+  const SHOT_TYPES = ['image/jpeg', 'image/png', 'image/webp'], SHOT_MAX = 10 * 1024 * 1024;
   function trxInput(id, attrs = '') {
-    return `<div class="trx-wrap"><input id="${id}" name="trx_id" class="input" autocomplete="off" style="text-transform:uppercase" required ${attrs}>
-      <button class="btn btn-glass shot-add" type="button" aria-describedby="${id}-shotd">${svg('image')}<span>${h(t('add_screenshot'))}</span></button></div>
-      <input type="file" class="shot-file" accept="image/*" hidden aria-label="${h(t('add_screenshot'))}">
-      <div class="shot-prev" hidden></div><span class="hint" id="${id}-shotd">${h(t('screenshot_hint'))}</span>`;
+    return `<div class="trx-wrap"><input id="${id}" name="trx_id" class="input" autocomplete="off" autocapitalize="characters" spellcheck="false" style="text-transform:uppercase" required aria-required="true" ${attrs}>
+      <button class="btn btn-glass shot-add" type="button" aria-describedby="${id}-shotd">${svg('image')}<span>${h(t('add_screenshot'))}</span> <b class="req" aria-hidden="true">*</b></button></div>
+      <input type="file" class="shot-file" name="screenshot" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" hidden aria-label="${h(t('add_screenshot'))}">
+      <div class="shot-prev" hidden></div><span class="hint" id="${id}-shotd">${h(t('screenshot_hint'))}</span><p class="err shot-err" role="alert" hidden></p>`;
+  }
+  function contactInput(id) {
+    return `<div class="bd-tel"><span class="bd-cc" aria-hidden="true">+88</span><input id="${id}" name="contact_number" class="input num" type="tel" inputmode="numeric" autocomplete="tel-national" maxlength="11" placeholder="01XXXXXXXXX" required aria-required="true" aria-describedby="${id}-h"></div><span class="hint" id="${id}-h">${h(t('contact_hint'))}</span>`;
+  }
+  const bnDigits = (v) => String(v || '').replace(/[০-৯]/g, (c) => String(c.charCodeAt(0) - 0x09e6));
+  function contactCheck(v) {
+    let s = bnDigits(v).replace(/[\s-]/g, '');
+    if (s.startsWith('+88')) s = s.slice(3); else if (/^880\d{10}$/.test(s)) s = s.slice(2);
+    if (!/^01\d{9}$/.test(s)) return 'bad_contact';
+    if (!/^01[3-9]/.test(s)) return 'bad_prefix';
+    return null;
+  }
+  async function shotCheck(f) {
+    if (!f) return 'screenshot_required';
+    if (f.size > SHOT_MAX || f.size < 32) return 'bad_screenshot';
+    if (f.type && !SHOT_TYPES.includes(f.type.toLowerCase())) return 'bad_screenshot';
+    if (!/\.(jpe?g|png|webp)$/i.test(f.name || 'x.png')) return 'bad_screenshot';
+    const b = new Uint8Array(await f.slice(0, 12).arrayBuffer());
+    const jpg = b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff;
+    const png = b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47 && b[4] === 0x0d && b[5] === 0x0a && b[6] === 0x1a && b[7] === 0x0a;
+    const webp = String.fromCharCode(b[0], b[1], b[2], b[3]) === 'RIFF' && String.fromCharCode(b[8], b[9], b[10], b[11]) === 'WEBP';
+    if (!jpg && !png && !webp) return 'bad_screenshot';
+    try {
+      if (window.createImageBitmap) { const bm = await createImageBitmap(f); const ok = bm.width >= 50 && bm.height >= 50; bm.close && bm.close(); if (!ok) return 'bad_screenshot'; }
+    } catch { return 'bad_screenshot'; }
+    return null;
+  }
+  const pmText = (code, fallback) => { const k = 'pm_' + code; const v = t(k); return v === k ? (fallback || t('pm_server_error')) : v; };
+  function fieldErr(form, name, code) {
+    const inp = form.querySelector(`[name="${name}"]`); const f = inp && inp.closest('.field'); if (!f) return;
+    let e = name === 'screenshot' ? $('.shot-err', f) : $('.err:not(.shot-err)', f);
+    if (!e) { e = document.createElement('p'); e.className = 'err'; e.setAttribute('role', 'alert'); f.appendChild(e); }
+    f.classList.toggle('invalid', !!code); e.textContent = code ? pmText(code) : ''; e.hidden = !code;
+    if (inp && name !== 'screenshot') inp.setAttribute('aria-invalid', code ? 'true' : 'false');
   }
   function shotWire(root) {
     let file = null, url = null;
     const fi = $('.shot-file', root), prev = $('.shot-prev', root), btn = $('.shot-add', root);
     if (!fi || !btn) return { file: () => null };
+    const form = fi.closest('form') || root;
     const paint = () => {
       if (url) URL.revokeObjectURL(url); url = file ? URL.createObjectURL(file) : null;
       prev.hidden = !file; btn.classList.toggle('has', !!file);
@@ -1691,19 +1728,46 @@
       $('button', prev)?.addEventListener('click', () => { file = null; fi.value = ''; paint(); btn.focus(); });
     };
     btn.addEventListener('click', () => fi.click());
-    fi.addEventListener('change', () => {
+    fi.addEventListener('change', async () => {
       const f = fi.files[0]; if (!f) return;
-      if (!/^image\//.test(f.type)) { toast(t('screenshot_bad'), 'err'); fi.value = ''; return; }
-      if (f.size > 12 * 1024 * 1024) { toast(t('screenshot_big'), 'err'); fi.value = ''; return; }
+      const bad = await shotCheck(f);
+      fieldErr(form, 'screenshot', bad);
+      if (bad) { fi.value = ''; file = null; paint(); return; }
       file = f; paint();
     });
-    return { file: () => file };
+    return { file: () => file, clear: () => { file = null; fi.value = ''; paint(); } };
   }
-  /** After a payment is created, attach the chosen screenshot (if any). A failed upload does not undo the payment. */
-  async function shotSend(urlBase, payment, picker) {
-    const f = picker && picker.file(); if (!f || !payment || !payment.id) return;
-    try { await api.upload(`${urlBase}/${payment.id}/screenshot`, f, { 'Content-Type': f.type || 'application/octet-stream' }); toast(t('screenshot_sent')); }
-    catch (e) { toast(t('screenshot_failed') + ' ' + e.message, 'err'); }
+  /** Validate inline, then POST the multipart form. Throws an Error with .data.fields for showErr(). */
+  async function paySubmit(url, form, picker, extra = {}) {
+    if (form._paying) { const e = new Error(t('pm_in_progress')); e.data = {}; throw e; }
+    const f = { ...formData(form), ...extra };
+    const errs = {};
+    if (!String(f.trx_id || '').trim()) errs.trx_id = 'trx_required';
+    const cc = contactCheck(f.contact_number); if (cc) errs.contact_number = cc;
+    const sc = await shotCheck(picker && picker.file()); if (sc) errs.screenshot = sc;
+    for (const n of ['trx_id', 'contact_number', 'screenshot']) fieldErr(form, n, errs[n] || null);
+    if (Object.keys(errs).length) {
+      const first = Object.values(errs)[0]; const e = new Error(pmText(first));
+      e.data = { fields: {} }; form.querySelector('[aria-invalid="true"]')?.focus(); throw e;
+    }
+    const fd = new FormData();
+    for (const [k, v] of Object.entries(f)) if (k !== 'screenshot' && v != null && v !== '') fd.append(k, String(v));
+    fd.append('screenshot', picker.file(), picker.file().name || 'screenshot');
+    form.dataset.idem ||= (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(36).slice(2));
+    form._paying = true;
+    $$('[type="submit"]', form).forEach((b) => { b.disabled = true; });
+    try {
+      const out = await api('POST', url, fd, { headers: { 'Idempotency-Key': form.dataset.idem } });
+      delete form.dataset.idem;
+      if (out.payment && out.payment.warning === 'duplicate_screenshot') toast(t('pm_duplicate_screenshot'), 'warn');
+      return out;
+    } catch (err) {
+      if (err.network) err.message = t('pm_server_error');
+      else if (err.code) err.message = pmText(err.code, err.status >= 500 ? t('pm_server_error') : err.message);
+      const fields = err.data && err.data.fields;
+      if (fields) for (const k of Object.keys(fields)) { fieldErr(form, k, err.code); fields[k] = pmText(err.code, fields[k]); }
+      throw err;
+    } finally { form._paying = false; $$('[type="submit"]', form).forEach((b) => { b.disabled = false; }); }
   }
   function clockHtml({ date = true, cls = '' } = {}) {
     return `<span class="nx-clock ${cls}" role="timer" aria-live="off" aria-label="${h(t('clock_label'))}">${date ? '<b class="ck-d"></b>' : ''}<span class="ck-t"><span class="ck-hm"></span><span class="ck-s"></span><small class="ck-ap"></small></span></span>`;
@@ -1730,6 +1794,6 @@
     bus: NX7Bus, realtime, pushNotif, rulesHtml, showRules, attachPwToggles, productArt, facCard, facSizes, settingsNow: () => settings || {}, t, lang, h, $, $$, qs, api, info, me: () => me, whoami, money, num, digits, pick, fmtTime, fmtDate, fmtYmd, fmtDay, fmtMinute, fmtDateTime, ago, toEpoch,
     svg, actIcon, art, emptyArt, picture, hasPhoto, toast, modal, confirmBox, askReason, showErr, formData, bindForm, skeleton, emptyState, errorState, load,
     badge, facState, foodTile, pwPanel, timePicker, pickGame, tmScan, sampleTag, reveal, counters, swap, themeWipe, dodge, pwToggle, waLink, agentCard, sessionTicker, cameraCapture, mountChart, barsSvg, confetti, slideTo, tabs, barChart, donut, logoHtml, paintLogos, setTheme, toggleTheme, setLang, setMotion, reducedMotion,
-    notify, jelly, lamp, clockHtml, clockStart, trxInput, shotWire, shotSend, plural, sparkSvg, areaSvg, barSvg, donutSvg, editSheet, install, shell, onboarding, humanCheck, captcha, otpInputs, applyI18n, LS, settings: () => settings, media: () => media, ICON: P,
+    notify, jelly, lamp, clockHtml, clockStart, trxInput, contactInput, contactCheck, shotCheck, shotWire, paySubmit, pmText, plural, sparkSvg, areaSvg, barSvg, donutSvg, editSheet, install, shell, onboarding, humanCheck, captcha, otpInputs, applyI18n, LS, settings: () => settings, media: () => media, ICON: P,
   };
 })();

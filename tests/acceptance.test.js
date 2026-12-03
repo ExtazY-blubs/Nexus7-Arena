@@ -84,7 +84,7 @@ test('customer A cannot read or edit customer B data', async () => {
   assert.equal(rb.status, 201);
   const ref = rb.data.booking.reference;
   assert.equal((await a.get(`/api/bookings/${ref}`)).status, 404);
-  assert.equal((await a.post(`/api/bookings/${ref}/payments`, { method: 'bkash', amount: 100, trx_id: 'ABCD123456', sender_number: '01711111111' })).status, 404);
+  assert.equal((await a.pay(`/api/bookings/${ref}/payments`, { method: 'bkash', amount: 100, trx_id: 'ABCD123456', sender_number: '01711111111' })).status, 404);
   assert.equal((await a.post(`/api/bookings/${ref}/cancel`)).status, 404);
   assert.equal((await a.get(`/api/vouchers/${ref}`)).status, 404);
   const mine = await a.get('/api/me/bookings?tab=pending');
@@ -151,7 +151,7 @@ test('server price = booking snapshot = payment amount = voucher', async () => {
   const snap = JSON.parse(db.get().prepare('SELECT price_snapshot FROM bookings WHERE reference = ?').get(b.reference).price_snapshot);
   assert.equal(snap.total, 5100);
   assert.equal(b.advance, Math.ceil(5100 * 0.5));
-  const p = await c.post(`/api/bookings/${b.reference}/payments`, { method: 'bkash', amount: b.advance, trx_id: 'PRICE00001', sender_number: '01712345678' });
+  const p = await c.pay(`/api/bookings/${b.reference}/payments`, { method: 'bkash', amount: b.advance, trx_id: 'PRICE00001', sender_number: '01712345678' });
   assert.equal(p.status, 201);
   const pay = db.get().prepare('SELECT * FROM payments WHERE trx_id = ?').get('PRICE00001');
   assert.equal(pay.amount, b.advance);
@@ -173,7 +173,7 @@ test('a TrxID alone cannot verify a payment; a reused TrxID is rejected', async 
   const c = await newCustomer();
   const r = await book(c, fb(day(7), 6));
   const ref = r.data.booking.reference;
-  const s = await c.post(`/api/bookings/${ref}/payments`, { method: 'bkash', amount: 500, trx_id: 'TRX0000001', sender_number: '01712345678' });
+  const s = await c.pay(`/api/bookings/${ref}/payments`, { method: 'bkash', amount: 500, trx_id: 'TRX0000001', sender_number: '01712345678' });
   assert.equal(s.status, 201);
   assert.equal(s.data.payment.status, 'pending_verification');
   assert.equal(s.data.booking.payment_status, 'pending_verification');
@@ -181,7 +181,7 @@ test('a TrxID alone cannot verify a payment; a reused TrxID is rejected', async 
   // Reuse on another booking / by another customer
   const c2 = await newCustomer();
   const r2 = await book(c2, fb(day(7), 7));
-  const reuse = await c2.post(`/api/bookings/${r2.data.booking.reference}/payments`, { method: 'bkash', amount: 500, trx_id: 'trx0000001', sender_number: '01712345678' });
+  const reuse = await c2.pay(`/api/bookings/${r2.data.booking.reference}/payments`, { method: 'bkash', amount: 500, trx_id: 'trx0000001', sender_number: '01712345678' });
   assert.equal(reuse.status, 409); assert.equal(reuse.data.error, 'trx_used');
   // A customer has no route to verify. Staff role without payments.verify is refused.
   const pid = db.get().prepare('SELECT id FROM payments WHERE trx_id = ?').get('TRX0000001').id;
@@ -203,7 +203,7 @@ test('booking approval and payment verification are independent', async () => {
   assert.equal(a.data.booking.booking_status, 'approved');
   assert.equal(a.data.booking.payment_status, 'unpaid');
   const r2 = await book(c, fb(day(8), 8));
-  await c.post(`/api/bookings/${r2.data.booking.reference}/payments`, { method: 'bkash', amount: 750, trx_id: 'INDEP00001', sender_number: '01712345678' });
+  await c.pay(`/api/bookings/${r2.data.booking.reference}/payments`, { method: 'bkash', amount: 750, trx_id: 'INDEP00001', sender_number: '01712345678' });
   const pid = db.get().prepare('SELECT id FROM payments WHERE trx_id = ?').get('INDEP00001').id;
   const v = await accountant.post(`/api/admin/payments/${pid}/decide`, { decision: 'verified' });
   assert.equal(v.data.booking.payment_status, 'partially_paid');

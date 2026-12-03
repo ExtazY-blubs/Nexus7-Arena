@@ -171,16 +171,13 @@ router.post('/recurring', rlRecurring(), (req, res) => {
   const s = recurring.create(req.body || {}, { customerId: req.customer.id, actor: { type: 'customer', id: req.customer.id }, ip: req.ip });
   res.status(201).json({ series: recurring.view(s) });
 });
-router.post('/recurring/:code/payments', (req, res) => {
+const { multipart } = require('../multipart');
+router.post('/recurring/:code/payments', multipart, asyncH(async (req, res) => {
   const s = recurring.byCode(req.params.code);
   if (!s || s.customer_id !== req.customer.id) fail(404, 'not_found', 'Not found.');
-  const p = payments.submitFor('recurring', s.id, req.body || {}, { actor: { type: 'customer', id: req.customer.id }, source: 'customer', ip: req.ip });
-  res.status(201).json({ payment: payments.customerView(p), series: recurring.view(recurring.byId(s.id)) });
-});
-router.post('/recurring/:code/payments/:pid/screenshot', raw, asyncH(async (req, res) => {
-  const s = recurring.byCode(req.params.code);
-  if (!s || s.customer_id !== req.customer.id) fail(404, 'not_found', 'Not found.');
-  res.status(201).json(await require('../paymentProofs').attach(int(req.params.pid), { col: 'recurring_id', id: s.id }, req.body, { actor: { type: 'customer', id: req.customer.id }, ip: req.ip }));
+  const p = await payments.submitOnline('recurring', s.id, req.body || {}, req.files && req.files.screenshot,
+    { actor: { type: 'customer', id: req.customer.id }, source: 'customer', ip: req.ip, idemKey: req.get('Idempotency-Key') });
+  res.status(p._replay ? 200 : 201).json({ payment: payments.customerView(p), series: recurring.view(recurring.byId(s.id)) });
 }));
 router.post('/recurring/:code/cancel', (req, res) => {
   const s = recurring.byCode(req.params.code);
@@ -289,16 +286,12 @@ router.post('/tournaments/:code/register', require('../ratelimit').perIp('team_r
   if (!t) fail(404, 'not_found', 'Tournament not found.');
   res.status(201).json({ team: tournaments.registerTeam(t.id, req.body || {}, { customer: req.customer, ip: req.ip }) });
 });
-router.post('/tournaments/teams/:id/payments', (req, res) => {
+router.post('/tournaments/teams/:id/payments', multipart, asyncH(async (req, res) => {
   const tm = tournaments.teamById(int(req.params.id));
   if (!tm || tm.captain_customer_id !== req.customer.id) fail(404, 'not_found', 'Team not found.');
-  const p = payments.submitFor('team', tm.id, req.body || {}, { actor: { type: 'customer', id: req.customer.id }, source: 'customer', ip: req.ip });
-  res.status(201).json({ payment: payments.customerView(p), team: tournaments.teamById(tm.id) });
-});
-router.post('/tournaments/teams/:id/payments/:pid/screenshot', raw, asyncH(async (req, res) => {
-  const tm = tournaments.teamById(int(req.params.id));
-  if (!tm || tm.captain_customer_id !== req.customer.id) fail(404, 'not_found', 'Team not found.');
-  res.status(201).json(await require('../paymentProofs').attach(int(req.params.pid), { col: 'team_id', id: tm.id }, req.body, { actor: { type: 'customer', id: req.customer.id }, ip: req.ip }));
+  const p = await payments.submitOnline('team', tm.id, req.body || {}, req.files && req.files.screenshot,
+    { actor: { type: 'customer', id: req.customer.id }, source: 'customer', ip: req.ip, idemKey: req.get('Idempotency-Key') });
+  res.status(p._replay ? 200 : 201).json({ payment: payments.customerView(p), team: tournaments.teamById(tm.id) });
 }));
 
 // ---------------------------------------------------------------- loyalty (§17)
