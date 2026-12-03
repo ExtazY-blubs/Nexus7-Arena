@@ -2391,3 +2391,37 @@ html[data-motion="reduced"] .modal-back.sheet .modal { animation: none; }
 .rf-item { padding: 12px 14px; border: 1px solid var(--line); border-radius: 14px; }
 .rf-ask { display: grid; gap: 12px; padding: 14px; border-radius: 14px; background: color-mix(in srgb, var(--accent) 8%, transparent); }
 .rf-ask .btn { justify-self: start; }
+
+/* v8.1.1 Profile: phone = one column in this order (identity, details, passes, records);
+   desktop = its own two-column layout (identity + passes card on the left, details + records on the right). */
+.pr-cols { display: flex; flex-direction: column; }
+.pr-left, .pr-right { display: contents; }
+.pr-id { order: 1; } .pr-g-det { order: 2; } .pr-g-pass { order: 3; } .pr-g-rec { order: 4; }
+@media (min-width: 1024px) {
+  .nx7-account .pr, .admin .pr { max-width: 1240px; margin: 0; }
+  .nx7-account .pr-top, .admin .pr-top { grid-template-columns: 1fr 44px; margin-bottom: 18px; }
+  .nx7-account .pr-top > .pr-icon:first-child, .admin .pr-top > .pr-icon:first-child { display: none; }
+  .nx7-account .pr-top h1, .admin .pr-top h1 { text-align: left; font-size: 1.7rem !important; }
+  .nx7-account .pr-cols, .admin .pr-cols { display: grid; grid-template-columns: minmax(280px, 340px) minmax(0, 1fr); gap: 28px; align-items: start; }
+  .nx7-account .pr-left, .admin .pr-left { display: grid; gap: 4px; position: sticky; top: calc(var(--header-h, 72px) + 16px); padding: 26px 22px 18px; border-radius: 24px; background: var(--pr-card); border: 1px solid var(--pr-line); }
+  .nx7-account .pr-right, .admin .pr-right { display: grid; gap: 8px; }
+  .nx7-account .pr-left .pr-id, .admin .pr-left .pr-id { padding-top: 0; }
+  .nx7-account .pr-passes, .admin .pr-passes { flex-direction: column; overflow: visible; padding: 0; }
+  .nx7-account .pr-pass, .admin .pr-pass { flex: none; }
+  .nx7-account .pr-g-pass .pr-sec, .admin .pr-g-pass .pr-sec { margin-top: 6px; }
+  .nx7-account .pr-g > .pr-sec:first-child, .admin .pr-g > .pr-sec:first-child { margin-top: 4px; }
+}
+@media (min-width: 1280px) {
+  /* details and records: two columns of rows inside each card */
+  .nx7-account .pr-right .pr-card, .admin .pr-right .pr-card { grid-template-columns: 1fr 1fr; }
+  .nx7-account .pr-right .pr-row + .pr-row, .admin .pr-right .pr-row + .pr-row { border-top: 0; }
+  .nx7-account .pr-right .pr-row, .admin .pr-right .pr-row { border-bottom: 1px solid var(--pr-line); min-height: 72px; }
+  .nx7-account .pr-right .pr-row:nth-child(odd), .admin .pr-right .pr-row:nth-child(odd) { border-right: 1px solid var(--pr-line); }
+  .nx7-account .pr-right .pr-row:last-child, .admin .pr-right .pr-row:last-child { border-bottom: 0; }
+  .nx7-account .pr-right .pr-row:nth-last-child(2):nth-child(odd), .admin .pr-right .pr-row:nth-last-child(2):nth-child(odd) { border-bottom: 0; }
+  .nx7-account .pr-right .pr-row:last-child:nth-child(odd), .admin .pr-right .pr-row:last-child:nth-child(odd) { grid-column: 1 / -1; border-right: 0; }
+}
+@media (min-width: 1024px) {
+  .nx7-account .pr-left .pr-pass b, .admin .pr-left .pr-pass b { font-size: 1.12rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .nx7-account .pr-right .pr-tx b, .admin .pr-right .pr-tx b { overflow-wrap: break-word; word-break: normal; }
+}

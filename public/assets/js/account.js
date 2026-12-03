@@ -12,7 +12,7 @@
   const actName = (c) => pick(acts.find((a) => a.code === c) || { name_en: c }, 'name');
   const NAV = [['', 'home', 'nav_dashboard'], ['book', 'plus', 'book_now'], ['bookings', 'cal', 'nav_my_bookings'], ['recurring', 'repeat', 'nav_recurring'], ['payments', 'wallet', 'nav_payments'], ['vouchers', 'ticket', 'nav_vouchers'],
     ['notifications', 'bell', 'nav_notifications'], ['messages', 'chat', 'nav_messages'], ['player', 'user', 'nav_profile_privacy'], ['profile', 'user', 'my_profile'], ['community', 'users', 'nav_community'], ['tournaments', 'trophy', 'nav_my_tournaments'], ['loyalty', 'gift', 'nav_loyalty'], ['settings', 'settings', 'nav_security_pw'], ['logout', 'logout', 'logout']];
-  $('#side').innerHTML = `<div class="row nowrap" style="padding:6px 8px 14px"><span class="avatar">${me.photo ? `<img src="${h(me.photo)}" alt="">` : h(me.full_name[0])}</span><div><b>${h(me.full_name)}</b><div class="small muted num">${h(me.customer_code)}</div></div></div>` +
+  $('#side').innerHTML = `<div class="row nowrap side-me" style="padding:6px 8px 14px"><span class="avatar">${me.photo ? `<img src="${h(me.photo)}" alt="">` : h(me.full_name[0])}</span><div><b>${h(me.full_name)}</b><div class="small muted num">${h(me.customer_code)}</div></div></div>` +
     [['', 'bookings', 'messages', 'community', 'loyalty', 'player', 'settings'], ['book', 'recurring', 'payments', 'vouchers', 'notifications', 'tournaments'], ['logout']].map((grp, gi) =>
       `<div class="side-grp${gi === 2 ? ' side-out' : ''}">${gi === 1 ? `<p class="side-sec">${h(t('more'))}</p>` : ''}${grp.map((k) => { const [, ic, l] = NAV.find(([x]) => x === k);
         return `<a href="${k === 'book' ? '/book.html' : k === 'messages' ? '/messages.html' : '#/' + k}" data-k="${k}">${svg(ic)}<span>${h(t(l))}</span>${k === 'notifications' ? '<span class="count" id="nCount" hidden></span>' : k === 'messages' ? '<span class="count" id="mCount" hidden></span>' : ''}</a>`; }).join('')}</div>`).join('');
@@ -79,7 +79,7 @@
 
       ${(d.sessions || []).map((x) => `<a class="acc-live" href="/booking.html?ref=${encodeURIComponent(x.reference)}"><span class="acc-live-dot" aria-hidden="true"></span><div><small>${h(t('session_live'))}</small><b>${h(actName(x.activity))}</b><small>${h(x.area || '')} · ${h(t('ends_at', { t: NX7.fmtTime(x.ends_at) }))}</small></div><b class="num acc-live-t" data-left-until="${x.ends_at}" aria-label="${h(t('time_left'))}"></b></a>`).join('')}
       <div class="acc-cols"><div class="acc-col">
-        <section><div class="acc-h"><h2>${h(t('quick_access'))}</h2></div>
+        <section class="acc-quick"><div class="acc-h"><h2>${h(t('quick_access'))}</h2></div>
           <div class="acc-tiles">${tile('bookings', 'cal', 'nav_my_bookings', d.pending.length)}${tile('messages', 'chat', 'nav_messages', d.unread_chat, 'data-unread-tile')}${tile('loyalty', 'star', 'nav_loyalty', 0)}
             <button type="button" class="acc-tile" data-allmenu aria-controls="accMenu"><span class="acc-tile-ic">${svg('menu')}</span><span>${h(t('menu'))}</span></button></div></section>
 
@@ -342,27 +342,28 @@
     const paint = () => {
       box.innerHTML = `
         <header class="pr-top"><a class="pr-icon" href="#/" aria-label="${h(t('back_to_account'))}">${svg('back')}</a><h1>${h(t('profile'))}</h1><a class="pr-icon" href="#/settings" aria-label="${h(t('nav_security_pw'))}">${svg('settings')}</a></header>
-        <section class="pr-id">
+        <div class="pr-cols"><div class="pr-left"><section class="pr-id">
           <div class="pr-av"><span class="avatar" id="pfAv">${who.photo ? `<img src="${h(who.photo)}" alt="">` : h((who.full_name || '?')[0])}</span>
             <label class="pr-pen" for="pfPh" title="${h(t('change_photo'))}"><span class="sr-only">${h(t('change_photo'))}</span>${svg('edit')}</label><input id="pfPh" type="file" accept="image/*" hidden></div>
           <h2>${h(who.full_name)}</h2>
           <div class="pr-badges">${tier && lo.enabled ? `<span class="pr-tier">${svg('crown')} ${h(NX7.pick(tier, 'name') || tier.code || '')}</span>` : `<span class="pr-tier">${svg('user')} ${h(t('member'))}</span>`}${who.photo ? `<button class="linkbtn small" type="button" id="pfRm">${h(t('remove_photo'))}</button>` : ''}</div>
         </section>
-        <p class="pr-sec">${h(t('personal_details'))}</p>
-        <section class="pr-card" role="group" aria-label="${h(t('personal_details'))}">${ROWS.map(row).join('')}</section>
-        <p class="pr-note">${svg('lock')} ${h(t('only_you_see'))}</p>
-        <p class="pr-sec">${h(t('my_passes'))}</p>
+        <div class="pr-g pr-g-pass"><p class="pr-sec">${h(t('my_passes'))}</p>
         <div class="pr-passes" role="group" aria-label="Passes">
           <div class="pr-pass dark"><small>${h(t('membership_id'))}</small><b class="num">${h(who.customer_code)}</b><button type="button" class="pr-copy" data-copy="${h(who.customer_code)}">${svg('copy')} ${h(t('copy'))}</button></div>
           <a class="pr-pass" href="#/vouchers"><small>${h(t('active_vouchers'))}</small><b class="num">${h(digits(ov.active_vouchers || 0))}</b><span>${h(t('view_all'))} ›</span></a>
           ${lo.enabled ? `<a class="pr-pass warm" href="#/loyalty"><small>${h(t('loyalty_points'))}</small><b class="num">${h(digits(lo.balance || 0))}</b><span>${tier && tier.next ? h(t('pts_to_next', { n: digits(tier.next.needed) })) : h(t('nav_loyalty'))}</span></a>` : ''}
         </div>
-        <p class="pr-sec">${h(t('records'))}</p>
+        </div></div>
+        <div class="pr-right"><div class="pr-g pr-g-det"><p class="pr-sec">${h(t('personal_details'))}</p>
+        <section class="pr-card" role="group" aria-label="${h(t('personal_details'))}">${ROWS.map(row).join('')}</section>
+        <p class="pr-note">${svg('lock')} ${h(t('only_you_see'))}</p>
+        </div><div class="pr-g pr-g-rec"><p class="pr-sec">${h(t('records'))}</p>
         <nav class="pr-card" aria-label="${h(t('records'))}">
           ${[['#/bookings', 'cal', 'nav_my_bookings'], ['#/payments', 'receipt', 'payment_statements'], ['#/loyalty', 'gift', 'loyalty_rewards'], ['#/settings', 'shield', 'nav_security_pw']]
             .map(([href, ic, l]) => `<a class="pr-row" href="${href}"><span class="pr-ic">${svg(ic)}</span><span class="pr-tx"><b>${h(t(l))}</b></span><span class="pr-end">${svg('chev')}</span></a>`).join('')}
           <button type="button" class="pr-row out" id="prOut"><span class="pr-ic">${svg('logout')}</span><span class="pr-tx"><b>${h(t('logout'))}</b></span></button>
-        </nav>`;
+        </nav></div></div></div>`;
     };
     paint();
     const FIELD = {

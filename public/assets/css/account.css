@@ -235,3 +235,36 @@ html.acc-lock, html.acc-lock body { overflow: hidden; }
 .bk-go { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--surface-2); color: var(--muted); margin-left: 4px; }
 .bk-go svg { width: 16px; height: 16px; }
 .card-link:hover .bk-go { color: var(--accent-text); }
+
+/* =====================================================================================================================
+   v8.1.1 DESKTOP ACCOUNT (>= 1024px) — its own layout, separate from the phone one: the account uses the whole screen
+   (rail flush left, content fills the rest), the dashboard header is a wide banner with the numbers in a row of
+   cards (no overlapping phone card), and the phone-only blocks (Quick access tiles, menu list) are left to the rail.
+   ===================================================================================================================== */
+@media (min-width: 1024px) {
+  .nx7-account.app { grid-template-columns: 272px minmax(0, 1fr); max-width: none; margin: 0; }
+  .nx7-account .side { padding: 22px 16px; background: color-mix(in srgb, var(--surface-solid) 72%, transparent); backdrop-filter: blur(10px); }
+  .nx7-account .side-me { align-items: center; }
+  .nx7-account .side-me > div { min-width: 0; }
+  .nx7-account .side-me b, .nx7-account .side-me .small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .nx7-account .app-main { padding: 28px clamp(24px, 3vw, 48px) 56px; }
+  .nx7-account #view { max-width: 1560px; }
+
+  .nx7-account .acc-dash { gap: 22px; }
+  .nx7-account .acc-hero { grid-template-columns: auto minmax(0, 1fr) auto; padding: 28px 32px; border-radius: 28px; }
+  .nx7-account .acc-hero .acc-book { align-self: center; }
+  .nx7-account .acc-stats { margin: 0; gap: 16px; background: none; border: 0; box-shadow: none; border-radius: 0; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .nx7-account .acc-stat { grid-template-columns: auto 1fr; grid-template-rows: auto auto; justify-items: start; align-items: center; column-gap: 14px; padding: 18px 20px; text-align: left; border-radius: 20px; background: var(--surface-solid); border: 1px solid var(--line); }
+  .nx7-account .acc-stat + .acc-stat { border-left: 1px solid var(--line); }
+  .nx7-account .acc-stat-ic { grid-row: 1 / 3; width: 48px; height: 48px; border-radius: 14px; display: grid; place-items: center; background: var(--accent-soft); }
+  .nx7-account .acc-stat b { font-size: 1.7rem; }
+  .nx7-account .acc-stat:hover { border-color: rgb(var(--brand-accent-rgb) / .45); }
+  .nx7-account .acc-quick, .nx7-account .acc-hub { display: none !important; }
+  .nx7-account .acc-cols { grid-template-columns: minmax(0, 1.7fr) minmax(320px, 1fr); gap: 24px; }
+}
+@media (min-width: 1440px) {
+  .nx7-account .acc-cols { grid-template-columns: minmax(0, 2.2fr) minmax(360px, 1fr); }
+  /* wide screens: upcoming bookings and history as a two-card grid */
+  .nx7-account .acc-cols > .acc-col:first-child .stack-sm { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .nx7-account .acc-cols > .acc-col:first-child .stack-sm > * { margin: 0; }
+}
