@@ -1,5 +1,6 @@
 'use strict';
 const path = require('path');
+const fs = require('fs');
 const express = require('express');
 const helmet = require('helmet');
 const config = require('./src/config');
@@ -148,7 +149,13 @@ h1{margin:0 0 8px;font-size:1.6rem}p{margin:0;color:#DDD3C6}.dot{width:56px;heig
   // Blurred page backgrounds made from the current venue photos.
   require('./src/pageBackground').route(app);
   // PWA: the service worker must always be fresh, and is limited to this site.
-  app.get('/sw.js', (req, res) => { res.setHeader('Cache-Control', 'no-cache'); res.setHeader('Service-Worker-Allowed', '/'); res.sendFile(path.join(pub, 'sw.js')); });
+  // v8.4.1 the offline cache is named after the installed version, so every update (manual or automatic) gives browsers a
+  // new service worker that drops the old cached pages, scripts and styles (before, a new app.js could stay hidden).
+  app.get('/sw.js', (req, res) => {
+    res.setHeader('Cache-Control', 'no-cache'); res.setHeader('Service-Worker-Allowed', '/'); res.type('application/javascript');
+    const v = (() => { try { return JSON.parse(fs.readFileSync(path.join(__dirname, 'package.json'), 'utf8')).version; } catch { return '0'; } })();
+    res.send(fs.readFileSync(path.join(pub, 'sw.js'), 'utf8').replace(/const VERSION = '[^']*';/, `const VERSION = 'nx7-shell-${v}';`));
+  });
   // Brand: manifest and theme colours are generated from Admin > Settings > Brand (files in /public/brand).
   app.get('/manifest.webmanifest', (req, res) => { res.type('application/manifest+json'); res.setHeader('Cache-Control', 'no-cache'); res.send(JSON.stringify(require('./src/brand').manifest())); });
   app.get('/brand/theme.css', (req, res) => { res.type('text/css'); res.setHeader('Cache-Control', 'no-cache'); res.send(require('./src/brand').themeCss()); });

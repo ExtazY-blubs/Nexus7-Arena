@@ -52,6 +52,8 @@ hr { border: 0; border-top: 1px solid var(--line); margin: var(--s5) 0; }
 .hero .eyebrow, .page-hero.has-photo .eyebrow, .cta-band .eyebrow { color: rgb(var(--brand-accent-rgb)); }
 .lead { font-size: var(--fs-lg); color: var(--ink-2); max-width: 62ch; }
 main { display: block; min-height: 60vh; padding-bottom: calc(var(--bottomnav-h) + 24px); }
+/* v8.4.1 the customer panel fills in after its data loads: keep the footer below the fold meanwhile (no layout jump) */
+body[data-page="account"] main { min-height: 100vh; }
 @media (min-width: 900px) { main { padding-bottom: 40px; } }
 
 /* ---------------------------------------------------------------- glass & cards */

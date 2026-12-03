@@ -155,3 +155,12 @@ test('v8.4.1 every Windows launcher runs the server under the restart loop, so a
   assert.match(online, /setTimeout\(\(\) => \{ if \(!stopping\) startServer\(publicUrl\); \}, 3000\)/, 'restarts the server after an update');
   for (const f of ['scripts/autostart.js', 'scripts/laptop-server.js']) assert.match(fs.readFileSync(path.join(root, f), 'utf8'), /NX7_SUPERVISED=1/, f);
 });
+
+test('v8.4.1 the offline cache is named after the installed version, so an update reaches every browser', async () => {
+  const v = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8')).version;
+  const r = await new T.Client().req('GET', '/sw.js');
+  assert.equal(r.status, 200);
+  assert.match(String(r.headers.get('content-type')), /javascript/);
+  assert.equal(r.headers.get('cache-control'), 'no-cache');
+  assert.ok(String(r.data).includes(`const VERSION = 'nx7-shell-${v}';`), 'cache name follows package.json');
+});
