@@ -221,7 +221,7 @@
     ['pm_screenshot_store_failed', 'Screenshot upload failed. Please try again.', 'স্ক্রিনশট আপলোড ব্যর্থ হয়েছে। আবার চেষ্টা করুন।'],
     ['pm_server_error', 'Something went wrong. Please try again.', 'কিছু একটা ভুল হয়েছে। আবার চেষ্টা করুন।'],
     ['pm_screenshot_expired', 'Screenshot expired and was automatically deleted after 30 days.', '৩০ দিন পর স্ক্রিনশটের মেয়াদ শেষ হয়েছে এবং স্বয়ংক্রিয়ভাবে মুছে ফেলা হয়েছে।'],
-    ['contact_number', 'Contact number', 'যোগাযোগের নম্বর'], ['contact_hint', '11 digits, e.g. 01712345678', '১১ সংখ্যা, যেমন 01712345678'],
+    ['contact_number', 'Contact number', 'যোগাযোগের নম্বর'], ['pm_contact_hint', '11 digits, e.g. 01712345678', '১১ সংখ্যা, যেমন 01712345678'],
     ['pay_status', 'Payment status', 'পেমেন্টের অবস্থা'], ['resubmission', 'Resubmission', 'পুনরায় জমা'], ['screenshot_on_file', 'Screenshot received', 'স্ক্রিনশট পাওয়া গেছে'],
     ['screenshot_sent', 'Screenshot attached', 'স্ক্রিনশট যুক্ত হয়েছে'], ['screenshot_failed', 'Payment sent, but the screenshot could not be attached.', 'পেমেন্ট জমা হয়েছে, কিন্তু স্ক্রিনশট যুক্ত করা যায়নি।'],
     ['screenshot_bad', 'Please choose an image (JPG, PNG or WebP).', 'অনুগ্রহ করে একটি ছবি বেছে নিন (JPG, PNG বা WebP)।'], ['screenshot_big', 'That image is too large (max 10 MB).', 'ছবিটি খুব বড় (সর্বোচ্চ ১০ MB)।'], ['find', 'Find', 'খুঁজুন'],

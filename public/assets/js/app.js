@@ -304,6 +304,7 @@
     let box = $('.form-err', scope);
     if (!box) { box = document.createElement('p'); box.className = 'form-err'; box.setAttribute('role', 'alert'); (scope.querySelector('.modal-body') || scope).appendChild(box); }
     box.textContent = err.message; box.hidden = false;
+    if (err.inline) return; // the field errors were already placed inline (v8.3 payment form)
     $$('.field.invalid', scope).forEach((f) => { f.classList.remove('invalid'); const e = $('.err', f); if (e) e.hidden = true; });
     const fields = err.data && err.data.fields;
     if (fields) for (const [k, msg] of Object.entries(fields)) {
@@ -1689,7 +1690,7 @@
     return `${badge(p.status)}${p.resubmission ? ` <span class="badge b-info">${h(t('resubmission'))}</span>` : ''}${p.reason ? `<div class="small muted">${h(p.reason)}</div>` : ''}${shot}`;
   }
   function contactInput(id) {
-    return `<div class="bd-tel"><span class="bd-cc" aria-hidden="true">+88</span><input id="${id}" name="contact_number" class="input num" type="tel" inputmode="numeric" autocomplete="tel-national" maxlength="11" placeholder="01XXXXXXXXX" required aria-required="true" aria-describedby="${id}-h"></div><span class="hint" id="${id}-h">${h(t('contact_hint'))}</span>`;
+    return `<div class="bd-tel"><span class="bd-cc" aria-hidden="true">+88</span><input id="${id}" name="contact_number" class="input num" type="tel" inputmode="numeric" autocomplete="tel-national" maxlength="11" placeholder="01XXXXXXXXX" required aria-required="true" aria-describedby="${id}-h"></div><span class="hint" id="${id}-h">${h(t('pm_contact_hint'))}</span>`;
   }
   const bnDigits = (v) => String(v || '').replace(/[০-৯]/g, (c) => String(c.charCodeAt(0) - 0x09e6));
   function contactCheck(v) {
@@ -1746,7 +1747,7 @@
   }
   /** Validate inline, then POST the multipart form. Throws an Error with .data.fields for showErr(). */
   async function paySubmit(url, form, picker, extra = {}) {
-    if (form._paying) { const e = new Error(t('pm_in_progress')); e.data = {}; throw e; }
+    if (form._paying) { const e = new Error(t('pm_in_progress')); e.data = {}; e.inline = true; throw e; }
     const f = { ...formData(form), ...extra };
     const errs = {};
     if (!String(f.trx_id || '').trim()) errs.trx_id = 'trx_required';
@@ -1755,7 +1756,7 @@
     for (const n of ['trx_id', 'contact_number', 'screenshot']) fieldErr(form, n, errs[n] || null);
     if (Object.keys(errs).length) {
       const first = Object.values(errs)[0]; const e = new Error(pmText(first));
-      e.data = { fields: {} }; form.querySelector('[aria-invalid="true"]')?.focus(); throw e;
+      e.data = { fields: {} }; e.inline = true; form.querySelector('[aria-invalid="true"]')?.focus(); throw e;
     }
     const fd = new FormData();
     for (const [k, v] of Object.entries(f)) if (k !== 'screenshot' && v != null && v !== '') fd.append(k, String(v));
@@ -1772,7 +1773,7 @@
       if (err.network) err.message = t('pm_server_error');
       else if (err.code) err.message = pmText(err.code, err.status >= 500 ? t('pm_server_error') : err.message);
       const fields = err.data && err.data.fields;
-      if (fields) for (const k of Object.keys(fields)) { fieldErr(form, k, err.code); fields[k] = pmText(err.code, fields[k]); }
+      if (fields) { for (const k of Object.keys(fields)) fieldErr(form, k, err.code); err.inline = true; }
       throw err;
     } finally { form._paying = false; $$('[type="submit"]', form).forEach((b) => { b.disabled = false; }); }
   }

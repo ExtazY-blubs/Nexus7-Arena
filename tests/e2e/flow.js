@@ -84,7 +84,11 @@ const expect = (cond, msg) => { if (!cond) throw new Error(msg); };
       await c.waitForSelector('#payForm');
       const bk = c.locator('#mSeg [data-m="bkash"]'); if (await bk.count()) await bk.click();
       await c.fill('#trx', 'FLOWTRX001'); await c.fill('#snd', '01811112222');
-      await c.click('#payForm button[type="submit"]'); await c.waitForTimeout(1200);
+      // v8.3: the payment screenshot is mandatory and goes with the same submit
+      const shot = path.join(dir, 'pay.png');
+      fs.writeFileSync(shot, await require('sharp')({ create: { width: 360, height: 640, channels: 3, background: '#E2136E' } }).png().toBuffer());
+      await c.setInputFiles('#payForm .shot-file', shot); await c.waitForSelector('#payForm .shot-prev img');
+      await c.click('#payForm button[type="submit"]'); await c.waitForTimeout(1500);
       const row = db.get().prepare('SELECT p.status FROM payments p JOIN bookings b ON b.id = p.booking_id WHERE b.reference = ?').get(ref);
       expect(row && row.status === 'pending_verification', 'payment not pending: ' + JSON.stringify(row));
     });

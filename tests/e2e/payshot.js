@@ -1,7 +1,8 @@
 'use strict';
 const fs = require('fs'), os = require('os'), path = require('path');
-// v8.2 e2e: "Add screenshot" next to the TrxID — choose, preview, submit, stored privately, staff can open it,
-// and the payment still waits for staff verification.
+// v8.3 e2e: one payment form = TrxID + mandatory screenshot + "+88" contact number. Inline errors (EN + বাংলা) before
+// anything is sent, then a single multipart submit; the screenshot is stored privately, the payment stays Pending, and
+// staff open it in the verification dashboard's details panel (zoom). No visual snapshots are taken.
 const R = path.join(__dirname, '..', '..') + '/'; const OUT = process.argv[2] || fs.mkdtempSync(path.join(os.tmpdir(), 'nx7-sushots-'));
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nx7-su-'));
 Object.assign(process.env, { NX7_ENV_FILE: path.join(dir, 'n.env'), DB_PATH: path.join(dir, 'a.db'), BACKUP_DIR: path.join(dir, 'b'), SESSION_SECRET: 'x'.repeat(64), NODE_ENV: 'test' });
@@ -37,26 +38,49 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   for (const [dev, lang, theme] of [['lap', 'en', 'light'], ['phone', 'bn', 'dark']]) {
     const p = await mk(dev === 'phone' ? devices['Pixel 7'] : { viewport: { width: 1440, height: 900 } }, 'cust', lang, theme);
     await p.goto(`${base}/booking.html?ref=${ref}`); await p.waitForSelector('#payForm .shot-add', { timeout: 8000 });
-    const r = await p.evaluate(() => { const i = document.querySelector('#trx').getBoundingClientRect(), bt = document.querySelector('.shot-add').getBoundingClientRect(); return { w: Math.round(i.width), over: document.documentElement.scrollWidth > innerWidth }; });
-    ok(r.w > 150, `${dev}: TrxID box keeps its width (${r.w}px)`); ok(!r.over, `${dev}: no sideways scroll`);
+    const r = await p.evaluate(() => { const i = document.querySelector('#trx').getBoundingClientRect(); return { w: Math.round(i.width), over: document.documentElement.scrollWidth > innerWidth + 1, cc: document.querySelector('.bd-cc')?.textContent }; });
+    ok(r.w > 150, `${dev}: TrxID box keeps its width (${r.w}px)`); ok(!r.over, `${dev}: no sideways scroll`); ok(r.cc === '+88', `${dev}: fixed +88 prefix`);
+    // nothing filled: inline errors, nothing sent
+    await p.click('#payForm button[type="submit"]');
+    const want = lang === 'bn' ? ['ট্রানজেকশন আইডি দিতে হবে।', 'অনুগ্রহ করে একটি সঠিক ১১ সংখ্যার বাংলাদেশি মোবাইল নম্বর দিন।', 'অনুগ্রহ করে আপনার পেমেন্টের স্ক্রিনশট আপলোড করুন।']
+      : ['Transaction ID is required.', 'Please enter a valid 11-digit Bangladesh mobile number.', 'Please upload your payment screenshot.'];
+    await p.waitForFunction((w) => w.every((x) => document.querySelector('#payForm').innerText.includes(x)), want, { timeout: 5000 })
+      .then(() => ok(true, `${dev}: inline errors (${lang})`), async () => ok(false, `${dev}: inline errors (${lang}): ` + (await p.$eval('#payForm', (f) => f.innerText))));
+    await p.fill('#snd', '01212345678'); await p.fill('#trx', dev === 'lap' ? 'shot ui 0001' : 'SHOTUI0002');
+    await p.click('#payForm button[type="submit"]');
+    await p.waitForFunction((x) => document.querySelector('#payForm').innerText.includes(x), lang === 'bn' ? 'এই মোবাইল নম্বরের প্রিফিক্স সমর্থিত নয়।' : 'This mobile number prefix is not supported.', { timeout: 5000 })
+      .then(() => ok(true, `${dev}: unsupported prefix message`), () => ok(false, `${dev}: unsupported prefix message`));
+    // a spoofed "image" is refused in the browser
+    const fake = path.join(dir, 'fake.png'); fs.writeFileSync(fake, 'not really a png');
+    await p.setInputFiles('.shot-file', fake);
+    await p.waitForFunction((x) => document.querySelector('.shot-err:not([hidden])')?.textContent === x, lang === 'bn' ? 'স্ক্রিনশট আপলোড ব্যর্থ হয়েছে। আবার চেষ্টা করুন।' : 'Screenshot upload failed. Please try again.', { timeout: 5000 })
+      .then(() => ok(true, `${dev}: spoofed file refused`), () => ok(false, `${dev}: spoofed file refused`));
     await p.setInputFiles('.shot-file', img); await p.waitForSelector('.shot-prev img');
     ok(true, `${dev}: preview shows after choosing`);
-    await p.$eval('#payForm', (e) => e.scrollIntoView({ block: 'center' })); await wait(300);
-    await p.screenshot({ path: `${OUT}/trx-screenshot-${dev}-${lang}.png` });
     if (dev === 'lap') {
-      await p.fill('#trx', 'SHOTUI0001'); await p.fill('#snd', '01712345678');
+      await p.fill('#snd', '01712345678');
+      const sent = []; p.on('request', (q) => { if (q.method() === 'POST' && /\/payments$/.test(q.url())) sent.push(q.headers()['idempotency-key']); });
       await p.click('#payForm button[type="submit"]');
-      await p.waitForFunction(() => /Screenshot attached/.test(document.body.innerText), null, { timeout: 8000 }).then(() => ok(true, 'toast: Screenshot attached'), () => ok(false, 'toast: Screenshot attached'));
-      const n = db.get().prepare(`SELECT COUNT(*) n FROM payment_proofs pp JOIN payments p ON p.id = pp.payment_id WHERE p.trx_id = 'SHOTUI0001'`).get().n;
-      ok(n === 1, 'stored 1 screenshot'); ok(db.get().prepare(`SELECT status FROM payments WHERE trx_id = 'SHOTUI0001'`).get().status === 'pending_verification', 'payment still waits for staff');
+      await p.waitForFunction(() => /Payment submitted|submitted/i.test(document.body.innerText) && !document.querySelector('#payForm .shot-prev img'), null, { timeout: 10000 })
+        .then(() => ok(true, 'submitted in one request'), () => ok(false, 'submitted in one request'));
+      const row = db.get().prepare(`SELECT * FROM payments WHERE normalized_trx_id = 'SHOTUI0001'`).get();
+      ok(!!row && !!row.screenshot_path && row.raw_trx_id === 'shot ui 0001', 'stored: raw + normalised TrxID and a private screenshot file');
+      ok(row && row.contact_number === '+8801712345678', 'contact stored as +8801712345678');
+      ok(row && row.status === 'pending_verification', 'payment waits for staff');
+      ok(sent.length === 1 && !!sent[0], 'one POST with an Idempotency-Key');
+      await p.waitForSelector('.pay-shot', { timeout: 8000 }).then(() => ok(true, 'customer sees "Screenshot received"'), () => ok(false, 'customer sees "Screenshot received"'));
     }
     await p.context().close();
   }
   const a = await mk({ viewport: { width: 1440, height: 900 } }, 'staff');
-  await a.goto(`${base}/admin/#/payments/verify`); await a.waitForSelector('[data-shots]', { timeout: 8000 });
-  await a.screenshot({ path: `${OUT}/admin-verify-screenshot-btn.png` });
-  await a.click('[data-shots]'); await a.waitForSelector('.shots img');
-  await a.waitForFunction(() => { const i = document.querySelector('.shots img'); return i.complete && i.naturalWidth > 0; }, null, { timeout: 8000 }).then(() => ok(true, 'admin: screenshot opens'), () => ok(false, 'admin: screenshot opens'));
-  await wait(400); await a.screenshot({ path: `${OUT}/admin-verify-screenshot-open.png` });
+  await a.goto(`${base}/admin/#/payments/verify`); await a.waitForSelector('[data-paydet]', { timeout: 8000 });
+  ok((await a.$$('.pv-kpis .kpi')).length === 6, 'dashboard: 6 KPI cards');
+  ok((await a.$$('tr.pv-pending')).length > 0, 'dashboard: pending rows highlighted');
+  const pid = db.get().prepare(`SELECT id FROM payments WHERE normalized_trx_id = 'SHOTUI0001'`).get().id;
+  await a.click(`[data-paydet="${pid}"]`); await a.waitForSelector('#pvImg');
+  await a.waitForFunction(() => { const i = document.querySelector('#pvImg'); return i.complete && i.naturalWidth > 0; }, null, { timeout: 8000 }).then(() => ok(true, 'admin: screenshot opens in the details panel'), () => ok(false, 'admin: screenshot opens in the details panel'));
+  await a.click('[data-z="1"]');
+  ok((await a.$eval('#pvZ', (e) => e.textContent)) === '150%', 'admin: zoom in');
+  ok(await a.$eval('.modal', (m) => /Approve/.test(m.innerText) && /Reject/.test(m.innerText)), 'admin: approve and reject offered');
   ok(!errs.length, 'no page errors' + (errs.length ? ': ' + JSON.stringify(errs) : '')); await b.close(); srv.close(); process.exit(bad ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });
