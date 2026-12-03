@@ -11,11 +11,17 @@
   let all = [], tab = 'live';
   NX7.tabs($('#tabs'), (k) => { tab = k; paint(); });
   NX7.load($('#list'), async () => { all = (await api.get('/api/public/tournaments')).tournaments; paint(); });
+  // v8.2 Register Now CTA (the whole card opens the tournament on its Register tab) or a clear state badge.
+  const regCta = (x) => x.registered ? `<span class="tr-reg is-done">${svg('check')} ${h(t('tr_registered'))}</span>`
+    : x.reg === 'open' ? `<span class="btn btn-primary tr-cta">${svg('trophy')} ${h(t('tr_register_now'))}</span>`
+    : x.reg === 'full' ? `<span class="tr-reg is-full">${svg('users')} ${h(t('tr_full'))}</span>`
+    : x.status === 'registration' || x.status === 'ongoing' ? `<span class="tr-reg is-closed">${svg('lock')} ${h(t('registration_closed'))}</span>` : '';
+  const cardHref = (x) => `/tournament.html?code=${encodeURIComponent(x.code)}${x.reg === 'open' || x.registered ? '&tab=register' : ''}`;
   function paint() {
     const list = all.filter((x) => (tab === 'live' ? ['registration', 'ongoing'].includes(x.status) : ['completed', 'cancelled'].includes(x.status)));
-    $('#list').innerHTML = list.length ? list.map((x) => `<a class="card fac-card card-hover card-link reveal" href="/tournament.html?code=${h(x.code)}"><div class="media wide">${x.image ? `<img src="${h(x.image)}" alt="" loading="lazy">` : picture('section-tournaments', { fallback: x.sport })}<div class="fac-badges">${badge(x.status)}${sampleTag(x.is_sample)}</div><span class="fac-icon">${actIcon(x.sport)}</span></div>
+    $('#list').innerHTML = list.length ? list.map((x) => `<a class="card fac-card card-hover card-link reveal" href="${h(cardHref(x))}"><div class="media wide">${x.image ? `<img src="${h(x.image)}" alt="" loading="lazy">` : picture('section-tournaments', { fallback: x.sport })}<div class="fac-badges">${badge(x.status)}${sampleTag(x.is_sample)}</div><span class="fac-icon">${actIcon(x.sport)}</span></div>
       <div class="body"><h3>${h(pick(x, 'name'))}</h3><p class="muted small" style="margin:0">${svg('cal')} ${h(fmtDay(x.start_date, { noDow: true }))} – ${h(fmtDay(x.end_date, { noDow: true, year: true }))} · ${h(t('fmt_' + x.format))}</p>
-      <div class="row"><span class="chip">${svg('users')} ${h(digits(x.teams))}/${h(digits(x.max_teams))}</span><span class="chip">${svg('ticket')} ${h(x.registration_fee ? money(x.registration_fee) : t('free'))}</span>${x.prize_money ? `<span class="chip accent">${svg('trophy')} ${h(money(x.prize_money))}</span>` : ''}${x.winner ? `<span class="chip accent">${svg('crown')} ${h(x.winner)}</span>` : ''}</div></div></a>`).join('')
+      <div class="row"><span class="chip">${svg('users')} ${h(digits(x.teams))}/${h(digits(x.max_teams))}</span><span class="chip">${svg('ticket')} ${h(x.registration_fee ? money(x.registration_fee) : t('free'))}</span>${x.prize_money ? `<span class="chip accent">${svg('trophy')} ${h(money(x.prize_money))}</span>` : ''}${x.winner ? `<span class="chip accent">${svg('crown')} ${h(x.winner)}</span>` : ''}</div>${regCta(x)}</div></a>`).join('')
       : emptyState({ icon: 'trophy', title: t('no_tournaments'), text: t('no_tournaments_d') });
     reveal();
   }

@@ -1118,7 +1118,7 @@
     const paint = () => {
       const list = items.slice(0, 8);
       pop.innerHTML = `<div class="np-head"><b id="npTitle">${h(t('nav_notifications'))}</b>${items.some((x) => !x.read_at) ? `<button class="linkbtn small" type="button" data-np-all>${h(t('mark_all_read'))}</button>` : ''}</div>
-        ${list.length ? `<ul class="np-list">${list.map((n) => `<li><a href="${h(n.link || '/account/#/notifications')}" data-np="${n.id}" class="${n.read_at ? '' : 'unread'}"><span class="np-ico">${icon(n.event)}</span><span class="np-tx"><b>${h(pick(n, 'title'))}</b><small>${h(pick(n, 'body'))}</small><small class="np-ago">${h(ago(n.created_at))}</small></span>${n.read_at ? '' : '<i class="np-dot" aria-hidden="true"></i>'}</a></li>`).join('')}</ul>`
+        ${list.length ? `<ul class="np-list">${list.map((n) => `<li><a href="${h(n.link || '/account/#/notifications')}" data-np="${n.id}" class="ntf ${n.read_at ? 'is-read' : 'unread is-unread'}"><span class="np-ico">${icon(n.event)}</span><span class="np-tx"><b>${h(pick(n, 'title'))}</b><small>${h(pick(n, 'body'))}</small><small class="np-ago">${h(ago(n.created_at))}</small></span>${n.read_at ? '' : '<i class="np-dot" aria-hidden="true"></i>'}</a></li>`).join('')}</ul>`
           : `<p class="np-empty">${svg('bell')} ${h(t('no_notifications'))}</p>`}
         <div class="np-push" hidden></div><a class="np-all" href="/account/#/notifications">${h(t('view_all'))} ${svg('arrow')}</a>`;
       const np = pop.querySelector('.np-push');

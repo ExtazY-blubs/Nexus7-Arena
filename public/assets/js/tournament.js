@@ -18,6 +18,7 @@
       <nav class="crumbs"><a href="/">${h(t('nav_home'))}</a> / <a href="/tournaments.html">${h(t('nav_tournaments'))}</a> / <span>${h(pick(tr, 'name'))}</span></nav>
       <div class="row">${badge(tr.status)} ${NX7.sampleTag(tr.is_sample)} <span class="chip" style="background:rgba(16,23,19,.45);color:#F4F6F2">${actIcon(tr.sport)} ${h(t('fmt_' + tr.format))}</span></div>
       <h1 style="margin-top:12px">${h(pick(tr, 'name'))}</h1><div class="stat-strip" style="margin-top:12px"><div class="s"><b>${h(tr.registration_fee ? money(tr.registration_fee) : t('free'))}</b><span>${h(t('registration_fee'))}</span></div><div class="s"><b>${h(money(tr.prize_money))}</b><span>${h(t('prize_money'))}</span></div><div class="s"><b>${h(digits(tr.spots_left))}</b><span>${h(t('spots_left_teams'))}</span></div></div>
+      <div class="tr-hero-cta">${tr.registered ? `<span class="tr-reg is-done lg">${svg('check')} ${h(t('tr_registered'))}</span>` : tr.reg === 'open' ? `<button class="btn btn-primary btn-lg tr-cta-big" type="button" id="regCta">${svg('trophy')} ${h(t('tr_register_now'))}</button><span class="tr-spots">${h(t('tr_spots_left', { n: digits(tr.spots_left) }))}</span>` : tr.reg === 'full' ? `<span class="tr-reg is-full lg">${svg('users')} ${h(t('tr_full'))}</span>` : `<span class="tr-reg is-closed lg">${svg('lock')} ${h(t('registration_closed'))}</span>`}</div>
       ${tr.winner ? `<p class="note ok" style="margin-top:16px">${svg('crown')} ${h(t('winner'))}: <b>${h(tr.winner.name)}</b> ${h(tr.winner.note || '')}</p>` : ''}</div></header>
     <section class="band tight"><div class="wrap"><div class="tabs" role="tablist" id="tabs">${['overview', 'teams', 'fixtures', 'table', 'leaders', 'register'].map((k, i) => `<button role="tab" data-tab="${k}" aria-selected="${i === 0}">${h(t('tt_' + k))}</button>`).join('')}</div><div id="pane"></div></div></section>`;
   const panes = {
@@ -44,7 +45,8 @@
       const mine = tr.my_teams || [];
       const myHtml = mine.map((x) => `<div class="card pad-sm stack-sm"><div class="row between"><b>${h(x.name)}</b><span class="row">${badge(x.status)} ${badge(x.payment_status)}</span></div>
         ${x.fee_amount > x.paid_amount && x.status !== 'rejected' && x.status !== 'withdrawn' ? `<button class="btn btn-sm btn-primary" type="button" data-pay="${x.id}" data-due="${x.fee_amount - x.paid_amount}">${svg('wallet')} ${h(t('pay_fee'))} (${money(x.fee_amount - x.paid_amount)})</button>` : ''}</div>`).join('');
-      if (tr.status !== 'registration') return `${myHtml}${emptyState({ icon: 'lock', title: t('registration_closed'), text: t('registration_closed_d') })}`;
+      if (tr.reg === 'closed') return `${myHtml}${emptyState({ icon: 'lock', title: t('registration_closed'), text: t('registration_closed_d') })}`;
+      if (tr.reg === 'full') return `${myHtml}${emptyState({ icon: 'users', title: t('tr_full'), text: t('tr_full_d') })}`;
       if (!r.me.customer) return emptyState({ icon: 'login', title: t('login_to_register'), text: t('login_to_register_d'), action: `<a class="btn btn-primary" href="/login.html?next=${encodeURIComponent(location.pathname + location.search)}">${h(t('login'))}</a>` });
       return `${myHtml}<form class="card stack" id="regForm" novalidate style="margin-top:12px"><h2 style="font-size:var(--fs-h3)">${h(t('register_team'))}</h2><div class="form-grid">
         <div class="field"><label for="tn">${h(t('team_name'))}</label><input id="tn" name="team_name" class="input" required></div>
@@ -80,4 +82,5 @@
   const tb = NX7.tabs($('#tabs'), show);
   show('overview');
   if (qs('tab') && panes[qs('tab')]) tb.set(qs('tab'));
+  $('#regCta')?.addEventListener('click', () => { tb.set('register'); $('#tabs').scrollIntoView({ behavior: NX7.reducedMotion() ? 'auto' : 'smooth', block: 'start' }); });
 })();

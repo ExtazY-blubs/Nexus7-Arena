@@ -2440,3 +2440,28 @@ html[data-motion="reduced"] .modal-back.sheet .modal { animation: none; }
 @media (max-width: 1180px) { .head-clock .ck-d { display: none; } }
 @media (max-width: 899px) { .head-clock { padding: 5px 9px; font-size: .74rem; gap: 6px; } .head-clock::before { width: 6px; height: 6px; } .head-clock .ck-ap { margin-left: 2px; } }
 @media (max-width: 380px) { .head-clock { padding: 4px 7px; font-size: .7rem; } .head-clock::before { display: none; } }
+
+/* v8.2 tournament Register Now CTA + state badges */
+.tr-cta { margin-top: 4px; justify-self: start; align-self: flex-start; pointer-events: none; }
+.tr-reg { display: inline-flex; align-items: center; gap: 6px; align-self: flex-start; margin-top: 4px; padding: 6px 12px; border-radius: 999px; font: 800 .8rem var(--font-body); }
+.tr-reg svg { width: 15px; height: 15px; }
+.tr-reg.lg { padding: 10px 16px; font-size: .95rem; }
+.tr-reg.is-done { background: #DDF5E8; color: #0B5A3C; } .tr-reg.is-full { background: #FFF1D6; color: #7A4B00; } .tr-reg.is-closed { background: #ECEDEF; color: #3E4248; }
+.tr-hero-cta { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 18px; }
+.tr-cta-big { box-shadow: 0 14px 30px -12px rgb(var(--brand-accent-rgb) / .7); }
+.tr-spots { padding: 6px 12px; border-radius: 999px; background: rgba(16, 23, 19, .55); color: #F4F6F2; font: 700 .82rem var(--font-body); }
+
+/* v8.2 notifications: Unread = accent tint + left accent bar + dot + bold title; Read = neutral muted surface, regular
+   weight (still AA in both themes). Same look in the navbar dropdown and on the Notifications page. */
+.ntf { position: relative; }
+.ntf.is-unread { background: color-mix(in srgb, var(--accent) 11%, var(--surface-solid, #fff)); box-shadow: inset 4px 0 0 var(--accent); }
+.ntf.is-unread .ntf-title, .np-list a.is-unread .np-tx b { font-weight: 800; color: var(--ink); }
+.ntf.is-read { background: color-mix(in srgb, var(--ink) 3%, var(--surface-solid, #fff)); }
+.ntf.is-read .ntf-title, .np-list a.is-read .np-tx b { font-weight: 500; color: var(--ink-2, var(--ink)); }
+.ntf.is-read .ico-circle, .np-list a.is-read .np-ico { filter: grayscale(1); opacity: .75; }
+.ntf-dot, .np-list a.is-unread::after { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); vertical-align: middle; margin-left: 8px; flex: none; }
+.np-list a.is-unread::after { content: ''; position: absolute; right: 12px; top: 16px; margin: 0; }
+.ntf-list > li.ntf { padding-left: 16px; padding-right: 12px; border-radius: 14px; }
+.ntf-list > li.ntf + li.ntf { margin-top: 6px; }
+.np-list a.ntf { margin-bottom: 4px; }
+.np-list a.is-read:hover, .np-list a.is-read:focus-visible { background: var(--surface-2); }

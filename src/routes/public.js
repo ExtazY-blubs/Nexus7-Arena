@@ -370,11 +370,12 @@ router.get('/vouchers/:ref/pdf', asyncH(async (req, res) => {
 router.get('/public/products', (req, res) => res.json({ products: shop.publicProducts(), categories: shop.categories(), online_ordering: !!settings.get('online_ordering_enabled') }));
 
 // ---------------------------------------------------------------- tournaments (§16)
-router.get('/public/tournaments', (req, res) => res.json({ tournaments: tournaments.list() }));
+router.get('/public/tournaments', (req, res) => res.json({ tournaments: tournaments.list({ customerId: req.customer ? req.customer.id : null }) }));
 router.get('/public/tournaments/:code', (req, res) => {
   const t = tournaments.byCode(req.params.code);
   if (!t || t.status === 'draft') fail(404, 'not_found', 'Tournament not found.');
   const v = tournaments.publicView(t);
+  Object.assign(v, tournaments.regState(t, req.customer ? req.customer.id : null)); // v8.2 reg / registered / spots_left
   if (req.customer) v.my_teams = db.get().prepare('SELECT id, name, status, payment_status, fee_amount, paid_amount FROM tournament_teams WHERE tournament_id = ? AND captain_customer_id = ?').all(t.id, req.customer.id);
   res.json({ tournament: v });
 });

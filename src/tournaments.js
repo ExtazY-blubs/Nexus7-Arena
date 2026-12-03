@@ -373,13 +373,28 @@ function publicView(t0, { staff = false } = {}) {
   };
 }
 
-function list({ includeDraft = false } = {}) {
+/**
+ * v8.2 Registration state shown on cards and the detail page — the same rules registerTeam() enforces:
+ * open = status 'registration', deadline not passed (business date, Asia/Dhaka) and spots left.
+ */
+function regState(t0, customerId = null) {
+  const d = db.get();
+  const live = d.prepare(`SELECT COUNT(*) n FROM tournament_teams WHERE tournament_id = ? AND status IN ('pending','approved')`).get(t0.id).n;
+  const registered = !!(customerId && d.prepare(`SELECT 1 FROM tournament_teams WHERE tournament_id = ? AND captain_customer_id = ? AND status IN ('pending','approved')`).get(t0.id, customerId));
+  let reg = 'open';
+  if (t0.status !== 'registration') reg = 'closed';
+  else if (t0.registration_deadline && time.businessDate() > t0.registration_deadline) reg = 'closed';
+  else if (live >= t0.max_teams) reg = 'full';
+  return { reg, registered, spots_left: Math.max(0, t0.max_teams - live) };
+}
+
+function list({ includeDraft = false, customerId = null } = {}) {
   return db.get().prepare(`SELECT * FROM tournaments ${includeDraft ? '' : "WHERE status <> 'draft'"} ORDER BY CASE status WHEN 'ongoing' THEN 0 WHEN 'registration' THEN 1 WHEN 'draft' THEN 2 WHEN 'completed' THEN 3 ELSE 4 END, start_date`).all()
     .map((t0) => ({ id: t0.id, code: t0.code, name_en: t0.name_en, name_bn: t0.name_bn, sport: t0.sport, format: t0.format, start_date: t0.start_date, end_date: t0.end_date,
       registration_fee: t0.registration_fee, prize_money: t0.prize_money, status: t0.status, image: t0.image, max_teams: t0.max_teams, is_sample: !!t0.is_sample,
       teams: db.get().prepare(`SELECT COUNT(*) n FROM tournament_teams WHERE tournament_id = ? AND status IN ('pending','approved')`).get(t0.id).n,
-      winner: t0.winner_team_id ? teamById(t0.winner_team_id)?.name : null }));
+      winner: t0.winner_team_id ? teamById(t0.winner_team_id)?.name : null, ...regState(t0, customerId) }));
 }
 
 module.exports = { byId, byCode, teamById, create, update, setStatus, teams, players, matches, registerTeam, decideTeam, recalcTeam, setPlayerGoals,
-  generateFixtures, scheduleMatch, recordResult, standings, leaderboard, announceWinner, publicView, list, STAGES };
+  generateFixtures, scheduleMatch, recordResult, standings, leaderboard, announceWinner, publicView, list, regState, STAGES };
