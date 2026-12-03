@@ -97,6 +97,12 @@ gear, avatar with pencil, Tier or Role badge, Personal details rows that open a 
 through `PATCH /api/me/profile` or `PATCH /api/admin/me/profile` (partial; unknown fields 400; staff can never change
 role; a new staff e-mail must be confirmed again), passes strip, actions card. Migration 030 adds staff department /
 branch / photo. Tests: `tests/v81.test.js`, `tests/e2e/v81.js` (in test:flow).
+Refund request (customer): on a cancelled / rejected / expired booking with verified money left,
+the booking page shows "Get your money back" → `POST /api/bookings/:ref/refund-request {method, to_number, note}` creates
+a *requested* refund (origin `customer_request`) in Admin → Refund requests; staff approve, then mark paid. Not offered
+after a late customer cancellation (policy). `payments.customerRefundState/customerRefundRequest`; tests in
+`tests/refund-request.test.js`. Account desktop (≥1024px) has its own layout in `account.css` (full width, KPI cards,
+no Quick-access tiles / menu list — the rail has them) and Profile is two columns; phones keep the one-column layout.
 
 **v8.0 interaction system (all in `app.js` + `app.css`):** `NX7.notify(msg, {style})` with 10 styles — slide, stack
 (automatic when several are open; hover spreads them), progress, confetti, island (live chat message; tap opens the chat),
