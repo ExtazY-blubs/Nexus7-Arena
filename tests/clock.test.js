@@ -41,8 +41,10 @@ test('Bangla: digits and AM/PM in Bangla', () => {
 test('the clock is the shared component everywhere, with aria label, tooltip and cleanup', () => {
   assert.match(src, /role="timer" tabindex="0" aria-live="off" aria-label=/);
   assert.match(src, /visibilitychange', \(\) => \{ if \(document\.hidden\) clockStop\(\); else clockStart\(\); \}/);
-  assert.match(src, /if \(!clockPaint\(true\)\) return clockStop\(\)/, 'stops when no clock is left on the page');
-  assert.match(src, /if \(reducedMotion\(\)\)/);
+  assert.match(src, /if \(!clockPaint\(smooth\)\) return clockStop\(\)/, 'stops when no clock is left on the page');
+  assert.match(src, /const smooth = !reducedMotion\(\)/, 'reduced motion: discrete 1-second tick');
+  assert.doesNotMatch(src, /requestAnimationFrame\(frame\)/, 'no per-frame JavaScript: the sweep is a CSS animation');
+  assert.match(fs.readFileSync(require('path').join(__dirname, '../public/assets/css/app.css'), 'utf8'), /\.nx-clock \.ck-sec\.run \{ animation: ck-sweep 60s linear infinite;/);
   const tick = (src.match(/<line x1="50" y1="\$\{hr/g) || []).length;
   assert.equal(tick, 1, 'one tick template drawn 60 times');
   for (const f of ['public/admin/admin-core.js', 'public/admin/admin-ops.js']) assert.match(fs.readFileSync(require('path').join(__dirname, '..', f), 'utf8'), /NX7\.clockHtml\(\{ cls: '[a-z-]+', size: '(bar|widget)' \}\)/, f);
