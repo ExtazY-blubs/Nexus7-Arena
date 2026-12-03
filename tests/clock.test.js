@@ -18,7 +18,7 @@ function load(lang = 'en') {
 test('Dhaka time regardless of device zone: 2026-12-03 13:05:09 UTC = 07:05:09 PM · 03/12/26', () => {
   const f = load();
   const p = f.dhakaNow(Date.UTC(2026, 11, 3, 13, 5, 9, 500));
-  assert.deepEqual([p.h, p.m, p.s], [19, 5, 9]);
+  assert.deepEqual([p.h, p.m, p.s].join(), '19,5,9');
   assert.equal(f.clockText(p), '07:05:09 PM · 03/12/26');
 });
 
@@ -29,7 +29,7 @@ test('hand angles: smooth sweep uses milliseconds, reduced motion ticks whole se
   assert.equal(f.clockAngles(p, false).s, 180);
   assert.ok(Math.abs(f.clockAngles(p, false).h - 0.25) < 1e-9);
   const q = f.dhakaNow(Date.UTC(2026, 11, 3, 3, 0, 0)); // 09:00 Dhaka
-  assert.deepEqual(f.clockAngles(q, false), { s: 0, m: 0, h: 270 });
+  assert.deepEqual({ ...f.clockAngles(q, false) }, { s: 0, m: 0, h: 270 });
   assert.equal(f.clockText(q), '09:00:00 AM · 03/12/26');
 });
 
