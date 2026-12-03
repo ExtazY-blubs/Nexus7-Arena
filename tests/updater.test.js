@@ -119,14 +119,14 @@ test('admin: Super Admin sees status and switches auto-update; gate checker and 
   assert.equal(audit.n, 2);
 });
 
-test('automatic updates: checked every 2 hours (first 5 minutes after start), never on a hand-started server', async () => {
-  assert.equal(updater.EVERY_H(), 2);
+test('automatic updates: checked every hour (first 5 minutes after start), never on a hand-started server', async () => {
+  assert.equal(updater.EVERY_H(), 1);
   process.env.UPDATE_EVERY_HOURS = '99'; assert.equal(updater.EVERY_H(), 24); delete process.env.UPDATE_EVERY_HOURS;
   delete process.env.NX7_SUPERVISED;
   const t0 = Date.now();
   assert.equal(updater.autoTick(t0), false, 'not within the first 5 minutes');
   assert.equal(updater.autoTick(t0 + 6 * 60 * 1000), true);
-  assert.equal(updater.autoTick(t0 + 60 * 60 * 1000), false, 'not again within 2 hours');
+  assert.equal(updater.autoTick(t0 + 50 * 60 * 1000), false, 'not again within the hour');
   assert.equal(updater.autoTick(t0 + 6 * 60 * 1000 + 2 * 60 * 60 * 1000), true);
   assert.equal(await updater.auto(), null, 'unsupervised: does nothing');
 });

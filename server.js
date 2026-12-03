@@ -195,7 +195,7 @@ function startMaintenanceTimers() {
     try {
       bookings.expireStale(); bookings.autoComplete(); require('./src/notify').runAutomations();
       require('./src/recurring').sweep(); auth.sweepSessions(); rl.sweep(); require('./src/social').sweepExpired();
-      const upd = require('./src/updater'); upd.checkRestart(); upd.autoTick(); // restart after update-windows.bat; auto-update every 2 h
+      const upd = require('./src/updater'); upd.checkRestart(); upd.autoTick(); // restart after update-windows.bat; auto-update every hour
     } catch (e) { console.error('sweep failed', e); }
   };
   setInterval(() => { try { require('./src/discounts').expirePoints(); } catch (e) { console.error('points expiry failed', e); } }, 6 * 3600 * 1000).unref();

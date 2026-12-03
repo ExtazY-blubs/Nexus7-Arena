@@ -315,7 +315,7 @@
       <div class="row between" style="margin-top:12px">${page > 1 ? `<a class="btn btn-sm btn-glass" href="#/audit?page=${page - 1}">Newer</a>` : '<span></span>'}${d.has_more ? `<a class="btn btn-sm btn-glass" href="#/audit?page=${page + 1}">Older</a>` : ''}</div>`;
     $('#flt').addEventListener('submit', (e) => { e.preventDefault(); A.go('#/audit?' + new URLSearchParams(new FormData(e.target))); });
   } });
-  // v8.3.1 Software updates from GitHub: version, what is waiting, Update now (backup first), automatic updates every 2 hours.
+  // v8.3.1 Software updates from GitHub: version, what is waiting, Update now (backup first), automatic updates every hour.
   async function updatesCard(v) {
     const host = document.createElement('div'); host.className = 'card stack upd-card'; host.style.marginBottom = '16px';
     host.innerHTML = `<h2 style="margin:0;font-size:var(--fs-h3)">${svg('download')} Software updates</h2><p class="small muted" style="margin:0">Checking GitHub…</p>`;
@@ -330,7 +330,7 @@
         <p class="small muted" style="margin:0">Only program files change. Bookings, payments, photos and settings stay as they are, and a backup is made first. ${s.supervised ? 'The site restarts by itself after updating (about 10 seconds).' : 'This copy was started by hand: after updating, close and reopen go-online-windows.bat (or the server window).'}</p>
         ${!s.git ? `<p class="note warn small">${svg('info')} Install Git once from git-scm.com (default options) on the computer that runs the site, then reload this page.</p>` : ''}
         ${can ? `<div class="row"><button class="btn btn-primary btn-sm" type="button" id="updNow" ${!s.git || (!s.available && s.connected) || s.busy ? 'disabled' : ''}>${svg('download')} ${s.connected ? 'Update now' : 'Connect to GitHub and update'}</button>
-          <label class="switch"><input type="checkbox" id="updAuto" ${s.auto ? 'checked' : ''} ${s.connected ? '' : 'disabled'}><span class="track"></span><span>Automatic updates (checks GitHub every ${s.every_hours || 2} hours)</span></label></div>` : '<p class="small muted">Only the Super Admin can update.</p>'}`;
+          <label class="switch"><input type="checkbox" id="updAuto" ${s.auto ? 'checked' : ''} ${s.connected ? '' : 'disabled'}><span class="track"></span><span>Automatic updates (checks GitHub ${(s.every_hours || 1) === 1 ? "every hour" : `every ${s.every_hours} hours`})</span></label></div>` : '<p class="small muted">Only the Super Admin can update.</p>'}`;
       $('#updNow', host)?.addEventListener('click', async (e) => {
         if (!(await A.confirm('Update now?', 'A backup is made first. Program files are replaced with the newest version from GitHub; your data is not touched. The site restarts and is unavailable for about 10 seconds.', 'Update', 'btn-primary'))) return;
         const b = e.currentTarget; b.disabled = true; b.classList.add('is-loading');

@@ -5,7 +5,7 @@
 // never touched. Every update makes a verified backup first, refuses to overwrite program files changed on this computer,
 // installs new packages only when package-lock.json changed, and restarts the site when it runs under the auto-start
 // supervisor (laptop-server task / systemd: NX7_SUPERVISED=1). New database migrations run on that restart.
-// Automatic mode: checks GitHub every 2 hours (autoTick, from the server minute tick), only after the owner connected the folder once.
+// Automatic mode: checks GitHub every hour (autoTick, from the server minute tick), only after the owner connected the folder once.
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
@@ -162,8 +162,8 @@ async function auto() {
   } catch (e) { console.error('[update] automatic update stopped:', e.message); return null; }
 }
 
-// v8.3.2: check every 2 hours (UPDATE_EVERY_HOURS in .env, 1–24); the first check 5 minutes after the site starts.
-const EVERY_H = () => Math.min(24, Math.max(1, Number(process.env.UPDATE_EVERY_HOURS) || 2));
+// v8.3.3: check every hour (UPDATE_EVERY_HOURS in .env, 1–24); the first check 5 minutes after the site starts.
+const EVERY_H = () => Math.min(24, Math.max(1, Number(process.env.UPDATE_EVERY_HOURS) || 1));
 let nextAuto = Date.now() + 5 * 60 * 1000;
 function autoTick(now = Date.now()) {
   if (now < nextAuto) return false;
