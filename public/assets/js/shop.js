@@ -48,7 +48,23 @@
     b.hidden = !n; b.textContent = digits(n > 99 ? '99+' : n);
   }
   const lineTotal = (x) => { const p = byId(x.id); if (!p) return 0; return (p.selling_price || 0) * x.qty + (x.adds || []).reduce((a, id) => a + ((byId(id) || {}).selling_price || 0) * x.qty, 0); };
-  function addToList(p, qty = 1, opts = [], adds = []) {
+  // v8.3 feedback: a glowing dot flies from the tapped control to the counter-list button, which then pulses.
+  // Web Animations API, transform + opacity only; skipped when animations are reduced.
+  function fly(from) {
+    const cart = $('#sxCart'); if (!cart) return;
+    if (reduced() || !from || !from.getBoundingClientRect || !document.body.animate) return;
+    const a = from.getBoundingClientRect(), b = cart.getBoundingClientRect();
+    const x0 = a.left + a.width / 2, y0 = a.top + a.height / 2, x1 = b.left + b.width / 2, y1 = b.top + b.height / 2;
+    const dot = document.createElement('span'); dot.className = 'sx-fly'; dot.setAttribute('aria-hidden', 'true'); document.body.append(dot);
+    const mid = `translate3d(${((x0 + x1) / 2).toFixed(0)}px, ${(Math.min(y0, y1) - 80).toFixed(0)}px, 0) scale(1.15)`;
+    const anim = dot.animate([{ transform: `translate3d(${x0}px, ${y0}px, 0) scale(.6)`, opacity: 0 }, { transform: mid, opacity: 1, offset: 0.45 }, { transform: `translate3d(${x1}px, ${y1}px, 0) scale(.4)`, opacity: .2 }],
+      { duration: 620, easing: 'cubic-bezier(.3, .7, .4, 1)' });
+    const done = () => { dot.remove(); cart.classList.remove('bump'); void cart.offsetWidth; cart.classList.add('bump'); };
+    anim.onfinish = done; anim.oncancel = () => dot.remove();
+    if (from.classList && from.classList.contains('sx-plus')) { from.classList.remove('pulse'); void from.offsetWidth; from.classList.add('pulse'); }
+  }
+  function addToList(p, qty = 1, opts = [], adds = [], from = null) {
+    fly(from);
     const key = JSON.stringify([p.id, opts.slice().sort(), adds.slice().sort()]);
     const ex = list.find((x) => JSON.stringify([x.id, (x.opts || []).slice().sort(), (x.adds || []).slice().sort()]) === key);
     if (ex) ex.qty = Math.min(20, ex.qty + qty); else list.push({ id: p.id, qty, opts, adds });
@@ -153,7 +169,7 @@
         const q = e.target.closest('[data-qty]'); if (q) { qty = +q.dataset.qty; $$('[data-qty]', el).forEach((b) => b.setAttribute('aria-pressed', String(b === q))); tot(); return; }
         if (e.target.closest('[data-fav]')) { const f = e.target.closest('[data-fav]'); const i = favs.indexOf(p.id); if (i >= 0) favs.splice(i, 1); else favs.push(p.id); save(); f.classList.toggle('on', i < 0); f.setAttribute('aria-pressed', String(i < 0)); }
       });
-      if (!sold(p)) swipe($('#sxSwipe', el), () => { addToList(p, qty, [...opts], [...on]); close(); });
+      if (!sold(p)) swipe($('#sxSwipe', el), () => { addToList(p, qty, [...opts], [...on], $('.sx-knob', el)); close(); });
     }, 'sx-product');
   }
   // Drag the knob to the end to confirm. Click / Enter / Space also confirm (keyboard and accessibility fallback).
@@ -178,6 +194,7 @@
     host.innerHTML = `<div class="sx-arc" role="region" aria-roledescription="carousel" aria-label="${h(t('featured_picks'))}" tabindex="0">${items.map((p, i) => `<button type="button" class="sx-arc-it" data-open="${p.id}" data-i="${i}" aria-label="${h(pick(p, 'name'))} · ${h(price(p))}">${img(p, 'sx-arc-img')}<b>${h(pick(p, 'name'))}</b><span class="num">${h(price(p))}</span></button>`).join('')}</div>
       <div class="sx-dots" role="tablist" aria-label="${h(t('featured_picks'))}">${items.map((p, i) => `<button type="button" role="tab" data-dot="${i}" aria-label="${digits(i + 1)} / ${digits(items.length)}" aria-selected="${i === 0}"></button>`).join('')}</div>`;
     const wrap = $('.sx-arc', host), els = $$('.sx-arc-it', wrap), dots = $$('[data-dot]', host), n = items.length;
+    const spot = document.createElement('span'); spot.className = 'sx-spot'; spot.setAttribute('aria-hidden', 'true'); host.prepend(spot);
     let pos = 0, target = 0, raf = 0, drag = null, timer = 0, hover = false, alive = true;
     const norm = (o) => { let v = ((o % n) + n) % n; if (v > n / 2) v -= n; return v; };
     const layout = () => {
@@ -192,6 +209,9 @@
         el.tabIndex = Math.round(a) === 0 ? 0 : -1; el.setAttribute('aria-hidden', String(a > 1.2));
       });
       const c = ((Math.round(pos) % n) + n) % n; dots.forEach((d, i) => d.setAttribute('aria-selected', String(i === c)));
+      // ambient spotlight: drifts with the fractional offset of the centre item and takes its section colour
+      const frac = pos - Math.round(pos); spot.style.transform = `translate3d(${(-frac * Math.min(170, W * 0.34) * 0.6).toFixed(1)}px, 0, 0)`;
+      spot.classList.toggle('gear', sec(items[c]) === 'gear');
     };
     const tick = () => {
       raf = 0; if (!alive) return;
@@ -250,16 +270,21 @@
   }
   function wireCards(root) {
     root.addEventListener('click', (e) => {
-      const add = e.target.closest('[data-add]'); if (add) { e.stopPropagation(); const p = byId(+add.dataset.add); if (p && !sold(p)) addToList(p); return; }
+      const add = e.target.closest('[data-add]'); if (add) { e.stopPropagation(); const p = byId(+add.dataset.add); if (p && !sold(p)) addToList(p, 1, [], [], add); return; }
       const op = e.target.closest('[data-open]'); if (op) { const p = byId(+op.dataset.open); if (p) product(p); return; }
       const go = e.target.closest('[data-tab-go]'); if (go && root === $('#sxBody')) setTab(go.dataset.tabGo);
     });
   }
   wireCards($('#sxBody'));
+  const TABS = ['you', 'new', 'food', 'gear'];
   function setTab(k) {
+    const dir = TABS.indexOf(k) >= TABS.indexOf(tab) ? 'r' : 'l';
     tab = k; $$('.sx-tabs [data-tab]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tab === k)));
     const u = new URL(location.href); u.searchParams.set('tab', k); u.searchParams.delete('section'); window.history.replaceState(null, '', u);
     paint();
+    const body = $('#sxBody');
+    body.classList.remove('sx-in-r', 'sx-in-l'); void body.offsetWidth; body.classList.add('sx-in-' + dir);
+    $$('.sx-card, .sx-mini, .sx-cat', body).forEach((c, i) => c.style.setProperty('--i', String(Math.min(i, 12))));
   }
   $('.sx-tabs').addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (b && b.dataset.tab !== tab) setTab(b.dataset.tab); });
   $('.sx-tabs').addEventListener('keydown', (e) => { if (!['ArrowLeft', 'ArrowRight'].includes(e.key)) return; const ks = ['you', 'new', 'food', 'gear']; const k = ks[(ks.indexOf(tab) + (e.key === 'ArrowRight' ? 1 : 3)) % 4]; setTab(k); $(`.sx-tabs [data-tab="${k}"]`).focus(); });

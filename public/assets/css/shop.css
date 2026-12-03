@@ -178,3 +178,72 @@ html[data-motion="reduced"] .sx :is(.sx-dots button), html[data-motion="reduced"
 .sx-cat { align-content: start; min-height: 0; padding: 12px 14px 14px; }
 .sx-cat-img { position: static; justify-self: end; width: 58%; margin-bottom: 6px; }
 .sx-cat b { line-height: 1.25; }
+
+/* =====================================================================================================================
+   v8.3 FLOODLIGHT Food & Gear — same v7.9 structure (arc carousel, "The usual", Customize sheet, product sheet, swipe),
+   now on warm obsidian / carbon surfaces (dark) or warm ivory (light) with #FF6B00 floodlight glow and category accents.
+   Motion is transform / opacity only; "Reduce animations" and prefers-reduced-motion turn every animation off.
+   ===================================================================================================================== */
+body.shop-v2 {
+  --sx-bg: #0E0C0A; --sx-ink: #F6F1EA; --sx-mute: #B5AA9D; --sx-soft: #1A1714; --sx-card: #15120F; --sx-line: rgba(255, 255, 255, .08);
+  --sx-black: #FF7A1A; --sx-acc: #FF6B00; --sx-on-acc: #1A0A00; --sx-warm: #FF6B00; --sx-carbon: #221D18;
+  --sx-food: #FF6B00; --sx-gear: #38BDF8; --sx-glow: rgba(255, 107, 0, .45);
+}
+[data-theme="light"] body.shop-v2 {
+  --sx-bg: #FBF7F2; --sx-ink: #1C150F; --sx-mute: #675B4F; --sx-soft: #F3ECE3; --sx-card: #FFFFFF; --sx-line: #E8DED2;
+  --sx-black: #B93D0B; --sx-acc: #C2410C; --sx-on-acc: #FFFFFF; --sx-warm: #EA580C; --sx-carbon: #2A211A;
+  --sx-food: #EA580C; --sx-gear: #0284C7; --sx-glow: rgba(234, 88, 12, .28);
+}
+body.shop-v2 .sx { position: relative; isolation: isolate; }
+/* surfaces */
+.sx-cart, .sx-me, .sx-usual, .sx-edit, .sx-plus, .sx-x.float, .sx-rm, .sx-fav, .sx-addon, .sx-addon-t, .sx-sheet, .sx-sheet-head, .sx-dock { background: var(--sx-card) !important; color: var(--sx-ink); }
+.sx-card, .sx-cat, .sx-search { background: var(--sx-soft); border: 1px solid var(--sx-line); }
+.sx-sheet { border-top: 1px solid var(--sx-line); }
+/* accents: orange with dark ink (dark theme) / deep orange with white ink (light theme) */
+.sx-cart b, .sx-plus.dark, .sx-addon-t[aria-pressed="true"], .sx-chip[aria-pressed="true"] span, .sx-qty button[aria-pressed="true"] { background: var(--sx-acc) !important; color: var(--sx-on-acc) !important; border-color: var(--sx-acc) !important; }
+.sx-usual > header, .sx-shelf.on > header, .sx-counter { background: linear-gradient(100deg, var(--sx-carbon), #3A2412) !important; color: #FFF4EA !important; box-shadow: inset 0 -1px 0 rgba(255, 107, 0, .35); }
+.sx-usual > header .sx-edit { background: var(--sx-acc) !important; color: var(--sx-on-acc) !important; }
+.sx-plus.dark { box-shadow: 0 6px 16px -6px var(--sx-glow); }
+.sx-dots button { background: var(--sx-line); }
+.sx-dots button[aria-selected="true"] { background: var(--sx-acc); box-shadow: 0 0 10px var(--sx-glow); }
+.sx-arc-img { box-shadow: 0 18px 30px -16px rgba(0, 0, 0, .7), 0 0 0 3px rgba(255, 107, 0, .0); }
+.sx-arc-it[tabindex="0"] .sx-arc-img { box-shadow: 0 20px 36px -14px var(--sx-glow), 0 0 0 3px rgba(255, 107, 0, .55); }
+/* vibrant category accents */
+.sx-cat[data-tab-go="food"] { background: radial-gradient(120% 90% at 0% 100%, rgba(255, 107, 0, .22), transparent 60%), var(--sx-soft); }
+.sx-cat[data-tab-go="gear"] { background: radial-gradient(120% 90% at 0% 100%, rgba(56, 189, 248, .20), transparent 60%), var(--sx-soft); }
+.sx-tabs button[aria-selected="true"]::after { background: var(--sx-acc); box-shadow: 0 0 10px var(--sx-glow); }
+/* ambient spotlight behind the carousel, shifted with transform as the active item moves */
+.sx-arc-host { position: relative; }
+.sx-spot { position: absolute; left: 50%; top: 10px; width: 320px; height: 260px; margin-left: -160px; border-radius: 50%; pointer-events: none; z-index: 0;
+  background: radial-gradient(closest-side, var(--sx-glow), transparent 72%); opacity: .9; transform: translate3d(0, 0, 0); will-change: transform, opacity; }
+.sx-spot.gear { background: radial-gradient(closest-side, rgba(56, 189, 248, .38), transparent 72%); }
+.sx-arc { z-index: 1; }
+/* swipe-to-add: carbon track, glowing orange progress fill, moving shimmer band */
+.sx-swipe { background: var(--sx-carbon) !important; box-shadow: inset 0 0 0 1px rgba(255, 107, 0, .25); }
+.sx-swipe.off { background: #4A4440 !important; }
+.sx-swipe-fill { background: linear-gradient(90deg, rgba(255, 107, 0, .35), rgba(255, 140, 50, .55)) !important; }
+.sx-knob { background: var(--sx-acc) !important; color: var(--sx-on-acc) !important; box-shadow: 0 0 0 4px rgba(255, 107, 0, .18), 0 8px 20px -6px var(--sx-glow); }
+.sx-swipe-tx { color: #FFF4EA !important; }
+.sx-swipe::after { content: ""; position: absolute; top: 0; bottom: 0; left: 0; width: 40%; pointer-events: none;
+  background: linear-gradient(100deg, transparent, rgba(255, 255, 255, .16), transparent); transform: translate3d(-120%, 0, 0); opacity: 0; }
+.sx-swipe.off::after, .sx-swipe.done::after { display: none; }
+/* cart pulse + flying dot */
+.sx-fly { position: fixed; z-index: 120; left: 0; top: 0; width: 18px; height: 18px; margin: -9px 0 0 -9px; border-radius: 50%; pointer-events: none;
+  background: var(--sx-acc); box-shadow: 0 0 14px var(--sx-glow); will-change: transform, opacity; }
+
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-motion="reduced"]) .sx-body.sx-in-r > * { animation: sx-in-r 340ms cubic-bezier(.2, .8, .2, 1) both; }
+  html:not([data-motion="reduced"]) .sx-body.sx-in-l > * { animation: sx-in-l 340ms cubic-bezier(.2, .8, .2, 1) both; }
+  html:not([data-motion="reduced"]) .sx-body :is(.sx-card, .sx-mini, .sx-cat) { animation: sx-rise 420ms cubic-bezier(.2, .8, .2, 1) both; animation-delay: calc(var(--i, 0) * 45ms); }
+  html:not([data-motion="reduced"]) .sx-spot { transition: transform 420ms cubic-bezier(.2, .8, .2, 1); animation: sx-breathe 5.5s ease-in-out infinite alternate; }
+  html:not([data-motion="reduced"]) .sx-swipe:not(.drag)::after { animation: sx-shimmer 2.4s ease-in-out infinite; }
+  html:not([data-motion="reduced"]) .sx-cart.bump { animation: sx-bump 520ms cubic-bezier(.3, 1.6, .5, 1); }
+  html:not([data-motion="reduced"]) .sx-plus.pulse { animation: sx-pulse 460ms ease-out; }
+}
+@keyframes sx-in-r { from { opacity: 0; transform: translate3d(28px, 0, 0); } to { opacity: 1; transform: none; } }
+@keyframes sx-in-l { from { opacity: 0; transform: translate3d(-28px, 0, 0); } to { opacity: 1; transform: none; } }
+@keyframes sx-rise { from { opacity: 0; transform: translate3d(0, 16px, 0) scale(.97); } to { opacity: 1; transform: none; } }
+@keyframes sx-breathe { from { opacity: .7; } to { opacity: 1; } }
+@keyframes sx-shimmer { 0% { transform: translate3d(-120%, 0, 0); opacity: 0; } 20% { opacity: 1; } 70% { transform: translate3d(260%, 0, 0); opacity: 0; } 100% { transform: translate3d(260%, 0, 0); opacity: 0; } }
+@keyframes sx-bump { 0% { transform: scale(1); } 35% { transform: scale(1.22); } 65% { transform: scale(.94); } 100% { transform: scale(1); } }
+@keyframes sx-pulse { 0% { transform: scale(1); box-shadow: 0 0 0 0 var(--sx-glow); } 50% { transform: scale(1.12); } 100% { transform: scale(1); box-shadow: 0 0 0 14px rgba(255, 107, 0, 0); } }
