@@ -18,7 +18,7 @@ const updater = require('../src/updater');
   if (!st.git) { console.error('\nGit is not installed. Install it from https://git-scm.com (default options), then run this again.'); process.exit(1); }
   if (st.error) { console.error('\n' + st.error); process.exit(1); }
   if (!st.available) { console.log('You already have the newest version.'); return; }
-  console.log(`Newer version available${st.latest_version ? `: ${st.latest_version}` : ''}.`);
+  console.log(st.connected ? `Newer version available${st.latest_version ? `: ${st.latest_version}` : ''}.` : 'Connecting this folder to GitHub for automatic updates (once).');
   if (process.argv.includes('--check')) return;
   console.log('Making a backup and installing… (this can take a minute)');
   try {
@@ -27,7 +27,7 @@ const updater = require('../src/updater');
     if (!r.updated) return;
     // ask the running site to restart itself with the new version (it checks every minute)
     updater.requestRestart();
-    console.log(`\nDone: ${r.from_version} → ${r.to_version}.`);
+    console.log(r.from_version === r.to_version ? `\nDone: connected to GitHub. You have the newest version (${r.to_version}).` : `\nDone: ${r.from_version} → ${r.to_version}.`);
     console.log('If the site runs by itself (laptop-server / autostart), it restarts within a minute.');
     console.log('If you started it with go-online-windows.bat, close that window and open it again.');
   } catch (e) {

@@ -22,7 +22,12 @@ function run(cmd, args, { cwd, timeout = 10 * 60 * 1000 } = {}) {
     let out = '', err = '', done = false;
     let p;
     try {
-      p = spawn(cmd, args, { cwd, shell: process.platform === 'win32' && cmd === 'npm', windowsHide: true, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } });
+      const env = { ...process.env, GIT_TERMINAL_PROMPT: '0' };
+      // Windows runs npm through the shell; pass one command line (arguments are fixed words, never user input) so
+      // newer Node versions don't warn (DEP0190).
+      p = process.platform === 'win32' && cmd === 'npm'
+        ? spawn([cmd, ...args].join(' '), { cwd, shell: true, windowsHide: true, env })
+        : spawn(cmd, args, { cwd, windowsHide: true, env });
     } catch (e) { resolve({ code: -1, out: '', err: e.message }); return; }
     const timer = setTimeout(() => { if (!done) { p.kill(); resolve({ code: -1, out, err: err + '\ntimed out' }); done = true; } }, timeout);
     p.stdout.on('data', (d) => { out += d; });
