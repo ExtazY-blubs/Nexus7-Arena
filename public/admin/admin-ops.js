@@ -338,10 +338,41 @@
     $$('[data-rj]', v).forEach((b) => b.addEventListener('click', async () => { const r = await A.reason('Reject booking', { cls: 'btn-danger' }); if (r) A.act$(() => api.post(`/api/admin/bookings/${b.dataset.rj}/status`, { to: 'rejected', reason: r }), 'Rejected'); }));
   } });
 
-  A.page('cancellations', { title: 'Cancellations', perm: 'bookings.view', async render(v) {
-    const d = await api.get('/api/admin/cancellations');
-    v.innerHTML = A.head('Cancellations', 'Customer cancellations with the 72-hour refund decision.') + `<div class="card">${A.table([['Booking', (c) => `<a href="#/bookings/${c.booking_id}" class="num">${h(c.reference)}</a>`], ['Slot', (c) => h(c.when)], ['Customer', (c) => h(c.customer_name)], ['Hours before', (c) => `${c.hours_before} h`],
-      ['Refund', (c) => c.refund_eligible ? (c.refund_status ? `${A.badge(c.refund_status)} ${money(c.refund_amount)}` : 'Eligible (nothing paid)') : A.badge('rejected', 'Not eligible (<72 h)')], ['Reason', (c) => h(c.reason || '')], ['When', (c) => A.dt(c.created_at)]], d.cancellations, { empty: A.empty('ban', 'No cancellations') })}</div>`;
+  function cxBadge(st) {
+    return { requested: A.badge('pending', 'Cancellation requested'), refund_pending: A.badge('on_hold', 'Cancelled (Refund Pending)'), refunded: '<span class="badge b-ok cx-ok">✓ Refunded</span>', cancelled: A.badge('cancelled', 'Cancelled') }[st] || A.badge(st);
+  }
+  // v8.2 Cancellation management — two buttons per request: Confirm Cancellation (slot freed, Cancelled (Refund Pending),
+  // slot-freed alert to every player) and Refund Completed (✓) (refund paid, customer told "Refund Completed").
+  // Dates a customer cancelled together (recurring bulk) are one request: both buttons act on the whole batch.
+  A.page('cancellations', { title: 'Cancellations', perm: 'bookings.view', async render(v, p, q) {
+    const st = q.get('status') || '';
+    const d = await api.get('/api/admin/cancellations' + (st ? '?status=' + st : ''));
+    const seen = new Set();
+    const rows = d.cancellations.filter((c) => { if (!c.batch) return true; if (seen.has(c.batch)) return false; seen.add(c.batch); return true; });
+    const count = (k) => new Set(d.cancellations.filter((c) => c.status === k).map((c) => c.batch || 'b' + c.id)).size; // one per request (bulk dates count once)
+    v.innerHTML = A.head('Cancellations', 'Customer cancellations. Requests are answered within 1 hour: confirm the cancellation, then mark the refund completed once the money is returned.') +
+      `<div class="tabs">${[['', 'All'], ['requested', `Requests${!st && count('requested') ? ` (${count('requested')})` : ''}`], ['refund_pending', 'Refund pending'], ['refunded', 'Refunded'], ['cancelled', 'Cancelled (no refund)']].map(([k, l]) => `<a href="#/cancellations${k ? '?status=' + k : ''}" ${k === st ? 'aria-selected="true" class="on"' : ''}>${l}</a>`).join('')}</div>
+      <p class="note">${svg('info')} Customer policy shown on every cancellation: “Cancellation requests are processed within 1 hour maximum. You will receive a notification once your refund is completed.”</p>
+      <div class="card pad-sm">${A.table([
+        ['Booking', (c) => `<a href="#/bookings/${c.booking_id}" class="num"><b>${h(c.reference)}</b></a>${c.batch_size > 1 ? `<div class="small"><span class="chip accent">${c.batch_size} dates together</span> <a class="num" href="#/recurring/${c.recurring_id}">${h(c.series_code || '')}</a></div>` : c.series_code ? `<div class="small muted num">${h(c.series_code)}</div>` : ''} ${A.sample(c.is_sample)}`],
+        ['Slot', (c) => `${h(c.activity_name)}<div class="small muted num">${h(c.when)}</div>`],
+        ['Customer', (c) => `${h(c.customer_name || '')}<div class="small muted num">${h(c.customer_mobile || '')}</div>`],
+        ['Notice', (c) => `<span class="num">${c.hours_before} h</span>${c.refund_eligible ? '' : `<div>${A.badge('rejected', 'No refund (<72 h)')}</div>`}`],
+        ['Refund', (c) => (c.owed ? `<b class="num">${money(c.batch_size > 1 ? d.cancellations.filter((x) => x.batch === c.batch).reduce((a, x) => a + (x.owed || 0), 0) : c.owed)}</b>${c.refund_method ? `<div class="small muted">${h(c.refund_method)}</div>` : ''}` : '<span class="muted">—</span>')],
+        ['Status', (c) => `${cxBadge(c.status)}${c.confirmed_at ? `<div class="small muted">Confirmed ${A.dt(c.confirmed_at)}${c.confirmed_by_name ? ' · ' + h(c.confirmed_by_name) : ''}</div>` : `<div class="small muted">Asked ${A.dt(c.created_at)}</div>`}${c.refunded_at ? `<div class="small muted">Refunded ${A.dt(c.refunded_at)}${c.refunded_by_name ? ' · ' + h(c.refunded_by_name) : ''}</div>` : ''}`],
+        ['Reason', (c) => h(c.reason || '')],
+        ['', (c) => `<div class="cx-btns">${c.status === 'requested' && d.can_confirm ? `<button class="btn btn-sm btn-danger" type="button" data-cx="confirm" data-id="${c.id}" data-n="${c.batch_size}">${svg('ban')} Confirm Cancellation${c.batch_size > 1 ? ` (${c.batch_size})` : ''}</button>` : ''}
+          ${['requested', 'refund_pending'].includes(c.status) && d.can_refund ? `<button class="btn btn-sm btn-ok" type="button" data-cx="refunded" data-id="${c.id}" data-n="${c.batch_size}" ${c.status === 'refund_pending' ? '' : 'disabled title="Confirm the cancellation first"'}>${svg('check')} Refund Completed (✓)</button>` : ''}
+          ${c.status === 'refunded' ? `<span class="cx-done">${svg('check')} Refunded</span>` : ''}</div>`, { cls: 'actions' }],
+      ], rows, { empty: A.empty('ban', st === 'requested' ? 'No open requests' : 'No cancellations') })}</div>`;
+    $$('[data-cx]', v).forEach((b) => b.addEventListener('click', async () => {
+      const n = +b.dataset.n, confirm = b.dataset.cx === 'confirm';
+      const ok = await A.confirm(confirm ? `Confirm cancellation${n > 1 ? ` of ${n} dates` : ''}?` : `Refund completed${n > 1 ? ` for ${n} dates` : ''}?`,
+        confirm ? 'The slot is freed now, the status becomes Cancelled (Refund Pending), and every player gets a “slot available” alert once.' : 'Only press this after the money has been returned. The customer is told “Refund Completed”.', confirm ? 'Confirm Cancellation' : 'Refund Completed');
+      if (!ok) return;
+      b.disabled = true;
+      await A.act$(() => api.post(`/api/admin/cancellations/${b.dataset.id}/${b.dataset.cx}`, {}), confirm ? 'Cancellation confirmed — slot freed' : 'Refund completed — customer notified');
+    }));
   } });
 
   // =============================================================== C. Facility Management
@@ -584,17 +615,19 @@
     const d = await api.get('/api/admin/recurring' + (st ? '?status=' + st : ''));
     v.innerHTML = A.head('Recurring bookings', 'Each session is its own booking with its own reservation; advance is at least the price of 3 slots.', `${A.csv('recurring')}${A.can('recurring.manage') ? `<a class="btn btn-primary" href="#/recurring/new">${svg('plus')} New</a>` : ''}`) +
       `<div class="tabs">${[['', 'All'], ['pending', 'Pending'], ['approved', 'Approved'], ['completed', 'Completed'], ['cancelled', 'Cancelled']].map(([k, l]) => `<a href="#/recurring${k ? '?status=' + k : ''}" ${k === st ? 'aria-selected="true" class="on"' : ''}>${l}</a>`).join('')}</div>
-      <div class="card pad-sm">${A.table([['Series', (s) => `<a href="#/recurring/${s.id}" class="num"><b>${h(s.code)}</b></a> ${A.sample(s.is_sample)}${s.change_request ? ' ' + A.badge('needs_review', 'Change request') : ''}`], ['Customer', (s) => `${h(s.customer_name)}<div class="small muted">${h(s.customer_mobile)}</div>`], ['Facility', (s) => `${actIcon(s.activity)} ${h(A.act(s.activity).name_en)}`], ['Pattern', (s) => `${A.label(s.pattern)} · ${h(s.time_label)}`], ['Dates', (s) => `${A.d(s.start_date)} → ${A.d(s.end_date)}<div class="small muted">${s.occurrences} sessions</div>`], ['Advance / paid', (s) => `${money(s.advance)} / <b>${money(s.paid)}</b>`], ['Status', (s) => `${A.badge(s.status)} ${A.badge(s.payment_status)}`], ['', (s) => `<a class="btn btn-sm btn-glass" href="#/recurring/${s.id}">Open</a>`, { cls: 'actions' }]], d.series, { empty: A.empty('repeat', 'No recurring bookings') })}</div>`;
+      <div class="card pad-sm">${A.table([['Series', (s) => `<a href="#/recurring/${s.id}" class="num"><b>${h(s.code)}</b></a> ${A.sample(s.is_sample)}${s.change_request ? ' ' + A.badge('needs_review', 'Change request') : ''}`], ['Customer', (s) => `${h(s.customer_name)}<div class="small muted">${h(s.customer_mobile)}</div>`], ['Facility', (s) => `${actIcon(s.activity)} ${h(A.act(s.activity).name_en)}`], ['Pattern', (s) => `${A.label(s.pattern)} · ${h(s.time_label)}`], ['Dates', (s) => `${A.d(s.start_date)} → ${A.d(s.end_date)}<div class="small muted">${s.occurrences} sessions</div>`], ['Advance / paid', (s) => `${money(s.advance)} / <b>${money(s.paid)}</b>`], ['Status', (s) => `${A.badge(s.status)} ${A.badge(s.payment_status)}`], ['', (s) => `${A.can('recurring.manage') && s.status === 'pending' && s.paid >= s.advance ? `<button class="btn btn-sm btn-primary" type="button" data-all="${s.id}">${svg('check')} Confirm all (${s.pending_count})</button>` : ''}<a class="btn btn-sm btn-glass" href="#/recurring/${s.id}">Open</a>`, { cls: 'actions' }]], d.series, { empty: A.empty('repeat', 'No recurring bookings') })}</div>`;
+    // v8.2 one tap approves every date of the series (the advance is already verified — the button only shows then)
+    $$('[data-all]', v).forEach((b) => b.addEventListener('click', async () => { b.disabled = true; const out = await A.act$(() => api.post(`/api/admin/recurring/${b.dataset.all}/approve`, {}), 'All dates confirmed'); if (out && out.failed && out.failed.length) toast(`${out.failed.length} date(s) conflict and stay pending`, 'err'); }));
   } });
   A.page('recurring/new', { title: 'New recurring', perm: 'recurring.manage', async render(v) {
     const acts = A.meta.activities.filter((a) => a.active);
     const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
     const fields = [{ name: 'customer_id', label: 'Customer ID (number from the customer page URL)', type: 'number', required: true }, { name: 'activity', label: 'Facility', type: 'select', options: acts.map((a) => [a.code, a.name_en]) },
-      { name: 'pattern', label: 'Repeat', type: 'select', options: [['weekly', 'Weekly'], ['daily', 'Daily'], ['every_15_days', 'Every 15 days'], ['monthly', 'Monthly'], ['custom', 'Custom dates']] }, { name: 'start_date', label: 'Start date', type: 'date', value: A.today() }, { name: 'end_date', label: 'End date', type: 'date', value: A.addDays(A.today(), 28) },
+      { name: 'pattern', label: 'Repeat', type: 'select', options: [['plan', 'Month plan (1–12 months, 1–2 days a week)'], ['weekly', 'Weekly'], ['daily', 'Daily'], ['every_15_days', 'Every 15 days'], ['monthly', 'Monthly'], ['custom', 'Custom dates']] }, { name: 'months', label: 'Months (month plan)', type: 'select', options: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((m) => [m, m === 1 ? '1 month' : `${m} months`]), value: 3 }, { name: 'start_date', label: 'Start date', type: 'date', value: A.today() }, { name: 'end_date', label: 'End date (not for month plan)', type: 'date', value: A.addDays(A.today(), 28) },
       { name: 'start_minute', label: 'Start time', type: 'minute', from: 360, to: 1560, step: 60, value: 1140 }, { name: 'duration_minutes', label: 'Duration', type: 'select', options: [[60, '1 h'], [120, '2 h'], [180, '3 h']] },
       ...days.map((d, i) => ({ name: 'w' + i, label: d, type: 'checkbox' })), { name: 'custom_dates', label: 'Custom dates (comma separated, for "Custom")', full: true }, { name: 'unit_code', label: 'Resource code (optional, e.g. turf_half_a)' }, { name: 'note', label: 'Note', full: true }];
     v.innerHTML = A.head('New recurring booking', 'Preview first; dates that are taken are skipped and listed.') + `<form class="card stack" id="rf" novalidate>${A.fields(fields)}<div class="row"><button class="btn btn-glass" type="button" id="pv">${svg('eye')} Preview</button><button class="btn btn-primary" type="submit">${svg('check')} Create (pending approval)</button></div><div id="out"></div><p class="form-err" hidden></p></form>`;
-    const body = () => { const f = A.read($('#rf'), fields); return { ...f, start_minute: +f.start_minute, duration_minutes: +f.duration_minutes, weekdays_mask: days.reduce((m, _, i) => m | (f['w' + i] ? 1 << i : 0), 0), custom_dates: f.custom_dates ? f.custom_dates.split(/[,\s]+/).filter(Boolean) : undefined, unit_code: f.unit_code || null }; };
+    const body = () => { const f0 = A.read($('#rf'), fields); const plan = f0.pattern === 'plan'; const f = { ...f0, pattern: plan ? 'weekly' : f0.pattern, months: plan ? +f0.months : undefined, end_date: plan ? undefined : f0.end_date }; return { ...f, start_minute: +f.start_minute, duration_minutes: +f.duration_minutes, weekdays_mask: days.reduce((m, _, i) => m | (f['w' + i] ? 1 << i : 0), 0), custom_dates: f.custom_dates ? f.custom_dates.split(/[,\s]+/).filter(Boolean) : undefined, unit_code: f.unit_code || null }; };
     $('#pv').addEventListener('click', async () => { try { const p = await api.post('/api/admin/recurring/preview', body()); $('#out').innerHTML = `<div class="row"><span class="chip accent">${p.occurrences} sessions</span><span class="chip">${p.skipped} skipped</span><span class="chip">Total ${money(p.total)}</span><span class="chip">Min advance ${money(p.min_advance)}</span></div>${A.table([['Date', (x) => A.d(x.date)], ['Result', (x) => (x.ok ? `${h(x.time_label)} · ${money(x.price)}` : `<span class="muted">${h(x.reason)}</span>`)]], p.rows)}`; } catch (e) { NX7.showErr($('#rf'), e); } });
     NX7.bindForm($('#rf'), async () => { const out = await api.post('/api/admin/recurring', body()); toast('Series created'); A.go('#/recurring/' + out.series.id); });
   } });
@@ -606,13 +639,13 @@
       `<div class="grid g-kpi">${A.kpi('repeat', s.occurrences, 'Sessions')}${A.kpi('cash', s.total, 'Total', { isMoney: true })}${A.kpi('wallet', s.advance, 'Advance required', { isMoney: true })}${A.kpi('check', s.paid, 'Paid (verified)', { isMoney: true })}</div>
       <div class="card stack" style="margin-top:16px"><div class="row">${A.badge(s.status)} ${A.badge(s.payment_status)} <span class="chip">${h(s.time_label)}</span> <span class="chip">${A.d(s.start_date)} → ${A.d(s.end_date)}</span></div>
         ${s.change_request ? `<p class="note warn">${svg('clock')} Customer change request: ${h(s.change_request)} ${can ? '<button class="linkbtn" type="button" id="crDone">Mark handled</button>' : ''}</p>` : ''}${s.status_reason ? `<p class="note bad">${h(s.status_reason)}</p>` : ''}
-        <div class="row">${can && s.status === 'pending' ? `<button class="btn btn-primary" type="button" data-a="approve" ${s.paid >= s.advance ? '' : 'disabled title="Advance not verified"'}>${svg('check')} Approve all sessions</button><button class="btn btn-danger" type="button" data-a="reject">Reject</button>` : ''}
+        <div class="row">${can && s.status === 'pending' ? `<button class="btn btn-primary btn-lg" type="button" data-a="approve" ${s.paid >= s.advance ? '' : 'disabled title="Advance not verified"'}>${svg('check')} Confirm all (${s.pending_count} dates)</button>${s.paid >= s.advance ? '' : '<span class="small muted">Record and verify the advance first.</span>'}<button class="btn btn-danger" type="button" data-a="reject">Reject</button>` : ''}
           ${can && s.status === 'approved' ? `<button class="btn btn-danger" type="button" data-a="cancel">Cancel future sessions</button>` : ''}${can && ['pending', 'approved'].includes(s.status) ? `<button class="btn btn-glass" type="button" id="adv">${svg('wallet')} Set advance</button>` : ''}
           ${A.can('payments.record') && s.paid < s.total && ['pending', 'approved'].includes(s.status) ? `<button class="btn btn-glass" type="button" id="rec">${svg('cash')} Record payment</button>` : ''}</div></div>
       ${d.payments ? `<div class="card" style="margin-top:16px"><h3>Series payments</h3>${paymentTable(d.payments.map((p) => ({ ...p, reference: s.code, payable: 'recurring', recurring_id: s.id })))}</div>` : ''}
-      <div class="card" style="margin-top:16px"><h3>Sessions</h3>${A.table([['Ref', (b) => `<a href="#/bookings/${b.id}" class="num">${h(b.reference)}</a>`], ['Date', (b) => `${h(b.date_label)} · ${h(b.time_label)}`], ['Resource', (b) => h(b.unit_labels)], ['Status', (b) => A.badge(b.display_status)], ['Price', (b) => money(b.total)], ['Covered', (b) => money(b.paid)]], s.sessions)}
+      <div class="card" style="margin-top:16px"><h3>Sessions</h3>${A.table([['Ref', (b) => `<a href="#/bookings/${b.id}" class="num">${h(b.reference)}</a>`], ['Date', (b) => `${h(b.date_label)} · ${h(b.time_label)}`], ['Resource', (b) => h(b.unit_labels)], ['Status', (b) => `${A.badge(b.display_status)}${b.cancellation ? ' ' + cxBadge(b.cancellation.status) : ''}`], ['Price', (b) => money(b.total)], ['Covered', (b) => money(b.paid)]], s.sessions)}
       ${s.skipped.length ? `<p class="small muted">Skipped: ${s.skipped.map((x) => `${A.d(x.date)} (${h(x.reason)})`).join(', ')}</p>` : ''}</div>`;
-    $$('[data-a]', v).forEach((b) => b.addEventListener('click', async () => { const a = b.dataset.a; let reason = null; if (a !== 'approve') { reason = await A.reason(A.label(a) + ' series', { cls: 'btn-danger' }); if (!reason) return; } else if (!(await A.confirm('Approve all sessions?', 'Each session is re-checked; any that conflict stay pending and are listed.'))) return; const out = await A.act$(() => api.post(`/api/admin/recurring/${id}/${a}`, { reason }), 'Series updated'); if (out && out.failed && out.failed.length) toast(`${out.failed.length} session(s) could not be approved`, 'err'); }));
+    $$('[data-a]', v).forEach((b) => b.addEventListener('click', async () => { const a = b.dataset.a; let reason = null; if (a !== 'approve') { reason = await A.reason(A.label(a) + ' series', { cls: 'btn-danger' }); if (!reason) return; } else b.disabled = true; /* v8.2 one tap: every date is re-checked on the server */ const out = await A.act$(() => api.post(`/api/admin/recurring/${id}/${a}`, { reason }), a === 'approve' ? 'All dates confirmed' : 'Series updated'); if (out && out.failed && out.failed.length) toast(`${out.failed.length} session(s) could not be approved`, 'err'); }));
     $('#adv')?.addEventListener('click', () => A.form({ title: 'Set advance', intro: '<p class="muted">At least the price of the first 3 sessions (setting), at most the total.</p>', fields: [{ name: 'amount', label: 'Advance (৳)', type: 'money', value: s.advance, required: true }], submit: async (f) => { await api.post(`/api/admin/recurring/${id}/advance`, f); toast('Advance updated'); A.reload(); } }));
     $('#rec')?.addEventListener('click', () => recordPayment(`/api/admin/recurring/${id}/payments`, s.advance > s.paid ? s.advance - s.paid : s.total - s.paid));
     $('#crDone')?.addEventListener('click', async () => { const r = await A.reason('Change request handled', { optional: true, text: 'Reschedule individual sessions from their booking pages first.' }); if (r != null) A.act$(() => api.post(`/api/admin/recurring/${id}/clear-request`, { note: r }), 'Marked handled'); });
@@ -642,21 +675,22 @@
   // v7.3 Gate check-in — phone camera scanner (rear camera, torch where supported), booking-reference fallback, full
   // booking details, server-side entry decision, confirm check-in, live session board. Nothing here decides entry: the
   // page only shows what /api/admin/gate/* answered.
-  A.page('checkin', { title: 'Gate check-in', perm: 'vouchers.checkin', async render(v) {
+  // v8.2 opts.embedded: the scanner inside the Gate Checker Dashboard (no page header; the dashboard has its own).
+  A.page('checkin', { title: 'Gate check-in', perm: 'vouchers.checkin', async render(v, _p, _q, opts = {}) {
     const GATE_KEY = 'nx7_gate_facility';
     let gateFac = ''; try { gateFac = localStorage.getItem(GATE_KEY) || ''; } catch { /* private mode */ }
     const acts = (A.meta && A.meta.activities) || [];
-    v.innerHTML = A.head('Gate check-in', 'Scan the player’s voucher QR or type the booking reference. Entry is decided by the server.') +
+    v.innerHTML = (opts.embedded ? '' : A.head('Gate check-in', 'Scan the player’s voucher QR, or type the voucher number, booking ID or mobile. Entry is decided by the server.')) +
       `<div class="gate">
         <section class="gate-scan card">
           <div class="gate-top"><label class="gate-fac"><span>Gate</span><select class="input" id="gFac" aria-label="This gate is for">
             <option value="">Any facility</option>${acts.map((a) => `<option value="${h(a.code)}" ${a.code === gateFac ? 'selected' : ''}>${h(a.name_en)}</option>`).join('')}</select></label></div>
-          <div class="scan-box" id="scanBox"><video id="cam" playsinline muted></video><div class="scan-frame" aria-hidden="true"></div>
+          <div class="scan-box" id="scanBox"><video id="cam" playsinline muted></video><div class="scan-frame" aria-hidden="true"><i class="br tl"></i><i class="br tr"></i><i class="br bl"></i><i class="br bot"></i><i class="scan-line"></i></div>
             <div class="scan-msg" id="camMsg"><b>Camera is off</b><span>Tap Start scanner. The phone asks once for camera permission.</span></div></div>
           <div class="gate-cam-btns"><button class="btn btn-primary btn-lg" type="button" id="camOn">${svg('qr')} Start scanner</button>
             <button class="btn btn-glass btn-lg" type="button" id="torch" hidden aria-pressed="false">${svg('bolt')} Light</button>
             <button class="btn btn-glass btn-lg" type="button" id="camOff" hidden>${svg('x')} Stop</button></div>
-          <form class="gate-ref" id="refF" novalidate><label for="refIn">Booking reference</label><div class="row nowrap"><input class="input" id="refIn" name="ref" autocomplete="off" autocapitalize="characters" placeholder="N7-BKG-20261205-0001" style="text-transform:uppercase">
+          <form class="gate-ref" id="refF" novalidate><label for="refIn">Manual lookup — voucher, booking ID or mobile</label><div class="row nowrap"><input class="input" id="refIn" name="ref" autocomplete="off" autocapitalize="characters" inputmode="text" placeholder="N7-BKG-… · N7-VCH-… · 01XXXXXXXXX" style="text-transform:uppercase">
             <button class="btn btn-glass" type="submit">${svg('search')} Check</button></div></form>
         </section>
         <section class="gate-res" id="res" aria-live="assertive"><div class="card gate-idle">${svg('qr')}<p><b>Ready to scan</b><br><span class="muted">The booking appears here with everything needed to let the player in.</span></p></div></section>
@@ -686,8 +720,13 @@
       const ok = r.entry_permission === 'PERMITTED';
       const payTone = r.payment_status === 'FULLY PAID' ? 'ok' : r.payment_status.includes('REFUND') ? 'bad' : 'warn';
       const sess = r.session;
-      $('#res').innerHTML = `<div class="card gate-card ${done ? 'ok' : ok ? 'ok' : 'bad'}">
-        <div class="gate-banner ${done || ok ? 'ok' : 'bad'}">${svg(done || ok ? 'check' : 'ban')}<div><b>${h(done ? 'CHECKED IN — WELCOME' : r.message)}</b><small>${h(r.reference)}${r.voucher_no ? ' · ' + h(r.voucher_no) : ''} ${r.is_sample ? '· SAMPLE' : ''}</small></div></div>
+      // v8.2 one huge GREEN / RED verdict a gate checker reads from a metre away
+      const verdict = done ? ['ok', 'CHECKED IN', 'Welcome — enjoy the game'] : ok ? ['ok', 'VALID', 'Entry permitted — confirm check-in'] : r.failed === 'payment' ? ['bad', 'DUE BALANCE', `Collect ${money(r.due)} before entry`]
+        : r.failed === 'first_checkin' ? ['bad', 'ALREADY USED', r.checked_in_at ? `Checked in ${A.dt(r.checked_in_at)}${r.checked_in_by ? ' by ' + r.checked_in_by : ''}` : 'Do not let in again'] : ['bad', 'INVALID', r.message];
+      $('#res').innerHTML = `<div class="gate-verdict ${verdict[0]}" role="status"><span class="gv-ico">${svg(verdict[0] === 'ok' ? 'check' : 'x')}</span><b>${h(verdict[1])}</b><small>${h(verdict[2])}</small></div>
+        ${r.due > 0 && !done ? `<div class="gate-due" role="alert">${svg('warn')}<div><b>Due balance ${money(r.due)}</b><small>Paid ${money(r.paid)} of ${money(r.total)}. Take the balance and record it on the booking before letting them in.</small></div></div>` : ''}
+        <div class="card gate-card ${done ? 'ok' : ok ? 'ok' : 'bad'}">
+        <div class="gate-banner ${done || ok ? 'ok' : 'bad'}">${svg(done || ok ? 'check' : 'ban')}<div><b>${h(done ? 'CHECKED IN — WELCOME' : r.message)}</b><small>${h(r.reference)}${r.voucher_no ? ' · ' + h(r.voucher_no) : ''}${r.via === 'master_qr' || r.via === 'master_voucher' ? ' · master voucher' : r.via === 'mobile' ? ' · found by mobile' : ''} ${r.is_sample ? '· SAMPLE' : ''}</small></div></div>
         ${done && sess.status === 'RUNNING' ? `<div class="gate-timer"><small>Session ends ${h(NX7.fmtTime(sess.ends_at))}</small><b class="num" id="gLeft">${fmtLeft(sess.ends_at - nowSrv())}</b><small>time left</small></div>` : ''}
         <div class="gate-who"><span class="gate-av">${h((r.customer.name || '?')[0])}</span><div><b>${h(r.customer.name || '')}</b>${r.customer.guest ? ' <span class="chip">Guest</span>' : r.customer.code ? ` <span class="small muted num">${h(r.customer.code)}</span>` : ''}
           <div class="small">${r.customer.phone ? `<a class="num" href="tel:${h(r.customer.phone)}">${h(r.customer.phone)}</a>` : ''}${r.customer.email ? ` · ${h(r.customer.email)}` : ''}</div></div></div>
@@ -711,7 +750,7 @@
         bt.disabled = true; bt.classList.add('is-loading');
         try {
           const out = await api.post('/api/admin/gate/checkin', { ...input, facility: gateFac });
-          beep(true); buzz(true); show(out.scan, { input, done: true }); loadLive();
+          beep(true); buzz(true); show(out.scan, { input, done: true }); loadLive(); dispatchEvent(new CustomEvent('nx7:checkin', { detail: out.scan }));
         } catch (err) {
           beep(false); buzz(false); toast(err.message, 'err');
           if (err.data && err.data.scan) show(err.data.scan, { input }); else { bt.disabled = false; bt.classList.remove('is-loading'); }
@@ -790,6 +829,7 @@
     $('#camOff').addEventListener('click', stop);
     addEventListener('hashchange', () => { stop(); clearInterval(countdown); clearInterval(liveTimer); }, { once: true });
     $('#refF').addEventListener('submit', (e) => { e.preventDefault(); const ref = $('#refIn').value.trim(); if (!ref) { $('#refIn').focus(); return; } lastRaw = ''; check(ref.includes('/v/') ? { token: ref } : { ref }); });
+    v.gateLookup = (ref) => { $('#refIn').value = ref; lastRaw = ''; check({ ref }); }; // the dashboard's arrivals list opens a booking here
 
     // ------------------------------------------------ live sessions (server time; refresh-safe)
     let liveTimer = null, live = null;
@@ -812,6 +852,52 @@
     }, 1000);
     $('#liveRef').addEventListener('click', loadLive);
     loadLive();
+  } });
+
+  // =============================================================== v8.2 Gate Checker Dashboard
+  // Scanner + manual lookup (same server decisions as Gate check-in), today's arrivals (dd/mm/yy), checked-in vs
+  // remaining, quick search, seconds clock and the live check-in feed. Gate Checkers land here; other staff need the
+  // gate_checker_access switch (Super Admin → Staff → Access). The server checks the same permission.
+  A.page('gate', { title: 'Gate Checker', perm: 'gate_checker_access', async render(v) {
+    v.innerHTML = `<div class="gd">
+      <header class="gd-top"><div><h1 class="gd-h">Gate Checker</h1><p class="muted" style="margin:2px 0 0">Today <b class="num" id="gdDate">—</b> · arrivals, scanner and check-in feed</p></div>${NX7.clockHtml({ cls: 'gd-clock' })}</header>
+      <div class="gd-kpis" id="gdK" aria-live="polite"></div>
+      <div class="gd-grid"><section class="gd-scan" id="gdScan" aria-label="Scanner"></section>
+        <aside class="gd-side"><section class="card gd-arr"><div class="row between"><h2>Today's arrivals</h2><button class="btn btn-sm btn-glass" type="button" id="gdRef" aria-label="Refresh">${svg('refresh')}</button></div>
+          <label class="gd-search"><span class="sr-only">Quick search</span>${svg('search')}<input class="input" id="gdQ" type="search" placeholder="Name, booking ID, voucher or mobile" autocomplete="off"></label>
+          <div class="gd-filter" role="group" aria-label="Show"><button type="button" class="chip on" data-f="">All</button><button type="button" class="chip" data-f="due_now">Due now</button><button type="button" class="chip" data-f="later">Later</button><button type="button" class="chip" data-f="in">Checked in</button></div>
+          <ul class="gd-list" id="gdArr"></ul></section>
+          <section class="card gd-feed"><h2>Live check-in feed</h2><ul class="gd-list" id="gdFeed"></ul></section></aside></div></div>`;
+    NX7.clockStart();
+    const scan = $('#gdScan');
+    await A.pages.checkin.render(scan, [], new URLSearchParams(), { embedded: true });
+    let data = null, filter = '', timer = null;
+    const paint = () => {
+      if (!data) return;
+      const k = data.kpi;
+      $('#gdDate').textContent = data.business_date;
+      $('#gdK').innerHTML = [['users', k.total, 'Arrivals today', ''], ['check', k.checked_in, 'Checked in', 'ok'], ['clock', k.remaining, 'Remaining', 'warn'], ['bolt', k.due_now, 'Due now', 'info'], ['wallet', k.with_due, 'With balance due', k.with_due ? 'bad' : '']]
+        .map(([ic, n, l, tone]) => `<div class="gd-kpi ${tone}">${svg(ic)}<b class="num">${n}</b><span>${l}</span></div>`).join('')
+        + `<div class="gd-progress" role="progressbar" aria-label="Checked in" aria-valuemin="0" aria-valuemax="${k.total}" aria-valuenow="${k.checked_in}"><i style="width:${k.total ? Math.round((k.checked_in / k.total) * 100) : 0}%"></i></div>`;
+      const q = $('#gdQ').value.trim().toLowerCase();
+      const rows = data.arrivals.filter((a) => (!filter || a.state === filter) && (!q || [a.customer, a.reference, a.voucher_no, a.mobile].some((x) => String(x || '').toLowerCase().includes(q))));
+      $('#gdArr').innerHTML = rows.length ? rows.map((a) => `<li class="gd-a ${a.state}"><button type="button" data-ref="${h(a.reference)}"><span class="gd-t num">${h(a.start)}<small>${h(a.date)}</small></span>
+          <span class="gd-who"><b>${h(a.customer || 'Guest')}</b><small>${h(a.facility)}${a.area ? ' · ' + h(a.area) : ''} · <span class="num">${h(a.reference)}</span></small></span>
+          <span class="gd-st">${a.checked_in ? `<span class="gp ok">IN ${h(NX7.fmtTime(a.checked_in_at))}</span>` : a.due > 0 ? `<span class="gp bad">DUE ${money(a.due)}</span>` : a.state === 'missed' ? '<span class="gp mute">MISSED</span>' : a.state === 'due_now' ? '<span class="gp warn">DUE NOW</span>' : '<span class="gp mute">LATER</span>'}${A.sample(a.is_sample)}</span></button></li>`).join('')
+        : `<li class="gd-empty muted">${data.arrivals.length ? 'No arrival matches.' : 'No approved bookings today.'}</li>`;
+      $('#gdFeed').innerHTML = data.feed.length ? data.feed.map((e) => `<li class="gd-f"><span class="gd-dot" aria-hidden="true"></span><span class="gd-who"><b>${h(e.customer || 'Guest')}</b><small>${h(e.facility)} · <span class="num">${h(e.reference)}</span>${e.staff ? ' · by ' + h(e.staff) : ''}</small></span><span class="num gd-at">${h(e.at)}<small>${h(e.date)}</small></span></li>`).join('')
+        : '<li class="gd-empty muted">No check-ins yet today.</li>';
+    };
+    const load = async () => { try { data = await api.get('/api/admin/gate/dashboard'); paint(); } catch { /* offline: keep the last view */ } };
+    $('#gdQ').addEventListener('input', paint);
+    $('#gdRef').addEventListener('click', load);
+    $('.gd-filter').addEventListener('click', (e) => { const b = e.target.closest('[data-f]'); if (!b) return; filter = b.dataset.f; $$('.gd-filter .chip').forEach((x) => x.classList.toggle('on', x === b)); paint(); });
+    $('#gdArr').addEventListener('click', (e) => { const b = e.target.closest('[data-ref]'); if (b && scan.gateLookup) { scan.gateLookup(b.dataset.ref); scan.scrollIntoView({ behavior: NX7.reducedMotion() ? 'auto' : 'smooth', block: 'start' }); } });
+    const onIn = () => load();
+    addEventListener('nx7:checkin', onIn);
+    timer = setInterval(load, 15000);
+    addEventListener('hashchange', () => { clearInterval(timer); removeEventListener('nx7:checkin', onIn); }, { once: true });
+    load();
   } });
 
   // =============================================================== v7.0 Agent requests & booking agents

@@ -50,6 +50,7 @@
         <div class="row">${badge(ds)} ${badge(b.payment_status)}</div></div>
         ${owner && b.hold_expires_at ? `<div class="note warn"><svg class="ring" viewBox="0 0 44 44" aria-hidden="true"><circle class="bg" cx="22" cy="22" r="18"/><circle class="fg" cx="22" cy="22" r="18" stroke-dasharray="113" id="ringFg"/></svg><div><b class="timer" id="timer"></b><div>${h(t('hold_explain'))}</div></div></div>` : ''}
         ${b.status_reason && ['rejected', 'cancelled', 'on_hold', 'no_show'].includes(b.booking_status) ? `<p class="note bad">${svg('info')} ${h(b.status_reason)}</p>` : ''}
+        ${owner && b.cancellation && b.cancellation.status !== 'cancelled' ? `<div class="note ${b.cancellation.status === 'refunded' ? 'ok' : 'warn'} cx-state">${svg(b.cancellation.status === 'refunded' ? 'check' : 'clock')}<div><b>${h(t(b.cancellation.status === 'requested' ? 'cx_requested' : b.cancellation.status === 'refund_pending' ? 'cx_refund_pending' : 'cx_refunded'))}</b><div>${h(t(b.cancellation.status === 'refunded' ? 'cx_refunded_d' : 'cx_policy'))}</div></div></div>` : ''}
         ${['cancelled', 'rejected', 'expired', 'no_show'].includes(b.booking_status) ? '' : `<ol class="steps" aria-label="${h(t('progress'))}">${stages.map(([k, done], i) => `<li class="${done ? 'done' : (stages.findIndex((x) => !x[1]) === i ? 'on' : '')}">${h(t('stage_' + k))}</li>`).join('')}</ol>`}
         <dl class="kv"><dt>${h(t('date'))}</dt><dd>${h(b.date_label)}</dd><dt>${h(t('time'))}</dt><dd class="num">${h(b.time_label)}</dd><dt>${h(t('resource'))}</dt><dd>${h(b.units.map((u) => pick(u, 'name')).join(', ') || b.unit_labels)}</dd>
           ${b.quantity > 1 ? `<dt>${h(t('swimmers'))}</dt><dd>${h(digits(b.quantity))}</dd>` : ''}${b.recurring_code ? `<dt>${h(t('recurring_booking'))}</dt><dd><a href="/account/#/recurring/${h(b.recurring_code)}">${h(b.recurring_code)}</a></dd>` : ''}</dl>
@@ -124,9 +125,9 @@
     });
     $('#cancelBtn')?.addEventListener('click', async () => {
       const eligible = b.refund_eligible_if_cancelled && b.paid > 0;
-      const reason = await NX7.askReason(t('cancel_booking'), { text: b.paid > 0 ? (eligible ? t('cancel_refund_yes', { h: digits(d.cancellation_policy.hours) }) : t('cancel_refund_no', { h: digits(d.cancellation_policy.hours) })) : t('cancel_nothing_paid'), okLabel: t('cancel_booking'), cls: 'btn-danger', optional: true });
+      const reason = await NX7.askReason(t('cancel_booking'), { text: b.paid > 0 ? (eligible ? `${t('cancel_refund_yes', { h: digits(d.cancellation_policy.hours) })} ${t('cx_policy')}` : t('cancel_refund_no', { h: digits(d.cancellation_policy.hours) })) : t('cancel_nothing_paid'), okLabel: t('cancel_booking'), cls: 'btn-danger', optional: true });
       if (reason == null) return;
-      try { const out = await api.post(`/api/bookings/${encodeURIComponent(ref)}/cancel`, { reason }); toast(out.refund_requested ? t('cancelled_refund_requested') : t('cancelled')); load(); } catch (e) { toast(e.message, 'err'); }
+      try { const out = await api.post(`/api/bookings/${encodeURIComponent(ref)}/cancel`, { reason }); toast(out.requested ? t('cx_request_sent') : t('cancelled')); load(); } catch (e) { toast(e.message, 'err'); }
     });
   }
   // ---------------------------------------------------------------- v8.1.1 refunds: status in plain words + "Get your money back"

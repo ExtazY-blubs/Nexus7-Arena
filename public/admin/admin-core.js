@@ -127,6 +127,7 @@
     ['payments', 'Payments & Refunds', 'wallet', 'payments', [['#/payments/verify', 'Verification', 'payments.view'], ['#/payments', 'All payments', 'payments.view'], ['#/refunds', 'Refunds', 'payments.view'], ['#/dues', 'Dues', 'payments.view'],
       ['#/payment-methods', 'Payment accounts', 'payments.view'], ['#/reports/payments', 'Reports', 'reports.view']]],
     ['recurring', 'Recurring Schedules', 'repeat', null, [['#/recurring', 'Schedules', 'recurring.view'], ['#/recurring/new', 'New schedule', 'recurring.manage'], ['#/reports/recurring', 'Reports', 'reports.view']]],
+    ['gate', 'Gate Checker', 'qr', null, [['#/gate', 'Gate dashboard', 'gate_checker_access'], ['#/checkin', 'Scanner only', 'vouchers.checkin']]],
     ['vouchers', 'Vouchers', 'ticket', null, [['#/vouchers', 'All vouchers', 'vouchers.view'], ['#/checkin', 'Gate check-in', 'vouchers.checkin']]],
     ['pos', 'Additional Items & POS', 'coffee', 'pos', [['#/orders', 'Counter orders', 'pos.sell'], ['#/pos', 'POS (full)', 'pos.sell'], ['#/items/products', 'Products & menu', 'products.view'], ['#/items/inventory', 'Inventory', 'products.view'], ['#/items/purchases', 'Purchases', 'products.view'],
       ['#/items/shifts', 'Cash shifts', 'pos.sell'], ['#/items/sales', 'Sales', 'sales.view'], ['#/items/categories', 'Categories', 'products.view'], ['#/items/suppliers', 'Suppliers', 'products.view'], ['#/reports/sales_daily', 'Reports', 'reports.view']]],
@@ -200,7 +201,7 @@
       document.body.appendChild(bar);
       bar.addEventListener('click', (e) => { if (e.target.closest('[data-more]')) { e.preventDefault(); $('#navBtn').click(); } });
     }
-    const items = [['dashboard', '#/', 'Home', 'grid', 'overview.view'], ['bookings', '#/bookings', 'Bookings', 'cal', 'bookings.view'], ['vouchers', '#/checkin', 'Check-in', 'qr', 'vouchers.checkin'],
+    const items = [['dashboard', '#/', 'Home', 'grid', 'overview.view'], ['bookings', '#/bookings', 'Bookings', 'cal', 'bookings.view'], ADM.can('gate_checker_access') ? ['gate', '#/gate', 'Gate', 'qr', 'gate_checker_access'] : ['vouchers', '#/checkin', 'Check-in', 'qr', 'vouchers.checkin'],
       ['payments', '#/payments/verify', 'Payments', 'wallet', 'payments.view']].filter(([, , , , p]) => ADM.can(p)).slice(0, 4);
     const n = (k) => (k === 'bookings' ? badges.bookings : k === 'payments' ? badges.payments : 0) || 0;
     bar.innerHTML = items.map(([key, hsh, l, ic]) => `<a href="${hsh}" class="${mod && mod[0] === key ? 'on' : ''}" ${mod && mod[0] === key ? 'aria-current="page"' : ''}>${svg(ic)}<span>${h(l)}</span>${n(key) ? `<b>${h(String(n(key)))}</b>` : ''}</a>`).join('')
@@ -225,6 +226,7 @@
       const wild = parts.slice(0, i - 1).join('/') + (i > 1 ? '/' : '') + ':id';
       if (i > 0 && ADM.pages[wild]) { key = wild; params = parts.slice(i - 1); break; }
     }
+    if (key === '' && ADM.me && ADM.me.role === 'gate_checker' && ADM.can('gate_checker_access')) { location.replace('#/gate'); return; } // v8.2 Gate Checkers land on their dashboard
     if (key === '' && !ADM.can('overview.view')) { const first = ADM.routes().find((r) => r !== '#/'); if (first) { location.replace(first); return; } }
     const page = ADM.pages[key] || ADM.pages[''];
     const q = new URLSearchParams(query || '');

@@ -152,11 +152,12 @@
   async function recurringNew() {
     view.innerHTML = head(t('new_recurring'), t('recurring_steps')) + `<form class="card stack" id="rf" novalidate><div class="form-grid">
       <div class="field"><label for="ra">${h(t('facility'))}</label><select id="ra" name="activity" class="input">${acts.filter((a) => a.active).map((a) => `<option value="${a.code}">${h(pick(a, 'name'))}</option>`).join('')}</select></div>
-      <div class="field"><label for="rp">${h(t('repeat'))}</label><select id="rp" name="pattern" class="input">${['weekly', 'daily', 'every_15_days', 'monthly', 'custom'].map((p) => `<option value="${p}">${h(t('pat_' + p))}</option>`).join('')}</select></div>
+      <div class="field"><label for="rp">${h(t('repeat'))}</label><select id="rp" name="pattern" class="input">${['plan', 'weekly', 'daily', 'every_15_days', 'monthly', 'custom'].map((p) => `<option value="${p}">${h(t('pat_' + p))}</option>`).join('')}</select></div>
+      <div class="field" id="moF"><label for="rmo">${h(t('rc_months'))}</label><select id="rmo" name="months" class="input">${Array.from({ length: 12 }, (_, i) => i + 1).map((m) => `<option value="${m}" ${m === 3 ? 'selected' : ''}>${h(t(m === 1 ? 'rc_month_1' : 'rc_month_n', { n: digits(m) }))}</option>`).join('')}</select></div>
       <div class="field"><label for="rs">${h(t('start_date'))}</label><input id="rs" name="start_date" type="date" value="${r.info.today}"></div><div class="field" id="endF"><label for="re">${h(t('end_date'))}</label><input id="re" name="end_date" type="date"></div>
       <div class="field"><label for="rt">${h(t('start_time'))}</label><select id="rt" name="start_minute" class="input"></select></div><div class="field"><label for="rd">${h(t('duration'))}</label><select id="rd" name="duration_minutes" class="input"></select></div>
       <div class="field" id="unitF"><label for="ru">${h(t('resource'))}</label><select id="ru" name="unit_code" class="input"></select></div>
-      <div class="field full" id="wdF"><span class="label">${h(t('weekdays'))}</span><div class="row" id="wd">${[0, 1, 2, 3, 4, 5, 6].map((d) => `<button type="button" class="chip" data-wd="${d}" aria-pressed="false">${h(t('dow_' + d))}</button>`).join('')}</div></div>
+      <div class="field full" id="wdF"><span class="label">${h(t('weekdays'))}</span><span class="hint" id="wdHint" hidden>${h(t('rc_pick_days'))}</span><div class="row" id="wd">${[0, 1, 2, 3, 4, 5, 6].map((d) => `<button type="button" class="chip" data-wd="${d}" aria-pressed="false">${h(t('dow_' + d))}</button>`).join('')}</div></div>
       <div class="field full" id="cdF" hidden><span class="label">${h(t('custom_days_title'))}</span><span class="hint">${h(t('custom_days_hint'))}</span><div class="wk" id="wk"></div></div>
       <div class="field full"><label for="rn">${h(t('note_optional'))}</label><input id="rn" name="note" class="input" maxlength="300"></div></div>
       <div class="row"><button class="btn btn-glass" type="button" id="prev">${svg('eye')} ${h(t('preview_schedule'))}</button></div><div id="pv"></div><p class="form-err" hidden></p></form>`;
@@ -186,22 +187,29 @@
       if (db) { const d = +db.dataset.day; if (chosen[d]) delete chosen[d]; else chosen[d] = new Set(); paintWeek(); }
     });
     $('#rd').addEventListener('change', () => { if (!$('#cdF').hidden) { for (const d of Object.keys(chosen)) chosen[d].clear(); paintWeek(); } });
-    const pat = () => { const p = $('#rp').value; $('#wdF').hidden = p !== 'weekly'; $('#cdF').hidden = p !== 'custom'; $('#rt').closest('.field').hidden = p === 'custom'; if (p === 'custom') paintWeek(); };
+    const pat = () => { const p = $('#rp').value; $('#wdF').hidden = !['weekly', 'plan'].includes(p); $('#wdHint').hidden = p !== 'plan'; $('#moF').hidden = p !== 'plan'; $('#endF').hidden = p === 'plan'; $('#cdF').hidden = p !== 'custom'; $('#rt').closest('.field').hidden = p === 'custom'; if (p === 'custom') paintWeek();
+      if (p === 'plan') { const on = $$('#wd [aria-pressed="true"]'); on.slice(2).forEach((b) => { b.setAttribute('aria-pressed', 'false'); b.classList.remove('on'); }); } };
     $('#ra').addEventListener('change', () => { for (const d of Object.keys(chosen)) delete chosen[d]; if (!$('#cdF').hidden) paintWeek(); });
     $('#ra').addEventListener('change', fill); $('#rp').addEventListener('change', pat); fill(); pat();
-    $('#wd').addEventListener('click', (e) => { const b = e.target.closest('[data-wd]'); if (b) { const on = b.getAttribute('aria-pressed') !== 'true'; b.setAttribute('aria-pressed', String(on)); b.classList.toggle('on', on); } });
+    $('#wd').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-wd]'); if (!b) return;
+      const on = b.getAttribute('aria-pressed') !== 'true';
+      if (on && $('#rp').value === 'plan' && $$('#wd [aria-pressed="true"]').length >= 2) { toast(t('rc_max_2'), 'err'); return; } // a month plan is 1 or 2 days a week
+      b.setAttribute('aria-pressed', String(on)); b.classList.toggle('on', on);
+    });
     const body = () => {
       const f = NX7.formData($('#rf'));
       f.weekdays_mask = $$('#wd [data-wd]').filter((b) => b.getAttribute('aria-pressed') === 'true').reduce((m, b) => m | (1 << +b.dataset.wd), 0);
       if (f.pattern === 'custom') { f.week_slots = Object.fromEntries(Object.entries(chosen).filter(([, st]) => st.size).map(([d, st]) => [d, [...st].sort((x, y) => x - y)])); f.start_minute = Math.min(...Object.values(f.week_slots).flat(), 1e9); if (f.start_minute === 1e9) f.start_minute = 0; }
       f.start_minute = +f.start_minute; f.duration_minutes = +f.duration_minutes;
+      if (f.pattern === 'plan') { f.pattern = 'weekly'; f.months = +f.months; delete f.end_date; } else delete f.months;
       return f;
     };
     $('#prev').addEventListener('click', async () => {
       try {
         const p = await api.post('/api/recurring/preview', body());
-        $('#pv').innerHTML = `<div class="card solid stack-sm"><div class="row"><span class="chip accent">${h(digits(p.occurrences))} ${h(t('sessions'))}</span>${p.skipped ? `<span class="chip">${h(digits(p.skipped))} ${h(t('skipped'))}</span>` : ''}<span class="chip">${h(t('total'))} ${money(p.total)}</span><span class="chip">${h(t('min_advance'))} ${money(p.min_advance)}</span></div>
-          <div class="table-wrap" style="max-height:280px;overflow:auto"><table class="table"><tbody>${p.rows.map((x) => `<tr><td>${h(fmtDay(x.date))}</td><td>${x.ok ? `${h(x.time_label)}` : `<span class="muted">${h(x.reason)}</span>`}</td><td class="num">${x.ok ? money(x.price) : ''}</td><td>${x.ok ? badge('available', t('free')) : badge('unavailable', t('skipped'))}</td></tr>`).join('')}</tbody></table></div>
+        $('#pv').innerHTML = `<div class="card solid stack-sm"><div class="row"><span class="chip accent">${h(digits(p.occurrences))} ${h(t('sessions'))}</span>${p.skipped ? `<span class="chip warn">${h(digits(p.skipped))} ${h(t('rc_conflicts'))}</span>` : ''}${p.months ? `<span class="chip">${h(digits(NX7.fmtYmd(p.start_date)))} – ${h(digits(NX7.fmtYmd(p.end_date)))}</span>` : ''}<span class="chip">${h(t('rc_combined'))} <b class="num">${money(p.total)}</b></span><span class="chip">${h(t('min_advance'))} ${money(p.min_advance)}</span></div>
+          <div class="table-wrap" style="max-height:320px;overflow:auto"><table class="table rc-pv"><thead><tr><th>${h(t('date'))}</th><th>${h(t('time'))}</th><th class="num">${h(t('price'))}</th><th>${h(t('status'))}</th></tr></thead><tbody>${p.rows.map((x) => `<tr><td>${h(fmtDay(x.date))}</td><td>${x.ok ? `${h(x.time_label)}` : `<span class="muted">${h(x.reason)}</span>`}</td><td class="num">${x.ok ? money(x.price) : ''}</td><td>${x.ok ? badge('available', t('free')) : badge('unavailable', t('rc_conflict'))}</td></tr>`).join('')}</tbody><tfoot><tr><th colspan="2">${h(t('rc_combined'))} · ${h(digits(p.occurrences))} ${h(t('sessions'))}</th><th class="num">${money(p.total)}</th><th></th></tr></tfoot></table></div>
           <p class="note">${svg('info')} ${h(t('recurring_advance_note', { n: digits(p.min_advance_slots) }))}</p><button class="btn btn-primary btn-lg" type="button" id="mk" ${p.occurrences ? '' : 'disabled'}>${svg('check')} ${h(t('request_recurring'))}</button></div>`;
         $('#mk')?.addEventListener('click', async () => { try { const out = await api.post('/api/me/recurring', body()); NX7.notify.confetti(t('recurring_requested')); location.hash = '#/recurring/' + out.series.code; } catch (e) { toast(e.message, 'err'); } });
       } catch (e) { NX7.showErr($('#rf'), e); }
@@ -211,18 +219,32 @@
     const d = await api.get('/api/me/recurring/' + encodeURIComponent(code));
     const s = d.series;
     const methods = d.payment_methods.filter((m) => m.available && m.code !== 'cash');
-    view.innerHTML = head(`${actName(s.activity)} · ${t('pat_' + s.pattern)}`, s.code, `${['pending', 'approved'].includes(s.status) ? `<button class="btn btn-glass" type="button" id="chg">${svg('edit')} ${h(t('request_change'))}</button><button class="btn btn-danger" type="button" id="cnl">${svg('ban')} ${h(t('cancel_series'))}</button>` : ''}`) +
+    view.innerHTML = head(`${actName(s.activity)} · ${t('pat_' + s.pattern)}`, `${s.code} · ${digits(s.start_label)} – ${digits(s.end_label)}`, `${['pending', 'approved', 'completed'].includes(s.status) ? `<a class="btn btn-primary" href="/series.html?code=${encodeURIComponent(s.code)}">${svg('ticket')} ${h(t('mv_open'))}</a>` : ''}${['pending', 'approved'].includes(s.status) ? `<button class="btn btn-glass" type="button" id="chg">${svg('edit')} ${h(t('request_change'))}</button><button class="btn btn-danger" type="button" id="cnl">${svg('ban')} ${h(t('cancel_series'))}</button>` : ''}`) +
       `<div class="grid g-kpi"><div class="card kpi"><span class="k-lbl">${h(t('status'))}</span>${badge(s.status)}</div><div class="card kpi"><span class="k-lbl">${h(t('total'))}</span><span class="k-val">${money(s.total)}</span></div><div class="card kpi"><span class="k-lbl">${h(t('advance_required'))}</span><span class="k-val">${money(s.advance)}</span></div><div class="card kpi"><span class="k-lbl">${h(t('paid_verified'))}</span><span class="k-val">${money(s.paid)}</span></div><div class="card kpi"><span class="k-lbl">${h(t('payment_status'))}</span>${badge(s.payment_status)}</div></div>
       ${s.change_request ? `<p class="note warn" style="margin-top:12px">${svg('clock')} ${h(t('change_pending'))}: ${h(s.change_request)}</p>` : ''}${s.status_reason ? `<p class="note bad">${h(s.status_reason)}</p>` : ''}
       ${s.status === 'pending' && s.paid < s.advance && methods.length ? `<form class="card stack" id="pf" style="margin-top:16px" novalidate><h2 style="font-size:var(--fs-h3)">${svg('wallet')} ${h(t('pay_advance'))}</h2><div class="form-grid"><div class="field"><label for="pm">${h(t('method'))}</label><select id="pm" name="method" class="input">${methods.map((m) => `<option value="${m.code}">${h(pick(m, 'name'))} — ${h(m.receiving_number)}${m.accept_send_money === false ? ` (${h(t('payment_only'))})` : ''}</option>`).join('')}</select></div>
         <div class="field"><label for="pa">${h(t('amount_sent'))}</label><input id="pa" name="amount" type="number" value="${s.advance - s.paid}"></div><div class="field"><label for="pt">${h(t('trx_id'))}</label><input id="pt" name="trx_id" class="input" required></div><div class="field"><label for="ps">${h(t('sender_number'))}</label><input id="ps" name="sender_number" class="input"></div></div>
         <p class="note">${svg('shield')} ${h(t('trx_note'))}</p><button class="btn btn-primary" type="submit">${h(t('submit_payment'))}</button><p class="form-err" hidden></p></form>` : ''}
-      <div class="card" style="margin-top:16px"><h2 style="font-size:var(--fs-h3)">${h(t('sessions'))} (${h(digits(s.sessions.length))})</h2><div class="stack-sm">${s.sessions.map(bookingRow).join('')}</div>${s.skipped.length ? `<p class="small muted" style="margin-top:12px">${h(t('skipped_dates'))}: ${s.skipped.map((x) => h(fmtDay(x.date, { noDow: true })) + ' (' + h(x.reason) + ')').join(', ')}</p>` : ''}</div>
+      <div class="card" style="margin-top:16px"><div class="row between"><h2 style="font-size:var(--fs-h3);margin:0">${h(t('sessions'))} (${h(digits(s.sessions.length))})</h2>${s.sessions.some((x) => x.date_cancel.can) ? `<button class="btn btn-danger btn-sm" type="button" id="cxSel" disabled>${svg('ban')} ${h(t('rc_cancel_sel'))} <span class="num" id="cxN"></span></button>` : ''}</div>
+        ${['pending', 'approved'].includes(s.status) ? `<p class="note" style="margin:12px 0">${svg('info')} ${h(t('rc_cancel_rule', { h: digits(s.cancel_window_hours) }))} ${h(t('cx_policy'))}</p>` : ''}
+        <ul class="rc-dates">${s.sessions.map((x) => { const c = x.date_cancel; const why = c.why === 'within_window' ? t('rc_within', { h: digits(s.cancel_window_hours) }) : '';
+          const cx = x.cancellation; const tag = cx ? (cx.status === 'requested' ? badge('pending', t('cx_requested')) : cx.status === 'refund_pending' ? badge('cancelled', t('cx_refund_pending')) : cx.status === 'refunded' ? badge('ok', t('cx_refunded')) : badge('cancelled')) : badge(x.display_status || x.booking_status);
+          return `<li class="rc-date${c.can ? '' : ' is-locked'}"><label class="rc-pick"><input type="checkbox" value="${h(x.reference)}" ${c.can ? '' : 'disabled'} aria-label="${h(x.date_label)}"><span class="rc-d num"><b>${h(digits(x.date_label))}</b><small>${h(x.time_label)}</small></span></label>
+            <span class="rc-mid">${tag}${why ? `<small class="rc-why">${svg('lock')} ${h(why)}</small>` : ''}</span><a class="btn btn-ghost btn-sm" href="/booking.html?ref=${encodeURIComponent(x.reference)}" aria-label="${h(t('view_booking'))} ${h(x.date_label)}">${svg('chev')}</a></li>`; }).join('')}</ul>${s.skipped.length ? `<p class="small muted" style="margin-top:12px">${h(t('skipped_dates'))}: ${s.skipped.map((x) => h(fmtDay(x.date, { noDow: true })) + ' (' + h(x.reason) + ')').join(', ')}</p>` : ''}</div>
       ${d.payments.length ? `<div class="card" style="margin-top:16px"><h3>${h(t('payments'))}</h3>${d.payments.map((p) => `<div class="sum-row"><span>${h(p.method)} · <span class="num">${h(p.trx_id || '')}</span> ${badge(p.status)}</span><b class="num">${money(p.amount)}</b></div>`).join('')}</div>` : ''}`;
     if ($('#pf')) NX7.bindForm($('#pf'), async (f) => { await api.post(`/api/me/recurring/${encodeURIComponent(code)}/payments`, { ...f, amount: +f.amount }); toast(t('payment_submitted')); route(); });
     $('#chg')?.addEventListener('click', async () => { const v = await NX7.askReason(t('request_change'), { label: t('what_change'), okLabel: t('send') }); if (v) { await api.post(`/api/me/recurring/${encodeURIComponent(code)}/change`, { request: v }); toast(t('request_sent')); route(); } });
+    const picks = () => $$('.rc-dates input:checked').map((i) => i.value);
+    $('.rc-dates')?.addEventListener('change', () => { const n = picks().length; const b = $('#cxSel'); if (b) { b.disabled = !n; $('#cxN').textContent = n ? `(${digits(n)})` : ''; } });
+    $('#cxSel')?.addEventListener('click', async () => {
+      const refs = picks(); if (!refs.length) return;
+      const v = await NX7.askReason(t('rc_cancel_sel'), { text: `${t('rc_cancel_confirm', { n: digits(refs.length) })} ${t('cx_policy')}`, okLabel: t('rc_cancel_sel'), cls: 'btn-danger', optional: true });
+      if (v == null) return;
+      try { const out = await api.post(`/api/me/recurring/${encodeURIComponent(code)}/cancel-dates`, { refs, reason: v }); toast(out.results.some((x) => x.requested) ? t('cx_request_sent') : t('series_cancel_done', { n: digits(out.results.length) })); route(); }
+      catch (e) { toast(e.message, 'err'); }
+    });
     $('#cnl')?.addEventListener('click', async () => {
-      const v = await NX7.askReason(t('cancel_series'), { text: t('cancel_series_note', { h: digits(S.refund_window_hours || 72) }), okLabel: t('cancel_series'), cls: 'btn-danger', optional: true });
+      const v = await NX7.askReason(t('cancel_series'), { text: `${t('cancel_series_note', { h: digits(S.refund_window_hours || 72) })} ${t('cx_policy')}`, okLabel: t('cancel_series'), cls: 'btn-danger', optional: true });
       if (v == null) return;
       const out = await api.post(`/api/me/recurring/${encodeURIComponent(code)}/cancel`, { reason: v });
       toast(t('series_cancel_done', { n: digits(out.results.filter((x) => !x.error).length) })); route();

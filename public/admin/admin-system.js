@@ -24,14 +24,16 @@
     $$('[data-acc]', v).forEach((b) => b.addEventListener('click', async () => {
       const d2 = await api.get(`/api/admin/staff/${b.dataset.acc}/access`);
       const eff = new Set(d2.effective), role = new Set(d2.role_perms);
-      const NICE = { 'pos.sell': 'Take orders (counter)', 'orders.cancel': 'Cancel own orders (today)', 'sales.void': 'Cancel any sale', 'overview.view': 'See dashboard' };
+      const NICE = { 'pos.sell': 'Take orders (counter)', 'orders.cancel': 'Cancel own orders (today)', 'sales.void': 'Cancel any sale', 'overview.view': 'See dashboard', 'gate_checker_access': 'Gate Checker Dashboard access' };
       const nice = (p) => NICE[p] || A.label(p.replace('.', '_')).replace(/_/g, ' ');
       const body = `<p class="muted" style="margin-top:0">Role: <b>${h(d2.staff.role_label)}</b>. Tick what <b>${h(d2.staff.full_name)}</b> may do. <span class="acc-mark">Role</span> marks what the role gives by default.</p>
-        <div class="acc-quick row" style="gap:8px;flex-wrap:wrap;margin-bottom:10px"><button type="button" class="btn btn-sm btn-glass" data-preset="counter">Counter orders only</button><button type="button" class="btn btn-sm btn-glass" data-preset="role">Same as role</button><button type="button" class="btn btn-sm btn-glass" data-preset="none">Nothing</button></div>
-        <form id="accF" class="acc-groups">${d2.groups.map(([g, ps]) => `<fieldset class="acc-group"><legend>${h(g)}</legend>${ps.map((p) => `<label class="acc-perm"><input type="checkbox" name="${h(p)}" ${eff.has(p) ? 'checked' : ''}><span>${h(nice(p))}</span>${role.has(p) ? '<span class="acc-mark">Role</span>' : ''}</label>`).join('')}</fieldset>`).join('')}</form>`;
+        <div class="acc-quick row" style="gap:8px;flex-wrap:wrap;margin-bottom:10px"><button type="button" class="btn btn-sm btn-glass" data-preset="counter">Counter orders only</button><button type="button" class="btn btn-sm btn-glass" data-preset="gate">Gate only</button><button type="button" class="btn btn-sm btn-glass" data-preset="role">Same as role</button><button type="button" class="btn btn-sm btn-glass" data-preset="none">Nothing</button></div>
+        <form id="accF" class="acc-groups">${d2.groups.map(([g, ps]) => `<fieldset class="acc-group"><legend>${h(g)}</legend>${ps.map((p) => p === 'gate_checker_access'
+          ? `<label class="acc-perm acc-switch"><input type="checkbox" role="switch" name="${h(p)}" ${eff.has(p) ? 'checked' : ''}><span class="acc-sw" aria-hidden="true"></span><span>${h(nice(p))}<small class="muted" style="display:block">Scanner, today's arrivals and check-in feed. Gate Checkers land on it.</small></span>${role.has(p) ? '<span class="acc-mark">Role</span>' : ''}</label>`
+          : `<label class="acc-perm"><input type="checkbox" name="${h(p)}" ${eff.has(p) ? 'checked' : ''}><span>${h(nice(p))}</span>${role.has(p) ? '<span class="acc-mark">Role</span>' : ''}</label>`).join('')}</fieldset>`).join('')}</form>`;
       NX7.modal({ title: 'Access · ' + d2.staff.full_name, wide: true, body,
         onOpen: (m) => m.querySelectorAll('[data-preset]').forEach((x) => x.addEventListener('click', () => {
-          const pick = x.dataset.preset === 'counter' ? new Set(['pos.sell', 'orders.cancel']) : x.dataset.preset === 'role' ? role : new Set();
+          const pick = x.dataset.preset === 'counter' ? new Set(['pos.sell', 'orders.cancel']) : x.dataset.preset === 'gate' ? new Set(['gate_checker_access', 'vouchers.checkin']) : x.dataset.preset === 'role' ? role : new Set();
           m.querySelectorAll('#accF input').forEach((i) => (i.checked = pick.has(i.name)));
         })),
         actions: [{ label: 'Cancel', value: null }, { label: 'Save access', cls: 'btn-primary', handler: async (m) => {
