@@ -47,6 +47,13 @@ function run({ reason = 'nightly' } = {}) {
     d.pragma('optimize');
     return `${s} expired session(s) and ${otp} old code(s) removed; rate limits swept; database optimised`;
   }, results);
+  // v8.3 (2.4): payment screenshots are deleted 30 days after submission. Idempotent; failures are logged per payment
+  // and retried on the next run. The payment record and its TrxID are never deleted.
+  check('Payment screenshots (30-day deletion)', () => {
+    const r = require('./paymentShots').cleanup();
+    if (r.failed) throw new Error(r.detail);
+    return r.detail;
+  }, results);
   check('Brand files', () => {
     const dir = path.join(config.root, 'public', 'brand');
     const need = ['logo-mark.svg', 'logo-lockup-dark.svg', 'logo-lockup-light.svg', 'favicon.svg', 'icon-192.png', 'icon-512.png', 'maskable-512.png', 'apple-touch-icon.png', 'share.png'];

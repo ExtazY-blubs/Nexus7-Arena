@@ -134,8 +134,13 @@ function cleanup({ now } = {}) {
   for (const p of due) {
     try {
       const full = resolve(p.screenshot_path);
-      try { fs.unlinkSync(full); } catch (e) { if (e.code !== 'ENOENT') throw e; }
-      if (fs.existsSync(full)) throw new Error('file still present after delete');
+      let lastErr = null;
+      for (let attempt = 1; attempt <= 3; attempt++) {
+        try { fs.unlinkSync(full); } catch (e) { if (e.code !== 'ENOENT') { lastErr = e; continue; } }
+        if (!fs.existsSync(full)) { lastErr = null; break; }
+        lastErr = new Error('file still present after delete');
+      }
+      if (lastErr) throw lastErr;
       d.prepare('UPDATE payments SET screenshot_deleted_at = ?, screenshot_cleanup_error = NULL WHERE id = ? AND screenshot_deleted_at IS NULL').run(t, p.id);
       deleted++;
     } catch (e) {
