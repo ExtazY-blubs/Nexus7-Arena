@@ -44,11 +44,18 @@ function unsubscribe(customerId, endpoint) {
 const count = (customerId) => db.get().prepare('SELECT COUNT(*) n FROM push_subscriptions WHERE customer_id = ?').get(customerId).n;
 
 /** Send to every device of this player. Never throws; returns the number of devices tried. */
-function toCustomer(customerId, { title, body, url = '/account/', tag = null } = {}) {
-  const subs = db.get().prepare('SELECT * FROM push_subscriptions WHERE customer_id = ? AND failures < 5').all(customerId);
+function toCustomer(customerId, msg = {}) {
+  return sendTo(db.get().prepare('SELECT * FROM push_subscriptions WHERE customer_id = ? AND failures < 5').all(customerId), msg, customerId);
+}
+/** v8.2 Send to EVERY subscribed device (slot-freed alerts), except the listed players. */
+function broadcast(msg = {}, { except = [] } = {}) {
+  const skip = new Set(except);
+  return sendTo(db.get().prepare('SELECT * FROM push_subscriptions WHERE failures < 5').all().filter((s) => !skip.has(s.customer_id)), msg, null);
+}
+function sendTo(subs, { title, body, url = '/account/', tag = null } = {}, customerId) {
   if (!subs.length) return 0;
   const payload = JSON.stringify({ title: String(title || settings.get('business_name') || 'Nexus7').slice(0, 120), body: String(body || '').slice(0, 300), url: String(url).startsWith('/') ? url : '/account/', tag });
-  if (process.env.NODE_ENV === 'test') { for (const s of subs) sent.push({ customerId, endpoint: s.endpoint, payload: JSON.parse(payload) }); return subs.length; }
+  if (process.env.NODE_ENV === 'test') { for (const s of subs) sent.push({ customerId: customerId || s.customer_id, endpoint: s.endpoint, payload: JSON.parse(payload) }); return subs.length; }
   const wp = require('web-push');
   const k = keys();
   for (const s of subs) {
@@ -62,4 +69,4 @@ function toCustomer(customerId, { title, body, url = '/account/', tag = null } =
   return subs.length;
 }
 
-module.exports = { keys, subscribe, unsubscribe, count, toCustomer, sent };
+module.exports = { keys, subscribe, unsubscribe, count, toCustomer, broadcast, sent };

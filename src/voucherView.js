@@ -161,7 +161,8 @@ async function pdf(res, b, v, { trace = null } = {}) {
 
 /** Minimal public validation: no names, phones, amounts or payment data. */
 function validation(token) {
-  const v = db.get().prepare('SELECT * FROM vouchers WHERE qr_token = ?').get(String(token || ''));
+  let v = db.get().prepare('SELECT * FROM vouchers WHERE qr_token = ?').get(String(token || ''));
+  if (!v) { const occ = require('./gate').seriesOccurrence(token); v = occ ? vouchers.byBooking(occ.id) : null; } // v8.2 master voucher
   if (!v) return { valid: false };
   const b = bookings.byId(v.booking_id);
   const status = vouchers.effectiveStatus(v, b);
@@ -225,4 +226,82 @@ function invoicePdf(res, sale) {
   doc.end();
 }
 
-module.exports = { data, dataWithQr, pdf, validation, qrUrl, invoicePdf };
+
+// ---------------------------------------------------------------- v8.2 master (combined) voucher for a recurring series
+// One voucher for every date of the series: the QR carries only the series code; at the gate the server finds the date
+// that is on today (each date still needs its own approval and payment — the gate decides).
+const seriesQrUrl = (s) => `${config.publicBaseUrl}/v/${s.code}`;
+function seriesData(s) {
+  const recurring = require('./recurring');
+  const view = recurring.view(s);
+  const st = settings.getAll();
+  const cust = db.get().prepare('SELECT customer_code, full_name, mobile FROM customers WHERE id = ?').get(s.customer_id) || {};
+  const act = bookings.getActivity(s.activity) || {};
+  const dates = view.sessions.map((b) => ({ reference: b.reference, date: b.date_label, time: b.time_label, status: b.booking_status, voucher_no: b.voucher ? b.voucher.voucher_no : null,
+    voucher_status: b.voucher ? b.voucher.status : null, cancellation: b.cancellation ? b.cancellation.status : null, price: b.total }));
+  const live = dates.filter((d) => !['cancelled', 'rejected', 'expired'].includes(d.status));
+  return {
+    code: s.code, qr_url: seriesQrUrl(s), status: s.status, payment_status: s.payment_status, is_sample: !!s.is_sample,
+    customer: { name: cust.full_name, mobile: cust.mobile, customer_code: cust.customer_code },
+    facility_en: act.name_en, facility_bn: act.name_bn, unit_code: s.unit_code, time_label: view.time_label,
+    start_label: view.start_label, end_label: view.end_label, sessions: live.length, approved: live.filter((d) => ['approved', 'completed'].includes(d.status)).length,
+    total: view.total, paid: view.paid, due: view.due, dates,
+    terms_en: st.voucher_terms_en, terms_bn: st.voucher_terms_bn,
+    business: { name: st.business_name, phone: st.business_phone },
+  };
+}
+async function seriesDataWithQr(s) {
+  const d = seriesData(s);
+  d.qr_svg = await QRCode.toString(d.qr_url, { type: 'svg', margin: 1, errorCorrectionLevel: 'M', color: { dark: '#101713', light: '#FFFFFF' } });
+  return d;
+}
+async function seriesPdf(res, s) {
+  const d = seriesData(s);
+  const st = settings.getAll();
+  const qrPng = await QRCode.toBuffer(d.qr_url, { margin: 1, width: 360, errorCorrectionLevel: 'M' });
+  const doc = new PDFDocument({ size: 'A4', margins: { top: 0, bottom: 0, left: 0, right: 0 }, info: { Title: `${st.business_name} master voucher ${d.code}`, Author: st.business_name } });
+  res.setHeader('Content-Type', 'application/pdf');
+  res.setHeader('Content-Disposition', `inline; filename="${d.code}.pdf"`);
+  res.setHeader('Cache-Control', 'no-store');
+  doc.pipe(res);
+  fonts(doc);
+  const W = doc.page.width, H = doc.page.height, M = 44, CW = W - 2 * M;
+  const ink = '#101713', muted = '#5B6B62', line = '#E3E8E5', dark = '#0E1714', accent = st.brand_accent || '#FF6A1A';
+  const head = (cont) => {
+    doc.rect(0, 0, W, 96).fill(dark);
+    if (fs.existsSync(LOGO_PNG)) doc.image(LOGO_PNG, M, 26, { width: 44, height: 44 });
+    doc.fillColor('#FFFFFF').font('MB').fontSize(20).text(String(st.business_name || 'Nexus7').toUpperCase(), M + 56, 30, { width: CW - 290, lineBreak: false, ellipsis: true });
+    doc.fillColor(accent).font('M').fontSize(9).text(cont ? 'Master voucher (continued)' : (st.tagline_en || ''), M + 56, 58, { width: CW - 290, lineBreak: false, ellipsis: true });
+    doc.fillColor('#C9D3CE').font('MB').fontSize(9).text('MASTER VOUCHER', W - M - 230, 32, { width: 230, align: 'right', characterSpacing: 1.6 });
+    doc.fillColor('#FFFFFF').font('MB').fontSize(13).text(d.code, W - M - 230, 50, { width: 230, align: 'right', lineBreak: false });
+  };
+  head(false);
+  let y = 116;
+  const kv = (k, v, x, w) => { doc.fillColor(muted).font('M').fontSize(8.5).text(k, x, y, { width: w }); doc.fillColor(ink).font('MB').fontSize(10.5).text(String(v ?? '—'), x, y + 12, { width: w }); };
+  const qs = 120;
+  doc.image(qrPng, W - M - qs, y, { width: qs, height: qs });
+  const cw = (CW - qs - 16) / 2;
+  kv('Customer', d.customer.name, M, cw); kv('Customer ID', d.customer.customer_code || '—', M + cw, cw); y += 36;
+  kv('Facility', `${d.facility_en}${d.unit_code ? ' · ' + d.unit_code : ''}`, M, cw); kv('Time', d.time_label, M + cw, cw); y += 36;
+  kv('Dates', `${d.start_label} – ${d.end_label} · ${d.sessions} sessions`, M, cw); kv('Total / paid / due', `Tk ${d.total} / Tk ${d.paid} / Tk ${d.due}`, M + cw, cw); y += 40;
+  doc.fillColor(muted).font('M').fontSize(8).text('Show this QR at the gate on any date below. Each date is checked by the server (approval and payment).', M, y, { width: CW - qs - 16 });
+  y = Math.max(y + 24, 116 + qs + 14);
+  const cols = [['#', 24], ['Date', 70], ['Time', 130], ['Booking ID', 150], ['Voucher', 90], ['Status', CW - 464]];
+  const th = () => { let x = M; doc.rect(M, y, CW, 18).fill('#F1F4F2'); for (const [t, w] of cols) { doc.fillColor(muted).font('MB').fontSize(8).text(t, x + 4, y + 5, { width: w - 6, lineBreak: false }); x += w; } y += 18; };
+  th();
+  d.dates.forEach((r, i) => {
+    if (y > H - 70) { doc.addPage(); head(true); y = 116; th(); }
+    let x = M;
+    const status = r.cancellation === 'requested' ? 'cancel requested' : r.cancellation === 'refund_pending' ? 'cancelled (refund pending)' : r.cancellation === 'refunded' ? 'cancelled · refunded' : r.status.replace('_', ' ');
+    const vals = [String(i + 1), r.date, r.time, r.reference, r.voucher_no ? r.voucher_no.slice(-8) : '—', status];
+    cols.forEach(([, w], k) => { doc.fillColor(['cancelled', 'rejected', 'expired'].includes(r.status) ? '#9AA5A0' : ink).font(k === 1 ? 'MB' : 'M').fontSize(8.5).text(vals[k], x + 4, y + 4, { width: w - 6, lineBreak: false, ellipsis: true }); x += w; });
+    y += 16; doc.moveTo(M, y).lineTo(W - M, y).lineWidth(0.5).strokeColor(line).stroke();
+  });
+  y += 12;
+  if (y > H - 80) { doc.addPage(); head(true); y = 116; }
+  doc.fillColor(muted).font('M').fontSize(7.8).text('Terms: ' + (d.terms_en || ''), M, y, { width: CW });
+  doc.fillColor(muted).font('M').fontSize(7.4).text(`Printed ${time.fmtDate(db.now())} · dd/mm/yy · Times in Asia/Dhaka${d.is_sample ? ' · SAMPLE' : ''}`, M, H - 28, { width: CW, align: 'center', lineBreak: false });
+  doc.end();
+}
+
+module.exports = { data, dataWithQr, pdf, validation, qrUrl, invoicePdf, seriesData, seriesDataWithQr, seriesPdf };

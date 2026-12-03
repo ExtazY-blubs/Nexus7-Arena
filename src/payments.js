@@ -346,7 +346,7 @@ function teamRefund(teamId, input, { staff, canApprove, ip }) {
 }
 
 /** Approve / reject a requested refund, or mark an approved refund as paid out. */
-function decideRefund(refundId, action, { staff, note, ip }) {
+function decideRefund(refundId, action, { staff, note, ip, silent = false }) {
   return db.immediate(() => {
     const r = db.get().prepare('SELECT * FROM refunds WHERE id = ?').get(refundId);
     if (!r) fail(404, 'not_found', 'Refund not found.');
@@ -357,14 +357,14 @@ function decideRefund(refundId, action, { staff, note, ip }) {
     const t = db.now();
     db.get().prepare('UPDATE refunds SET status = ?, approved_by = CASE WHEN ? = \'approve\' THEN ? ELSE approved_by END, decision_note = COALESCE(?, decision_note), decided_at = ? WHERE id = ?')
       .run(next[1], action, staff.id, note || null, t, r.id);
-    if (r.booking_id) { bookings.recalcPayment(r.booking_id); notify.customer('refund_update', bookings.byId(r.booking_id)); }
+    if (r.booking_id) { bookings.recalcPayment(r.booking_id); if (!silent) notify.customer('refund_update', bookings.byId(r.booking_id)); }
     if (r.team_id) require('./tournaments').recalcTeam(r.team_id);
     audit.log({ type: 'staff', id: staff.id }, `refund.${action}`, 'refund', r.id, { status: r.status }, { status: next[1] }, note, ip);
     return db.get().prepare('SELECT * FROM refunds WHERE id = ?').get(r.id);
   });
 }
 
-module.exports = { chooseHandCash,
+module.exports = { chooseHandCash, insertRefund,
   refundable, refundableFor, requestCustomerRefund, customerRefundState, customerRefundRequest, createRefund, teamRefund, decideRefund, methods, method, publicMethods, onlineUsable,
   submit, submitFor, decide, record, recordFor, forBooking, forPayable, customerView, byId, payable, payableOf, verifiedSum, refundedSum, receiptNo,
 };

@@ -655,15 +655,18 @@ router.post('/vouchers/checkin/:token', P('vouchers.checkin'), (req, res) => {
 });
 
 // ---------------------------------------------------------------- v7.3 gate check-in & game sessions
+// v8.2 Gate Checker Dashboard: only staff with gate_checker_access (Gate Checker role, Admin, Super Admin, or switched on per person).
+const anyP = (...ps) => (req, res, next) => (ps.some((p) => auth.can(req, p)) ? P()(req, res, next) : P(ps[0])(req, res, next));
+router.get('/gate/dashboard', P('gate_checker_access'), (req, res) => res.json(gate.dashboard({ q: str(req.query.q, 60), facility: str(req.query.facility, 40) })));
 const gateIn = (q) => ({ token: q.token ? String(q.token).slice(0, 300) : '', ref: q.ref ? String(q.ref).slice(0, 60) : '', facility: q.facility ? String(q.facility).slice(0, 40) : '' });
-router.get('/gate/scan', P('vouchers.checkin'), (req, res) => {
+router.get('/gate/scan', anyP('vouchers.checkin', 'gate_checker_access'), (req, res) => {
   const input = gateIn(req.query);
   if (!input.token && !input.ref) fail(400, 'validation', 'Scan a QR code or type a booking reference.');
   const found = gate.resolve(input);
   if (!found) return res.json({ found: false, ok: false, entry_permission: 'NOT PERMITTED', message: input.token ? 'NOT A VALID VOUCHER — this QR code does not belong to any booking.' : 'No booking with that reference.' });
   res.json(gate.evaluate(found, { facility: input.facility, staff: req.staff }));
 });
-router.post('/gate/checkin', P('vouchers.checkin'), (req, res) => {
+router.post('/gate/checkin', anyP('vouchers.checkin', 'gate_checker_access'), (req, res) => {
   const input = gateIn(req.body || {});
   if (!input.token && !input.ref) fail(400, 'validation', 'Scan a QR code or type a booking reference.');
   res.json({ ok: true, scan: gate.checkin(input, { staff: req.staff, ip: req.ip }) });
@@ -752,10 +755,12 @@ router.post('/refunds/:id/:action', P('refunds.approve'), (req, res) => {
   res.json({ refund: payments.decideRefund(int(req.params.id), String(req.params.action), { staff: req.staff, note: str(req.body?.note, 300) || null, ip: req.ip }) });
 });
 router.get('/cancellations', P('bookings.view'), (req, res) => {
-  res.json({ cancellations: db.get().prepare(`SELECT bc.*, b.reference, b.activity, b.start_at, b.total_amount, b.paid_amount, COALESCE(c.full_name, b.guest_name) AS customer_name, rf.status AS refund_status, rf.amount AS refund_amount
-    FROM booking_cancellations bc JOIN bookings b ON b.id = bc.booking_id LEFT JOIN customers c ON c.id = b.customer_id LEFT JOIN refunds rf ON rf.id = bc.refund_id ORDER BY bc.id DESC LIMIT 300`).all()
-    .map((x) => ({ ...x, when: `${time.fmtDate(x.start_at)} ${time.fmtTime(x.start_at)}` })) });
+  res.json({ cancellations: require('../cancellations').list({ status: ['requested', 'refund_pending', 'refunded', 'cancelled'].includes(req.query.status) ? req.query.status : null }),
+    can_confirm: auth.can(req, 'bookings.cancel'), can_refund: auth.can(req, 'refunds.approve') });
 });
+// v8.2 two-button workflow (both act on the whole bulk request when the dates were cancelled together)
+router.post('/cancellations/:id/confirm', P('bookings.cancel'), (req, res) => res.json(require('../cancellations').confirm(req.params.id, { staff: req.staff, ip: req.ip })));
+router.post('/cancellations/:id/refunded', P('refunds.approve'), (req, res) => res.json(require('../cancellations').refunded(req.params.id, { staff: req.staff, ip: req.ip, note: str(req.body?.note, 200) || null })));
 router.get('/dues', P('payments.view'), (req, res) => {
   const t = db.now();
   res.json({

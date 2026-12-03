@@ -182,6 +182,25 @@ router.post('/recurring/:code/cancel', (req, res) => {
   if (!s || s.customer_id !== req.customer.id) fail(404, 'not_found', 'Not found.');
   res.json({ results: recurring.cancelByCustomer(s.id, req.customer.id, str(req.body?.reason, 200), req.ip), series: recurring.view(recurring.byId(s.id)) });
 });
+// v8.2 cancel chosen dates (72-hour rule per date) and the master voucher (web + PDF)
+router.post('/recurring/:code/cancel-dates', (req, res) => {
+  const s = recurring.byCode(req.params.code);
+  if (!s || s.customer_id !== req.customer.id) fail(404, 'not_found', 'Not found.');
+  const results = recurring.cancelDates(s.id, req.customer.id, req.body?.refs, { reason: str(req.body?.reason, 200), ip: req.ip });
+  res.json({ results, series: recurring.view(recurring.byId(s.id)) });
+});
+router.get('/recurring/:code/voucher', require('../util').asyncH(async (req, res) => {
+  const s = recurring.byCode(req.params.code);
+  if (!s || s.customer_id !== req.customer.id) fail(404, 'not_found', 'Not found.');
+  res.json(await require('../voucherView').seriesDataWithQr(s));
+}));
+router.get('/recurring/:code/voucher.pdf', async (req, res, next) => {
+  try {
+    const s = recurring.byCode(req.params.code);
+    if (!s || s.customer_id !== req.customer.id) fail(404, 'not_found', 'Not found.');
+    await require('../voucherView').seriesPdf(res, s);
+  } catch (e) { next(e); }
+});
 router.post('/recurring/:code/change', (req, res) => {
   const s = recurring.byCode(req.params.code);
   if (!s || s.customer_id !== req.customer.id) fail(404, 'not_found', 'Not found.');

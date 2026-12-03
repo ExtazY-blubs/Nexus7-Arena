@@ -47,14 +47,28 @@ test('cancel 72h+ before start requests a refund; less than 72h does not; only o
   payments.recordFor('booking', b1.id, { method: 'cash', amount: b1.advance_amount }, { staff: staffRow('v2_desk') });
   const x = await c.post(`/api/bookings/${b1.reference}/cancel`, { reason: 'Sample: team busy' });
   assert.equal(x.status, 200, JSON.stringify(x.data));
+  // v8.2: money is owed back, so this is a cancellation REQUEST: the slot stays held until staff confirm.
+  assert.equal(x.data.requested, true);
+  assert.notEqual(bookings.byId(b1.id).booking_status, 'cancelled');
+  const bc = db.get().prepare('SELECT * FROM booking_cancellations WHERE booking_id = ?').get(b1.id);
+  assert.equal(bc.status, 'requested');
+  assert.equal((await c.post(`/api/bookings/${b1.reference}/cancel`, {})).status, 409, 'one request at a time');
+  // Button 1 — Confirm Cancellation (booking staff lack bookings.cancel)
+  assert.equal((await desk.post(`/api/admin/cancellations/${bc.id}/confirm`, {})).status, 403);
+  assert.equal((await owner.post(`/api/admin/cancellations/${bc.id}/confirm`, {})).status, 200);
+  assert.equal(bookings.byId(b1.id).booking_status, 'cancelled');
   const r1 = db.get().prepare('SELECT * FROM refunds WHERE booking_id = ?').get(b1.id);
-  assert.equal(r1.status, 'requested'); assert.equal(r1.amount, b1.advance_amount); assert.equal(r1.origin, 'customer_cancellation');
+  assert.equal(r1.status, 'approved'); assert.equal(r1.amount, b1.advance_amount); assert.equal(r1.origin, 'customer_cancellation');
+  assert.equal(db.get().prepare('SELECT status FROM booking_cancellations WHERE id = ?').get(bc.id).status, 'refund_pending');
   // A second refund on the same booking is refused while the first is live (DB unique index).
   assert.throws(() => payments.createRefund(bookings.byId(b1.id), { amount: 1, method: 'cash', reason: 'dup' }, { staff: staffRow('v2_owner'), canApprove: true }), (e) => ['refund_exists', 'over_refund'].includes(e.code));
-  // Staff decide: approve then mark paid; the booking's refund shows in its payment status.
-  assert.equal((await desk.post(`/api/admin/refunds/${r1.id}/approve`, {})).status, 403);
-  assert.equal((await owner.post(`/api/admin/refunds/${r1.id}/approve`, {})).status, 200);
-  assert.equal((await owner.post(`/api/admin/refunds/${r1.id}/paid`, {})).status, 200);
+  // Button 2 — Refund Completed (✓): refund paid, the booking's refund shows in its payment status.
+  assert.equal((await desk.post(`/api/admin/cancellations/${bc.id}/refunded`, {})).status, 403);
+  assert.equal((await owner.post(`/api/admin/cancellations/${bc.id}/refunded`, {})).status, 200);
+  assert.equal(db.get().prepare('SELECT status FROM refunds WHERE id = ?').get(r1.id).status, 'paid');
+  assert.equal(db.get().prepare('SELECT status FROM booking_cancellations WHERE id = ?').get(bc.id).status, 'refunded');
+  assert.equal(bookings.byId(b1.id).payment_status, 'refunded');
+  assert.equal((await owner.post(`/api/admin/cancellations/${bc.id}/refunded`, {})).status, 409, 'only once');
   // Inside 72 hours: cancellation is allowed but no refund is requested.
   const near = await book(c, fb(day(1), 23));
   const b2 = bookings.byRef(near.data.booking.reference);

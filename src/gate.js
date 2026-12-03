@@ -16,15 +16,44 @@ const EARLY_MIN = 60; // check-in opens 60 minutes before the start
 const tokenOf = (raw) => String(raw || '').trim().split('/v/').pop().split(/[?#\s]/)[0].slice(0, 120);
 const refOf = (raw) => String(raw || '').trim().toUpperCase().replace(/\s+/g, '').slice(0, 40);
 
-/** Find the booking (and its voucher) from a scanned QR / pasted link, or from a typed booking reference. */
+/**
+ * v8.2 Master voucher: the QR / code of a recurring series stands for the series' session on today's business date
+ * (the next one still to start today, else the one running, else today's first). Null when nothing is on today.
+ */
+function seriesOccurrence(raw) {
+  const code = refOf(tokenOf(raw));
+  if (!/^N7-REC-/.test(code)) return null;
+  const s = db.get().prepare('SELECT id FROM recurring_bookings WHERE code = ?').get(code);
+  if (!s) return null;
+  const today = time.businessDate ? time.businessDate(db.now()) : time.today();
+  const rows = db.get().prepare('SELECT * FROM bookings WHERE recurring_id = ? AND booking_date = ? ORDER BY start_at').all(s.id, today);
+  const now = db.now();
+  return rows.find((b) => b.end_at > now && !['cancelled', 'rejected', 'expired'].includes(b.booking_status)) || rows[0] || null;
+}
+
+/** Find the booking (and its voucher) from a scanned QR / pasted link, or a typed booking ID / voucher no / mobile. */
 function resolve({ token, ref }) {
   if (token) {
     const v = db.get().prepare('SELECT * FROM vouchers WHERE qr_token = ?').get(tokenOf(token));
-    return v ? { v, b: bookings.byId(v.booking_id), via: 'qr' } : null;
+    if (v) return { v, b: bookings.byId(v.booking_id), via: 'qr' };
+    const occ = seriesOccurrence(token);
+    return occ ? { v: vouchers.byBooking(occ.id) || null, b: occ, via: 'master_qr' } : null;
   }
   const r = refOf(ref);
   if (!r) return null;
-  const b = bookings.byRef(r) || db.get().prepare('SELECT b.* FROM bookings b JOIN vouchers v ON v.booking_id = b.id WHERE v.voucher_no = ?').get(r);
+  const occ = seriesOccurrence(r);
+  if (occ) return { v: vouchers.byBooking(occ.id) || null, b: occ, via: 'master_voucher' };
+  let b = bookings.byRef(r) || db.get().prepare('SELECT b.* FROM bookings b JOIN vouchers v ON v.booking_id = b.id WHERE v.voucher_no = ?').get(r);
+  if (!b) { // v8.2 a mobile number: that player's booking on today (the one not yet over first)
+    const m = require('./util').normMobile(String(ref || ''));
+    if (m) {
+      const today = time.businessDate ? time.businessDate(db.now()) : time.today();
+      const rows = db.get().prepare(`SELECT b.* FROM bookings b LEFT JOIN customers c ON c.id = b.customer_id WHERE (c.mobile = ? OR b.guest_mobile = ?) AND b.booking_date = ?
+        AND b.booking_status NOT IN ('rejected','expired') ORDER BY b.start_at`).all(m, m, today);
+      b = rows.find((x) => x.end_at > db.now() && x.booking_status !== 'cancelled') || rows[0] || null;
+      if (b) return { v: vouchers.byBooking(b.id) || null, b, via: 'mobile' };
+    }
+  }
   return b ? { v: vouchers.byBooking(b.id) || null, b, via: 'reference' } : null;
 }
 
@@ -188,6 +217,37 @@ function board() {
     events: db.get().prepare(`SELECT e.kind, e.minutes, e.ends_at, e.reason, e.created_at, s.full_name AS staff FROM session_events e LEFT JOIN staff s ON s.id = e.staff_id WHERE e.booking_id = ? ORDER BY e.id`).all(b.id) })) };
 }
 
+/**
+ * v8.2 Gate Checker Dashboard: today's arrivals (business date, dd/mm/yy), checked-in vs remaining, and the live
+ * check-in feed. Optional `q` filters by name, booking ID, voucher number or mobile.
+ */
+function dashboard({ q = '', facility = '' } = {}) {
+  sweep();
+  const now = db.now();
+  const today = time.businessDate ? time.businessDate(now) : time.today();
+  const rows = db.get().prepare(`SELECT b.*, c.full_name AS cust_name, c.mobile AS cust_mobile, v.voucher_no, s.full_name AS ci_name
+    FROM bookings b LEFT JOIN customers c ON c.id = b.customer_id LEFT JOIN vouchers v ON v.booking_id = b.id LEFT JOIN staff s ON s.id = b.checked_in_by
+    WHERE b.booking_date = ? AND b.booking_status IN ('approved','completed','no_show') ORDER BY b.start_at`).all(today);
+  const qq = String(q || '').trim().toLowerCase();
+  const arrivals = rows.filter((b) => !facility || b.activity === facility).map((b) => {
+    const pay = paymentOf(b);
+    const ci = !!b.checked_in_at;
+    return { booking_id: b.id, reference: b.reference, voucher_no: b.voucher_no, customer: b.cust_name || b.guest_name, mobile: b.cust_mobile || b.guest_mobile,
+      facility: bookings.getActivity(b.activity)?.name_en || b.activity, facility_code: b.activity, area: b.unit_labels, date: time.fmtDate(b.start_at),
+      start: time.fmtTime(b.start_at), end: time.fmtTime(b.end_at), start_at: b.start_at, end_at: b.end_at, players: b.players,
+      checked_in: ci, checked_in_at: b.checked_in_at, checked_in_by: b.ci_name, due: pay.due, paid_full: pay.full, payment_status: pay.label,
+      state: ci ? 'in' : b.end_at <= now ? 'missed' : b.start_at - EARLY_MIN * 60 <= now ? 'due_now' : 'later', is_sample: !!b.is_sample };
+  });
+  const shown = qq ? arrivals.filter((a) => [a.customer, a.reference, a.voucher_no, a.mobile].some((x) => String(x || '').toLowerCase().includes(qq))) : arrivals;
+  const feed = db.get().prepare(`SELECT e.created_at, e.booking_id, b.reference, b.activity, COALESCE(c.full_name, b.guest_name) AS customer, s.full_name AS staff
+    FROM session_events e JOIN bookings b ON b.id = e.booking_id LEFT JOIN customers c ON c.id = b.customer_id LEFT JOIN staff s ON s.id = e.staff_id
+    WHERE e.kind = 'start' AND e.created_at >= ? ORDER BY e.id DESC LIMIT 25`).all(now - 18 * 3600)
+    .map((e) => ({ ...e, facility: bookings.getActivity(e.activity)?.name_en || e.activity, at: time.fmtTime(e.created_at), date: time.fmtDate(e.created_at) }));
+  const total = arrivals.length, inN = arrivals.filter((a) => a.checked_in).length;
+  return { server_now: now, business_date: time.fmtYmd(today), kpi: { total, checked_in: inN, remaining: total - inN, due_now: arrivals.filter((a) => a.state === 'due_now').length,
+    with_due: arrivals.filter((a) => !a.checked_in && a.due > 0).length }, arrivals: shown, feed };
+}
+
 /** A customer's own running sessions (player dashboard countdown). */
 function mine(customerId) {
   sweep();
@@ -196,4 +256,4 @@ function mine(customerId) {
     .map((b) => ({ reference: b.reference, activity: b.activity, area: b.unit_labels, ...sessionView(b, now) }));
 }
 
-module.exports = { resolve, evaluate, checkin, extend, terminate, sweep, board, mine, sessionView, paymentOf, tokenOf };
+module.exports = { seriesOccurrence, dashboard, resolve, evaluate, checkin, extend, terminate, sweep, board, mine, sessionView, paymentOf, tokenOf };

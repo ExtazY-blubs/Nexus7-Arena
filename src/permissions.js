@@ -12,6 +12,7 @@ const GROUPS = [
   ['Payments', ['payments.view', 'payments.verify', 'payments.record', 'payment_methods.edit', 'refunds.request', 'refunds.approve']],
   ['Recurring', ['recurring.view', 'recurring.manage']],
   ['Vouchers', ['vouchers.view', 'vouchers.manage', 'vouchers.checkin']],
+  ['Gate', ['gate_checker_access']], // v8.2 Gate Checker Dashboard (Super Admin switches it on per staff member)
   ['Additional items', ['products.view', 'products.edit', 'pos.sell', 'orders.cancel', 'sales.view', 'sales.void', 'inventory.manage', 'purchases.manage', 'shifts.view_all']],
   ['Tournaments', ['tournaments.view', 'tournaments.manage']],
   ['Community', ['community.view', 'community.moderate']],
@@ -52,6 +53,8 @@ const DEFAULT_ROLES = {
     perms: ['overview.view', 'products.view', 'pos.sell', 'orders.cancel', 'sales.view', 'inventory.manage', 'notifications.view'] },
   counter_staff: { name: 'Counter Staff', description: 'Takes Food & Drinks and Sports Gear orders and cancels their own orders. Nothing else.',
     perms: ['pos.sell', 'orders.cancel'] },
+  gate_checker: { name: 'Gate Checker', description: 'Scans vouchers at the gate and checks players in. Lands on the Gate dashboard.',
+    perms: ['gate_checker_access', 'vouchers.checkin'] },
   viewer: { name: 'Viewer', description: 'Read-only access to approved information.', perms: VIEW_ONLY },
 };
 

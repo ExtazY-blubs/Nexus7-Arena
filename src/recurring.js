@@ -16,8 +16,29 @@ const PATTERNS = ['daily', 'weekly', 'every_15_days', 'monthly', 'custom'];
 const byId = (id) => db.get().prepare('SELECT * FROM recurring_bookings WHERE id = ?').get(id);
 const byCode = (c) => db.get().prepare('SELECT * FROM recurring_bookings WHERE code = ?').get(String(c || '').toUpperCase());
 
+const maxOcc = () => Math.max(110, settings.get('recurring_max_occurrences') || 0); // v8.2: 12 months × 2 days = 104
+const bnN = (x) => String(x).replace(/[0-9]/g, (d) => '০১২৩৪৫৬৭৮৯'[d]);
+
+/**
+ * v8.2 Month plan: { months: 1…12, weekdays_mask with 1 or 2 days } → weekly pattern from start_date for that many
+ * months (end = same day N months later, minus one day).
+ */
+function applyPlan(input) {
+  if (input.months == null || input.months === '') return input;
+  const months = int(input.months);
+  if (!(months >= 1 && months <= 12)) fail(400, 'bad_months', 'Choose 1 to 12 months.');
+  const mask = int(input.weekdays_mask) || 0;
+  const days = [0, 1, 2, 3, 4, 5, 6].filter((d) => mask & (1 << d)).length;
+  if (days < 1 || days > 2) fail(400, 'bad_days', 'Pick 1 or 2 days of the week.');
+  if (!time.isValidDate(input.start_date)) fail(400, 'bad_dates', 'Choose a valid start date.');
+  const [y, m, d] = input.start_date.split('-').map(Number);
+  const end = new Date(Date.UTC(y, m - 1 + months, d)); // JS rolls 31 Jan + 1 month to 3 Mar; clamp to the month's last day
+  if (end.getUTCDate() !== d) end.setUTCDate(0);
+  return { ...input, pattern: 'weekly', months, end_date: time.addDays(end.toISOString().slice(0, 10), -1) };
+}
+
 function datesFor({ pattern, start_date, end_date, weekdays_mask, custom_dates }) {
-  const max = settings.get('recurring_max_occurrences') || 60;
+  const max = maxOcc();
   if (!PATTERNS.includes(pattern)) fail(400, 'bad_pattern', 'Choose how often it repeats.');
   if (pattern === 'custom') {
     const list = [...new Set((Array.isArray(custom_dates) ? custom_dates : []).map(String))].filter(time.isValidDate).sort();
@@ -71,7 +92,7 @@ function occurrencesFor(input) {
     if (mins.length) days[dow] = mins;
   }
   if (!Object.keys(days).length) fail(400, 'bad_dates', 'Pick at least one day and one time.');
-  const max = Math.max(200, settings.get('recurring_max_occurrences') || 60);
+  const max = Math.max(200, maxOcc());
   const out = [];
   for (let d = start_date; d <= end_date; d = time.addDays(d, 1)) {
     const dow = time.parts(time.toEpoch(d, 720)).dow;
@@ -83,7 +104,8 @@ function occurrencesFor(input) {
 }
 
 /** Read-only plan: every date with free/conflict state and price; totals and minimum advance. */
-function preview(input, { isStaff = false } = {}) {
+function preview(input0, { isStaff = false } = {}) {
+  const input = applyPlan(input0);
   const activity = bookings.getActivity(str(input.activity, 40));
   if (!activity || !activity.active) fail(400, 'bad_activity', 'Choose an available facility.');
   if (!settings.get('recurring_enabled')) fail(409, 'recurring_off', 'Recurring booking is turned off.');
@@ -106,10 +128,11 @@ function preview(input, { isStaff = false } = {}) {
   const total = ok.reduce((a, r) => a + r.price, 0);
   const n = settings.get('recurring_min_advance_slots') || 3;
   const minAdvance = Math.min(total, ok.slice(0, n).reduce((a, r) => a + r.price, 0));
-  return { activity: activity.code, rows, occurrences: ok.length, skipped: rows.length - ok.length, total, min_advance: minAdvance, min_advance_slots: n, quantity, unit_code: unitCode };
+  return { activity: activity.code, months: input.months || null, start_date: input.start_date, end_date: input.end_date, weekdays_mask: int(input.weekdays_mask) || null, rows, occurrences: ok.length, skipped: rows.length - ok.length, total, min_advance: minAdvance, min_advance_slots: n, quantity, unit_code: unitCode };
 }
 
-function create(input, { customerId, actor, ip, staffId = null, isSample = false }) {
+function create(input0, { customerId, actor, ip, staffId = null, isSample = false }) {
+  const input = applyPlan(input0);
   const pv = preview(input);
   if (!pv.occurrences) fail(409, 'no_free_dates', 'None of those dates are free. Try another time or pattern.');
   return db.immediate(() => {
@@ -133,6 +156,12 @@ function create(input, { customerId, actor, ip, staffId = null, isSample = false
     db.get().prepare('UPDATE recurring_bookings SET total_amount = ?, advance_amount = MIN(advance_amount, ?) WHERE id = ?').run(total, total, sid);
     audit.log(actor, 'recurring.create', 'recurring', sid, null, { code, occurrences: ok.length, total }, null, ip);
     notify.staffAlert('booking_received', 'New recurring booking', `${code}: ${ok.length} sessions, ৳${total}`, '/admin/#/recurring/' + sid);
+    // v8.2 ONE grouped notification for the whole series (never one per date).
+    const from = time.fmtYmd(ok[0].date), to = time.fmtYmd(ok[ok.length - 1].date);
+    notify.toCustomer(customerId, 'booking_received', 'Recurring booking received', 'নিয়মিত বুকিং গৃহীত হয়েছে',
+      `${code}: ${ok.length} sessions, ${from} – ${to}. Total ৳${total}. Pay the advance ৳${Math.min(pv.min_advance, total)} to get it approved. One master voucher covers every date.`,
+      `${code}: ${bnN(ok.length)}টি সেশন, ${bnN(from)} – ${bnN(to)}। মোট ৳${bnN(total)}। অনুমোদনের জন্য অগ্রিম ৳${bnN(Math.min(pv.min_advance, total))} পরিশোধ করুন। সব তারিখের জন্য একটি মাস্টার ভাউচার।`,
+      '/account/#/recurring');
     recalc(sid);
     return byId(sid);
   });
@@ -182,7 +211,7 @@ function decide(seriesId, action, { staff, reason, ip }) {
     }
     db.get().prepare(`UPDATE recurring_bookings SET status = 'approved', approved_by = ?, approved_at = ?, updated_at = ? WHERE id = ?`).run(staff.id, db.now(), db.now(), seriesId);
     audit.log(actor, 'recurring.approve', 'recurring', seriesId, { status: s.status }, { status: 'approved', ...res }, reason, ip);
-    notify.toCustomer(s.customer_id, 'booking_approved', 'Recurring booking approved', 'নিয়মিত বুকিং অনুমোদিত', `${s.code} is confirmed: ${res.approved} sessions.`, `${s.code} নিশ্চিত: ${res.approved}টি সেশন।`, '/account/#/recurring');
+    notify.toCustomer(s.customer_id, 'booking_approved', 'Recurring booking approved', 'নিয়মিত বুকিং অনুমোদিত', `${s.code} is confirmed: ${res.approved} sessions. Your master voucher is ready.`, `${s.code} নিশ্চিত: ${bnN(res.approved)}টি সেশন। আপনার মাস্টার ভাউচার প্রস্তুত।`, `/series.html?code=${s.code}`);
     return { series: recalc(seriesId), ...res };
   }
   if (action === 'reject' || action === 'cancel') {
@@ -190,15 +219,17 @@ function decide(seriesId, action, { staff, reason, ip }) {
     if (action === 'reject' && s.status !== 'pending') fail(409, 'bad_state', 'Only a pending series can be rejected.');
     if (!['pending', 'approved'].includes(s.status)) fail(409, 'bad_state', 'This series is closed.');
     let n = 0;
-    for (const b of occurrences(seriesId)) {
-      if (['pending', 'on_hold'].includes(b.booking_status) || (b.booking_status === 'approved' && b.start_at > db.now())) {
-        bookings.transition(b.id, action === 'reject' && b.booking_status === 'pending' ? 'rejected' : 'cancelled', { actor, reason, staffId: staff.id, ip, silent: true }); n++;
+    require('./slotFreed').batch(() => { // one slot-freed alert for the whole series
+      for (const b of occurrences(seriesId)) {
+        if (['pending', 'on_hold'].includes(b.booking_status) || (b.booking_status === 'approved' && b.start_at > db.now())) {
+          bookings.transition(b.id, action === 'reject' && b.booking_status === 'pending' ? 'rejected' : 'cancelled', { actor, reason, staffId: staff.id, ip, silent: true }); n++;
+        }
       }
-    }
+    });
     const to = action === 'reject' ? 'rejected' : 'cancelled';
     db.get().prepare('UPDATE recurring_bookings SET status = ?, status_reason = ?, updated_at = ? WHERE id = ?').run(to, reason, db.now(), seriesId);
     audit.log(actor, `recurring.${action}`, 'recurring', seriesId, { status: s.status }, { status: to, occurrences: n }, reason, ip);
-    notify.toCustomer(s.customer_id, 'booking_cancelled', `Recurring booking ${to}`, null, `${s.code} was ${to}. ${reason}`, null, '/account/#/recurring');
+    notify.toCustomer(s.customer_id, 'booking_cancelled', `Recurring booking ${to}`, to === 'rejected' ? 'নিয়মিত বুকিং প্রত্যাখ্যাত' : 'নিয়মিত বুকিং বাতিল', `${s.code} was ${to}. ${reason}`, `${s.code} ${to === 'rejected' ? 'প্রত্যাখ্যাত' : 'বাতিল'} হয়েছে। ${reason}`, '/account/#/recurring');
     return { series: recalc(seriesId), affected: n };
   }
   fail(400, 'bad_action', 'Unknown action.');
@@ -229,24 +260,73 @@ function requestChange(seriesId, customerId, text) {
   return byId(seriesId);
 }
 
-/** Customer cancels the whole series: pending -> cancelled; approved -> future occurrences cancelled one by one (72-hour rule each). */
-function cancelByCustomer(seriesId, customerId, reason, ip) {
+/** v8.2 Can the customer cancel this one date? Only future live dates at least `refund_window_hours` (72 h) away. */
+function dateCancelState(b) {
+  const windowH = settings.get('refund_window_hours') || 72;
+  const c = bookings.cancellationOf(b.id);
+  if (c && c.status === 'requested') return { can: false, why: 'requested' };
+  if (!['pending', 'on_hold', 'approved'].includes(b.booking_status)) return { can: false, why: 'closed' };
+  if (b.start_at <= db.now()) return { can: false, why: 'past' };
+  if ((b.start_at - db.now()) / 3600 < windowH) return { can: false, why: 'within_window', hours: windowH };
+  return { can: true, why: null };
+}
+
+/** Close the series when nothing live is left. */
+function closeIfDone(seriesId, reason) {
+  if (!occurrences(seriesId).some((b) => ['pending', 'on_hold', 'approved'].includes(b.booking_status))) {
+    const s = byId(seriesId);
+    if (['pending', 'approved'].includes(s.status)) db.get().prepare(`UPDATE recurring_bookings SET status = 'cancelled', status_reason = ?, updated_at = ? WHERE id = ?`).run(reason || 'Cancelled by customer', db.now(), seriesId);
+  }
+}
+
+/**
+ * v8.2 Customer cancels chosen future dates (or `all`). Every date must be at least 72 hours away; dates inside that
+ * window cannot be cancelled here. Dates with money owed become ONE cancellation request (a batch staff confirm with one
+ * tap); the rest are cancelled at once. One grouped notification to the customer and one slot-freed alert.
+ */
+function cancelDates(seriesId, customerId, refs, { reason, ip, all = false } = {}) {
   const s = byId(seriesId);
   if (!s || s.customer_id !== customerId) fail(404, 'not_found', 'Series not found.');
   if (!['pending', 'approved'].includes(s.status)) fail(409, 'bad_state', 'This series is closed.');
+  const occ = occurrences(seriesId);
+  const want = all ? occ.filter((b) => dateCancelState(b).can) : [...new Set((Array.isArray(refs) ? refs : []).map((r) => String(r).toUpperCase()))].map((r) => occ.find((b) => b.reference === r));
+  if (!want.length) fail(400, 'no_dates', all ? 'No date can be cancelled: dates within 3 days cannot be cancelled.' : 'Choose at least one date.');
+  if (want.some((b) => !b)) fail(404, 'not_found', 'A chosen date is not part of this series.');
+  for (const b of want) {
+    const st = dateCancelState(b);
+    if (!st.can) fail(409, st.why === 'within_window' ? 'within_window' : 'cannot_cancel', st.why === 'within_window' ? `${time.fmtDate(b.start_at)} is less than 72 hours away and cannot be cancelled.` : `${time.fmtDate(b.start_at)} can no longer be cancelled.`);
+  }
   const actor = { type: 'customer', id: customerId };
-  const results = [];
-  for (const b of occurrences(seriesId)) {
-    if (['pending', 'on_hold', 'approved'].includes(b.booking_status) && b.start_at > db.now()) {
-      try { results.push({ reference: b.reference, ...bookings.cancelByCustomer(b.id, { actor, reason: reason || 'Series cancelled by customer', ip }) }); }
-      catch (e) { results.push({ reference: b.reference, error: e.message }); }
+  const batchId = `${s.code}-${Date.now().toString(36)}`;
+  const out = db.immediate(() => require('./slotFreed').batch(() => want.map((b) => ({ b, r: bookings.cancelByCustomer(b.id, { actor, reason: reason || 'Dates cancelled by customer', ip, batch: batchId, quiet: true }) }))));
+  recalc(seriesId); closeIfDone(seriesId, reason);
+  const requested = out.filter((x) => x.r.requested), done = out.filter((x) => !x.r.requested);
+  const dl = (xs) => { const d = xs.map((x) => time.fmtDate(x.b.start_at)); return d.length <= 4 ? d.join(', ') : `${d.slice(0, 3).join(', ')} +${d.length - 3}`; };
+  const P = bookings.CANCEL_POLICY;
+  const en = [], bnT = [];
+  if (requested.length) { en.push(`Cancellation request for ${requested.length} date${requested.length > 1 ? 's' : ''} (${dl(requested)}) received. ${P.en}`); bnT.push(`${bnN(requested.length)}টি তারিখ (${bnN(dl(requested))}) বাতিলের অনুরোধ পাওয়া গেছে। ${P.bn}`); }
+  if (done.length) { en.push(`${done.length} date${done.length > 1 ? 's' : ''} (${dl(done)}) cancelled.`); bnT.push(`${bnN(done.length)}টি তারিখ (${bnN(dl(done))}) বাতিল হয়েছে।`); }
+  notify.toCustomer(customerId, 'booking_cancelled', requested.length ? 'Cancellation request received' : 'Dates cancelled', requested.length ? 'বাতিলের অনুরোধ পাওয়া গেছে' : 'তারিখ বাতিল হয়েছে',
+    `${s.code}: ${en.join(' ')}`, `${s.code}: ${bnT.join(' ')}`, '/account/#/recurring');
+  notify.staffAlert('cancellation_request', requested.length ? 'Recurring cancellation request' : 'Recurring dates cancelled', `${s.code}: ${out.length} date(s) — ${dl(out)}${requested.length ? ' · confirm in Cancellations' : ''}`, requested.length ? '/admin/#/cancellations' : '/admin/#/recurring/' + seriesId);
+  return out.map(({ b, r }) => ({ reference: b.reference, date: time.fmtDate(b.start_at), requested: !!r.requested, refund_eligible: !!r.refund_eligible, error: null }));
+}
+
+/** Customer cancels the whole series: every date that may still be cancelled (72-hour rule), as one batch. */
+function cancelByCustomer(seriesId, customerId, reason, ip) {
+  const s = byId(seriesId);
+  if (s && s.customer_id === customerId && s.status === 'pending' && !occurrences(seriesId).some((b) => b.booking_status === 'approved')) {
+    // nothing approved yet and nothing paid: the whole request is withdrawn at once
+    const unpaid = !db.get().prepare(`SELECT 1 FROM payments WHERE recurring_id = ? AND status IN ('verified','pending_verification')`).get(seriesId);
+    if (unpaid) {
+      const actor = { type: 'customer', id: customerId };
+      require('./slotFreed').batch(() => { for (const b of occurrences(seriesId)) if (['pending', 'on_hold'].includes(b.booking_status)) bookings.transition(b.id, 'cancelled', { actor, reason: reason || 'Series cancelled by customer', ip, silent: true }); });
+      closeIfDone(seriesId, reason); recalc(seriesId);
+      notify.toCustomer(customerId, 'booking_cancelled', 'Recurring booking cancelled', 'নিয়মিত বুকিং বাতিল', `${s.code} was cancelled.`, `${s.code} বাতিল হয়েছে।`, '/account/#/recurring');
+      return occurrences(seriesId).map((b) => ({ reference: b.reference, requested: false, refund_eligible: false, error: null }));
     }
   }
-  if (!occurrences(seriesId).some((b) => ['pending', 'on_hold', 'approved'].includes(b.booking_status))) {
-    db.get().prepare(`UPDATE recurring_bookings SET status = 'cancelled', status_reason = ?, updated_at = ? WHERE id = ?`).run(reason || 'Cancelled by customer', db.now(), seriesId);
-  }
-  recalc(seriesId);
-  return results.map((r) => ({ reference: r.reference, refund_requested: !!r.refund_requested, refund_eligible: !!r.refund_eligible, error: r.error || null }));
+  return cancelDates(seriesId, customerId, null, { reason: reason || 'Series cancelled by customer', ip, all: true });
 }
 
 /** Scheduler: approved series whose occurrences are all finished become completed. */
@@ -259,7 +339,7 @@ function sweep() {
 }
 
 function view(s, { staff = false } = {}) {
-  const occ = occurrences(s.id).map((b) => ({ ...bookings.publicView(b), ...(staff ? { id: b.id } : {}) }));
+  const occ = occurrences(s.id).map((b) => ({ ...bookings.publicView(b), ...(staff ? { id: b.id } : {}), date_cancel: dateCancelState(b) }));
   return {
     ...(staff ? { id: s.id, customer_id: s.customer_id, note: s.note } : {}),
     id: s.id, code: s.code, activity: s.activity, unit_code: s.unit_code, pattern: s.pattern, weekdays_mask: s.weekdays_mask,
@@ -272,7 +352,11 @@ function view(s, { staff = false } = {}) {
     due: Math.max(0, s.total_amount - s.paid_amount), status: s.status, payment_status: s.payment_status, status_reason: s.status_reason,
     change_request: s.change_request, created_at: s.created_at, is_sample: !!s.is_sample, sessions: occ,
     upcoming: occ.filter((b) => b.end_at > db.now() && ['pending', 'approved'].includes(b.booking_status)).length,
+    pending_count: occ.filter((b) => b.booking_status === 'pending').length,
+    start_label: time.fmtYmd(s.start_date), end_label: time.fmtYmd(s.end_date),
+    months: s.start_date && s.end_date ? Math.max(1, Math.round((time.toEpoch(s.end_date, 0) - time.toEpoch(s.start_date, 0)) / (86400 * 30.4))) : null,
+    cancel_window_hours: settings.get('refund_window_hours') || 72,
   };
 }
 
-module.exports = { PATTERNS, datesFor, preview, create, recalc, occurrences, decide, setAdvance, requestChange, cancelByCustomer, sweep, view, byId, byCode };
+module.exports = { PATTERNS, applyPlan, datesFor, preview, create, recalc, occurrences, decide, setAdvance, requestChange, cancelByCustomer, cancelDates, dateCancelState, closeIfDone, sweep, view, byId, byCode };

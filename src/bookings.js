@@ -192,6 +192,7 @@ function transition(bookingId, to, { actor, reason = null, ip = null, staffId = 
     const ev = { approved: 'booking_approved', rejected: 'booking_rejected', on_hold: 'booking_on_hold', cancelled: 'booking_cancelled', expired: 'booking_expired', no_show: 'booking_no_show' }[to];
     if (ev && !silent) notify.customer(ev, nb);
     if (b.group_id) require('./groups').refresh(b.group_id);
+    if (to === 'cancelled') require('./slotFreed').freed(nb, b.booking_status); // v8.2 tell every player the slot is free
     return nb;
   });
 }
@@ -299,30 +300,55 @@ function autoComplete(nowSec = db.now()) {
  * Customer cancellation (Blueprint §13). 72 hours or more before the start: eligible for a refund of what was paid,
  * which is requested automatically and must still be approved by staff. Less than 72 hours: cancelled, no refund.
  */
-function cancelByCustomer(bookingId, { actor, reason, ip }) {
+/**
+ * Customer cancels. v8.2 workflow:
+ * - Money owed back (cancelled at least `refund_window_hours` before start and verified money paid): this is a
+ *   CANCELLATION REQUEST. The slot stays held until staff press "Confirm Cancellation" (slot freed, Cancelled (Refund
+ *   Pending)) and then "Refund Completed (✓)" once the money is returned. Staff answer within 1 hour.
+ * - Nothing owed (nothing paid, or inside the no-refund window): cancelled at once; the freed slot is broadcast.
+ * `quiet` = the caller (a recurring bulk cancel) sends one grouped notification instead of one per date.
+ */
+function cancelByCustomer(bookingId, { actor, reason, ip, batch = null, quiet = false }) {
   return db.immediate(() => {
     const b = byId(bookingId);
     if (!b) fail(404, 'not_found', 'Booking not found.');
+    const prev = db.get().prepare('SELECT status FROM booking_cancellations WHERE booking_id = ?').get(b.id);
+    if (prev && prev.status === 'requested') fail(409, 'cancel_requested', 'Your cancellation request is already with the venue. It is processed within 1 hour.');
     if (!['pending', 'on_hold', 'approved'].includes(b.booking_status)) fail(409, 'cannot_cancel', 'This booking can no longer be cancelled.');
     if (b.start_at <= db.now()) fail(409, 'cannot_cancel', 'This booking has already started.');
-    const pendingPay = db.get().prepare(`SELECT COUNT(*) c FROM payments WHERE booking_id = ? AND status = 'pending_verification'`).get(b.id).c;
+    const pendingPay = db.get().prepare(`SELECT COUNT(*) c FROM payments WHERE (booking_id = ? OR (recurring_id = ? AND recurring_id IS NOT NULL)) AND status = 'pending_verification'`).get(b.id, b.recurring_id).c;
     if (pendingPay) fail(409, 'payment_pending', 'A payment is still being verified. Please wait for it to be checked, then cancel.');
     const hours = (b.start_at - db.now()) / 3600;
     const windowH = settings.get('refund_window_hours') || 72;
     const payments = require('./payments');
     const refundable = payments.refundableFor(b);
     const eligible = hours >= windowH;
-    const nb = transition(b.id, 'cancelled', { actor, reason: reason || 'Cancelled by customer', ip });
-    let refundId = null;
+    const ins = db.get().prepare(`INSERT INTO booking_cancellations(booking_id, requested_by_type, requested_by_id, reason, hours_before, refund_eligible, refund_id, status, batch, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, NULL, ?, ?, ?)`);
     if (eligible && refundable > 0) {
-      refundId = payments.requestCustomerRefund(nb, refundable, `Customer cancelled ${hours.toFixed(0)} hours before start (eligible: ${windowH}h rule)`);
+      ins.run(b.id, actor.type, actor.id, reason || null, Math.round(hours * 10) / 10, 1, 'requested', batch, db.now());
+      audit.log(actor, 'booking.cancel_request', 'booking', b.id, { booking_status: b.booking_status }, { cancellation: 'requested', refundable }, reason || null, ip);
+      if (!quiet) {
+        notify.staff('cancellation_request', b);
+        if (b.customer_id) notify.toCustomer(b.customer_id, 'booking_cancelled', 'Cancellation request received', 'বাতিলের অনুরোধ পাওয়া গেছে',
+          `${b.reference}: ${CANCEL_POLICY.en}`, `${b.reference}: ${CANCEL_POLICY.bn}`, `/booking.html?ref=${b.reference}`, { bookingId: b.id });
+      }
+      return { booking: byId(b.id), requested: true, refund_eligible: true, refund_requested: true, refundable, hours_before: hours };
     }
-    db.get().prepare(`INSERT INTO booking_cancellations(booking_id, requested_by_type, requested_by_id, reason, hours_before, refund_eligible, refund_id, created_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?)`).run(b.id, actor.type, actor.id, reason || null, Math.round(hours * 10) / 10, eligible ? 1 : 0, refundId, db.now());
-    notify.staff('cancellation_request', nb);
-    if (refundId) notify.staff('refund_request', nb);
-    return { booking: byId(b.id), refund_eligible: eligible, refund_requested: !!refundId, refundable, hours_before: hours };
+    const nb = transition(b.id, 'cancelled', { actor, reason: reason || 'Cancelled by customer', ip, silent: quiet });
+    ins.run(b.id, actor.type, actor.id, reason || null, Math.round(hours * 10) / 10, eligible ? 1 : 0, 'cancelled', batch, db.now());
+    if (!quiet) notify.staff('cancellation_request', nb);
+    return { booking: byId(b.id), requested: false, refund_eligible: eligible, refund_requested: false, refundable, hours_before: hours };
   });
+}
+const CANCEL_POLICY = {
+  en: 'Cancellation requests are processed within 1 hour maximum. You will receive a notification once your refund is completed.',
+  bn: 'বাতিলকরণের অনুরোধ সর্বোচ্চ ১ ঘণ্টার মধ্যে সম্পন্ন করা হবে এবং রিফান্ড সম্পন্ন হলে আপনাকে নোটিফিকেশন পাঠানো হবে।',
+};
+
+/** v8.2 Where the booking's cancellation stands (null when none): requested | refund_pending | refunded | cancelled. */
+function cancellationOf(bookingId) {
+  return db.get().prepare('SELECT status, refund_eligible, created_at, confirmed_at, refunded_at FROM booking_cancellations WHERE booking_id = ?').get(bookingId) || null;
 }
 
 /** Display status combining booking + payment (Blueprint §9.2 wording). The two stored statuses stay separate. */
@@ -364,7 +390,8 @@ function publicView(b, { lang, noGroup = false } = {}) {
     recurring_code: rec ? rec.code : null,
     session: b.session_status || b.checked_in_at ? { status: b.session_status, checked_in_at: b.checked_in_at, started_at: b.session_started_at, ends_at: b.session_ends_at, ended_at: b.session_ended_at, server_now: db.now() } : null,
     group: b.group_id && !noGroup ? require('./groups').publicView(require('./groups').byId(b.group_id)) : null,
-    can_cancel: ['pending', 'on_hold', 'approved'].includes(b.booking_status) && hoursBefore > 0,
+    cancellation: (() => { const c = cancellationOf(b.id); return c ? { status: c.status, refund_eligible: !!c.refund_eligible, created_at: c.created_at, confirmed_at: c.confirmed_at, refunded_at: c.refunded_at } : null; })(),
+    can_cancel: ['pending', 'on_hold', 'approved'].includes(b.booking_status) && hoursBefore > 0 && cancellationOf(b.id)?.status !== 'requested',
     refund_eligible_if_cancelled: hoursBefore >= (settings.get('refund_window_hours') || 72),
     name: b.guest_name || null,
     source: b.source,
@@ -376,5 +403,5 @@ function publicView(b, { lang, noGroup = false } = {}) {
 
 module.exports = {
   maybeAutoApprove, getActivity, byId, byRef, TRANSITIONS, resolveInterval, quoteFor, create, transition, reschedule, recalcPayment,
-  expireStale, autoComplete, cancelByCustomer, displayStatus, publicView, chargePerPerson, HttpError,
+  expireStale, autoComplete, cancelByCustomer, cancellationOf, CANCEL_POLICY, displayStatus, publicView, chargePerPerson, HttpError,
 };

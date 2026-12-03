@@ -38,7 +38,7 @@ function enabled(event) {
   return map[event] !== false;
 }
 
-function insert(recipientType, recipientId, event, titleEn, titleBn, bodyEn, bodyBn, link, { bookingId = null, tournamentId = null } = {}) {
+function insert(recipientType, recipientId, event, titleEn, titleBn, bodyEn, bodyBn, link, { bookingId = null, tournamentId = null, tag = null } = {}) {
   db.get().prepare(`INSERT INTO notifications(recipient_type, recipient_id, event, title_en, title_bn, body_en, body_bn, link, booking_id, tournament_id, channel, delivery_status, created_at)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'in_app', 'delivered', ?)`).run(recipientType, recipientId, event, titleEn, titleBn, bodyEn, bodyBn, link, bookingId, tournamentId, db.now());
   if (recipientType === 'customer') {
@@ -46,7 +46,7 @@ function insert(recipientType, recipientId, event, titleEn, titleBn, bodyEn, bod
     // Phones and computers that allowed notifications get it even when the site is closed (game reminders etc.).
     try {
       const bn = db.get().prepare('SELECT language FROM customers WHERE id = ?').get(recipientId)?.language === 'bn';
-      require('./push').toCustomer(recipientId, { title: bn ? titleBn || titleEn : titleEn, body: bn ? bodyBn || bodyEn : bodyEn, url: link || '/account/#/notifications', tag: event === 'chat_message' ? 'chat-' + link : event + (bookingId ? '-' + bookingId : '') });
+      require('./push').toCustomer(recipientId, { title: bn ? titleBn || titleEn : titleEn, body: bn ? bodyBn || bodyEn : bodyEn, url: link || '/account/#/notifications', tag: tag || (event === 'chat_message' ? 'chat-' + link : event + (bookingId ? '-' + bookingId : '')) });
     } catch { /* push is optional */ }
   }
 }
@@ -119,7 +119,7 @@ function runAutomations(nowSec = db.now()) {
 }
 
 const EVENTS = {
-  customer: Object.keys(T).concat(['tournament_update', 'loyalty_update', 'community_update', 'broadcast']),
+  customer: Object.keys(T).concat(['tournament_update', 'loyalty_update', 'community_update', 'broadcast', 'slot_freed']),
   staff: Object.keys(STAFF_T).concat(['low_stock', 'new_sale', 'tournament_registration', 'system', 'agent_request']).map((e) => 'staff_' + e),
 };
 
