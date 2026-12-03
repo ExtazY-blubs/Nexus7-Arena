@@ -7,9 +7,9 @@
     // v8.2 batch 1
     ['tr_register_now', 'Register Now', 'রেজিস্ট্রেশন করুন'], ['tr_registered', 'Registered', 'রেজিস্টার্ড'], ['tr_full', 'Full — no spots left', 'পূর্ণ — কোনো জায়গা নেই'], ['tr_full_d', 'All team spots are taken. Watch this page in case a spot opens.', 'সব দলের জায়গা পূর্ণ। জায়গা খালি হলে এই পেজে দেখা যাবে।'], ['tr_spots_left', '{n} spots left', 'আর {n}টি জায়গা বাকি'],
     ['clock_label', 'Current time in Dhaka', 'ঢাকার বর্তমান সময়'],
-    ['pat_plan', 'Month plan (1–12 months)', 'মাসিক প্ল্যান (১–১২ মাস)'], ['rc_months', 'How long', 'কত দিনের জন্য'], ['rc_month_1', '1 month', '১ মাস'], ['rc_month_n', '{n} months', '{n} মাস'],
+    ['pat_plan', 'Plan: 1–12 months', 'প্ল্যান: ১–১২ মাস'], ['rc_months', 'How long', 'কত দিনের জন্য'], ['rc_month_1', '1 month', '১ মাস'], ['rc_month_n', '{n} months', '{n} মাস'],
     ['rc_pick_days', 'Pick 1 or 2 days a week.', 'সপ্তাহে ১ বা ২ দিন বেছে নিন।'], ['rc_max_2', 'A month plan is 1 or 2 days a week.', 'মাসিক প্ল্যান সপ্তাহে ১ বা ২ দিনের।'],
-    ['rc_conflicts', 'conflicts', 'সংঘাত'], ['rc_conflict', 'Not free', 'খালি নেই'], ['rc_combined', 'Combined price', 'মোট মূল্য'], ['price', 'Price', 'মূল্য'],
+    ['rc_conflicts', 'clashes', 'সংঘাত'], ['rc_conflicts_1', 'clash', 'সংঘাত'], ['rc_conflict', 'Not free', 'খালি নেই'], ['rc_combined', 'Combined price', 'মোট মূল্য'], ['price', 'Price', 'মূল্য'],
     ['rc_cancel_sel', 'Cancel selected dates', 'নির্বাচিত তারিখ বাতিল'], ['rc_cancel_confirm', 'Cancel {n} date(s)?', '{n}টি তারিখ বাতিল করবেন?'],
     ['rc_cancel_rule', 'Tick the dates you cannot come. A date can be cancelled only when it is at least {h} hours away; closer dates are locked.', 'যে তারিখে আসতে পারবেন না সেগুলো টিক দিন। কোনো তারিখ অন্তত {h} ঘণ্টা দূরে থাকলেই বাতিল করা যায়; কাছের তারিখগুলো লক করা।'],
     ['rc_within', 'Within 3 days ({h} h) — cannot be cancelled', '৩ দিনের মধ্যে ({h} ঘণ্টা) — বাতিল করা যাবে না'],

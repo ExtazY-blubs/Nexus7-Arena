@@ -760,7 +760,9 @@ html[data-motion="reduced"] .hb-t i, html[data-motion="reduced"] .chart-box .cha
 @media (max-width: 560px) { .gd-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } .gd-kpi b { font-size: 24px; } .gd-top { align-items: flex-start; } }
 
 /* Cancellations: two buttons per request */
-.cx-btns { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.cx-btns { display: flex; flex-direction: column; gap: 6px; align-items: stretch; }
+.cx-btns .btn { justify-content: center; }
+.cx-why { margin-top: 4px; max-width: 260px; white-space: normal; color: var(--adm-ink-2, inherit); font-style: italic; }
 .cx-btns .btn-ok { background: #15803D; border-color: #15803D; color: #fff; }
 .cx-btns .btn-ok[disabled] { background: var(--adm-card-2); color: var(--adm-muted); border-color: var(--adm-line); }
 .cx-done { display: inline-flex; gap: 4px; align-items: center; font-weight: 800; color: #15803D; } .cx-done svg { width: 16px; height: 16px; }
