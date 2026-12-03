@@ -42,10 +42,19 @@ function stop(code = 0) {
 process.on('SIGINT', () => { console.log('\nStopping…'); stop(0); });
 process.on('SIGTERM', () => stop(0));
 
+// v8.4.1: this window supervises the server (NX7_SUPERVISED=1), so the hourly automatic update can install a new version:
+// the server exits after updating and is started again here (new migrations run at start). The tunnel keeps running.
+let restarts = [];
 function startServer(publicUrl) {
-  const env = { ...process.env, PUBLIC_BASE_URL: publicUrl, COOKIE_SECURE: 'true', TRUST_PROXY: process.env.TRUST_PROXY && process.env.TRUST_PROXY !== '0' ? process.env.TRUST_PROXY : '1' };
+  const env = { ...process.env, NX7_SUPERVISED: '1', PUBLIC_BASE_URL: publicUrl, COOKIE_SECURE: 'true', TRUST_PROXY: process.env.TRUST_PROXY && process.env.TRUST_PROXY !== '0' ? process.env.TRUST_PROXY : '1' };
   server = spawn(process.execPath, [path.join(ROOT, 'server.js')], { cwd: ROOT, env, stdio: 'inherit' });
-  server.on('exit', (c) => { if (!stopping) { console.error(`\nThe Nexus7 server stopped (code ${c}).`); stop(c || 1); } });
+  server.on('exit', (c) => {
+    if (stopping) return;
+    restarts = restarts.filter((t) => Date.now() - t < 10 * 60 * 1000).concat(Date.now());
+    if (restarts.length > 5) { console.error(`\nThe Nexus7 server keeps stopping (code ${c}). See the messages above.`); return stop(c || 1); }
+    console.log(`\nThe Nexus7 server stopped (code ${c}); starting it again in 3 seconds (an update restarts it this way)…`);
+    setTimeout(() => { if (!stopping) startServer(publicUrl); }, 3000);
+  });
 }
 
 async function banner(url) {

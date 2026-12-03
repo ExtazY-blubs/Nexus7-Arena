@@ -19,6 +19,11 @@ node -e "const D=require('better-sqlite3');const d=new D('data/nexus7.db');proce
   call npm run create-admin
 )
 start "" http://localhost:3000
-echo Starting Nexus7. Keep this window open. Press Ctrl+C to stop.
+echo Starting Nexus7. Keep this window open. Press Ctrl+C (then Y) to stop.
+REM v8.4.1: run under a restart loop so the hourly automatic update can install a new version and restart the site.
+set NX7_SUPERVISED=1
+:loop
 node server.js
-pause
+echo Nexus7 stopped. Restarting in 5 seconds (an update restarts it this way). Close this window to stop.
+timeout /t 5 /nobreak >nul
+goto loop

@@ -130,3 +130,13 @@ test('automatic updates: checked every hour (first 5 minutes after start), never
   assert.equal(updater.autoTick(t0 + 6 * 60 * 1000 + 2 * 60 * 60 * 1000), true);
   assert.equal(await updater.auto(), null, 'unsupervised: does nothing');
 });
+
+test('v8.4.1 every Windows launcher runs the server under the restart loop, so automatic updates can install', () => {
+  const fs = require('fs'), path = require('path'), root = path.join(__dirname, '..');
+  const bat = fs.readFileSync(path.join(root, 'start-windows.bat'), 'utf8');
+  assert.match(bat, /set NX7_SUPERVISED=1\r?\n:loop\r?\nnode server\.js[\s\S]*goto loop/);
+  const online = fs.readFileSync(path.join(root, 'scripts/online.js'), 'utf8');
+  assert.match(online, /NX7_SUPERVISED: '1'/);
+  assert.match(online, /setTimeout\(\(\) => \{ if \(!stopping\) startServer\(publicUrl\); \}, 3000\)/, 'restarts the server after an update');
+  for (const f of ['scripts/autostart.js', 'scripts/laptop-server.js']) assert.match(fs.readFileSync(path.join(root, f), 'utf8'), /NX7_SUPERVISED=1/, f);
+});
