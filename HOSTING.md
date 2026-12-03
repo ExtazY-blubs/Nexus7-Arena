@@ -80,7 +80,7 @@ Your PC can fetch each new version from GitHub by itself. Only the program files
 3. Right-click **`laptop-server-windows.bat`** → *Run as administrator* once more, so the background server can restart itself after updates.
 
 After that:
-- **Every night**, right after the 02:05 self-check, the site installs any new version and restarts (about 10 seconds offline).
+- **Every 2 hours** the site asks GitHub for a new version. If there is one, it backs up, installs it and restarts (about 10 seconds offline). If not, nothing happens. To change the interval, add `UPDATE_EVERY_HOURS=6` (1–24) to `.env`.
 - **Any time**: Admin → Backup & recovery → *Software updates* → **Update now**, or double-click `update-windows.bat`.
 - You can turn automatic updates off on the same card.
 - If you edited program files on the PC yourself, the update stops instead of overwriting them, and the card says which files.

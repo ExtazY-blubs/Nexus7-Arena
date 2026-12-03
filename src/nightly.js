@@ -109,7 +109,7 @@ function schedule() {
       const last = settings.get('nightly_last');
       const lp = last ? time.parts(last.ran_at) : null;
       const ranToday = !!lp && lp.ymd === p.ymd && lp.minute >= RUN_AT_MIN;
-      if (minute >= RUN_AT_MIN && !ranToday) { run(); require('./updater').auto(); } // v8.3.1 nightly automatic update
+      if (minute >= RUN_AT_MIN && !ranToday) run(); // automatic updates: every 2 hours (src/updater.js autoTick)
     } catch (e) { console.error('[nightly] failed to run', e); }
   };
   setInterval(tick, 5 * 60 * 1000).unref();

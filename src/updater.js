@@ -5,7 +5,7 @@
 // never touched. Every update makes a verified backup first, refuses to overwrite program files changed on this computer,
 // installs new packages only when package-lock.json changed, and restarts the site when it runs under the auto-start
 // supervisor (laptop-server task / systemd: NX7_SUPERVISED=1). New database migrations run on that restart.
-// Automatic mode: once a night after the self-check (src/nightly.js), only after the owner connected the folder once.
+// Automatic mode: checks GitHub every 2 hours (autoTick, from the server minute tick), only after the owner connected the folder once.
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
@@ -56,7 +56,7 @@ async function status(o = {}) {
   const root = rootDir(o);
   const settings = require('./settings');
   const out = { version: versionOf(root), git: await hasGit(), connected: isConnected(root), commit: null, latest: null, latest_version: null,
-    available: false, auto: settings.get('auto_update') !== false, supervised: supervised(), busy, last: settings.get('update_last') || null, repo: repo().replace(/\.git$/, '') };
+    available: false, auto: settings.get('auto_update') !== false, every_hours: EVERY_H(), supervised: supervised(), busy, last: settings.get('update_last') || null, repo: repo().replace(/\.git$/, '') };
   if (!out.git) return out;
   if (out.connected) out.commit = (await git(root, 'rev-parse', 'HEAD')).out.trim() || null;
   const ls = await gitT(root, 20 * 1000, 'ls-remote', repo(), `refs/heads/${branch()}`); // the status card never hangs
@@ -149,12 +149,27 @@ async function apply({ actor = { type: 'system', id: null }, reason = 'manual', 
   }
 }
 
-/** Nightly automatic update: only when switched on, connected once by the owner, and running under the supervisor. */
+/** Automatic update: only when switched on, connected once by the owner, and running under the supervisor. Asks GitHub
+ *  first (a few bytes) and only backs up / downloads when a newer version is really waiting. */
 async function auto() {
   const settings = require('./settings');
   const root = rootDir();
-  if (settings.get('auto_update') === false || !isConnected(root) || !supervised()) return null;
-  try { return await apply({ reason: 'auto' }); } catch (e) { console.error('[update] automatic update stopped:', e.message); return null; }
+  if (busy || settings.get('auto_update') === false || !isConnected(root) || !supervised()) return null;
+  try {
+    const st = await status({ offline: true });
+    if (!st.available) return null;
+    return await apply({ reason: 'auto' });
+  } catch (e) { console.error('[update] automatic update stopped:', e.message); return null; }
+}
+
+// v8.3.2: check every 2 hours (UPDATE_EVERY_HOURS in .env, 1–24); the first check 5 minutes after the site starts.
+const EVERY_H = () => Math.min(24, Math.max(1, Number(process.env.UPDATE_EVERY_HOURS) || 2));
+let nextAuto = Date.now() + 5 * 60 * 1000;
+function autoTick(now = Date.now()) {
+  if (now < nextAuto) return false;
+  nextAuto = now + EVERY_H() * 60 * 60 * 1000;
+  auto();
+  return true;
 }
 
 // The command-line updater runs in a separate process: it leaves a note in data/ and the running site (when supervised)
@@ -170,4 +185,4 @@ function checkRestart() {
   return true;
 }
 
-module.exports = { status, apply, auto, isConnected, supervised, requestRestart, checkRestart, DEFAULT_REPO };
+module.exports = { status, apply, auto, autoTick, EVERY_H, isConnected, supervised, requestRestart, checkRestart, DEFAULT_REPO };

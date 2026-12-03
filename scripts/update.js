@@ -5,7 +5,7 @@
  *   npm run update            back up, download, install, then restart the running site
  *   npm run update -- --check only show whether a newer version is waiting
  * Windows: double-click update-windows.bat. The first run connects this folder to GitHub (needs Git: git-scm.com).
- * After that the site also updates itself every night when "Automatic updates" is on (Admin > Backup & recovery).
+ * After that the site also checks for updates every 2 hours when "Automatic updates" is on (Admin > Backup & recovery).
  */
 const path = require('path');
 process.chdir(path.join(__dirname, '..'));
