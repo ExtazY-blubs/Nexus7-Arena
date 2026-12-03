@@ -1,6 +1,6 @@
 {
   "name": "nexus7",
-  "version": "8.3.1",
+  "version": "8.3.2",
   "description": "Nexus7 Arena turf & facility booking platform",
   "main": "server.js",
   "scripts": {
