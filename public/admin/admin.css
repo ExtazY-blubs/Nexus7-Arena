@@ -589,3 +589,22 @@ html[data-motion="reduced"] .admin * { animation: none !important; transition: n
 /* v7.7 dashboard sections can be hidden (Customize) */
 .admin [data-sec][hidden] { display: none !important; }
 .admin .dash-hello .dh-actions #dashCust svg { width: 16px; height: 16px; }
+
+/* v7.8 Customers (phones): stacked card header, full-width search, matching status select, balanced tier figures */
+.admin .cust-hd { display: grid; gap: 3px; min-width: 0; }
+.admin .cust-l1 { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; min-width: 0; }
+.admin .cust-l1 a { min-width: 0; overflow-wrap: anywhere; }
+.admin .cust-l2 { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.admin .cust-flt { display: grid; grid-template-columns: 1fr auto auto; gap: 10px; align-items: center; }
+.admin .cust-flt select.input { appearance: none; -webkit-appearance: none; padding-right: 38px; min-width: 140px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%236B7488' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 12px center; background-size: 16px; }
+@media (max-width: 720px) {
+  .admin .cust-flt { grid-template-columns: 1fr auto; }
+  .admin .cust-flt input[name="q"] { grid-column: 1 / -1; width: 100%; min-width: 0; }
+  .admin .cust-flt select.input { width: 100%; }
+  .admin .cust-kpis { grid-template-columns: 1fr 1fr; }
+  .admin .cust-kpis > :nth-child(n+3) { grid-column: span 1; }
+  .admin .cust-kpis > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+}
+.admin .adm-tabs { box-shadow: 0 6px 14px -10px rgba(16, 24, 40, .35); }

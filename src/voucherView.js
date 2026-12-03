@@ -62,54 +62,97 @@ function header(doc, title, number, s) {
   doc.font('M').fontSize(9.5).text(number, W - M - 170, 46, { width: 170, align: 'right' });
 }
 
+// v7.8 voucher PDF: one clean column like the web voucher (A4, one page). Every row is measured, so long IDs, names
+// and facility names wrap inside their own row and never run into the next one. ৳ comes from Hind Siliguri (Bengali
+// subset has the sign); if that font is missing the amount falls back to "Tk".
+const TAKA_FONT = path.join(config.root, 'node_modules', '@fontsource', 'hind-siliguri', 'files', 'hind-siliguri-bengali-600-normal.woff');
+const PILL = { approved: ['#E3F6EA', '#13703A'], paid: ['#E3F6EA', '#13703A'], fully_paid: ['#E3F6EA', '#13703A'], completed: ['#E3F6EA', '#13703A'], active: ['#E3F6EA', '#13703A'], valid: ['#E3F6EA', '#13703A'], checked_in: ['#E3F6EA', '#13703A'],
+  partial: ['#E4EEFD', '#1B4FA8'], partially_paid: ['#E4EEFD', '#1B4FA8'], pending: ['#FFF3DC', '#8A5300'], pending_approval: ['#FFF3DC', '#8A5300'], unpaid: ['#FFF3DC', '#8A5300'],
+  cancelled: ['#FDE6E8', '#A3162B'], rejected: ['#FDE6E8', '#A3162B'], expired: ['#FDE6E8', '#A3162B'], void: ['#FDE6E8', '#A3162B'], used: ['#ECEFF1', '#3B4A52'] };
+
 async function pdf(res, b, v) {
   const d = data(b, v);
   const s = settings.getAll();
-  const qrPng = await QRCode.toBuffer(d.qr_url, { margin: 1, width: 360, errorCorrectionLevel: 'M' });
-  const doc = new PDFDocument({ size: 'A5', margin: 36, info: { Title: `${s.business_name} voucher ${d.voucher_no}`, Author: s.business_name } });
+  const qrPng = await QRCode.toBuffer(d.qr_url, { margin: 1, width: 420, errorCorrectionLevel: 'M' });
+  const doc = new PDFDocument({ size: 'A4', margins: { top: 0, bottom: 0, left: 0, right: 0 }, autoFirstPage: true, info: { Title: `${s.business_name} voucher ${d.voucher_no}`, Author: s.business_name } });
   res.setHeader('Content-Type', 'application/pdf');
   res.setHeader('Content-Disposition', `inline; filename="${d.voucher_no}.pdf"`);
   res.setHeader('Cache-Control', 'no-store');
   doc.pipe(res);
   fonts(doc);
-  const W = doc.page.width, M = 36;
-  const ink = '#101713', muted = '#5B6B62', line = '#D9E2DC';
-  header(doc, 'BOOKING VOUCHER', d.voucher_no, s);
+  let taka = false;
+  try { if (fs.existsSync(TAKA_FONT)) { doc.registerFont('T', TAKA_FONT); taka = true; } } catch { taka = false; }
+  const W = doc.page.width, M = 48, CW = W - 2 * M;
+  const ink = '#101713', muted = '#5B6B62', line = '#E3E8E5', dark = '#0E1714', accent = s.brand_accent || '#FF6A1A';
 
-  let y = 100;
-  const row = (k, val, opts = {}) => {
-    doc.fillColor(muted).font('M').fontSize(8).text(k, M, y, { width: 112 });
-    doc.fillColor(ink).font(opts.bold ? 'MB' : 'M').fontSize(opts.size || 9.8).text(String(val ?? '—'), M + 112, y - 1, { width: opts.wide ? W - 2 * M - 112 : W - 2 * M - 112 - 128 });
-    y += opts.gap || 17;
+  // ---- header banner: logo + wordmark on the left, "BOOKING VOUCHER" over the number on the right
+  doc.rect(0, 0, W, 108).fill(dark);
+  if (fs.existsSync(LOGO_PNG)) doc.image(LOGO_PNG, M, 30, { width: 48, height: 48 });
+  const nameW = CW - 60 - 230;
+  doc.fillColor('#FFFFFF').font('MB').fontSize(22).text(String(s.business_name || 'Nexus7').toUpperCase(), M + 60, 34, { width: nameW, lineBreak: false, ellipsis: true });
+  if (s.tagline_en) doc.fillColor(accent).font('M').fontSize(9).text(s.tagline_en, M + 60, 62, { width: nameW, lineBreak: false, ellipsis: true });
+  doc.fillColor('#C9D3CE').font('MB').fontSize(9).text('BOOKING VOUCHER', W - M - 220, 36, { width: 220, align: 'right', characterSpacing: 1.6 });
+  doc.fillColor('#FFFFFF').font('MB').fontSize(14).text(d.voucher_no, W - M - 220, 54, { width: 220, align: 'right', lineBreak: false });
+
+  // ---- one column of rows, each as tall as its longest side
+  let y = 132;
+  const LW = 150, VX = M + LW + 12, VW = CW - LW - 12;
+  const moneyW = (n, size) => { const num = Number(n || 0).toLocaleString('en-IN'); if (!taka) return doc.font('MB').fontSize(size).widthOfString('Tk ' + num); return doc.font('T').fontSize(size).widthOfString('৳') + 2 + doc.font('MB').fontSize(size).widthOfString(num); };
+  const drawMoney = (n, x, yy, size, color) => {
+    const num = Number(n || 0).toLocaleString('en-IN');
+    if (!taka) { doc.fillColor(color).font('MB').fontSize(size).text('Tk ' + num, x, yy, { lineBreak: false }); return; }
+    doc.fillColor(color).font('T').fontSize(size).text('৳', x, yy - size * 0.18, { lineBreak: false });
+    const tw = doc.font('T').fontSize(size).widthOfString('৳') + 2;
+    doc.font('MB').fontSize(size).text(num, x + tw, yy, { lineBreak: false });
   };
-  doc.image(qrPng, W - M - 118, y, { width: 118 });
-  doc.fillColor(muted).font('M').fontSize(7).text('Scan to validate', W - M - 118, y + 120, { width: 118, align: 'center' });
+  const row = (label, value, { kind = 'text', bold = false } = {}) => {
+    const size = 10.5;
+    const lh = doc.font('M').fontSize(9.5).heightOfString(label, { width: LW });
+    const vh = kind === 'text' ? doc.font(bold ? 'MB' : 'M').fontSize(size).heightOfString(String(value ?? '—'), { width: VW }) : 16;
+    const h = Math.max(lh, vh, 14) + 12;
+    doc.fillColor(muted).font('M').fontSize(9.5).text(label, M, y + 6, { width: LW });
+    if (kind === 'money') drawMoney(value, VX, y + 6, size, ink);
+    else if (kind === 'pill') {
+      const key = String(value || '').toLowerCase().replace(/\s+/g, '_'); const [bg, fg] = PILL[key] || ['#ECEFF1', '#3B4A52'];
+      const txt = String(value || '—').replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase());
+      const tw = doc.font('MB').fontSize(8.8).widthOfString(txt) + 18;
+      doc.roundedRect(VX, y + 4, tw, 18, 9).fill(bg);
+      doc.fillColor(fg).font('MB').fontSize(8.8).text(txt, VX + 9, y + 8.6, { lineBreak: false });
+    } else doc.fillColor(ink).font(bold ? 'MB' : 'M').fontSize(size).text(String(value ?? '—'), VX, y + 6, { width: VW });
+    y += h;
+    doc.moveTo(M, y).lineTo(W - M, y).lineWidth(0.6).strokeColor(line).stroke();
+  };
   row('Voucher number', d.voucher_no, { bold: true });
-  row('Booking ID', d.booking.reference, { bold: true, size: 9.2 });
-  row('Customer name', d.customer.name);
+  row('Booking ID', d.booking.reference, { bold: true });
+  row('Customer', d.customer.name);
   row('Customer ID', d.customer.customer_code || 'Guest booking');
   row('Mobile number', d.customer.mobile);
   row('Facility', d.booking.activity_name_en, { bold: true });
   row('Resource', d.booking.unit_labels);
-  row('Booking date', d.booking.date_label);
-  row('Start time', d.booking.time_label.split(' – ')[0]);
-  row('End time', d.booking.time_label.split(' – ')[1]);
-  y += 4; doc.moveTo(M, y).lineTo(W - M, y).lineWidth(0.5).stroke(line); y += 9;
-  for (const sg of d.booking.segments) row(`${sg.label[0].toUpperCase() + sg.label.slice(1)} ${sg.from}–${sg.to}`, money(sg.amount), { gap: 15, size: 9, wide: true });
-  for (const dl of d.booking.discount_lines || []) row(dl.name, '- ' + money(dl.amount), { gap: 15, size: 9, wide: true });
-  row('Total amount', money(d.booking.total), { bold: true, wide: true });
-  row('Advance paid', money(d.booking.paid), { wide: true });
-  row('Due amount', money(d.booking.due), { bold: true, wide: true });
-  const st = (x) => String(x).replace(/_/g, ' ');
-  row('Payment status', st(d.booking.payment_status === 'covered_by_series' ? 'paid via recurring series' : d.booking.payment_status), { wide: true });
-  row('Booking status', st(d.booking.booking_status), { wide: true });
-  row('Voucher status', st(d.voucher_status), { bold: true, wide: true });
-  row('Approved', d.approval.approved_at ? `${time.fmtDate(d.approval.approved_at)} ${time.fmtTime(d.approval.approved_at)} by ${d.approval.approved_by}` : 'Pending approval', { wide: true });
-  y += 4; doc.moveTo(M, y).lineTo(W - M, y).lineWidth(0.5).stroke(line); y += 8;
-  doc.fillColor(muted).font('M').fontSize(7.6).text('Terms: ' + d.terms_en, M, y, { width: W - 2 * M }); y = doc.y + 22;
-  doc.moveTo(W - M - 150, y).lineTo(W - M, y).stroke(ink);
-  doc.fillColor(muted).fontSize(7.6).text('Authorised signature', W - M - 150, y + 4, { width: 150, align: 'center' });
-  doc.fillColor(muted).fontSize(7).text(`Issued ${time.fmtDate(v.issued_at)} · Times in Asia/Dhaka`, M, y + 4);
+  row('Date', d.booking.date_label);
+  row('Start - end', d.booking.time_label);
+  row('Total', d.booking.total, { kind: 'money' });
+  row('Advance paid', d.booking.paid, { kind: 'money' });
+  row('Due', d.booking.due, { kind: 'money' });
+  row('Payment status', d.booking.payment_status === 'covered_by_series' ? 'paid' : d.booking.payment_status, { kind: 'pill' });
+  row('Booking status', d.booking.booking_status, { kind: 'pill' });
+  row('Voucher status', d.voucher_status, { kind: 'pill' });
+  row('Approved', d.approval.approved_at ? `${time.fmtDate(d.approval.approved_at)} ${time.fmtTime(d.approval.approved_at)} by ${d.approval.approved_by}` : 'Pending approval');
+
+  // ---- QR in the middle, dashed divider, terms (all on this one page)
+  const H = doc.page.height;
+  const termsH = doc.font('M').fontSize(8.2).heightOfString('Terms: ' + (d.terms_en || ''), { width: CW });
+  const room = H - 36 - termsH - 40 - (y + 18);
+  const qs = Math.max(96, Math.min(150, room - 30));
+  y += 18;
+  doc.image(qrPng, (W - qs) / 2, y, { width: qs, height: qs });
+  y += qs + 6;
+  doc.fillColor(ink).font('MB').fontSize(10).text('Show at the counter', M, y, { width: CW, align: 'center' });
+  y += 22;
+  doc.moveTo(M, y).lineTo(W - M, y).dash(4, { space: 4 }).lineWidth(1).strokeColor('#B8C2BD').stroke().undash();
+  y += 12;
+  doc.fillColor(muted).font('M').fontSize(8.2).text('Terms: ' + (d.terms_en || ''), M, y, { width: CW });
+  doc.fillColor(muted).font('M').fontSize(7.6).text(`Issued ${time.fmtDate(v.issued_at)} · Times in Asia/Dhaka · ${s.business_phone || ''}`, M, H - 30, { width: CW, align: 'center', lineBreak: false });
   doc.end();
 }
 

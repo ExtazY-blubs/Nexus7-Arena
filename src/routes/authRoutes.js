@@ -19,7 +19,7 @@ const { fail, str, normMobile, normEmail, makeId, randomToken, sha256, asyncH } 
 const customer = express.Router();
 
 function customerPublic(c) {
-  return { customer_code: c.customer_code, full_name: c.full_name, mobile: c.mobile, email: c.email, language: c.language, member_since: c.created_at, photo: c.photo || null,
+  return { customer_code: c.customer_code, full_name: c.full_name, mobile: c.mobile, email: c.email, language: c.language, member_since: c.created_at, photo: c.photo || null, date_of_birth: c.date_of_birth || null, address: c.address || null, bio: c.bio || null,
     mobile_verified: !!c.mobile_verified_at, email_verified: !!c.email_verified_at, is_sample: !!c.is_sample };
 }
 

@@ -88,6 +88,7 @@
   const P = {
     chat: 'M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.4A8 8 0 1 1 21 12z', send: 'M22 2L11 13M22 2l-7 20-4-9-9-4z',
     heart: 'M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.6a5.5 5.5 0 0 0 0-7.8z',
+    camera: 'M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1zM12 17a4 4 0 1 0 0-8 4 4 0 0 0 0 8z', pause: 'M8 5v14M16 5v14', play: 'M7 4.5v15l12-7.5z',
     userplus: 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM19 8v6M22 11h-6',
     usercheck: 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM16 11l2 2 4-4',
     home: 'M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z', cal: 'M3 5h18v16H3zM3 10h18M8 3v4M16 3v4', plus: 'M12 5v14M5 12h14', minus: 'M5 12h14',
@@ -206,7 +207,10 @@
     fab.id = 'photoEdit'; fab.type = 'button'; fab.className = 'photo-edit-fab glass';
     fab.innerHTML = `${svg('image')}<span>${h(t('edit_photos'))}</span>`;
     fab.setAttribute('aria-pressed', 'false');
-    document.body.appendChild(fab);
+    // v7.8: lives in the header (next to the other header buttons), never as a floating pill over the footer / content
+    const ha = $('body:not(.admin) .site-head .head-actions');
+    if (ha) { fab.className = 'icon-btn photo-edit-head'; fab.setAttribute('aria-label', t('edit_photos')); fab.title = t('edit_photos'); ha.prepend(fab); }
+    else document.body.appendChild(fab);
     const panel = document.createElement('div'); panel.className = 'photo-edit-panel glass'; panel.hidden = true; document.body.appendChild(panel);
     const fi = document.createElement('input'); fi.type = 'file'; fi.accept = 'image/jpeg,image/png,image/webp,image/avif'; fi.hidden = true; document.body.appendChild(fi);
     let target = null, labels = {};
@@ -743,9 +747,14 @@
   /** Sliding indicator under tabs / nav: el = container, ind = indicator element. */
   function slideTo(container, active, ind, { vertical = false } = {}) {
     if (!active || !ind) { if (ind) ind.style.opacity = '0'; return; }
-    const c = container.getBoundingClientRect(), a = active.getBoundingClientRect();
-    ind.style.opacity = '1'; ind.style.width = a.width + 'px';
-    ind.style.transform = `translateX(${a.left - c.left + container.scrollLeft}px)${vertical ? ` translateY(${a.top - c.top}px)` : ''}`;
+    // v7.8: layout units only (offsetLeft / offsetWidth). The phone page zoom (.84 / .9) shrinks getBoundingClientRect()
+    // values, which put the underline in the wrong place on Community and My Bookings. Both values are relative to the
+    // tab bar (position: relative), and the indicator scrolls with the tabs, so no scroll offset is needed.
+    const pos = (el, stop) => { let x = 0, y = 0, n = el; while (n && n !== stop) { x += n.offsetLeft; y += n.offsetTop; n = n.offsetParent; } return [x, y, n]; };
+    let [x, y, hit] = pos(active, container);
+    if (hit !== container) { const [cx, cy] = pos(container, null); const [ax, ay] = pos(active, null); x = ax - cx - container.clientLeft; y = ay - cy - container.clientTop; }
+    ind.style.opacity = '1'; ind.style.width = active.offsetWidth + 'px';
+    ind.style.transform = `translateX(${x}px)${vertical ? ` translateY(${y}px)` : ''}`;
   }
   function tabs(el, onChange) {
     const ind = document.createElement('span'); ind.className = 'ind'; el.appendChild(ind);
@@ -754,7 +763,10 @@
     btns.forEach((b) => b.addEventListener('click', () => set(b)));
     const cur = btns.find((b) => b.getAttribute('aria-selected') === 'true') || btns[0];
     requestAnimationFrame(() => set(cur, false));
-    addEventListener('resize', () => slideTo(el, btns.find((b) => b.getAttribute('aria-selected') === 'true'), ind));
+    const resync = () => slideTo(el, btns.find((b) => b.getAttribute('aria-selected') === 'true'), ind);
+    addEventListener('resize', resync);
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(resync); // widths change when the web font arrives
+    if (window.ResizeObserver) new ResizeObserver(resync).observe(el);
     return { set: (k) => { const b = btns.find((x) => x.dataset.tab === k); if (b) set(b); } };
   }
 
@@ -856,7 +868,7 @@
   }
   // The header floats over photo heroes, where the light-on-dark logo is used in both themes.
   const overPhoto = () => !!document.querySelector('#main > .hero:first-child, #main > .page-hero.has-photo:first-child');
-  function paintLogos() { $$('[data-logo]').forEach((el) => { el.innerHTML = logoHtml({ mark: el.dataset.logo === 'mark', onDark: (!!el.closest('body:not(.admin) .site-head') && overPhoto()) || (!!el.closest('.acc-menu') && root.dataset.theme !== 'light') }); if (!el.getAttribute('href') && el.tagName === 'A') el.href = '/'; }); }
+  function paintLogos() { $$('[data-logo]').forEach((el) => { el.innerHTML = logoHtml({ mark: el.dataset.logo === 'mark', onDark: (!!el.closest('body:not(.admin) .site-head') && overPhoto()) || (!!el.closest('.acc-menu') && root.dataset.theme !== 'light') || el.hasAttribute('data-on-dark') }); if (!el.getAttribute('href') && el.tagName === 'A') el.href = '/'; }); }
 
   // ---------------------------------------------------------------- theme / language / motion
   function setTheme(th) { root.dataset.theme = th; LS.set('nx7_theme', th); paintLogos(); $$('[data-theme-ico]').forEach((b) => { b.innerHTML = svg(th === 'dark' ? 'sun' : 'moon'); }); }
@@ -949,10 +961,12 @@
         <button class="icon-btn" type="button" data-theme-ico id="themeBtn" aria-label="${h(t('switch_theme'))}">${svg(root.dataset.theme === 'dark' ? 'sun' : 'moon')}</button>
         ${cust ? `<a class="icon-btn" href="/account/#/notifications" aria-label="${h(t('nav_notifications'))}" id="bellBtn">${svg('bell')}</a>` : ''}
         <a class="btn btn-primary btn-sm btn-book" href="/book.html">${svg('plus')}<span>${h(t('book_now'))}</span></a>
-        <a class="icon-btn head-user" href="${cust ? '/account/' : '/login.html'}" aria-label="${h(cust ? t('nav_account') : t('login'))}">${cust && cust.photo ? `<img class="avatar" style="width:40px;height:40px" src="${h(cust.photo)}" alt="">` : svg('user')}</a>
+        ${cust ? `<button class="icon-btn head-user" type="button" id="userBtn" aria-haspopup="menu" aria-expanded="false" aria-controls="userMenu" aria-label="${h(t('nav_account'))}">${cust.photo ? `<img class="avatar" src="${h(cust.photo)}" alt="">` : svg('user')}</button>`
+          : `<a class="icon-btn head-user" href="/login.html" aria-label="${h(t('login'))}">${svg('user')}</a>`}
         ${onAcc ? '' : `<button class="icon-btn" type="button" id="menuBtn" aria-label="${h(t('menu'))}" aria-expanded="false" aria-controls="drawer">${svg('menu')}</button>`}
       </div></div>`;
     document.body.insertBefore(head, $('main'));
+    if (cust) userMenu($('#userBtn'), cust);
     // drawer (the site menu) — not on the account pages: they have their own account menu and the bottom bar (owner, v7.6)
     if (!onAcc) {
     const back = document.createElement('div'); back.className = 'drawer-back'; back.hidden = true;
@@ -1021,6 +1035,7 @@
       cf.innerHTML = `${svg('chat')}<b class="chat-float-n" hidden></b>`;
       const cfNav = document.createElement('nav'); cfNav.className = 'chat-float-nav'; cfNav.setAttribute('aria-label', t('nav_messages')); // inside a landmark (a11y)
       cfNav.appendChild(cf); document.body.appendChild(cfNav);
+      cf.addEventListener('click', () => { try { sessionStorage.setItem('nx7_msg_from', location.pathname + location.search + location.hash); } catch { /* storage off */ } });
       const syncCF = () => { const on = /^\/messages(\.html)?$/.test(location.pathname); cf.hidden = on; document.body.classList.toggle('on-messages', on); };
       addEventListener('hashchange', syncCF); syncCF();
       const countCF = () => api.get('/api/me/friends').then((d) => {
@@ -1093,6 +1108,8 @@
         pop.addEventListener('click', async (e) => {
           if (e.target.closest('[data-np-all]')) { await api.post('/api/me/notifications/read').catch(() => {}); items.forEach((x) => { x.read_at = x.read_at || 1; }); badgeOut(); paint(); return; }
           const a = e.target.closest('[data-np]');
+          // v7.8: any link in the panel ("View all", an item) closes it at once, even when it only changes the #route
+          if (e.target.closest('a')) close();
           if (a) { const it = items.find((x) => String(x.id) === a.dataset.np); if (it && !it.read_at) { e.preventDefault(); await api.post('/api/me/notifications/read', { id: it.id }).catch(() => {}); location.href = a.getAttribute('href'); } }
         });
       }
@@ -1105,9 +1122,45 @@
     bell.addEventListener('click', (e) => { e.preventDefault(); if (pop && !pop.hidden) close(); else open(); });
     document.addEventListener('click', (e) => { if (pop && !pop.hidden && !pop.contains(e.target) && !bell.contains(e.target)) close(); });
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && pop && !pop.hidden) close(true); });
+    addEventListener('hashchange', () => close()); addEventListener('popstate', () => close()); addEventListener('pagehide', () => close());
+    NX7Bus.on('menu:open', (k) => { if (k !== 'notif') close(); });
+    bell.addEventListener('click', () => { if (pop && !pop.hidden) NX7Bus.emit('menu:open', 'notif'); });
     NX7Bus.on('notifications', fetchAll);
     fetchAll();
   }
+  // v7.8 profile menu under the avatar: Edit profile, My account, Log out. Closes on an outside tap, Escape, a route
+  // change, or when the notifications panel opens (only one header menu at a time).
+  function userMenu(btn, cust) {
+    if (!btn) return;
+    const m = document.createElement('div'); m.className = 'user-menu'; m.id = 'userMenu'; m.setAttribute('role', 'menu'); m.hidden = true;
+    m.innerHTML = `<div class="um-me"><span class="avatar">${cust.photo ? `<img src="${h(cust.photo)}" alt="">` : h((cust.full_name || '?')[0])}</span><span><b>${h(cust.full_name || '')}</b><small class="num">${h(cust.customer_code || '')}</small></span></div>
+      <a role="menuitem" href="/account/#/profile">${svg('user')}<span>${h(t('edit_profile'))}</span></a>
+      <a role="menuitem" href="/account/">${svg('home')}<span>${h(t('nav_account'))}</span></a>
+      <button role="menuitem" type="button" class="um-out" data-um-out>${svg('logout')}<span>${h(t('logout'))}</span></button>`;
+    document.body.appendChild(m);
+    const close = (focus) => { if (m.hidden) return; m.classList.remove('on'); btn.setAttribute('aria-expanded', 'false'); setTimeout(() => { if (!m.classList.contains('on')) m.hidden = true; }, 160); if (focus) btn.focus(); };
+    const open = () => {
+      NX7Bus.emit('menu:open', 'user');
+      const r = btn.getBoundingClientRect(), z = parseFloat(getComputedStyle(root).zoom) || 1; // fixed position is in zoomed px
+      m.style.top = Math.round(r.bottom / z + 10) + 'px'; m.style.right = Math.max(8, Math.round((innerWidth - r.right) / z)) + 'px';
+      m.hidden = false; btn.setAttribute('aria-expanded', 'true'); requestAnimationFrame(() => m.classList.add('on'));
+      m.querySelector('[role="menuitem"]').focus({ preventScroll: true });
+    };
+    btn.addEventListener('click', (e) => { e.preventDefault(); if (m.hidden) open(); else close(); });
+    m.addEventListener('click', async (e) => {
+      if (e.target.closest('[data-um-out]')) { await api.post('/api/auth/logout').catch(() => {}); location.href = '/'; return; }
+      if (e.target.closest('a')) close();
+    });
+    m.addEventListener('keydown', (e) => {
+      const items = $$('[role="menuitem"]', m), i = items.indexOf(document.activeElement);
+      if (e.key === 'ArrowDown') { e.preventDefault(); items[(i + 1) % items.length].focus(); } else if (e.key === 'ArrowUp') { e.preventDefault(); items[(i - 1 + items.length) % items.length].focus(); }
+    });
+    document.addEventListener('click', (e) => { if (!m.hidden && !m.contains(e.target) && !btn.contains(e.target)) close(); });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !m.hidden) close(true); });
+    addEventListener('hashchange', () => close()); addEventListener('popstate', () => close());
+    NX7Bus.on('menu:open', (k) => { if (k !== 'user') close(); });
+  }
+
   // ---------------------------------------------------------------- realtime (v6.0)
   // One WebSocket per signed-in tab: live chat, typing, read receipts, friends online and new notifications.
   // Reconnects with back-off; waits while the page is only being prepared in the background (prerender).

@@ -11,14 +11,15 @@
   const me = r.me.customer, S = r.info ? r.info.settings : {}, acts = r.info ? r.info.activities : [];
   const actName = (c) => pick(acts.find((a) => a.code === c) || { name_en: c }, 'name');
   const NAV = [['', 'home', 'nav_dashboard'], ['book', 'plus', 'book_now'], ['bookings', 'cal', 'nav_my_bookings'], ['recurring', 'repeat', 'nav_recurring'], ['payments', 'wallet', 'nav_payments'], ['vouchers', 'ticket', 'nav_vouchers'],
-    ['notifications', 'bell', 'nav_notifications'], ['messages', 'chat', 'nav_messages'], ['player', 'user', 'nav_profile_privacy'], ['community', 'users', 'nav_community'], ['tournaments', 'trophy', 'nav_my_tournaments'], ['loyalty', 'gift', 'nav_loyalty'], ['settings', 'settings', 'nav_security_pw'], ['logout', 'logout', 'logout']];
+    ['notifications', 'bell', 'nav_notifications'], ['messages', 'chat', 'nav_messages'], ['player', 'user', 'nav_profile_privacy'], ['profile', 'user', 'my_profile'], ['community', 'users', 'nav_community'], ['tournaments', 'trophy', 'nav_my_tournaments'], ['loyalty', 'gift', 'nav_loyalty'], ['settings', 'settings', 'nav_security_pw'], ['logout', 'logout', 'logout']];
   $('#side').innerHTML = `<div class="row nowrap" style="padding:6px 8px 14px"><span class="avatar">${me.photo ? `<img src="${h(me.photo)}" alt="">` : h(me.full_name[0])}</span><div><b>${h(me.full_name)}</b><div class="small muted num">${h(me.customer_code)}</div></div></div>` +
     [['', 'bookings', 'messages', 'community', 'loyalty', 'player', 'settings'], ['book', 'recurring', 'payments', 'vouchers', 'notifications', 'tournaments'], ['logout']].map((grp, gi) =>
       `<div class="side-grp${gi === 2 ? ' side-out' : ''}">${gi === 1 ? `<p class="side-sec">${h(t('more'))}</p>` : ''}${grp.map((k) => { const [, ic, l] = NAV.find(([x]) => x === k);
         return `<a href="${k === 'book' ? '/book.html' : k === 'messages' ? '/messages.html' : '#/' + k}" data-k="${k}">${svg(ic)}<span>${h(t(l))}</span>${k === 'notifications' ? '<span class="count" id="nCount" hidden></span>' : k === 'messages' ? '<span class="count" id="mCount" hidden></span>' : ''}</a>`; }).join('')}</div>`).join('');
   // Phones & tablets: one round three-dot button (left) opens the account menu as a tile grid that ripples out of the button.
-  $('#quick').innerHTML = `<button class="acc-dots" type="button" id="accDots" aria-expanded="false" aria-controls="accMenu" aria-label="${h(t('nav_account'))}"><i></i><i></i><i></i></button>
-    <div class="acc-cur"><small>${h(t('nav_account'))}</small><b id="accCur">${h(t('nav_dashboard'))}</b></div>
+  $('#quick').innerHTML = `<a class="acc-back" href="#/" aria-label="${h(t('back_to_account'))}">${svg('back')}</a>
+    <div class="acc-cur"><small>${h(t('nav_account'))}</small><b id="accCur" hidden>${h(t('nav_dashboard'))}</b></div>
+    <button class="acc-dots acc-burger" type="button" id="accDots" aria-expanded="false" aria-controls="accMenu" aria-label="${h(t('menu'))}">${svg('menu')}</button>
     <div class="acc-scrim" id="accScrim" hidden></div>
     <aside class="acc-menu" id="accMenu" aria-label="${h(t('nav_account'))}" hidden><div class="acc-menu-top"><a class="acc-brand" href="/" data-logo aria-label="Nexus7 Arena"></a><button class="acc-x" type="button" id="accX" aria-label="${h(t('close'))}">${svg('x')}</button></div>
       <nav class="acc-list">${[['acc_sec_play', ['', 'book', 'bookings', 'recurring']], ['acc_sec_money', ['payments', 'vouchers', 'loyalty']], ['acc_sec_social', ['notifications', 'messages', 'player', 'community', 'tournaments']], ['acc_sec_general', ['settings', 'logout']]]
@@ -48,7 +49,7 @@
   const view = $('#view');
   const head = (title, sub = '', actions = '') => `<div class="view-head"><div><p class="eyebrow">${h(t('nav_account'))}</p><h1>${h(title)}</h1>${sub ? `<p class="muted" style="margin:0">${h(sub)}</p>` : ''}</div><div class="row">${actions}</div></div>`;
   const bookingRow = (b) => `<a class="card pad-sm card-hover card-link" href="/booking.html?ref=${encodeURIComponent(b.reference)}"><div class="row between"><span class="row nowrap"><span class="ico-circle">${actIcon(b.activity)}</span><span><b>${h(pick(b, 'activity_name'))}</b> ${sampleTag(b.is_sample)}<br><small class="muted num">${h(b.date_label)} · ${h(b.time_label)}</small></span></span>
-    <span class="row">${badge(b.display_status)}${b.due > 0 && b.payment_status !== 'covered_by_series' ? `<span class="chip">${h(t('due'))} ${money(b.due)}</span>` : ''}</span></div></a>`;
+    <span class="row">${badge(b.display_status)}${b.due > 0 && b.payment_status !== 'covered_by_series' ? `<span class="chip">${h(t('due'))} ${money(b.due)}</span>` : ''}<span class="bk-go" aria-hidden="true">${svg('chev')}</span></span></div></a>`;
 
   const V = {};
   // ------------------------------------------------ dashboard (§6.2) — v7.2 profile layout (owner's reference):
@@ -117,7 +118,7 @@
     const tab = q.get('tab') || 'upcoming';
     // The first list is fetched before the page is drawn, so the page arrives complete (no empty list, then a skeleton).
     let first = await api.get(`/api/me/bookings?tab=${tab}&page=1`);
-    view.innerHTML = head(t('nav_my_bookings'), '', `<a class="btn btn-primary" href="/book.html">${svg('plus')} ${h(t('book_now'))}</a>`) + `<div class="tabs" role="tablist" id="bt">${['upcoming', 'pending', 'history', 'all'].map((k) => `<button role="tab" data-tab="${k}" aria-selected="${k === tab}">${h(t('tab_' + k))}</button>`).join('')}</div><div id="bl"></div>`;
+    view.innerHTML = head(t('nav_my_bookings'), '', `<a class="btn btn-primary" href="/book.html">${svg('plus')} ${h(t('book_now'))}</a>`) + `<div class="tabs tabs-even" role="tablist" id="bt">${['upcoming', 'pending', 'history', 'all'].map((k) => `<button role="tab" data-tab="${k}" aria-selected="${k === tab}">${h(t('tab_' + k))}</button>`).join('')}</div><div id="bl"></div>`;
     const loadTab = (k, page = 1) => NX7.swap($('#bl'), async () => {
       const d = first || await api.get(`/api/me/bookings?tab=${k}&page=${page}`);
       first = null;
@@ -316,15 +317,50 @@
     NX7.counters(view);
   };
 
+  // v7.8 My profile (Edit profile): every personal detail in one place, empty ones clearly marked so they are easy to
+  // fill in. Stacked soft field cards (owner's settings reference); saved to /api/me/profile.
+  V.profile = async () => {
+    const who = (await api.get('/api/auth/me')).customer;
+    const F = [['full_name', 'full_name', 'text', 'name'], ['email', 'email', 'email', 'email'], ['date_of_birth', 'date_of_birth', 'date', 'bday'], ['address', 'address', 'textarea', 'street-address'], ['bio', 'bio', 'textarea', 'off']];
+    const filled = () => [who.full_name, who.email, who.mobile, who.date_of_birth, who.address, who.bio, who.photo].filter((x) => x && String(x).trim()).length;
+    const pct = () => Math.round(filled() / 7 * 100);
+    const today = new Date().toISOString().slice(0, 10);
+    view.innerHTML = head(t('my_profile')) + `<form class="pf" id="pf" novalidate>
+      <section class="pf-top card"><label class="pf-av" for="pfPh" title="${h(t('change_photo'))}"><span class="avatar xl" id="pfAv">${who.photo ? `<img src="${h(who.photo)}" alt="">` : h(who.full_name[0])}</span><i class="pf-cam">${svg('camera')}</i></label>
+        <input id="pfPh" type="file" accept="image/*" hidden>
+        <div class="pf-id"><b>${h(who.full_name)}</b><small class="num">${h(who.customer_code)}</small>${who.photo ? `<button class="linkbtn small" type="button" id="pfRm">${h(t('remove_photo'))}</button>` : `<label class="linkbtn small" for="pfPh">${h(t('change_photo'))}</label>`}</div>
+        <div class="pf-meter" role="progressbar" aria-label="${h(t('profile_complete', { n: digits(pct()) }))}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct()}"><span class="bar"><i data-p="${pct() / 100}"></i></span><small>${h(t('profile_complete', { n: digits(pct()) }))}</small></div></section>
+      <p class="pf-sec">${h(t('personal_details'))}</p>
+      <div class="pf-list">${F.map(([k, l, type, ac]) => {
+        const v = who[k] || ''; const miss = !String(v).trim();
+        const input = type === 'textarea' ? `<textarea id="pf_${k}" name="${k}" rows="${k === 'bio' ? 3 : 2}" maxlength="${k === 'bio' ? 300 : 200}" autocomplete="${ac}" placeholder="${h(t('not_added_yet'))}">${h(v)}</textarea>`
+          : `<input id="pf_${k}" name="${k}" type="${type}" value="${h(v)}" autocomplete="${ac}" ${type === 'date' ? `max="${today}" min="1916-01-01"` : ''} placeholder="${h(t('not_added_yet'))}">`;
+        return `<div class="pf-field${miss ? ' missing' : ''}"><label for="pf_${k}">${h(t(l))}</label>${input}${k === 'bio' ? `<small class="pf-hint">${h(t('bio_hint'))}</small>` : k === 'address' ? `<small class="pf-hint">${h(t('address_hint'))}</small>` : ''}</div>`;
+      }).join('')}
+        <div class="pf-field locked"><label for="pf_mobile">${h(t('mobile'))}</label><input id="pf_mobile" value="${h(who.mobile)}" disabled><small class="pf-hint">${h(t('mobile_change_note'))}</small></div>
+        <div class="pf-field"><label for="pf_language">${h(t('language'))}</label><select id="pf_language" name="language"><option value="en" ${who.language === 'en' ? 'selected' : ''}>English</option><option value="bn" ${who.language === 'bn' ? 'selected' : ''}>বাংলা</option></select></div></div>
+      <p class="small muted pf-note">${svg('lock')} ${h(t('only_you_see'))}</p>
+      <div class="pf-save"><button class="btn btn-primary btn-lg btn-block" type="submit">${svg('check')} ${h(t('save'))}</button><p class="form-err" hidden></p></div></form>`;
+    $$('.pf-meter i', view).forEach((i) => i.style.setProperty('--p', i.dataset.p));
+    $$('.pf-field input, .pf-field textarea', view).forEach((i) => i.addEventListener('input', () => i.closest('.pf-field').classList.toggle('missing', !i.value.trim())));
+    NX7.bindForm($('#pf'), async (f) => {
+      await api.patch('/api/me/profile', { full_name: f.full_name, email: f.email, date_of_birth: f.date_of_birth, address: f.address, bio: f.bio, language: f.language });
+      toast(t('saved')); if (f.language !== NX7.lang) { NX7.setLang(f.language); return; } route();
+    });
+    $('#pfPh').addEventListener('change', async (e) => { const file = e.target.files[0]; if (!file) return; try { const out = await api.upload('/api/me/profile/photo', file); $('#pfAv').innerHTML = `<img src="${h(out.photo)}" alt="">`; toast(t('saved')); } catch (err) { toast(err.message, 'err'); } });
+    $('#pfRm')?.addEventListener('click', async () => { await api.del('/api/me/profile/photo'); route(); });
+  };
+
   V.settings = async () => {
     const who = (await api.get('/api/auth/me')).customer;
-    view.innerHTML = head(t('nav_settings')) + `<div class="split even"><form class="card stack" id="prof" novalidate><h2 style="font-size:var(--fs-h3)">${h(t('profile'))}</h2>
-      <div class="row"><span class="avatar lg" id="av">${who.photo ? `<img src="${h(who.photo)}" alt="">` : h(who.full_name[0])}</span><div class="stack-sm"><label class="btn btn-sm btn-glass" for="ph">${svg('image')} ${h(t('change_photo'))}</label><input id="ph" type="file" accept="image/*" hidden>${who.photo ? `<button class="linkbtn" type="button" id="rmPh">${h(t('remove_photo'))}</button>` : ''}</div></div>
+    view.innerHTML = head(t('nav_settings')) + `<div class="split even"><div class="stack"><div class="card stack"><h2 style="font-size:var(--fs-h3)">${h(t('profile'))}</h2>
+      <a class="pf-link" href="#/profile"><span class="avatar lg">${who.photo ? `<img src="${h(who.photo)}" alt="">` : h(who.full_name[0])}</span><span><b>${h(who.full_name)}</b><small>${h(who.email || who.mobile)}</small></span><span class="btn btn-sm btn-glass">${svg('user')} ${h(t('edit_profile'))}</span></a></div>
+      <form id="prof" hidden><div class="row"><span class="avatar lg" id="av">${who.photo ? `<img src="${h(who.photo)}" alt="">` : h(who.full_name[0])}</span><div class="stack-sm"><label class="btn btn-sm btn-glass" for="ph">${svg('image')} ${h(t('change_photo'))}</label><input id="ph" type="file" accept="image/*" hidden>${who.photo ? `<button class="linkbtn" type="button" id="rmPh">${h(t('remove_photo'))}</button>` : ''}</div></div>
       <div class="field"><label for="fn">${h(t('full_name'))}</label><input id="fn" name="full_name" class="input" value="${h(who.full_name)}"></div>
       <div class="field"><label for="em">${h(t('email_optional'))}</label><input id="em" name="email" type="email" class="input" value="${h(who.email || '')}"></div>
       <div class="field"><label for="setMobile">${h(t('mobile'))}</label><input class="input" id="setMobile" value="${h(who.mobile)}" disabled><span class="hint">${h(t('mobile_change_note'))}</span></div>
       <div class="field"><label for="lg">${h(t('language'))}</label><select id="lg" name="language" class="input"><option value="en" ${who.language === 'en' ? 'selected' : ''}>English</option><option value="bn" ${who.language === 'bn' ? 'selected' : ''}>বাংলা</option></select></div>
-      <button class="btn btn-primary" type="submit">${h(t('save'))}</button><p class="form-err" hidden></p></form>
+      </form></div>
       <div class="stack"><div class="card stack"><h2 style="font-size:var(--fs-h3)">${h(t('verification'))}</h2>
         <div class="row between"><span>${svg('phone')} ${h(t('mobile'))}</span>${who.mobile_verified ? badge('verified') : S.sms_ready ? `<button class="btn btn-sm btn-primary" type="button" data-verify="mobile">${h(t('verify_now'))}</button>` : `<span class="muted small">—</span>`}</div>
         <div class="row between"><span>${svg('mail')} ${h(t('email'))}</span>${!who.email ? `<span class="muted small">${h(t('no_email'))}</span>` : who.email_verified ? badge('verified') : S.email_ready ? `<button class="btn btn-sm btn-glass" type="button" data-verify="email">${h(t('verify_now'))}</button>` : `<span class="muted small">—</span>`}</div>
@@ -335,10 +371,9 @@
           <div class="row"><button class="btn btn-primary" type="submit">${h(t('save_password'))}</button><button class="btn btn-glass" type="button" id="pwCancel">${h(t('cancel'))}</button></div><p class="form-err" hidden></p></form></div>
         <div class="card stack"><h2 style="font-size:var(--fs-h3)">${h(t('preferences'))}</h2><label class="switch"><input type="checkbox" id="thm" ${document.documentElement.dataset.theme === 'light' ? 'checked' : ''}><span class="track"></span>${h(t('light_theme'))}</label>
           <label class="switch"><input type="checkbox" id="mot" ${document.documentElement.dataset.motion === 'reduced' ? 'checked' : ''}><span class="track"></span>${h(t('reduce_motion'))}</label><button class="btn btn-glass" type="button" id="langSw">${h(t('switch_lang'))}: ${NX7.lang === 'bn' ? 'English' : 'বাংলা'}</button></div></div></div>`;
-    NX7.bindForm($('#prof'), async (f) => { await api.patch('/api/me/profile', f); toast(t('saved')); if (f.language !== NX7.lang) NX7.setLang(f.language); });
     NX7.pwPanel($('#pwOpen'), $('#pw'), $('#pwCancel'));
     NX7.bindForm($('#pw'), async (f) => { await api.post('/api/auth/password', f); toast(t('password_saved')); $('#pwCancel').click(); });
-    $('#ph').addEventListener('change', async (e) => { const file = e.target.files[0]; if (!file) return; try { const out = await api.upload('/api/me/profile/photo', file); $('#av').innerHTML = `<img src="${h(out.photo)}" alt="">`; toast(t('saved')); } catch (err) { toast(err.message, 'err'); } });
+    $('#ph')?.addEventListener('change', async (e) => { const file = e.target.files[0]; if (!file) return; try { const out = await api.upload('/api/me/profile/photo', file); $('#av').innerHTML = `<img src="${h(out.photo)}" alt="">`; toast(t('saved')); } catch (err) { toast(err.message, 'err'); } });
     $('#rmPh')?.addEventListener('click', async () => { await api.del('/api/me/profile/photo'); route(); });
     $('#thm').addEventListener('change', (e) => NX7.setTheme(e.target.checked ? 'light' : 'dark'));
     { const pc = document.createElement('div'); pc.className = 'card pad-sm'; pc.style.marginTop = '16px'; view.appendChild(pc); NX7.pushNotif.control(pc); }

@@ -2147,3 +2147,89 @@ html[data-motion="reduced"].nx7-splash body::after { animation-delay: .4s; anima
 .reg-prog .bar { flex: 1; height: 6px; border-radius: 3px; background: var(--surface-2); overflow: hidden; }
 .reg-prog .bar i { display: block; height: 100%; width: 100%; border-radius: inherit; background: var(--grad-accent); transform-origin: left; transform: scaleX(var(--p, .05)); transition: transform .3s cubic-bezier(.2, 0, 0, 1); }
 .reg-prog small { flex: none; color: var(--muted); font-weight: 700; font-variant-numeric: tabular-nums; }
+
+/* v7.8 web voucher header: light wordmark on the dark banner; title and number always separated, wrap cleanly on phones */
+.ticket .t-head { background: #0E1714; row-gap: 12px; column-gap: 24px; }
+.ticket .t-id { display: grid; justify-items: end; gap: 6px; text-align: right; min-width: 0; }
+.ticket .t-kind { font: 800 .72rem/1 var(--font-body); letter-spacing: .16em; text-transform: uppercase; color: #C9D3CE; }
+.ticket .t-id b { font-size: 1.15rem; color: #fff; overflow-wrap: anywhere; }
+@media (max-width: 520px) { .ticket .t-head { flex-direction: column; align-items: flex-start; } .ticket .t-id { justify-items: start; text-align: left; } }
+
+/* v7.8 tabs: no browser tap / focus rectangles; focus ring follows the rounded pill. Community search clears its icon */
+.tabs button, .tabs a, .shop-sec, .chip { -webkit-tap-highlight-color: transparent; }
+.tabs [role="tab"]:focus { outline: none; }
+.tabs [role="tab"]:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; border-radius: 9px; }
+.tabs [role="tab"][aria-selected="true"] { background: transparent; box-shadow: none; }
+.cm-search .ico-input input.input[type="search"] { padding-left: 48px !important; }
+.cm-search .ico-input > svg { left: 17px; }
+
+/* v7.8 rules auto-scroll: its own scroll box; the page itself stays still */
+.rules-top { align-items: center; gap: 12px; flex-wrap: wrap; }
+.rules-top h1 { margin: 0; }
+.rules-scroll { max-height: min(68vh, 720px); overflow-y: auto; overscroll-behavior: contain; scroll-behavior: auto; }
+.rules-scroll:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+#rulesPlay svg { width: 16px; height: 16px; }
+
+/* v7.8 profile menu (avatar) */
+.head-actions #userBtn { display: inline-grid; place-items: center; padding: 0; overflow: hidden; }
+.head-actions #userBtn .avatar { width: 100%; height: 100%; }
+.user-menu { position: fixed; z-index: 72; min-width: 230px; padding: 8px; border-radius: 18px; background: var(--surface-solid); border: 1px solid var(--line-2); box-shadow: var(--shadow-3);
+  opacity: 0; transform: translate3d(0, -6px, 0) scale(.98); transform-origin: top right; transition: opacity .16s var(--ease-out), transform .16s var(--ease-out); }
+.user-menu.on { opacity: 1; transform: none; }
+.user-menu[hidden] { display: none; }
+.um-me { display: flex; align-items: center; gap: 10px; padding: 8px 10px 12px; border-bottom: 1px solid var(--line); margin-bottom: 6px; }
+.um-me .avatar { width: 40px; height: 40px; }
+.um-me span:last-child { display: grid; min-width: 0; }
+.um-me b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.um-me small { color: var(--muted); font-size: .78rem; }
+.user-menu [role="menuitem"] { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 44px; padding: 0 12px; border: 0; border-radius: 12px; background: none; color: var(--ink); font: 700 .92rem var(--font-body); text-decoration: none; cursor: pointer; text-align: left; }
+.user-menu [role="menuitem"]:hover, .user-menu [role="menuitem"]:focus-visible { background: var(--surface-2); outline: none; }
+.user-menu [role="menuitem"] svg { width: 18px; height: 18px; color: var(--muted); }
+.user-menu .um-out { color: var(--bad); } .user-menu .um-out svg { color: var(--bad); }
+html[data-motion="reduced"] .user-menu { transition: none; }
+@media (prefers-reduced-motion: reduce) { .user-menu { transition: none; } }
+
+/* v7.8 My profile: stacked soft field cards, missing details marked, sticky Save */
+.pf { display: grid; gap: 14px; max-width: 720px; }
+.pf-top { display: grid; grid-template-columns: auto 1fr; gap: 14px 16px; align-items: center; }
+.pf-av { position: relative; cursor: pointer; }
+.pf-av .avatar.xl, .pf-av .avatar { width: 84px; height: 84px; font-size: 1.8rem; }
+.pf-cam { position: absolute; right: -2px; bottom: -2px; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: var(--grad-accent); color: var(--accent-ink); box-shadow: 0 0 0 3px var(--surface-solid); }
+.pf-cam svg { width: 16px; height: 16px; }
+.pf-id { display: grid; gap: 2px; min-width: 0; justify-items: start; }
+.pf-id b { font-size: 1.15rem; overflow-wrap: anywhere; }
+.pf-id small { color: var(--muted); }
+.pf-meter { grid-column: 1 / -1; display: flex; align-items: center; gap: 12px; }
+.pf-meter .bar { flex: 1; height: 6px; border-radius: 3px; background: var(--surface-2); overflow: hidden; }
+.pf-meter .bar i { display: block; height: 100%; border-radius: inherit; background: var(--grad-accent); transform-origin: left; transform: scaleX(var(--p, 0)); }
+.pf-meter small { color: var(--muted); font-weight: 700; white-space: nowrap; }
+.pf-sec { margin: 6px 4px 0; color: var(--muted); font-weight: 800; font-size: .8rem; text-transform: uppercase; letter-spacing: .08em; }
+.pf-list { display: grid; gap: 10px; }
+.pf-field { display: grid; gap: 2px; padding: 10px 14px; border-radius: 16px; background: var(--surface-2); border: 1px solid var(--line); transition: border-color .15s, background-color .15s; }
+.pf-field:focus-within { border-color: rgb(var(--brand-accent-rgb)); }
+.pf-field label { font-size: .76rem; font-weight: 700; color: var(--muted); }
+.pf-field input, .pf-field textarea, .pf-field select { width: 100%; border: 0; background: transparent; color: var(--ink); font: 600 1rem var(--font-body); padding: 2px 0; outline: none; resize: vertical; min-height: 28px; }
+.pf-field select { appearance: auto; }
+.pf-field.missing { background: rgba(var(--brand-accent-rgb) / .08); border-style: dashed; border-color: rgba(var(--brand-accent-rgb) / .55); }
+.pf-field.missing label { color: var(--accent-text); }
+.pf-field.locked input { color: var(--muted); }
+.pf-hint { color: var(--muted); font-size: .74rem; }
+.pf-note { display: flex; gap: 8px; align-items: center; margin: 0 4px; } .pf-note svg { width: 14px; height: 14px; }
+.pf-save { position: sticky; bottom: calc(var(--bottomnav-h) + 14px + env(safe-area-inset-bottom)); z-index: 3; }
+@media (min-width: 900px) { .pf-save { bottom: 16px; } }
+.pf-link { display: flex; align-items: center; gap: 12px; text-decoration: none; color: var(--ink); flex-wrap: wrap; }
+.pf-link > span:nth-child(2) { display: grid; flex: 1; min-width: 0; } .pf-link small { color: var(--muted); }
+
+/* v7.8 "Edit photos" moved into the header (staff with photo rights only): icon button; label only while editing */
+.photo-edit-head span { display: none; }
+.photo-edit-head[aria-pressed="true"] { width: auto; padding: 0 12px; gap: 6px; display: inline-flex; align-items: center; background: var(--grad-accent); color: var(--accent-ink); border-radius: var(--r-pill); }
+.photo-edit-head[aria-pressed="true"] span { display: inline; font-weight: 800; font-size: .82rem; }
+body:has(.photo-edit-head) .photo-edit-panel { top: calc(var(--header-h) + 26px); bottom: auto; left: auto; right: max(12px, calc((100vw - 1240px) / 2 + 8px)); max-height: calc(100svh - var(--header-h) - 140px); }
+
+/* v7.8 floating controls never cover content: room at the end of every page for the bottom bar + chat button + the
+   phone's gesture bar; the footer's last line (copyright, Staff link) stays clear of the chat button */
+:root { --float-clear: calc(var(--bottomnav-h) + 84px + env(safe-area-inset-bottom)); }
+body:not(.admin) .site-foot { padding-bottom: var(--float-clear); }
+@media (min-width: 900px) { body:not(.admin) .site-foot { padding-bottom: 96px; } body:not(.admin) .site-foot .wrap { padding-right: 84px; } }
+body:not(.admin):not(.no-bnav) main { scroll-padding-bottom: var(--float-clear); }
+body.no-bnav:not(.admin) .site-foot { padding-bottom: calc(84px + env(safe-area-inset-bottom)); }

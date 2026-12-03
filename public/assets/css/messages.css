@@ -128,3 +128,21 @@ html[data-theme="dark"]:has(body.msg-page) { background: #0A1424; }
   .msg-wrap > .msg-hero .msg-card.big { grid-row: auto; }
 }
 @media (max-width: 899px) { .msg-page .nx7-chat-shell { height: var(--cs-vh, 100dvh); } }
+
+/* v7.8 declutter: one column, the shell's own header (back · Messages · add friend) on every screen size,
+   compact filter pills, friend requests inside the Requests tab */
+@media (min-width: 1100px) { .msg-wrap { grid-template-columns: 1fr; } }
+.msg-page .nx7-chat-shell .cs-head { display: flex; }
+.msg-page .nx7-chat-shell .cs-home { display: inline-grid !important; }
+.msg-page .cs-head h1 { text-align: center; }
+.msg-page .ib-chips { gap: 6px; padding: 0 12px; }
+.msg-page .ib-chips button { min-height: 32px; height: 32px; padding: 0 14px; border-radius: 16px; font-size: .82rem; flex: 0 0 auto; }
+.msg-page .ib-req:not(:empty) { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; display: inline-grid; place-items: center; background: var(--m-badge); color: #fff; font-size: .68rem; }
+.ib-reqs { list-style: none; margin: 0; padding: 4px 12px 14px; display: grid; gap: 8px; }
+.ib-rq { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 20px; background: var(--glass, var(--surface-2)); border: 1px solid var(--glass-line, var(--line)); flex-wrap: wrap; }
+.ib-rq .ch-ft { flex: 1; min-width: 140px; display: grid; }
+.ib-rq .ch-ft small { color: var(--muted); font-size: .8rem; }
+.ib-rq-act { display: flex; gap: 6px; }
+.ib-rq-none { display: flex; align-items: center; gap: 8px; padding: 18px 8px; color: var(--muted); }
+.ib-rq-none svg { width: 18px; height: 18px; }
+.msg-page .ib { align-content: start; }

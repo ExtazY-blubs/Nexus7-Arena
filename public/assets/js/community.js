@@ -106,7 +106,7 @@
       // Without a search: the players who made a public profile.
       const list = (communityData && communityData.players) || [];
       out.innerHTML = list.length ? `<h3 class="small muted" style="margin:14px 0 8px">${h(t('players'))}</h3><div class="grid g3">${list.map((p) => playerCard({ id: p.id, name: p.display_name, photo: p.photo, sport: p.preferred_sport, level: p.experience, position: p.position, relation: 'none' })).join('')}</div>`
-        : emptyState({ icon: 'users', title: t('no_players'), text: t('no_players_d') });
+        : emptyState({ icon: 'users', title: t('no_players'), text: t('no_players_d'), action: `<a class="btn btn-primary" href="${me ? '/account/#/player' : '/login.html?next=' + encodeURIComponent('/account/#/player')}">${svg('user')} ${h(t('create_player_profile'))}</a>` });
       reveal(); return;
     }
     out.innerHTML = NX7.skeleton(3);

@@ -4,6 +4,13 @@
   'use strict';
   const R = [
     // ---- core / shell
+    // v7.8
+    ['date_of_birth', 'Date of birth', 'জন্ম তারিখ'], ['not_added_yet', 'Not added yet — tap to add', 'এখনো যোগ করা হয়নি — যোগ করতে ট্যাপ করুন'], ['my_profile', 'My profile', 'আমার প্রোফাইল'],
+    ['personal_details', 'Personal details', 'ব্যক্তিগত তথ্য'], ['profile_complete', 'Profile {n}% complete', 'প্রোফাইল {n}% সম্পূর্ণ'], ['bio_hint', 'A line about you and the games you play (max 300).', 'আপনার ও আপনার খেলা সম্পর্কে এক লাইন (সর্বোচ্চ ৩০০)।'],
+    ['address_hint', 'Area / road / house (only you and the venue can see it).', 'এলাকা / রোড / বাসা (শুধু আপনি ও ভেন্যু দেখতে পাবে)।'], ['only_you_see', 'Only you and the venue team can see these details.', 'এই তথ্য শুধু আপনি ও ভেন্যু টিম দেখতে পায়।'],
+    ['create_player_profile', 'Create player profile', 'খেলোয়াড় প্রোফাইল তৈরি করুন'], ['edit_profile', 'Edit profile', 'প্রোফাইল সম্পাদনা'],
+    ['rules_autoscroll', 'Auto-scroll', 'স্বয়ংক্রিয় স্ক্রল'], ['pause', 'Pause', 'থামান'], ['play', 'Play', 'চালান'],
+ ['no_friend_requests', 'No friend requests right now.', 'এখন কোনো বন্ধু অনুরোধ নেই।'], ['wants_to_be_friends', 'wants to be friends', 'বন্ধু হতে চায়'], ['request_accepted', 'Friend request accepted', 'বন্ধু অনুরোধ গৃহীত'],
     // v7.7 Messages page, sign-up progress
     ['you_prefix', 'You:', 'আপনি:'], ['add_cap', 'Add', 'যোগ'], ['chats_cap', 'Chats', 'চ্যাট'], ['msg_welcome', 'Welcome back,', 'আবার স্বাগতম,'],
     ['msg_hi', 'Hi there,', 'হ্যালো,'], ['msg_hi2', 'message your team', 'দলকে মেসেজ করুন'], ['msg_card_find_d', 'Add friends to chat with them.', 'চ্যাট করতে বন্ধু যোগ করুন।'],

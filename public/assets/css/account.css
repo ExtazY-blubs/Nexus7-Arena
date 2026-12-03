@@ -214,3 +214,24 @@ html.acc-lock, html.acc-lock body { overflow: hidden; }
 .nx7-account .acc-stat > span:last-child, .nx7-account .acc-sum small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
 .nx7-account .acc-feed-row b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nx7-account .acc-hub-row { grid-template-columns: auto minmax(0, 1fr) auto auto; }
+
+/* v7.8 phone account bar: ← back (to the dashboard) · title once · ≡ menu. The page title is not repeated. */
+.acc-back { flex: none; width: 44px; height: 44px; border-radius: 14px; display: grid; place-items: center; border: 1px solid var(--line-2); background: var(--surface); color: var(--ink); }
+.acc-back svg { width: 20px; height: 20px; }
+.acc-cur { flex: 1; }
+.acc-dots.acc-burger { margin-left: auto; width: 44px; height: 44px; border-radius: 14px; color: var(--ink); }
+.acc-dots.acc-burger svg { width: 20px; height: 20px; }
+.acc-bar.open .acc-dots.acc-burger { transform: none; border-radius: 14px; color: var(--accent-ink); }
+@media (max-width: 899px) {
+  .nx7-account .view-head .eyebrow { display: none; }
+  .nx7-account .view-head { flex-wrap: nowrap; align-items: center; gap: 12px; }
+  .nx7-account .view-head h1 { margin: 0; font-size: clamp(1.4rem, 1.1rem + 2vw, 1.9rem); }
+  .nx7-account .view-head > .row { flex: none; }
+}
+/* tabs spread evenly over the whole pill (no empty gap on the right) */
+.tabs.tabs-even { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; }
+.tabs.tabs-even [role="tab"] { justify-content: center; text-align: center; padding-left: 6px; padding-right: 6px; }
+/* booking cards: chevron = tap to open the booking / voucher */
+.bk-go { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--surface-2); color: var(--muted); margin-left: 4px; }
+.bk-go svg { width: 16px; height: 16px; }
+.card-link:hover .bk-go { color: var(--accent-text); }

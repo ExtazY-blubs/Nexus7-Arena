@@ -204,7 +204,7 @@
       ['payments', '#/payments/verify', 'Payments', 'wallet', 'payments.view']].filter(([, , , , p]) => ADM.can(p)).slice(0, 4);
     const n = (k) => (k === 'bookings' ? badges.bookings : k === 'payments' ? badges.payments : 0) || 0;
     bar.innerHTML = items.map(([key, hsh, l, ic]) => `<a href="${hsh}" class="${mod && mod[0] === key ? 'on' : ''}" ${mod && mod[0] === key ? 'aria-current="page"' : ''}>${svg(ic)}<span>${h(l)}</span>${n(key) ? `<b>${h(String(n(key)))}</b>` : ''}</a>`).join('')
-      + `<a href="#" data-more aria-haspopup="true">${svg('menu')}<span>More</span></a>`;
+      + (() => { const more = !items.some(([key]) => mod && mod[0] === key); return `<a href="#" data-more aria-haspopup="true" class="${more ? 'on' : ''}" ${more ? 'aria-current="page"' : ''}>${svg('menu')}<span>More</span></a>`; })(); // v7.8: "More" is lit on sections that live in the menu (Customers, …)
     bar.hidden = ADM.counterMode();
   }
   async function refreshBadges() {

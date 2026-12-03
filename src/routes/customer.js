@@ -110,14 +110,27 @@ router.post('/reviews', (req, res) => {
 router.patch('/profile', (req, res) => {
   const b = req.body || {};
   const c = req.customer;
-  const next = { full_name: c.full_name, email: c.email, language: c.language };
+  const next = { full_name: c.full_name, email: c.email, language: c.language, date_of_birth: c.date_of_birth || null, address: c.address || null, bio: c.bio || null };
   if (b.full_name !== undefined) { const n = str(b.full_name, 80); if (n.length < 2) fail(400, 'validation', 'Enter your full name.', { fields: { full_name: 'Required.' } }); next.full_name = n; }
   if (b.email !== undefined) { const e = normEmail(b.email); if (e === undefined) fail(400, 'validation', 'Invalid email.', { fields: { email: 'Invalid email.' } }); next.email = e; }
   if (b.language !== undefined) next.language = b.language === 'bn' ? 'bn' : 'en';
+  // v7.8 optional details: date of birth (a real past date, age 5–110), address (200), bio (300). Empty = removed.
+  if (b.date_of_birth !== undefined) {
+    const v = String(b.date_of_birth || '').trim();
+    if (!v) next.date_of_birth = null;
+    else {
+      const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v); const dt = m ? new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])) : null;
+      const age = dt ? (Date.now() - dt.getTime()) / 31557600000 : -1;
+      if (!dt || dt.toISOString().slice(0, 10) !== v || age < 5 || age > 110) fail(400, 'validation', 'Enter a real date of birth.', { fields: { date_of_birth: 'Invalid date.' } });
+      next.date_of_birth = v;
+    }
+  }
+  if (b.address !== undefined) next.address = str(b.address, 200) || null;
+  if (b.bio !== undefined) next.bio = str(b.bio, 300) || null;
   if (next.email && next.email !== c.email && db.get().prepare('SELECT 1 FROM customers WHERE email = ? AND id <> ?').get(next.email, c.id)) fail(409, 'validation', 'That email is used by another account.', { fields: { email: 'Already used.' } });
-  db.get().prepare('UPDATE customers SET full_name = ?, email = ?, language = ?, email_verified_at = CASE WHEN ? IS NOT email THEN NULL ELSE email_verified_at END WHERE id = ?')
-    .run(next.full_name, next.email, next.language, next.email, c.id);
-  audit.log({ type: 'customer', id: c.id }, 'customer.profile_update', 'customer', c.id, { full_name: c.full_name, email: c.email, language: c.language }, next, null, req.ip);
+  db.get().prepare('UPDATE customers SET full_name = ?, email = ?, language = ?, date_of_birth = ?, address = ?, bio = ?, email_verified_at = CASE WHEN ? IS NOT email THEN NULL ELSE email_verified_at END WHERE id = ?')
+    .run(next.full_name, next.email, next.language, next.date_of_birth, next.address, next.bio, next.email, c.id);
+  audit.log({ type: 'customer', id: c.id }, 'customer.profile_update', 'customer', c.id, { full_name: c.full_name, email: c.email, language: c.language, date_of_birth: c.date_of_birth || null, address: c.address || null, bio: c.bio || null }, next, null, req.ip);
   res.json({ customer: customerPublic(db.get().prepare('SELECT * FROM customers WHERE id = ?').get(c.id)) });
 });
 

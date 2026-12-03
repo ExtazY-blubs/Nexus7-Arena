@@ -146,8 +146,8 @@
       el.innerHTML = `<div class="ib">
         <label class="ib-search">${ICON.search}<input type="search" placeholder="${h(t('search'))}" aria-label="${h(t('search'))}"></label>
         <div class="ib-active" role="list" aria-label="${h(t('friends_label'))}" hidden></div>
-        <div class="ib-chips" role="tablist"><button type="button" role="tab" data-filter="all" aria-selected="true">${h(t('all'))}</button><button type="button" role="tab" data-filter="unread" aria-selected="false">${h(t('unread_cap'))}<i class="ib-red" hidden></i></button><a class="ib-chip-link" href="/community.html#friends">${h(t('requests_cap'))}<span class="ib-req"></span></a></div>
-        <h2 class="ib-title">${h(t('chats_cap'))}</h2><ul class="ch-list" role="list"></ul><div class="ib-empty"></div></div>`;
+        <div class="ib-chips" role="tablist"><button type="button" role="tab" data-filter="all" aria-selected="true">${h(t('all'))}</button><button type="button" role="tab" data-filter="unread" aria-selected="false">${h(t('unread_cap'))}<i class="ib-red" hidden></i></button><button type="button" role="tab" data-filter="requests" aria-selected="false">${h(t('requests_cap'))}<span class="ib-req"></span></button></div>
+        <h2 class="ib-title">${h(t('chats_cap'))}</h2><ul class="ib-reqs" role="list" hidden></ul><ul class="ch-list" role="list"></ul><div class="ib-empty"></div></div>`;
       const inp = $('.ib-search input', el);
       inp.addEventListener('input', () => { q = inp.value.trim().toLowerCase(); paint(); });
       built = true;
@@ -161,10 +161,20 @@
       const act = data.friends.slice().sort((a, b) => (rt.isOnline(b.id) - rt.isOnline(a.id)) || ((b.last && b.last.at) || 0) - ((a.last && a.last.at) || 0)).slice(0, 12);
       const aSig = act.map((f) => `${f.id}${rt.isOnline(f.id) ? '+' : ''}${nick(f)}${f.photo || ''}`).join('|');
       const strip = $('.ib-active', el);
-      if (aSig !== actSig) { actSig = aSig; strip.hidden = false; strip.innerHTML = `<a class="ib-act ib-add" href="/community.html#find" role="listitem"><span class="ib-add-c">${svg('plus')}</span><small>${h(t('add_cap'))}</small></a>` + act.map((f) => `<button type="button" role="listitem" class="ib-act" data-f="${f.id}"><span class="ch-av big${rt.isOnline(f.id) ? ' ring' : ''}">${avatar(f, 'lg')}${dot(f)}</span><small>${h(nick(f).split(' ')[0])}</small></button>`).join(''); }
+      if (aSig !== actSig) { actSig = aSig; strip.hidden = !act.length; strip.innerHTML = act.map((f) => `<button type="button" role="listitem" class="ib-act" data-f="${f.id}"><span class="ch-av big${rt.isOnline(f.id) ? ' ring' : ''}">${avatar(f, 'lg')}${dot(f)}</span><small>${h(nick(f).split(' ')[0])}</small></button>`).join(''); }
       $$('[data-filter]', el).forEach((b) => b.setAttribute('aria-selected', String(b.dataset.filter === filter)));
       $('.ib-red', el).hidden = !data.friends.some((f) => f.unread);
-      $('.ib-req', el).textContent = data.incoming.length ? ' ' + digits(data.incoming.length) : '';
+      $('.ib-req', el).textContent = data.incoming.length ? digits(data.incoming.length) : '';
+      // v7.8 Requests tab: incoming friend requests right here (accept / decline), no trip to Community
+      const reqBox = $('.ib-reqs', el), ul0 = $('.ch-list', el);
+      if (filter === 'requests') {
+        ul0.hidden = true; reqBox.hidden = false; $('.ib-empty', el).innerHTML = ''; $('.ib-active', el).hidden = true;
+        reqBox.innerHTML = data.incoming.length ? data.incoming.map((p) => `<li class="ib-rq"><span class="ch-av">${avatar(p)}</span><span class="ch-ft"><b>${h(p.name)}</b><small>${h(t('wants_to_be_friends'))} · ${h(shortAgo(p.at))}</small></span>
+          <span class="ib-rq-act"><button type="button" class="btn btn-sm btn-primary" data-accept="${p.request_id}">${h(t('accept'))}</button><button type="button" class="btn btn-sm btn-glass" data-decline="${p.request_id}">${h(t('decline'))}</button></span></li>`).join('')
+          : `<li class="ib-rq-none">${svg('users')} ${h(t('no_friend_requests'))}</li>`;
+        return;
+      }
+      ul0.hidden = false; reqBox.hidden = true;
       // rows: one element per friend; only rows whose content changed are replaced
       const fs = data.friends.filter((f) => (filter === 'unread' ? f.unread : true) && (!q || nick(f).toLowerCase().includes(q)));
       const ul = $('.ch-list', el), want = new Set();
@@ -199,7 +209,15 @@
     }).catch((e) => { if (alive && !data) NX7.errorState(el, e, load); });
     el.innerHTML = `<div class="ib-skel">${'<div class="skel ib-skel-row"></div>'.repeat(6)}</div>`;
     el.addEventListener('click', (e) => {
-      const ft = e.target.closest('[data-filter]'); if (ft) { filter = ft.dataset.filter; paint(); return; }
+      const ft = e.target.closest('[data-filter]'); if (ft) { filter = ft.dataset.filter; $('.ib-title', el).textContent = filter === 'requests' ? t('friend_requests') : t('chats_cap'); paint(); return; }
+      const rq = e.target.closest('[data-accept], [data-decline]');
+      if (rq) {
+        rq.disabled = true;
+        api.post(`/api/me/friends/${rq.dataset.accept || rq.dataset.decline}/respond`, { accept: !!rq.dataset.accept })
+          .then(() => { if (rq.dataset.accept) { NX7.toast(t('request_accepted')); NX7.confetti && NX7.confetti(); } load(); })
+          .catch((err) => { rq.disabled = false; NX7.toast(err.message, 'err'); });
+        return;
+      }
       const b = e.target.closest('[data-f]'); if (!b || !data) return;
       const f = data.friends.find((x) => String(x.id) === b.dataset.f); if (f) { activeId = f.id; f.unread = 0; paint(); onPick && onPick(f); }
     });
