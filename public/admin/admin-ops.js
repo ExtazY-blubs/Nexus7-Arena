@@ -799,6 +799,7 @@
     };
     const stop = () => {
       clearInterval(timer); timer = null; if (stream) stream.getTracks().forEach((tr) => tr.stop()); stream = null; video.srcObject = null; torchOn = false;
+      if (!$('#camOn')) return; // the page was left: nothing to repaint
       $('#camOn').hidden = false; $('#camOff').hidden = true; $('#torch').hidden = true; $('#scanBox').classList.remove('live'); say('Camera is off', 'Tap Start scanner.');
     };
     $('#camOn').addEventListener('click', async () => {
@@ -848,6 +849,7 @@
       $$('[data-end]', $('#live')).forEach((b) => b.addEventListener('click', async () => { const reason = await A.reason('End session now', { cls: 'btn-danger', text: 'The timer stops for everyone. This is saved in the session history.' }); if (reason) A.act$(() => api.post(`/api/admin/gate/sessions/${b.dataset.end}/end`, { reason }), 'Session ended'); }));
     }
     liveTimer = setInterval(() => {
+      if (!$('#live')) { clearInterval(liveTimer); return; }
       $$('[data-ends]', $('#live')).forEach((el) => { const left = +el.dataset.ends - nowSrv(); el.textContent = fmtLeft(left); if (left <= 0 && !el.dataset.done) { el.dataset.done = '1'; setTimeout(loadLive, 1500); } });
     }, 1000);
     $('#liveRef').addEventListener('click', loadLive);
