@@ -1511,12 +1511,17 @@
     return `<label class="switch jelly"><input type="checkbox" role="switch" id="${h(id)}"${name ? ` name="${h(name)}"` : ''} ${checked ? 'checked' : ''}${hideLabel ? ` aria-label="${h(label)}"` : ''}><span class="track"></span>${hideLabel ? '' : h(label)}</label>`;
   }
   const jellify = (scope) => $$('.switch input[type="checkbox"]:not([role])', scope).forEach((i) => { i.setAttribute('role', 'switch'); i.closest('.switch').classList.add('jelly'); });
+  // v8.3: symmetrical jelly — turning ON plays `jelly-on` (stretch right + overshoot), turning OFF plays `jelly-off`
+  // (stretch left + overshoot). Every switch on the site and in the admin (.switch / .acc-switch), incl. "Reduce animations".
   document.addEventListener('change', (e) => {
-    const i = e.target; if (!(i instanceof HTMLInputElement) || !i.closest('.switch')) return;
-    if (!i.hasAttribute('role')) jellify(i.closest('.switch').parentElement);
+    const i = e.target; if (!(i instanceof HTMLInputElement) || i.type !== 'checkbox') return;
+    const sw = i.closest('.switch, .acc-switch'); if (!sw) return;
+    if (sw.classList.contains('switch') && !i.hasAttribute('role')) jellify(sw.parentElement);
+    const tr = sw.querySelector('.track, .acc-sw'); if (!tr) return;
+    tr.classList.remove('jelly-on', 'jelly-off', 'wob');
     if (reducedMotion()) return;
-    const tr = i.closest('.switch').querySelector('.track'); if (!tr) return;
-    tr.classList.remove('wob'); void tr.offsetWidth; tr.classList.add('wob'); setTimeout(() => tr.classList.remove('wob'), 620);
+    void tr.offsetWidth; const cls = i.checked ? 'jelly-on' : 'jelly-off'; tr.classList.add(cls);
+    clearTimeout(tr._jt); tr._jt = setTimeout(() => tr.classList.remove(cls), 700);
   });
   const jellyObs = new MutationObserver((ms) => { for (const m of ms) for (const nd of m.addedNodes) if (nd.nodeType === 1 && (nd.matches?.('.switch') || nd.querySelector?.('.switch'))) { jellify(nd.parentElement || nd); return; } });
 
