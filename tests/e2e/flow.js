@@ -124,9 +124,11 @@ const expect = (cond, msg) => { if (!cond) throw new Error(msg); };
     await step('Staff verifies the payment (Payment verification page)', async () => {
       await a.goto(`${base}/admin/#/payments/verify`); await a.waitForTimeout(800);
       const pid = db.get().prepare(`SELECT p.id FROM payments p JOIN bookings b ON b.id = p.booking_id WHERE b.reference = ?`).get(ref).id;
-      await a.click(`[data-pv="${pid}"][data-d="verified"]`); await a.waitForTimeout(400);
-      const ok = a.locator('.modal [data-ok], .modal .btn-primary, .modal .btn-ok').first(); if (await ok.count()) await ok.click();
-      await a.waitForTimeout(1000);
+      // v8.3: Review opens the details panel (screenshot viewer); Approve there, then confirm
+      await a.click(`[data-paydet="${pid}"]`); await a.waitForSelector('.modal #pvImg', { timeout: 8000 });
+      await a.locator('.modal button', { hasText: /^Approve$/ }).last().click(); await a.waitForTimeout(400);
+      const ok = a.locator('.modal button', { hasText: /^Approve$/ }).last(); if (await ok.count()) await ok.click();
+      await a.waitForTimeout(1200);
       expect(db.get().prepare('SELECT status FROM payments WHERE id = ?').get(pid).status === 'verified', 'payment not verified');
     });
     await step('Staff approves the booking (Booking approval page) → voucher issued', async () => {
