@@ -1,7 +1,7 @@
 /* Nexus7 Arena — v7.9 Food & Stationery (Shop). Owner's 1:1 spec: pure white canvas, charcoal type, black accents,
    soft #F7F7F7 cards (18px), parabolic arc carousel, black "The usual" header, bottom sheets, swipe to order.
    No magnetic-card / site hover effects in here. Motion = transform + opacity; "Reduce animations" = plain cuts. */
-body.shop-v2 { --sx-bg: #FFFFFF; --sx-ink: #17181A; --sx-mute: #8A8D93; --sx-soft: #F7F7F7; --sx-line: #ECECEC; --sx-black: #000000; --sx-warm: #E8742C; }
+body.shop-v2 { --sx-bg: #FFFFFF; --sx-ink: #17181A; --sx-mute: #5F6268; --sx-soft: #F7F7F7; --sx-line: #ECECEC; --sx-black: #000000; --sx-warm: #E8742C; }
 body.shop-v2 main { background: var(--sx-bg); color: var(--sx-ink); }
 body.shop-v2 { background: var(--sx-bg); }
 body.shop-v2::before { display: none; }
