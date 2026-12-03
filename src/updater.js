@@ -8,7 +8,6 @@
 // Automatic mode: checks GitHub every hour (autoTick, from the server minute tick), only after the owner connected the folder once.
 const fs = require('fs');
 const path = require('path');
-const crypto = require('crypto');
 const { spawn } = require('child_process');
 
 const DEFAULT_REPO = 'https://github.com/ExtazY-blubs/Nexus7-Arena.git';
@@ -44,7 +43,6 @@ async function must(p, what) {
   if (r.code !== 0) throw new Error(`${what}: ${(r.err || r.out || 'failed').trim().split('\n').slice(-2).join(' ')}`);
   return r.out.trim();
 }
-const fileHash = (f) => { try { return crypto.createHash('sha256').update(fs.readFileSync(f)).digest('hex'); } catch { return null; } };
 const versionOf = (root) => { try { return JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).version; } catch { return null; } };
 const isConnected = (root) => fs.existsSync(path.join(root, '.git'));
 const supervised = () => process.env.NX7_SUPERVISED === '1';
@@ -92,7 +90,10 @@ async function apply({ actor = { type: 'system', id: null }, reason = 'manual', 
     const first = !isConnected(root);
     if (!first) {
       result.from = (await git(root, 'rev-parse', 'HEAD')).out.trim() || null;
-      const dirty = await must(git(root, 'status', '--porcelain', '--untracked-files=no'), 'check for local changes');
+      // v8.4.1 package-lock.json is rewritten by npm itself (npm install on Windows, and our own package step below), so a
+      // change there is never the owner's work: it no longer blocks updates (it is replaced by the new version's copy).
+      const dirty = (await must(git(root, 'status', '--porcelain', '--untracked-files=no'), 'check for local changes'))
+        .split('\n').filter((l) => l.trim() && !/^\s*\S+\s+"?package-lock\.json"?$/.test(l)).join('\n');
       if (dirty) throw new Error(`Program files were changed on this computer, so the update stopped instead of overwriting them: ${dirty.split('\n').map((l) => l.replace(/^\s*\S+\s+/, '')).slice(0, 5).join(', ')}`);
     }
     // 1. a verified backup of all data before anything changes
@@ -119,13 +120,15 @@ async function apply({ actor = { type: 'system', id: null }, reason = 'manual', 
       return result;
     }
     // 4. replace the program files (data/, storage/, backups/, .env and node_modules are not program files)
-    const lockBefore = fileHash(path.join(root, 'package-lock.json'));
+    // packages are compared on the lock file as published (not the local copy npm may have rewritten)
+    const lockBefore = result.from ? (await git(root, 'rev-parse', `${result.from}:package-lock.json`)).out.trim() : '';
+    const lockAfter = (await git(root, 'rev-parse', `${target}:package-lock.json`)).out.trim();
     await must(git(root, 'checkout', '-q', '-f', '-B', branch(), target), 'install the new files');
     result.updated = true;
     result.to_version = versionOf(root);
     log.push(`Installed ${result.from_version || '?'} → ${result.to_version || '?'}`);
     // 5. packages only when they changed
-    if (fileHash(path.join(root, 'package-lock.json')) !== lockBefore) {
+    if (lockAfter && (lockAfter !== lockBefore || !fs.existsSync(path.join(root, 'node_modules')))) {
       await must(run('npm', ['install', '--omit=dev', '--no-audit', '--no-fund'], { cwd: root, timeout: 20 * 60 * 1000 }), 'install packages');
       result.packages = true;
       log.push('Packages updated');

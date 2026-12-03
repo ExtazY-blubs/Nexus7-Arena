@@ -94,6 +94,21 @@ test('program files edited on this PC block the update instead of being overwrit
   assert.equal(last.ok, false);
 });
 
+test('v8.4.1 package-lock.json rewritten by npm on this PC never blocks an update; new packages are installed', async () => {
+  g(site, 'checkout', '-q', '--', 'src/app.js'); // undo the previous test's own edit
+  const lock = (n) => JSON.stringify({ name: 'nexus7-arena', version: n, lockfileVersion: 3, requires: true, packages: { '': { name: 'nexus7-arena', version: n } } });
+  put(src, 'package.json', pkg('1.3.0')); put(src, 'package-lock.json', lock('1.3.0'));
+  g(src, 'add', '-A'); g(src, 'commit', '-qm', 'v1.3.0');
+  assert.equal((await updater.apply({ root: site, restart: false })).to_version, '1.3.0');
+  put(site, 'package-lock.json', lock('1.3.0') + '\n  '); // what "npm install" on Windows does to the lock file
+  put(src, 'package.json', pkg('1.4.0')); put(src, 'package-lock.json', lock('1.4.0'));
+  g(src, 'add', '-A'); g(src, 'commit', '-qm', 'v1.4.0');
+  const r = await updater.apply({ root: site, restart: false });
+  assert.equal(r.updated, true); assert.equal(r.to_version, '1.4.0');
+  assert.equal(r.packages, true, 'the published lock file changed: packages installed');
+  assert.equal(fs.readFileSync(path.join(site, 'data/nexus7.db'), 'utf8'), 'REAL BOOKINGS');
+});
+
 test('restart request: written by the command-line updater, honoured only by a supervised server', () => {
   const f = path.join(path.dirname(require('../src/config').dbPath), 'restart-requested');
   updater.requestRestart();
