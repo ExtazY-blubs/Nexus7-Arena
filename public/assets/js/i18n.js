@@ -5,7 +5,9 @@
   const R = [
     // ---- core / shell
     // v8.2 batch 1
-    ['tr_register_now', 'Register Now', 'রেজিস্ট্রেশন করুন'], ['tr_registered', 'Registered', 'রেজিস্টার্ড'], ['tr_full', 'Full — no spots left', 'পূর্ণ — কোনো জায়গা নেই'], ['tr_full_d', 'All team spots are taken. Watch this page in case a spot opens.', 'সব দলের জায়গা পূর্ণ। জায়গা খালি হলে এই পেজে দেখা যাবে।'], ['tr_spots_left', '{n} spots left', 'আর {n}টি জায়গা বাকি'],
+    ['tr_register_now', 'Register Now', 'রেজিস্ট্রেশন করুন'],
+    ['tr_no_limit', 'Open — no team limit', 'খোলা — দলের সীমা নেই'], ['no_limit', 'No limit', 'সীমা নেই'],
+    ['user_id', 'Your User ID', 'আপনার ইউজার আইডি'], ['user_id_hint', 'Shown in your account menu, e.g. N7-CUS-20261203-0001.', 'অ্যাকাউন্ট মেনুতে দেখা যায়, যেমন N7-CUS-20261203-0001।'], ['tr_registered', 'Registered', 'রেজিস্টার্ড'], ['tr_full', 'Full — no spots left', 'পূর্ণ — কোনো জায়গা নেই'], ['tr_full_d', 'All team spots are taken. Watch this page in case a spot opens.', 'সব দলের জায়গা পূর্ণ। জায়গা খালি হলে এই পেজে দেখা যাবে।'], ['tr_spots_left', '{n} spots left', 'আর {n}টি জায়গা বাকি'],
     ['clock_label', 'Current time in Dhaka', 'ঢাকার বর্তমান সময়'],
     ['pat_plan', 'Plan: 1–12 months', 'প্ল্যান: ১–১২ মাস'], ['rc_months', 'How long', 'কত দিনের জন্য'], ['rc_month_1', '1 month', '১ মাস'], ['rc_month_n', '{n} months', '{n} মাস'],
     ['rc_pick_days', 'Pick 1 or 2 days a week.', 'সপ্তাহে ১ বা ২ দিন বেছে নিন।'], ['rc_max_2', 'A month plan is 1 or 2 days a week.', 'মাসিক প্ল্যান সপ্তাহে ১ বা ২ দিনের।'],

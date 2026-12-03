@@ -112,7 +112,7 @@ function dashboard() {
       upcoming_today: d.prepare(`SELECT COUNT(*) n FROM bookings WHERE booking_status = 'approved' AND start_at > ? AND start_at < ?`).get(now, te).n,
       today_expenses: fin.expenses_total,
       items_sales_today: fin.revenue.sales,
-      upcoming_tournaments: d.prepare(`SELECT COUNT(*) n FROM tournaments WHERE status IN ('registration','ongoing') AND end_date >= ?`).get(today).n,
+      upcoming_tournaments: d.prepare(`SELECT COUNT(*) n FROM tournaments WHERE status IN ('registration','open','published','upcoming','active','ongoing') AND end_date >= ?`).get(today).n,
       refunds_pending: d.prepare(`SELECT COUNT(*) n FROM refunds WHERE status = 'requested'`).get().n,
       low_stock: d.prepare(`SELECT COUNT(*) n FROM products WHERE deleted_at IS NULL AND track_stock = 1 AND status <> 'hidden' AND stock_qty <= low_stock_level`).get().n,
       outstanding_due: fin.outstanding_due.total,
