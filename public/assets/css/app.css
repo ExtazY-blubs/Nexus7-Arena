@@ -2437,7 +2437,8 @@ html[data-motion="reduced"] .modal-back.sheet .modal { animation: none; }
 .nx-clock .ck-ap { margin-left: 4px; font-size: .7em; font-weight: 800; letter-spacing: .06em; color: var(--muted); }
 .nx-clock::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: #22C55E; box-shadow: 0 0 0 3px rgba(34, 197, 94, .2); flex: none; }
 .head-clock { margin-right: 4px; }
-@media (max-width: 1180px) { .head-clock .ck-d { display: none; } }
+@media (max-width: 1500px) { .head-clock .ck-d { display: none; } }
+@media (max-width: 1379px) { body:not(.admin) .site-head .mainnav { display: none; } }
 @media (max-width: 899px) { .head-clock { padding: 5px 9px; font-size: .74rem; gap: 6px; } .head-clock::before { width: 6px; height: 6px; } .head-clock .ck-ap { margin-left: 2px; } }
 @media (max-width: 380px) { .head-clock { padding: 4px 7px; font-size: .7rem; } .head-clock::before { display: none; } }
 
