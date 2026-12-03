@@ -85,6 +85,14 @@ edit (reason required, old text in audit log, post shows "Edited by the venue"),
 Service worker keeps every page shell + page script on the device (warmed when idle, not on Data Saver) and opens them
 instantly (stale-while-revalidate); signed-in shells fall back to the offline page when offline.
 
+**v7.8 Phase 1 fixes:** voucher PDF is one column with a dark web-style header (`src/voucherView.js`, rows measure
+their own height); tab underline uses offset positions (zoom-safe); avatar opens a profile menu (`#userBtn`, Edit
+profile / My account / Log out; one header menu at a time via `NX7Bus` `menu:open`); notifications panel closes on any
+link or route change; Rules page bilingual with auto-scroll + Pause/Play (off under reduced motion); Messages has an
+inline Requests tab and the back arrow returns to the page you came from (`sessionStorage.nx7_msg_from`); new
+`/account/#/profile` with date of birth, address, bio (migration 029); even My Bookings tabs; footer clears the floating
+buttons; admin Customers mobile layout and an active "More" tab.
+
 **v7.7 Messages is its own page + app screens from the owner's references:** `/messages.html` (`messages.js`,
 `messages.css`) — sky-glass look of its own (frosted cards, sky accent, red unread counts, "Add" circle in the friends
 strip, "Chats" heading, time on each row). It hosts the v7.5 chat shell (`NX7Chat.shell(el, {fid, base:'#', home})`;
