@@ -1681,6 +1681,7 @@
     return `<div class="trx-wrap"><input id="${id}" name="trx_id" class="input" autocomplete="off" autocapitalize="characters" spellcheck="false" style="text-transform:uppercase" required aria-required="true" ${attrs}>
       <button class="btn btn-glass shot-add" type="button" aria-describedby="${id}-shotd">${svg('image')}<span>${h(t('add_screenshot'))}</span> <b class="req" aria-hidden="true">*</b></button></div>
       <input type="file" class="shot-file" name="screenshot" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" hidden aria-label="${h(t('add_screenshot'))}">
+      <span class="trx-count small" id="${id}-cnt" aria-live="polite" hidden></span>
       <div class="shot-prev" hidden></div><span class="hint" id="${id}-shotd">${h(t('screenshot_hint'))}</span><p class="err shot-err" role="alert" hidden></p>`;
   }
   /** v8.3 customer payment status: badge + rejection reason + resubmission + screenshot state (received / expired). */
@@ -1715,6 +1716,17 @@
     } catch { return 'bad_screenshot'; }
     return null;
   }
+  // v8.4 bKash TrxID: exactly 10 letters / digits (spaces ignored). Live "n/10" counter while bKash is the chosen method.
+  const trxNorm = (v) => String(v || '').toUpperCase().replace(/\s+/g, '');
+  const formMethod = (form) => String((form.querySelector('[name="method"]') || {}).value || '');
+  function trxCount(form) {
+    const inp = form && form.querySelector('[name="trx_id"]'); const out = inp && document.getElementById(inp.id + '-cnt');
+    if (!out) return;
+    const on = formMethod(form) === 'bkash', n = trxNorm(inp.value).length;
+    out.hidden = !on;
+    out.textContent = on ? `${digits(n)}/${digits(10)}` : '';
+    out.classList.toggle('ok', on && n === 10); out.classList.toggle('over', on && n > 10);
+  }
   const pmText = (code, fallback) => { const k = 'pm_' + code; const v = t(k); return v === k ? (fallback || t('pm_server_error')) : v; };
   function fieldErr(form, name, code) {
     const inp = form.querySelector(`[name="${name}"]`); const f = inp && inp.closest('.field'); if (!f) return;
@@ -1728,6 +1740,8 @@
     const fi = $('.shot-file', root), prev = $('.shot-prev', root), btn = $('.shot-add', root);
     if (!fi || !btn) return { file: () => null };
     const form = fi.closest('form') || root;
+    const ti = form.querySelector('[name="trx_id"]');
+    if (ti) { const c = () => trxCount(form); ti.addEventListener('input', c); ti.addEventListener('focus', c); form.addEventListener('nx7:method', c); c(); }
     const paint = () => {
       if (url) URL.revokeObjectURL(url); url = file ? URL.createObjectURL(file) : null;
       prev.hidden = !file; btn.classList.toggle('has', !!file);
@@ -1751,6 +1765,7 @@
     const f = { ...formData(form), ...extra };
     const errs = {};
     if (!String(f.trx_id || '').trim()) errs.trx_id = 'trx_required';
+    else if (f.method === 'bkash' && !/^[A-Z0-9]{10}$/.test(trxNorm(f.trx_id))) errs.trx_id = 'bkash_trx_len';
     const cc = contactCheck(f.contact_number); if (cc) errs.contact_number = cc;
     const sc = await shotCheck(picker && picker.file()); if (sc) errs.screenshot = sc;
     for (const n of ['trx_id', 'contact_number', 'screenshot']) fieldErr(form, n, errs[n] || null);
@@ -1764,6 +1779,7 @@
     form.dataset.idem ||= (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(36).slice(2));
     form._paying = true;
     $$('[type="submit"]', form).forEach((b) => { b.disabled = true; });
+    if (f.method === 'bkash') toast(t('pm_verifying')); // the in-app agent reads the TrxID from the screenshot (a few seconds)
     try {
       const out = await api('POST', url, fd, { headers: { 'Idempotency-Key': form.dataset.idem } });
       delete form.dataset.idem;
@@ -1872,6 +1888,6 @@
     bus: NX7Bus, realtime, pushNotif, rulesHtml, showRules, attachPwToggles, productArt, facCard, facSizes, settingsNow: () => settings || {}, t, lang, h, $, $$, qs, api, info, me: () => me, whoami, money, num, digits, pick, fmtTime, fmtDate, fmtYmd, fmtDay, fmtMinute, fmtDateTime, ago, toEpoch,
     svg, actIcon, art, emptyArt, picture, hasPhoto, toast, modal, confirmBox, askReason, showErr, formData, bindForm, skeleton, emptyState, errorState, load,
     badge, facState, foodTile, pwPanel, timePicker, pickGame, tmScan, sampleTag, reveal, counters, swap, themeWipe, dodge, pwToggle, waLink, agentCard, sessionTicker, cameraCapture, mountChart, barsSvg, confetti, slideTo, tabs, barChart, donut, logoHtml, paintLogos, setTheme, toggleTheme, setLang, setMotion, reducedMotion,
-    notify, jelly, lamp, clockHtml, clockStart, clockStop, clockAngles, clockText, dhakaNow, trxInput, payStatus, contactInput, contactCheck, shotCheck, shotWire, paySubmit, pmText, plural, sparkSvg, areaSvg, barSvg, donutSvg, editSheet, install, shell, onboarding, humanCheck, captcha, otpInputs, applyI18n, LS, settings: () => settings, media: () => media, ICON: P,
+    notify, jelly, lamp, clockHtml, clockStart, clockStop, clockAngles, clockText, dhakaNow, trxInput, trxCount, payStatus, contactInput, contactCheck, shotCheck, shotWire, paySubmit, pmText, plural, sparkSvg, areaSvg, barSvg, donutSvg, editSheet, install, shell, onboarding, humanCheck, captcha, otpInputs, applyI18n, LS, settings: () => settings, media: () => media, ICON: P,
   };
 })();

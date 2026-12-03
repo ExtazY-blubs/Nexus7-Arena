@@ -60,6 +60,9 @@ const MSG = {
   bad_screenshot: 'Screenshot upload failed. Please try again.',
   server_error: 'Something went wrong. Please try again.',
   screenshot_expired: 'Screenshot expired and was automatically deleted after 30 days.',
+  bkash_trx_len: 'bKash Transaction ID must be exactly 10 characters.',
+  trx_mismatch: 'Transaction ID mismatch: The TrxID in your screenshot does not match the TrxID you entered.',
+  trx_unreadable: 'Could not verify TrxID from the screenshot. Please upload a clear, uncropped bKash screenshot.',
 };
 const MAX_TRX_ATTEMPTS = 3;
 
@@ -80,6 +83,8 @@ function checkFields(input) {
   const raw = String(input.trx_id == null ? '' : input.trx_id).slice(0, 80);
   const trx = normTrx(raw);
   if (!trx) fail(400, 'trx_required', MSG.trx_required, { fields: { trx_id: MSG.trx_required } });
+  // v8.4 bKash TrxIDs are exactly 10 letters / digits (spaces are removed, letters upper-cased first)
+  if (String(input.method || '') === 'bkash' && !/^[A-Z0-9]{10}$/.test(trx)) fail(400, 'bkash_trx_len', MSG.bkash_trx_len, { fields: { trx_id: MSG.bkash_trx_len } });
   if (!/^[A-Z0-9]{6,30}$/.test(trx)) fail(400, 'bad_trx', 'Enter the transaction ID exactly as shown in your SMS.', { fields: { trx_id: 'Enter the transaction ID exactly as shown in your SMS.' } });
   const contact = contactNumber(input.contact_number != null && input.contact_number !== '' ? input.contact_number : input.sender_number);
   return { raw: raw.trim(), trx, contact };
@@ -132,7 +137,7 @@ function notifyPayable(pa, event) {
  * optional server-side Idempotency-Key; `shot` = screenshot facts from paymentShots.prepare() (the HTTP layer makes it
  * mandatory). Everything below runs in one IMMEDIATE transaction, so two racing submissions cannot both win.
  */
-function submitFor(kind, id, input, { actor, source, ip, shot = null, idemKey = null }) {
+function submitFor(kind, id, input, { actor, source, ip, shot = null, idemKey = null, agent = null }) {
   const m = method(input.method);
   if (!m || !m.enabled || !onlineUsable(m)) fail(400, 'method_unavailable', UNAVAILABLE); // v8.4 Admin switched it off
   if (COUNTER.includes(m.code)) fail(400, 'cash_at_venue', 'This method is paid at the venue counter; nothing to submit online.');
@@ -176,14 +181,15 @@ function submitFor(kind, id, input, { actor, source, ip, shot = null, idemKey = 
       pid = d.prepare(`INSERT INTO payments(${pa.col}, method, amount, trx_id, sender_number, status, source, submitted_by_type, submitted_by_id, submitted_at,
           raw_trx_id, normalized_trx_id, contact_number, previous_payment_id, idempotency_key,
           screenshot_path, screenshot_mime, screenshot_bytes, original_bytes, screenshot_width, screenshot_height, original_sha256, optimized_sha256,
-          duplicate_screenshot_of, screenshot_expires_at, review_status, review_reason)
-        VALUES (?, ?, ?, ?, ?, 'pending_verification', ?, ?, ?, ?,  ?, ?, ?, ?, ?,  ?, ?, ?, ?, ?, ?, ?, ?,  ?, ?, ?, ?)`).run(
+          duplicate_screenshot_of, screenshot_expires_at, review_status, review_reason, agent_verified, agent_extracted_trx_id, agent_verified_at)
+        VALUES (?, ?, ?, ?, ?, 'pending_verification', ?, ?, ?, ?,  ?, ?, ?, ?, ?,  ?, ?, ?, ?, ?, ?, ?, ?,  ?, ?, ?, ?,  ?, ?, ?)`).run(
         pa.id, m.code, amount, trx, sender, source, actor.type, actor.id, t,
         rawTrx, trx, contact, previous, idemKey,
         shot ? shot.path : null, shot ? shot.mime : null, shot ? shot.bytes : null, shot ? shot.original_bytes : null, shot ? shot.width : null, shot ? shot.height : null,
         shot ? shot.original_sha256 : null, shot ? shot.optimized_sha256 : null,
         dup, shot ? t + require('./paymentShots').KEEP_DAYS * 86400 : null,
-        dup ? 'needs_review' : null, dup ? `Screenshot matches payment #${dup}` : null).lastInsertRowid;
+        dup ? 'needs_review' : null, dup ? `Screenshot matches payment #${dup}` : null,
+        agent && agent.status === 'match' ? 1 : 0, agent ? agent.extracted || null : null, agent && agent.status === 'match' ? t : null).lastInsertRowid;
     } catch (e) {
       if (String(e.message).includes('UNIQUE')) fail(409, 'trx_used', MSG.trx_used, { fields: { trx_id: MSG.trx_used } });
       throw e;
@@ -193,7 +199,8 @@ function submitFor(kind, id, input, { actor, source, ip, shot = null, idemKey = 
     if (kind === 'booking') db.get().prepare('UPDATE bookings SET hold_expires_at = NULL WHERE id = ?').run(pa.id);
     pa.recalc();
     audit.log(actor, previous ? 'payment.resubmit' : 'payment.submit', 'payment', pid, null,
-      { [kind]: pa.ref, method: m.code, amount, trx_id: trx, previous_payment_id: previous, screenshot: shot ? { bytes: shot.bytes, original_bytes: shot.original_bytes, sha256: shot.original_sha256 } : null, duplicate_screenshot_of: dup }, null, ip);
+      { [kind]: pa.ref, method: m.code, amount, trx_id: trx, previous_payment_id: previous, screenshot: shot ? { bytes: shot.bytes, original_bytes: shot.original_bytes, sha256: shot.original_sha256 } : null, duplicate_screenshot_of: dup,
+        agent: agent ? { status: agent.status, extracted: agent.extracted || null } : null }, null, ip);
     notifyPayable(pa, 'payment_submitted');
     const auto = require('./sms/match').matchForPayment(Number(pid));
     if (auto !== 'verified' && kind === 'booking') notify.staff('payment_submitted', bookings.byId(pa.id));
@@ -223,7 +230,16 @@ async function submitOnline(kind, id, input, file, { actor, source, ip, idemKey 
   let shot = null;
   try {
     shot = await shots.prepare(file);
-    const p = submitFor(kind, id, input, { actor, source, ip, shot, idemKey: key });
+    // v8.4 verification agent (bKash): the TrxID in the screenshot must be the TrxID entered. A mismatch or an unreadable
+    // screenshot is refused with 422 BEFORE anything is stored (the prepared file is removed by the catch below).
+    let agent = null;
+    if (pm.code === 'bkash') {
+      agent = await require('./paymentVerificationAgent').verify(file.data, normTrx(input.trx_id));
+      if (agent.status === 'mismatch') fail(422, 'trx_mismatch', MSG.trx_mismatch, { fields: { trx_id: MSG.trx_mismatch } });
+      if (agent.status === 'unreadable') fail(422, 'trx_unreadable', MSG.trx_unreadable, { fields: { screenshot: MSG.trx_unreadable } });
+      // 'unavailable' (the OCR engine itself failed): accepted for normal manual review, agent_verified stays 0
+    }
+    const p = submitFor(kind, id, input, { actor, source, ip, shot, idemKey: key, agent });
     if (p._replay) shots.discard(shot.path);
     return p;
   } catch (e) {
@@ -289,6 +305,7 @@ function recordFor(kind, id, input, { staff, ip, shiftId = null, groupPart = fal
   // One TrxID paid for a whole multi-slot request: it is stored on the first part only (TrxIDs stay unique).
   const trx = m.code === 'cash' || groupPart ? null : normTrx(input.trx_id);
   if (m.code !== 'cash' && !groupPart && !/^[A-Z0-9]{6,30}$/.test(trx)) fail(400, 'bad_trx', 'Enter the transaction ID.');
+  if (m.code === 'bkash' && !groupPart && !/^[A-Z0-9]{10}$/.test(trx)) fail(400, 'bkash_trx_len', MSG.bkash_trx_len);
   const note = String(input.note || '').trim().slice(0, 300);
   return db.immediate(() => {
     const pa = payable(kind, id);

@@ -122,6 +122,7 @@
         }
         if (form) form.hidden = false;
         $('#payForm [name="method"]').value = code;
+        form?.dispatchEvent(new CustomEvent('nx7:method'));
         const merchantOnly = m.accept_send_money === false;
         $('#mInfo').innerHTML = `${m.checkout ? `<div class="card solid pad-sm stack-sm"><button class="btn btn-primary btn-lg" type="button" id="bkPay">${svg('wallet')} ${h(t('pay_with_bkash'))}</button><p class="small muted" style="margin:0">${h(t('pay_with_bkash_d'))}</p></div><p class="label" style="margin:12px 0 6px">${h(t('or_pay_manual'))}</p>` : ''}<div class="card solid pad-sm row between"><div><div class="label">${h(t(merchantOnly ? 'merchant_no' : 'send_to'))}</div><b class="num" style="font-size:1.4rem">${h(m.receiving_number)}</b>${m.account_name ? `<div class="small muted">${h(m.account_name)}</div>` : ''}</div><button class="btn btn-sm btn-glass" type="button" id="copyNum">${svg('copy')} ${h(t('copy'))}</button></div>${merchantOnly ? `<p class="note warn" style="margin-top:8px">${svg('info')} <span><b>${h(t('payment_only'))}.</b> ${h(t('payment_only_note'))}</span></p>` : ''}<dl class="kv pm-facts"><dt>${h(t('pm_account_type'))}</dt><dd>${h(t('acct_' + (m.account_type || 'personal')))}</dd><dt>${h(t('pm_payable'))}</dt><dd class="num"><b>${money(due)}</b></dd></dl><p class="small muted" style="margin-top:8px">${h(pick(m, 'instructions'))}</p>`;
         $('#bkPay')?.addEventListener('click', async (e) => {

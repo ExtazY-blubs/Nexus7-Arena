@@ -324,6 +324,7 @@ const PAY_SELECT = `SELECT p.id, p.booking_id, p.recurring_id, p.team_id, p.meth
       p.status, p.source, p.submitted_by_type, p.submitted_at, p.decided_at, p.decision_reason, p.receipt_no, p.verified_via, p.matched_sms_id, p.review_status, p.review_reason,
       p.previous_payment_id, p.duplicate_screenshot_of, p.screenshot_mime, p.screenshot_bytes, p.original_bytes, p.screenshot_width, p.screenshot_height,
       p.original_sha256, p.optimized_sha256, p.screenshot_expires_at, p.screenshot_deleted_at, (p.screenshot_path IS NOT NULL) AS has_file,
+      p.agent_verified, p.agent_extracted_trx_id, p.agent_verified_at,
       COALESCE(b.reference, r.code, 'Team: ' || tt.name) AS reference,
       COALESCE(b.total_amount, r.total_amount, tt.fee_amount) AS total_amount, COALESCE(b.advance_amount, r.advance_amount, tt.fee_amount) AS advance_amount,
       COALESCE(b.paid_amount, r.paid_amount, tt.paid_amount) AS paid_amount, COALESCE(b.booking_status, r.status, tt.status) AS booking_status,

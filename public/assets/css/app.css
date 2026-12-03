@@ -2496,6 +2496,9 @@ html[data-motion="reduced"] .modal-back.sheet .modal { animation: none; }
 /* v8.2 TrxID + Add screenshot */
 .trx-wrap { display: flex; flex-wrap: wrap; gap: 8px; align-items: stretch; }
 .trx-wrap .input { flex: 1 1 190px; min-width: 0; }
+.trx-count { display: block; margin-top: 4px; font-variant-numeric: tabular-nums; color: var(--muted); }
+.trx-count.ok { color: var(--ok); font-weight: 600; }
+.trx-count.over { color: var(--bad); font-weight: 600; }
 .trx-wrap .shot-add { flex: 1 0 auto; justify-content: center; gap: 6px; white-space: nowrap; padding: 0 14px; min-height: 44px; }
 .trx-wrap .shot-add svg { width: 18px; height: 18px; }
 .trx-wrap .shot-add.has { border-color: rgb(var(--brand-accent-rgb) / .6); }

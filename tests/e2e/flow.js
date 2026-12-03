@@ -86,7 +86,8 @@ const expect = (cond, msg) => { if (!cond) throw new Error(msg); };
       await c.fill('#trx', 'FLOWTRX001'); await c.fill('#snd', '01811112222');
       // v8.3: the payment screenshot is mandatory and goes with the same submit
       const shot = path.join(dir, 'pay.png');
-      fs.writeFileSync(shot, await require('sharp')({ create: { width: 360, height: 640, channels: 3, background: '#E2136E' } }).png().toBuffer());
+      // v8.4 the in-app agent reads the TrxID from the screenshot (real OCR here), so the SAMPLE screenshot shows it
+      fs.writeFileSync(shot, await require('sharp')(Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="360" height="640"><rect width="360" height="640" fill="#fff"/><rect width="360" height="90" fill="#E2136E"/><text x="20" y="55" font-family="DejaVu Sans" font-size="26" fill="#fff">SAMPLE bKash</text><text x="20" y="260" font-family="DejaVu Sans" font-size="14" fill="#666">Transaction ID</text><text x="20" y="285" font-family="DejaVu Sans" font-size="18" fill="#222">FLOWTRX001</text></svg>')).png().toBuffer());
       await c.setInputFiles('#payForm .shot-file', shot); await c.waitForSelector('#payForm .shot-prev img');
       await c.click('#payForm button[type="submit"]'); await c.waitForTimeout(1500);
       const row = db.get().prepare('SELECT p.status FROM payments p JOIN bookings b ON b.id = p.booking_id WHERE b.reference = ?').get(ref);

@@ -19,6 +19,17 @@ db.get().prepare(`UPDATE pricing_rules SET active = 0 WHERE label = 'weekend'`).
 // Most tests check the general advance rule (50%); the per-sport fixed advance (v6.3) is tested on its own (tests/owner_v63.test.js).
 db.get().prepare('UPDATE activities SET advance_amount = NULL').run();
 const { createApp } = require('../../server');
+// v8.4 the bKash screenshot agent runs real OCR in production; the API tests use a mock engine instead: each screenshot
+// (by SHA-256 of the uploaded bytes) "reads" as the text registered for it. Client.pay registers "TrxID <the entered TrxID>"
+// unless opts.ocr says otherwise ('' = unreadable). tests/agent.test.js covers the real preprocessing + extraction.
+const ocrText = new Map();
+const sha = (b) => require('crypto').createHash('sha256').update(b).digest('hex');
+const ocr = {
+  set(buf, text) { ocrText.set(sha(Buffer.from(buf)), text); },
+  calls: 0,
+  engine: { async recognize(png, { original }) { ocr.calls++; return ocrText.get(sha(original)) || ''; } },
+};
+require('../../src/paymentVerificationAgent').setEngine(ocr.engine);
 const auth = require('../../src/auth');
 const time = require('../../src/time');
 
@@ -62,6 +73,7 @@ class Client {
     const fd = new FormData();
     for (const [k, v] of Object.entries(fields)) if (v !== undefined && v !== null) fd.append(k, String(v));
     if (shot === undefined) shot = await testShot();
+    if (shot) ocr.set(shot.data || shot, opts.ocr !== undefined ? opts.ocr : `TrxID ${String(fields.trx_id || '').toUpperCase().replace(/\s+/g, '')}`);
     if (shot) fd.append('screenshot', new Blob([shot.data || shot], { type: shot.type || 'image/png' }), shot.name || 'payment.png');
     return this.req('POST', u, fd, opts.key ? { 'idempotency-key': opts.key } : {});
   }
@@ -128,4 +140,4 @@ async function newGuest(mobile, name = 'Sample Guest') {
 const day = (n = 1) => time.addDays(time.today(), n);
 const H = (h) => h * 60;
 
-module.exports = { testShot, dir, db, start, stop, Client, newCustomer, newStaff, newGuest, day, H, time };
+module.exports = { ocr, testShot, dir, db, start, stop, Client, newCustomer, newStaff, newGuest, day, H, time };
