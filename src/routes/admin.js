@@ -315,41 +315,119 @@ router.post('/quote', P('bookings.create'), (req, res) => {
 });
 
 // ---------------------------------------------------------------- payments
-router.get('/payments', P('payments.view'), (req, res) => {
-  const status = String(req.query.status || 'pending_verification');
-  const page = Math.max(1, int(req.query.page) || 1);
-  const conds = [], args = [];
-  if (status === 'needs_review') conds.push(`p.status = 'pending_verification' AND p.review_status = 'needs_review'`);
-  else if (status !== 'all') { conds.push('p.status = ?'); args.push(status); }
-  if (req.query.method) { conds.push('p.method = ?'); args.push(String(req.query.method)); }
-  if (req.query.q) { const q = `%${str(req.query.q, 60)}%`; conds.push('(p.trx_id LIKE ? OR p.receipt_no LIKE ? OR b.reference LIKE ? OR r.code LIKE ? OR COALESCE(c.full_name, b.guest_name, tt.captain_name) LIKE ?)'); args.push(q, q, q, q, q); }
-  const where = conds.length ? 'WHERE ' + conds.join(' AND ') : '';
-  const rows = db.get().prepare(`SELECT p.*, COALESCE(b.reference, r.code, 'Team: ' || tt.name) AS reference,
+// v8.3 (2.5) payment verification dashboard: KPIs, search / filters / sort / pagination, details with screenshot viewer,
+// duplicate TrxID / screenshot warnings, resubmission chain, full history. RBAC: payments.view (see), payments.verify
+// (approve), payments.reject (reject, reason required). Every decision and every screenshot view is audit-logged.
+const PAY_FROM = `FROM payments p LEFT JOIN bookings b ON b.id = p.booking_id LEFT JOIN recurring_bookings r ON r.id = p.recurring_id LEFT JOIN tournament_teams tt ON tt.id = p.team_id
+    LEFT JOIN customers c ON c.id = COALESCE(b.customer_id, r.customer_id, tt.captain_customer_id) LEFT JOIN staff s ON s.id = p.decided_by`;
+const PAY_SELECT = `SELECT p.id, p.booking_id, p.recurring_id, p.team_id, p.method, p.amount, p.trx_id, p.raw_trx_id, p.normalized_trx_id, p.sender_number, p.contact_number,
+      p.status, p.source, p.submitted_by_type, p.submitted_at, p.decided_at, p.decision_reason, p.receipt_no, p.verified_via, p.matched_sms_id, p.review_status, p.review_reason,
+      p.previous_payment_id, p.duplicate_screenshot_of, p.screenshot_mime, p.screenshot_bytes, p.original_bytes, p.screenshot_width, p.screenshot_height,
+      p.original_sha256, p.optimized_sha256, p.screenshot_expires_at, p.screenshot_deleted_at, (p.screenshot_path IS NOT NULL) AS has_file,
+      COALESCE(b.reference, r.code, 'Team: ' || tt.name) AS reference,
       COALESCE(b.total_amount, r.total_amount, tt.fee_amount) AS total_amount, COALESCE(b.advance_amount, r.advance_amount, tt.fee_amount) AS advance_amount,
       COALESCE(b.paid_amount, r.paid_amount, tt.paid_amount) AS paid_amount, COALESCE(b.booking_status, r.status, tt.status) AS booking_status,
       CASE WHEN p.booking_id IS NOT NULL THEN 'booking' WHEN p.recurring_id IS NOT NULL THEN 'recurring' ELSE 'tournament' END AS payable,
-      COALESCE(c.full_name, b.guest_name, tt.captain_name) AS customer_name, COALESCE(c.mobile, b.guest_mobile, tt.captain_mobile) AS customer_mobile, s.full_name AS decided_by_name
-    FROM payments p LEFT JOIN bookings b ON b.id = p.booking_id LEFT JOIN recurring_bookings r ON r.id = p.recurring_id LEFT JOIN tournament_teams tt ON tt.id = p.team_id
-    LEFT JOIN customers c ON c.id = COALESCE(b.customer_id, r.customer_id, tt.captain_customer_id) LEFT JOIN staff s ON s.id = p.decided_by
-    ${where} ORDER BY p.id DESC LIMIT 51 OFFSET ?`).all(...args, (page - 1) * 50);
-  // Has an SMS with this TrxID arrived? (status only; raw text stays in the SMS Inbox)
+      COALESCE(c.full_name, b.guest_name, tt.captain_name) AS customer_name, COALESCE(c.mobile, b.guest_mobile, tt.captain_mobile) AS customer_mobile, s.full_name AS decided_by_name,
+      (SELECT COUNT(*) FROM payments x WHERE x.normalized_trx_id = p.normalized_trx_id AND x.id <> p.id) AS trx_other_uses`;
+function payFilters(q) {
+  const conds = [], args = [];
+  const status = String(q.status || 'all');
+  if (status === 'needs_review') conds.push(`p.status = 'pending_verification' AND p.review_status = 'needs_review'`);
+  else if (status === 'expired') conds.push('p.screenshot_deleted_at IS NOT NULL');
+  else if (status === 'approved') conds.push(`p.status = 'verified'`);
+  else if (status === 'pending') conds.push(`p.status = 'pending_verification'`);
+  else if (['pending_verification', 'verified', 'rejected'].includes(status)) { conds.push('p.status = ?'); args.push(status); }
+  if (q.method) { conds.push('p.method = ?'); args.push(String(q.method)); }
+  if (q.payable && ['booking', 'recurring', 'tournament'].includes(String(q.payable))) conds.push({ booking: 'p.booking_id IS NOT NULL', recurring: 'p.recurring_id IS NOT NULL', tournament: 'p.team_id IS NOT NULL' }[String(q.payable)]);
+  if (q.flag === 'duplicate') conds.push(`(p.duplicate_screenshot_of IS NOT NULL OR EXISTS (SELECT 1 FROM payments x WHERE x.normalized_trx_id = p.normalized_trx_id AND x.id <> p.id))`);
+  if (q.flag === 'resubmission') conds.push('p.previous_payment_id IS NOT NULL');
+  const ymd = (v) => /^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) ? String(v) : null;
+  if (ymd(q.from)) { conds.push('p.submitted_at >= ?'); args.push(time.toEpoch(ymd(q.from), 0)); }
+  if (ymd(q.to)) { conds.push('p.submitted_at < ?'); args.push(time.toEpoch(ymd(q.to), 0) + 86400); }
+  if (q.q) {
+    const raw = str(q.q, 60), like = `%${raw}%`, ntrx = `%${raw.toUpperCase().replace(/\s+/g, '')}%`, digits = raw.replace(/\D/g, '');
+    conds.push(`(p.normalized_trx_id LIKE ? OR p.trx_id LIKE ? OR p.receipt_no LIKE ? OR b.reference LIKE ? OR r.code LIKE ? OR COALESCE(c.full_name, b.guest_name, tt.captain_name) LIKE ?${digits.length >= 4 ? ' OR p.contact_number LIKE ? OR p.sender_number LIKE ?' : ''})`);
+    args.push(ntrx, ntrx, like, like, like, like, ...(digits.length >= 4 ? [`%${digits.slice(-10)}%`, `%${digits.slice(-10)}%`] : []));
+  }
+  return { where: conds.length ? 'WHERE ' + conds.join(' AND ') : '', args, status };
+}
+const PAY_SORT = { submitted_at: 'p.submitted_at', amount: 'p.amount', status: 'p.status', method: 'p.method', decided_at: 'p.decided_at' };
+const paySafe = (p) => { const { original_sha256, optimized_sha256, ...rest } = p; return { ...rest, screenshot: p.screenshot_deleted_at ? 'expired' : p.has_file ? 'stored' : 'none', hash: original_sha256 ? original_sha256.slice(0, 12) : null }; };
+router.get('/payments/stats', P('payments.view'), (req, res) => {
+  const d = db.get();
+  const k = d.prepare(`SELECT COUNT(*) total, SUM(status = 'pending_verification') pending, SUM(status = 'verified') approved, SUM(status = 'rejected') rejected,
+      SUM(screenshot_deleted_at IS NOT NULL) expired_screenshots, COALESCE(SUM(amount), 0) total_amount, COALESCE(SUM(CASE WHEN status = 'verified' THEN amount END), 0) approved_amount,
+      COALESCE(SUM(CASE WHEN status = 'pending_verification' THEN amount END), 0) pending_amount,
+      SUM(status = 'pending_verification' AND review_status = 'needs_review') needs_review FROM payments`).get();
+  for (const key of Object.keys(k)) k[key] = k[key] || 0;
+  const last = d.prepare('SELECT started_at, finished_at, deleted, failed, detail FROM payment_cleanup_runs ORDER BY id DESC LIMIT 1').get() || null;
+  res.json({ stats: k, cleanup: last });
+});
+router.get('/payments', P('payments.view'), (req, res) => {
+  const page = Math.max(1, int(req.query.page) || 1);
+  const size = Math.min(100, Math.max(10, int(req.query.size) || 25));
+  const f = payFilters(req.query);
+  const col = PAY_SORT[String(req.query.sort || '')] || 'p.submitted_at';
+  const dir = String(req.query.dir || '').toLowerCase() === 'asc' ? 'ASC' : 'DESC';
+  const total = db.get().prepare(`SELECT COUNT(*) n, COALESCE(SUM(p.amount),0) amt ${PAY_FROM} ${f.where}`).get(...f.args);
+  // pending first in the default view so staff see what needs action
+  const order = req.query.sort ? `${col} ${dir}, p.id ${dir}` : `(p.status = 'pending_verification') DESC, p.submitted_at DESC, p.id DESC`;
+  const rows = db.get().prepare(`${PAY_SELECT} ${PAY_FROM} ${f.where} ORDER BY ${order} LIMIT ? OFFSET ?`).all(...f.args, size, (page - 1) * size);
   const rp = db.get().prepare('SELECT id, provider, amount, status FROM received_payments WHERE trx_id = ? ORDER BY id LIMIT 1');
   const reviewCount = db.get().prepare(`SELECT COUNT(*) c FROM payments WHERE status = 'pending_verification' AND review_status = 'needs_review'`).get().c;
-  const list = rows.slice(0, 50), shots = require('../paymentProofs').counts(list.map((p) => p.id));
-  res.json({ page, has_more: rows.length > 50, needs_review: reviewCount, payments: list.map((p) => ({ ...p, screenshots: shots[p.id] || 0, sms_match: p.trx_id ? rp.get(p.trx_id) || null : null })) });
+  const legacy = require('../paymentProofs').counts(rows.map((p) => p.id));
+  res.json({ page, size, total: total.n, total_amount: total.amt, pages: Math.max(1, Math.ceil(total.n / size)), has_more: page * size < total.n, needs_review: reviewCount,
+    payments: rows.map((p) => ({ ...paySafe(p), screenshots: p.has_file && !p.screenshot_deleted_at ? 1 : 0, legacy_screenshots: legacy[p.id] || 0, sms_match: p.trx_id ? rp.get(p.trx_id) || null : null })) });
 });
-// Payment screenshots the customer attached (v8.2). Evidence only: staff still check the money arrived before verifying.
-router.get('/payments/:id/screenshots', P('payments.view'), (req, res) => res.json({ screenshots: require('../paymentProofs').listFor(int(req.params.id)) }));
+router.get('/payments/:id', P('payments.view'), (req, res) => {
+  const d = db.get();
+  const p = d.prepare(`${PAY_SELECT} ${PAY_FROM} WHERE p.id = ?`).get(int(req.params.id));
+  if (!p) fail(404, 'not_found', 'Payment not found.');
+  // every attempt that used the same TrxID (resubmission chain + any other use), oldest first
+  const attempts = p.normalized_trx_id ? d.prepare(`${PAY_SELECT} ${PAY_FROM} WHERE p.normalized_trx_id = ? ORDER BY p.id`).all(p.normalized_trx_id).map(paySafe) : [paySafe(p)];
+  const sameShot = p.original_sha256 ? d.prepare(`SELECT p.id, p.status, p.submitted_at, COALESCE(b.reference, r.code, 'Team: ' || tt.name) AS reference ${PAY_FROM}
+    WHERE p.id <> ? AND (p.original_sha256 IN (?, ?) OR p.optimized_sha256 IN (?, ?)) ORDER BY p.id LIMIT 20`).all(p.id, p.original_sha256, p.optimized_sha256, p.original_sha256, p.optimized_sha256) : [];
+  const col = p.booking_id ? 'booking_id' : p.recurring_id ? 'recurring_id' : 'team_id';
+  const others = d.prepare(`SELECT id, method, amount, status, submitted_at, receipt_no FROM payments WHERE ${col} = ? AND id <> ? ORDER BY id`).all(p.booking_id || p.recurring_id || p.team_id, p.id);
+  const history = d.prepare(`SELECT a.action, a.actor_type, a.reason, a.new_values, a.created_at, s.full_name AS staff_name FROM audit_logs a LEFT JOIN staff s ON a.actor_type = 'staff' AND s.id = a.actor_id
+    WHERE a.entity = 'payment' AND a.entity_id = ? ORDER BY a.id`).all(String(p.id)).map((x) => ({ ...x, new_values: x.new_values ? JSON.parse(x.new_values) : null }));
+  res.json({ payment: paySafe(p), attempts, same_screenshot: sameShot, payable_payments: others, history,
+    legacy_screenshots: require('../paymentProofs').listFor(p.id).filter((x) => !x.purged_at),
+    can: { approve: auth.can(req, 'payments.verify'), reject: auth.can(req, 'payments.reject') } });
+});
+// The screenshot itself: private, never cached, only for payments.view. Expired = 410 with the customer-facing text.
+router.get('/payments/:id/screenshot', P('payments.view'), (req, res) => {
+  const p = db.get().prepare('SELECT id, screenshot_path, screenshot_mime, screenshot_deleted_at FROM payments WHERE id = ?').get(int(req.params.id));
+  if (!p) fail(404, 'not_found', 'Payment not found.');
+  if (p.screenshot_deleted_at) fail(410, 'screenshot_expired', payments.MSG.screenshot_expired);
+  if (!p.screenshot_path) fail(404, 'no_screenshot', 'No screenshot for this payment.');
+  let buf;
+  try { buf = require('fs').readFileSync(require('../paymentShots').resolve(p.screenshot_path)); } catch { fail(404, 'no_screenshot', 'Screenshot file not found.'); }
+  audit.log({ type: 'staff', id: req.staff.id }, 'payment.screenshot_view', 'payment', p.id, null, null, null, req.ip);
+  res.set({ 'Content-Type': p.screenshot_mime || 'application/octet-stream', 'Cache-Control': 'private, no-store, max-age=0', Pragma: 'no-cache',
+    'X-Content-Type-Options': 'nosniff', 'Content-Disposition': 'inline', 'Cross-Origin-Resource-Policy': 'same-origin' });
+  res.send(buf);
+});
+// Legacy v8.2 screenshots stored in the database (purged after 30 days).
+router.get('/payments/:id/screenshots', P('payments.view'), (req, res) => res.json({ screenshots: require('../paymentProofs').listFor(int(req.params.id)).filter((x) => !x.purged_at) }));
 router.get('/payments/:id/screenshots/:sid', P('payments.view'), (req, res) => {
   const img = require('../paymentProofs').image(int(req.params.id), int(req.params.sid));
-  if (!img) fail(404, 'not_found', 'Screenshot not found.');
+  if (!img || !img.data || !img.data.length) fail(404, 'not_found', 'Screenshot not found.');
   res.set({ 'Content-Type': img.mime, 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff', 'Content-Disposition': 'inline' });
   res.send(img.data);
 });
 
-router.post('/payments/:id/decide', P('payments.verify'), (req, res) => {
-  const p = payments.decide(int(req.params.id), String(req.body?.decision || ''), { staff: req.staff, reason: str(req.body?.reason, 300) || null, ip: req.ip });
-  res.json({ payment: p, booking: p.booking_id ? staffBookingView(bookings.byId(p.booking_id), req) : null });
+// Approve (payments.verify) / reject (payments.reject, reason required). Atomic and idempotent: repeating the same
+// decision returns the payment unchanged with no second notification; the opposite decision on a decided payment is 409.
+router.post('/payments/:id/decide', P('payments.view'), (req, res) => {
+  const decision = String(req.body?.decision || '');
+  if (decision === 'verified' && !auth.can(req, 'payments.verify')) fail(403, 'forbidden', 'You do not have permission to approve payments.');
+  if (decision === 'rejected' && !auth.can(req, 'payments.reject')) fail(403, 'forbidden', 'You do not have permission to reject payments.');
+  const reason = str(req.body?.reason, 300) || null;
+  if (decision === 'rejected' && (!reason || reason.trim().length < 3)) fail(400, 'reason_required', 'Please give a reason for rejecting.', { fields: { reason: 'Please give a reason for rejecting.' } });
+  const p = payments.decide(int(req.params.id), decision, { staff: req.staff, reason, ip: req.ip });
+  res.json({ payment: p, unchanged: !!p._unchanged, booking: p.booking_id ? staffBookingView(bookings.byId(p.booking_id), req) : null });
 });
 
 router.post('/bookings/:id/payments', P('payments.record'), (req, res) => {

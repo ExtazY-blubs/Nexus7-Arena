@@ -61,16 +61,8 @@
   };
   /** Modal form. submit(values, modalEl) may throw (field errors are shown). Resolves submit's result or null. */
   // Payment screenshots attached by the customer (v8.2). Evidence only — the money must still be checked in the account.
-  ADM.shots = (p) => (p && p.screenshots ? `<button class="btn btn-sm btn-glass shot-btn" type="button" data-shots="${p.id}">${svg('image')} ${p.screenshots === 1 ? 'Screenshot' : p.screenshots + ' screenshots'}</button>` : '');
-  document.addEventListener('click', async (e) => {
-    const b = e.target.closest('[data-shots]'); if (!b) return;
-    const id = +b.dataset.shots;
-    try {
-      const d = await NX7.api.get(`/api/admin/payments/${id}/screenshots`);
-      NX7.modal({ title: 'Payment screenshot', wide: true, body: `<p class="note">${svg('shield')} Sent by the customer. A screenshot can be edited or reused — check the money really arrived in the account (TrxID, amount, sender) before you verify.</p>
-        <div class="shots">${d.screenshots.map((s) => `<a href="/api/admin/payments/${id}/screenshots/${s.id}" target="_blank" rel="noopener"><img src="/api/admin/payments/${id}/screenshots/${s.id}" alt="Payment screenshot ${s.id}" width="${s.width}" height="${s.height}" loading="lazy"></a><p class="small muted num">${h(ADM.dt ? ADM.dt(s.created_at) : '')}</p>`).join('')}</div>` });
-    } catch (err) { NX7.toast(err.message, 'err'); }
-  });
+  // v8.3: opens the payment details panel (screenshot viewer, expiry state, duplicates, history)
+  ADM.shots = (p) => (p && (p.has_screenshot || p.screenshot_deleted_at || p.screenshots) ? `<button class="btn btn-sm btn-glass shot-btn" type="button" data-paydet="${p.id}">${svg('image')} ${p.screenshot_deleted_at ? 'Screenshot expired' : 'Screenshot'}</button>` : '');
   ADM.form = ({ title, fields, values = {}, submit, okLabel = 'Save', wide = false, intro = '' }) => NX7.modal({
     title, wide, body: `${intro}<form class="stack" novalidate data-f>${ADM.fields(fields, values)}<p class="form-err" hidden></p></form>`,
     onOpen: (m, done) => $('[data-f]', m).addEventListener('submit', (e) => { e.preventDefault(); $('[data-a="1"]', m)?.click(); }),

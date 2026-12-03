@@ -383,7 +383,7 @@ test('nightly self-check: integrity, verified backup, tidy-up and file self-test
   const nightly = require('../src/nightly');
   const before = db.get().prepare('SELECT COUNT(*) n, SUM(total_amount) t FROM bookings').get();
   const r = nightly.run({ reason: 'test' });
-  assert.deepEqual(r.results.map((x) => x.name), ['Database integrity', 'Backup', 'Tidy up', 'Brand files', 'Photos', 'Pages', 'Disk space']);
+  assert.deepEqual(r.results.map((x) => x.name), ['Database integrity', 'Backup', 'Tidy up', 'Payment screenshots (30-day deletion)', 'Brand files', 'Photos', 'Pages', 'Disk space']);
   for (const x of r.results.filter((y) => y.name !== 'Disk space')) assert.ok(x.ok, `${x.name}: ${x.detail}`);
   assert.deepEqual(db.get().prepare('SELECT COUNT(*) n, SUM(total_amount) t FROM bookings').get(), before);
   assert.equal((await desk.post('/api/admin/system/nightly-check')).status, 403);

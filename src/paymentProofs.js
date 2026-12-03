@@ -33,11 +33,11 @@ async function attach(paymentId, { col, id }, buf, { actor, ip }) {
   return { id: Number(pid), screenshots: count(p.id) };
 }
 
-function count(paymentId) { return db.get().prepare('SELECT COUNT(*) n FROM payment_proofs WHERE payment_id = ?').get(paymentId).n; }
-function listFor(paymentId) { return db.get().prepare('SELECT id, width, height, bytes, uploaded_by_type, created_at FROM payment_proofs WHERE payment_id = ? ORDER BY id').all(paymentId); }
+function count(paymentId) { return db.get().prepare('SELECT COUNT(*) n FROM payment_proofs WHERE payment_id = ? AND purged_at IS NULL').get(paymentId).n; }
+function listFor(paymentId) { return db.get().prepare('SELECT id, width, height, bytes, uploaded_by_type, created_at, purged_at FROM payment_proofs WHERE payment_id = ? ORDER BY id').all(paymentId); }
 function counts(ids) {
   if (!ids.length) return {};
-  const rows = db.get().prepare(`SELECT payment_id, COUNT(*) n FROM payment_proofs WHERE payment_id IN (${ids.map(() => '?').join(',')}) GROUP BY payment_id`).all(...ids);
+  const rows = db.get().prepare(`SELECT payment_id, COUNT(*) n FROM payment_proofs WHERE purged_at IS NULL AND payment_id IN (${ids.map(() => '?').join(',')}) GROUP BY payment_id`).all(...ids);
   return Object.fromEntries(rows.map((r) => [r.payment_id, r.n]));
 }
 function image(paymentId, proofId) { return db.get().prepare('SELECT mime, data FROM payment_proofs WHERE id = ? AND payment_id = ?').get(proofId, paymentId); }

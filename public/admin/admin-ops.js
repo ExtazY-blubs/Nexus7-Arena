@@ -214,7 +214,7 @@
             ${A.can('vouchers.manage') && b.booking_status === 'approved' ? `<button class="btn btn-ghost btn-sm" type="button" data-vact="reissue">${svg('refresh')} Re-issue voucher QR</button>` : ''}</div></div>
         ${b.payments ? `<div class="card"><h2 style="font-size:var(--fs-h3)">Payments</h2>${A.table([['Method', (p) => h(p.method)], ['Amount', (p) => `<b class="num">${money(p.amount)}</b>`], ['TrxID / sender', (p) => `<span class="num">${h(p.trx_id || '—')}</span><div class="small muted">${h(p.sender_number || '')}</div>${A.shots(p)}`],
           ['Status', (p) => `${A.badge(p.status)}${p.review_status ? A.badge('needs_review', 'Needs review') : ''}<div class="small muted">${h(p.verified_via ? 'via ' + p.verified_via : '')} ${h(p.decision_reason || '')}</div>`], ['Receipt', (p) => `<span class="num">${h(p.receipt_no || '—')}</span>`],
-          ['', (p) => p.status === 'pending_verification' && A.can('payments.verify') ? `<button class="btn btn-sm btn-ok" type="button" data-pv="${p.id}" data-d="verified">Verify</button> <button class="btn btn-sm btn-danger" type="button" data-pv="${p.id}" data-d="rejected">Reject</button>` : '', { cls: 'actions' }]], b.payments, { empty: '<p class="muted">No payments yet.</p>' })}</div>` : ''}
+          ['', (p) => p.status === 'pending_verification' ? `${A.can('payments.verify') ? `<button class="btn btn-sm btn-ok" type="button" data-pv="${p.id}" data-d="verified">Approve</button> ` : ''}${A.can('payments.reject') ? `<button class="btn btn-sm btn-danger" type="button" data-pv="${p.id}" data-d="rejected">Reject</button> ` : ''}<button class="btn btn-sm btn-glass" type="button" data-paydet="${p.id}">Details</button>` : `<button class="btn btn-sm btn-glass" type="button" data-paydet="${p.id}">Details</button>`, { cls: 'actions' }]], b.payments, { empty: '<p class="muted">No payments yet.</p>' })}</div>` : ''}
       </div><div class="stack">
         <div class="card"><h3>Internal note</h3><textarea class="input" id="note" ${A.can('bookings.edit') ? '' : 'disabled'} placeholder="Only staff can see this">${h(b.internal_note || '')}</textarea>${A.can('bookings.edit') ? `<button class="btn btn-sm btn-glass" type="button" id="saveNote" style="margin-top:8px">Save note</button>` : ''}</div>
         ${b.reservation ? `<div class="card"><h3>Reserved units</h3><ul class="list">${b.reservation.units.map((u) => `<li>${svg('lock')} ${h(u.name_en)} ${u.quantity > 1 ? `× ${u.quantity}` : ''}</li>`).join('')}</ul></div>` : ''}
@@ -241,11 +241,21 @@
     $$('[data-vact]', v).forEach((bt) => bt.addEventListener('click', async () => { const r = await A.reason('Re-issue voucher QR', { text: 'The old QR code stops working.' }); if (r) A.act$(() => api.post(`/api/admin/vouchers/${id}/reissue`, { reason: r }), 'Voucher re-issued'); }));
   } });
 
+  const deciding = new Set();
   async function decidePayment(pid, decision) {
+    if (deciding.has(pid)) return false;
     let reason = null;
-    if (decision === 'rejected') { reason = await A.reason('Reject payment', { cls: 'btn-danger', text: 'The customer sees this reason and gets a new 15-minute window to submit a correct payment.' }); if (reason == null) return; }
-    else if (!(await A.confirm('Verify payment?', 'Only verify after you have checked the money arrived (business phone / bank). Verification cannot be undone.', 'Verify', 'btn-ok'))) return;
-    A.act$(() => api.post(`/api/admin/payments/${pid}/decide`, { decision, reason }), decision === 'verified' ? 'Payment verified' : 'Payment rejected');
+    if (decision === 'rejected') {
+      reason = await A.reason('Reject payment', { cls: 'btn-danger', label: 'Reason (required, the customer sees it)', okLabel: 'Reject payment', text: 'The customer sees this reason. They may resubmit the same TrxID for this booking (up to 3 attempts in total).' });
+      if (reason == null) return false;
+      if (String(reason).trim().length < 3) { toast('Please give a reason for rejecting.', 'err'); return false; }
+    } else if (!(await A.confirm('Approve payment?', 'Only approve after you have checked the money arrived (business phone / bank). Approval cannot be undone. Booking approval is a separate step.', 'Approve', 'btn-ok'))) return false;
+    deciding.add(pid);
+    try {
+      const out = await api.post(`/api/admin/payments/${pid}/decide`, { decision, reason });
+      toast(out.unchanged ? 'Already decided — nothing changed' : decision === 'verified' ? 'Payment approved' : 'Payment rejected');
+      A.reload(); return true;
+    } catch (err) { toast(err.message, 'err'); return false; } finally { deciding.delete(pid); }
   }
   A.decidePayment = decidePayment;
   function recordPayment(url, due) {
@@ -563,23 +573,98 @@
     $('#pts')?.addEventListener('click', () => A.form({ title: 'Adjust loyalty points', fields: [{ name: 'points', label: 'Points (+ add / − remove)', type: 'number', required: true }, { name: 'note', label: 'Reason', required: true, full: true }], submit: async (f) => { await api.post(`/api/admin/customers/${id}/points`, f); toast('Points updated'); A.reload(); } }));
   } });
 
-  // =============================================================== E. Payments
+  // =============================================================== E. Payments — v8.3 verification dashboard
+  // KPIs, search / filters / sort / pagination (pending highlighted, cards on phones), a details panel with a zoom /
+  // fullscreen screenshot viewer (or "Screenshot Expired – Automatically Deleted"), duplicate TrxID / screenshot warnings,
+  // the resubmission chain and the full history. Approve / Reject ask for confirmation; Reject needs a reason.
+  const PSTAT = [['all', 'All'], ['pending', 'Pending'], ['needs_review', 'Needs review'], ['approved', 'Approved'], ['rejected', 'Rejected'], ['expired', 'Expired screenshots']];
+  const shotTag = (p) => (p.screenshot === 'expired' ? `<span class="pv-shot exp">${svg('clock')} Expired</span>` : p.screenshot === 'stored' ? `<span class="pv-shot ok">${svg('image')} Screenshot</span>` : p.legacy_screenshots ? `<span class="pv-shot ok">${svg('image')} ${p.legacy_screenshots} (v8.2)</span>` : '<span class="pv-shot none">No screenshot</span>');
+  const flags = (p) => `${p.previous_payment_id ? ` ${A.badge('pending', 'Resubmission')}` : ''}${p.trx_other_uses ? ` ${A.badge('failed', 'TrxID used before')}` : ''}${p.duplicate_screenshot_of ? ` ${A.badge('failed', 'Same screenshot')}` : ''}`;
   function paymentTable(list) {
-    return A.table([['Payment', (p) => `<b class="num">${h(p.receipt_no || '#' + p.id)}</b><div class="small muted">${A.dt(p.submitted_at)}</div>`], ['For', (p) => `${p.booking_id ? `<a href="#/bookings/${p.booking_id}" class="num">${h(p.reference)}</a>` : p.recurring_id ? `<a href="#/recurring/${p.recurring_id}" class="num">${h(p.reference)}</a>` : h(p.reference)}<div class="small muted">${h(A.label(p.payable))} · ${h(p.customer_name || '')}</div>`],
-      ['Method', (p) => `${h(p.method)}<div class="small muted">${h(p.source)}</div>`], ['Amount', (p) => `<b class="num">${money(p.amount)}</b>`], ['TrxID / sender', (p) => `<span class="num">${h(p.trx_id || '—')}</span><div class="small muted">${h(p.sender_number || '')}</div>${A.shots(p)}${p.sms_match ? `<div class="small">SMS: ${A.badge(p.sms_match.status)}</div>` : ''}`],
-      ['Status', (p) => `${A.badge(p.status)}${p.review_status ? ' ' + A.badge('needs_review', 'Needs review') : ''}<div class="small muted">${h(p.review_reason || p.decision_reason || '')}</div>`],
-      ['', (p) => p.status === 'pending_verification' && A.can('payments.verify') ? `<button class="btn btn-sm btn-ok" type="button" data-pv="${p.id}" data-d="verified">Verify</button> <button class="btn btn-sm btn-danger" type="button" data-pv="${p.id}" data-d="rejected">Reject</button>` : '', { cls: 'actions' }]], list, { empty: A.empty('wallet', 'No payments here') });
+    return A.table([['Payment', (p) => `<b class="num">${h(p.receipt_no || '#' + p.id)}</b><div class="small muted">${A.dt(p.submitted_at)}</div>`],
+      ['For', (p) => `${p.booking_id ? `<a href="#/bookings/${p.booking_id}" class="num">${h(p.reference)}</a>` : p.recurring_id ? `<a href="#/recurring/${p.recurring_id}" class="num">${h(p.reference)}</a>` : h(p.reference)}<div class="small muted">${h(A.label(p.payable))} · ${h(p.customer_name || '')}</div>`],
+      ['Method', (p) => `${h(p.method)}<div class="small muted">${h(p.source)}</div>`], ['Amount', (p) => `<b class="num">${money(p.amount)}</b>`],
+      ['TrxID / contact', (p) => `<span class="num">${h(p.raw_trx_id || p.trx_id || '—')}</span><div class="small muted num">${h(p.contact_number || p.sender_number || '')}</div><div class="small">${shotTag(p)}</div>${p.sms_match ? `<div class="small">SMS: ${A.badge(p.sms_match.status)}</div>` : ''}`],
+      ['Status', (p) => `${A.badge(p.status)}${p.review_status ? ' ' + A.badge('needs_review', 'Needs review') : ''}${flags(p)}<div class="small muted">${h(p.review_reason || p.decision_reason || '')}</div>`],
+      ['', (p) => `<button class="btn btn-sm ${p.status === 'pending_verification' ? 'btn-primary' : 'btn-glass'}" type="button" data-paydet="${p.id}">${svg('eye')} ${p.status === 'pending_verification' && (A.can('payments.verify') || A.can('payments.reject')) ? 'Review' : 'Details'}</button>`, { cls: 'actions' }]],
+    list, { empty: A.empty('wallet', 'No payments here'), rowAttr: (p) => `class="${p.status === 'pending_verification' ? 'pv-pending' : ''}"` });
   }
   async function paymentsPage(v, status, q, title, sub) {
-    const d = await api.get(`/api/admin/payments?status=${status}&q=${encodeURIComponent(q.get('q') || '')}&method=${q.get('method') || ''}`);
-    v.innerHTML = A.head(title, sub, A.csv('payments')) + `<div class="tabs">${[['pending_verification', 'Pending'], ['needs_review', `Needs review (${d.needs_review})`], ['verified', 'Verified'], ['rejected', 'Rejected'], ['all', 'All']].map(([k, l]) => `<a href="#/payments?status=${k}" class="${k === status ? 'on' : ''}" ${k === status ? 'aria-current="page"' : ''}>${h(l)}</a>`).join('')}</div>
-      <form class="toolbar" id="flt"><input class="input" name="q" placeholder="TrxID, receipt, booking, name" value="${h(q.get('q') || '')}" aria-label="Search"><select class="input" name="method" aria-label="Method"><option value="">Any method</option>${A.meta.payment_methods.map((m) => `<option value="${m.code}" ${q.get('method') === m.code ? 'selected' : ''}>${h(m.name_en)}</option>`).join('')}</select><button class="btn btn-glass" type="submit" aria-label="Search">${svg('search')}</button></form>
-      <p class="note" style="margin-bottom:12px">${svg('shield')} A TrxID alone never verifies a payment. Check the money on the business phone or bank (or let the SMS auto-match do it) before verifying.</p><div class="card pad-sm">${paymentTable(d.payments)}</div>`;
-    $('#flt').addEventListener('submit', (e) => { e.preventDefault(); A.go(`#/payments?status=${status}&` + new URLSearchParams(new FormData(e.target))); });
-    $$('[data-pv]', v).forEach((b) => b.addEventListener('click', () => decidePayment(+b.dataset.pv, b.dataset.d)));
+    const want = new URLSearchParams();
+    for (const k of ['q', 'method', 'payable', 'flag', 'from', 'to', 'sort', 'dir', 'page', 'size']) if (q.get(k)) want.set(k, q.get(k));
+    want.set('status', status);
+    const [d, st] = await Promise.all([api.get('/api/admin/payments?' + want), api.get('/api/admin/payments/stats')]);
+    const k = st.stats;
+    const link = (patch) => { const u = new URLSearchParams(want); for (const [a, b] of Object.entries(patch)) (b == null || b === '' ? u.delete(a) : u.set(a, b)); return '#/payments?' + u; };
+    const sortVal = `${q.get('sort') || ''}:${q.get('dir') || ''}`;
+    v.innerHTML = A.head(title, sub, A.csv('payments')) +
+      `<div class="grid g-kpi pv-kpis">${A.kpi('list', k.total, 'Total submissions', { href: '#/payments?status=all' })}${A.kpi('clock', k.pending, 'Pending', { href: '#/payments?status=pending', sub: k.needs_review ? `${k.needs_review} need review` : '' })}${A.kpi('check', k.approved, 'Approved', { href: '#/payments?status=approved' })}${A.kpi('ban', k.rejected, 'Rejected', { href: '#/payments?status=rejected' })}${A.kpi('image', k.expired_screenshots, 'Expired screenshots', { href: '#/payments?status=expired' })}${A.kpi('cash', k.total_amount, 'Total amount', { isMoney: true, sub: `৳${num(k.approved_amount)} approved` })}</div>
+      <div class="tabs" style="margin-top:16px">${PSTAT.map(([key, l]) => `<a href="${link({ status: key, page: null })}" class="${key === status ? 'on' : ''}" ${key === status ? 'aria-current="page"' : ''}>${h(l)}${key === 'needs_review' && d.needs_review ? ` (${d.needs_review})` : ''}</a>`).join('')}</div>
+      <form class="toolbar pv-filters" id="flt" role="search"><input class="input" name="q" type="search" placeholder="TrxID, contact, receipt, booking, name" value="${h(q.get('q') || '')}" aria-label="Search payments">
+        <select class="input" name="method" aria-label="Method"><option value="">Any method</option>${A.meta.payment_methods.map((m) => `<option value="${m.code}" ${q.get('method') === m.code ? 'selected' : ''}>${h(m.name_en)}</option>`).join('')}</select>
+        <select class="input" name="payable" aria-label="For"><option value="">Any type</option>${['booking', 'recurring', 'tournament'].map((x) => `<option value="${x}" ${q.get('payable') === x ? 'selected' : ''}>${h(A.label(x))}</option>`).join('')}</select>
+        <select class="input" name="flag" aria-label="Flags"><option value="">No flag filter</option><option value="duplicate" ${q.get('flag') === 'duplicate' ? 'selected' : ''}>Duplicate TrxID / screenshot</option><option value="resubmission" ${q.get('flag') === 'resubmission' ? 'selected' : ''}>Resubmissions</option></select>
+        <label class="pv-date"><span class="small muted">From</span><input class="input" type="date" name="from" value="${h(q.get('from') || '')}"></label><label class="pv-date"><span class="small muted">To</span><input class="input" type="date" name="to" value="${h(q.get('to') || '')}"></label>
+        <select class="input" name="sortdir" aria-label="Sort">${[[':', 'Pending first'], ['submitted_at:desc', 'Newest'], ['submitted_at:asc', 'Oldest'], ['amount:desc', 'Amount: high to low'], ['amount:asc', 'Amount: low to high'], ['status:asc', 'Status']].map(([val, l]) => `<option value="${val}" ${sortVal === val ? 'selected' : ''}>${h(l)}</option>`).join('')}</select>
+        <button class="btn btn-glass" type="submit">${svg('search')} Apply</button>${[...want.keys()].some((x) => !['status', 'page'].includes(x)) ? `<a class="btn btn-ghost" href="#/payments?status=${status}">Clear</a>` : ''}</form>
+      <p class="note" style="margin:12px 0">${svg('shield')} A TrxID or screenshot alone never verifies a payment. Check the money arrived on the business phone or bank (or let the SMS auto-match do it) before approving.</p>
+      <div class="card pad-sm">${paymentTable(d.payments)}
+        <nav class="pager" aria-label="Pages"><span class="small muted">${num(d.total)} payment${d.total === 1 ? '' : 's'} · ৳${num(d.total_amount)} · page ${d.page} of ${d.pages}</span>
+          <span class="row">${d.page > 1 ? `<a class="btn btn-sm btn-glass" href="${link({ page: d.page - 1 })}">${svg('back')} Previous</a>` : ''}${d.has_more ? `<a class="btn btn-sm btn-glass" href="${link({ page: d.page + 1 })}">Next ${svg('chev')}</a>` : ''}</span></nav></div>`;
+    $('#flt').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const f = new FormData(e.target), u = new URLSearchParams({ status });
+      for (const [a, b] of f) if (b && a !== 'sortdir') u.set(a, b);
+      const [so, di] = String(f.get('sortdir') || ':').split(':'); if (so) { u.set('sort', so); u.set('dir', di); }
+      A.go('#/payments?' + u);
+    });
+    if (q.get('open')) openPayment(+q.get('open'));
   }
-  A.page('payments', { title: 'Payments', perm: 'payments.view', render: (v, p, q) => paymentsPage(v, q.get('status') || 'all', q, 'All payments', 'Bookings, recurring series and tournament fees.') });
-  A.page('payments/verify', { title: 'Payment verification', perm: 'payments.view', render: (v, p, q) => paymentsPage(v, 'pending_verification', q, 'Payment verification', 'Payments waiting for a staff decision.') });
+  document.addEventListener('click', (e) => { const b = e.target.closest('[data-paydet]'); if (b) { e.preventDefault(); openPayment(+b.dataset.paydet); } });
+
+  async function openPayment(id) {
+    let d;
+    try { d = await api.get('/api/admin/payments/' + id); } catch (err) { toast(err.message, 'err'); return; }
+    const p = d.payment, pend = p.status === 'pending_verification';
+    const viewer = p.screenshot === 'stored'
+      ? `<div class="pv-viewer" id="pvView" tabindex="0" aria-label="Payment screenshot, use + and − to zoom"><div class="pv-stage"><img id="pvImg" src="/api/admin/payments/${p.id}/screenshot" alt="Payment screenshot for ${h(p.reference)}" width="${p.screenshot_width || ''}" height="${p.screenshot_height || ''}" decoding="async"></div>
+          <div class="pv-tools"><button class="icon-btn" type="button" data-z="-1" aria-label="Zoom out">−</button><span class="num small" id="pvZ">100%</span><button class="icon-btn" type="button" data-z="1" aria-label="Zoom in">+</button><button class="icon-btn" type="button" data-z="0" aria-label="Fit">${svg('refresh')}</button><button class="icon-btn" type="button" id="pvFs" aria-label="Full screen">${svg('expand')}</button></div></div>
+          <p class="small muted">${p.screenshot_mime ? h(p.screenshot_mime) : ''} · ${num(Math.round((p.screenshot_bytes || 0) / 1024))} KB stored (was ${num(Math.round((p.original_bytes || 0) / 1024))} KB) · deleted automatically ${A.dt(p.screenshot_expires_at)}</p>`
+      : p.screenshot === 'expired' ? `<div class="pv-expired" role="status">${svg('clock')}<b>Screenshot Expired – Automatically Deleted</b><span class="small muted">Deleted ${A.dt(p.screenshot_deleted_at)}, 30 days after submission. The payment record and TrxID are kept.</span></div>`
+        : d.legacy_screenshots.length ? `<div class="shots">${d.legacy_screenshots.map((x) => `<img src="/api/admin/payments/${p.id}/screenshots/${x.id}" alt="Payment screenshot ${x.id}" width="${x.width}" height="${x.height}" loading="lazy">`).join('')}</div>`
+          : `<div class="pv-expired">${svg('image')}<b>No screenshot</b><span class="small muted">${p.source === 'staff' ? 'Recorded by staff.' : 'Submitted before screenshots were required.'}</span></div>`;
+    const warn = [];
+    if (d.attempts.length > 1) warn.push(`<li>${svg('warn')} This TrxID was used ${d.attempts.length} times: ${d.attempts.filter((x) => x.id !== p.id).map((x) => `<button class="linkish num" type="button" data-paydet="${x.id}">#${x.id}</button> ${A.badge(x.status)}`).join(', ')}</li>`);
+    if (d.same_screenshot.length) warn.push(`<li>${svg('warn')} The same screenshot was submitted with ${d.same_screenshot.map((x) => `<button class="linkish num" type="button" data-paydet="${x.id}">#${x.id}</button> (${h(x.reference)}, ${A.badge(x.status)})`).join(', ')}. Review carefully — this is a flag, not an automatic rejection.</li>`);
+    if (p.review_reason) warn.push(`<li>${svg('info')} ${h(p.review_reason)}</li>`);
+    const body = `<div class="pv-detail"><div class="pv-left">${viewer}</div><div class="pv-right stack">
+      <div class="row">${A.badge(p.status)}${p.previous_payment_id ? ` <button class="badge pending" type="button" data-paydet="${p.previous_payment_id}">Resubmission of #${p.previous_payment_id}</button>` : ''}${p.trx_other_uses ? ' ' + A.badge('failed', 'Duplicate TrxID') : ''}${p.duplicate_screenshot_of ? ' ' + A.badge('failed', 'Duplicate screenshot') : ''}</div>
+      ${warn.length ? `<ul class="pv-warn" role="alert">${warn.join('')}</ul>` : ''}
+      <dl class="kv"><dt>Amount</dt><dd><b class="num">${money(p.amount)}</b> via ${h(p.method)}</dd><dt>TrxID</dt><dd class="num">${h(p.raw_trx_id || p.trx_id || '—')}${p.normalized_trx_id && p.raw_trx_id !== p.normalized_trx_id ? `<div class="small muted">normalised ${h(p.normalized_trx_id)}</div>` : ''}</dd>
+        <dt>Contact</dt><dd class="num">${h(p.contact_number || p.sender_number || '—')}</dd><dt>For</dt><dd>${p.booking_id ? `<a href="#/bookings/${p.booking_id}">${h(p.reference)}</a>` : p.recurring_id ? `<a href="#/recurring/${p.recurring_id}">${h(p.reference)}</a>` : h(p.reference)} · ${h(p.customer_name || '')}<div class="small muted">${money(p.paid_amount)} paid of ${money(p.total_amount)} · ${h(A.label(p.booking_status))}</div></dd>
+        <dt>Submitted</dt><dd>${A.dt(p.submitted_at)} · ${h(p.source)}</dd>${p.decided_at ? `<dt>Decided</dt><dd>${A.dt(p.decided_at)} by ${h(p.decided_by_name || '—')}${p.decision_reason ? `<div class="small">${h(p.decision_reason)}</div>` : ''}</dd>` : ''}${p.receipt_no ? `<dt>Receipt</dt><dd class="num">${h(p.receipt_no)}</dd>` : ''}${p.hash ? `<dt>Image hash</dt><dd class="num small">${h(p.hash)}…</dd>` : ''}</dl>
+      ${d.attempts.length > 1 ? `<div><h3 class="small">Attempts with this TrxID</h3><ol class="pv-chain">${d.attempts.map((x) => `<li class="${x.id === p.id ? 'on' : ''}"><button class="linkish" type="button" data-paydet="${x.id}">#${x.id}</button> ${A.badge(x.status)} <span class="small muted">${A.dt(x.submitted_at)}${x.decision_reason ? ' · ' + h(x.decision_reason) : ''}</span></li>`).join('')}</ol></div>` : ''}
+      <details><summary>Payment history (${d.history.length})</summary><ol class="pv-hist">${d.history.map((x) => `<li><b>${h(A.label(x.action.replace('payment.', '')))}</b> <span class="small muted">${A.dt(x.created_at)} · ${h(x.staff_name || x.actor_type)}</span>${x.reason ? `<div class="small">${h(x.reason)}</div>` : ''}</li>`).join('')}</ol></details>
+      ${d.payable_payments.length ? `<details><summary>Other payments for ${h(p.reference)} (${d.payable_payments.length})</summary>${d.payable_payments.map((x) => `<div class="sum-row"><span><button class="linkish" type="button" data-paydet="${x.id}">#${x.id}</button> ${h(x.method)} ${A.badge(x.status)}</span><b class="num">${money(x.amount)}</b></div>`).join('')}</details>` : ''}
+      ${pend ? `<p class="note small">${svg('shield')} Approve only after you checked the money arrived. Payment approval and booking approval are separate steps.</p>` : ''}</div></div>`;
+    const acts = [{ label: 'Close', value: null }];
+    if (pend && d.can.reject) acts.push({ label: 'Reject', cls: 'btn-danger', handler: async () => decidePayment(p.id, 'rejected') });
+    if (pend && d.can.approve) acts.push({ label: 'Approve', cls: 'btn-ok', handler: async () => decidePayment(p.id, 'verified') });
+    NX7.modal({ title: `Payment #${p.id}`, wide: true, body, actions: acts, onOpen: (m) => wireViewer(m) });
+  }
+  A.openPayment = openPayment;
+  function wireViewer(m) {
+    const box = $('#pvView', m), img = $('#pvImg', m); if (!box || !img) return;
+    let z = 1;
+    const set = (nz) => { z = Math.max(1, Math.min(5, nz)); img.style.transform = `scale(${z})`; box.classList.toggle('zoomed', z > 1); $('#pvZ', m).textContent = Math.round(z * 100) + '%'; };
+    $$('[data-z]', m).forEach((b) => b.addEventListener('click', () => set(+b.dataset.z === 0 ? 1 : z + (+b.dataset.z) * 0.5)));
+    img.addEventListener('click', () => set(z > 1 ? 1 : 2));
+    box.addEventListener('keydown', (e) => { if (e.key === '+' || e.key === '=') set(z + 0.5); else if (e.key === '-') set(z - 0.5); else if (e.key === '0') set(1); });
+    img.addEventListener('error', () => { box.outerHTML = `<div class="pv-expired">${svg('clock')}<b>Screenshot Expired – Automatically Deleted</b><span class="small muted">The file is no longer available.</span></div>`; }, { once: true });
+    $('#pvFs', m)?.addEventListener('click', () => { if (document.fullscreenElement) document.exitFullscreen(); else box.requestFullscreen?.().catch(() => {}); });
+  }
+  A.page('payments', { title: 'Payments', perm: 'payments.view', render: (v, p, q) => paymentsPage(v, q.get('status') || 'all', q, 'Payments', 'Verification dashboard for bookings, recurring series and tournament fees.') });
+  A.page('payments/verify', { title: 'Payment verification', perm: 'payments.view', render: (v, p, q) => paymentsPage(v, q.get('status') || 'pending', q, 'Payment verification', 'Payments waiting for a staff decision come first.') });
   A.page('dues', { title: 'Due payments', perm: 'payments.view', async render(v) {
     const d = await api.get('/api/admin/dues');
     v.innerHTML = A.head('Due payments', 'Outstanding balances (not revenue until paid).') + `<div class="grid g-kpi">${A.kpi('cal', d.totals.bookings, 'Bookings due', { isMoney: true })}${A.kpi('repeat', d.totals.recurring, 'Recurring due', { isMoney: true })}${A.kpi('trophy', d.totals.tournaments, 'Tournament fees due', { isMoney: true })}${A.kpi('store', d.totals.supplier_payable, 'We owe suppliers', { isMoney: true })}</div>
