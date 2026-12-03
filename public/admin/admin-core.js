@@ -280,13 +280,8 @@
     });
     document.addEventListener('click', async (e) => { if (e.target.closest('[data-logout]')) { e.preventDefault(); await api.post('/api/admin/auth/logout'); location.href = '/admin/login.html'; } });
     // Business date (dd/mm/yy) and live Dhaka clock.
-    const clock = () => {
-      const d = new Date(Date.now() + OFF * 1000);
-      const bd = ADM.today().split('-');
-      let hh = d.getUTCHours(); const mm = String(d.getUTCMinutes()).padStart(2, '0'); const ap = hh >= 12 ? 'PM' : 'AM'; hh = hh % 12 || 12;
-      $('#liveClock').innerHTML = `<b>${bd[2]}/${bd[1]}/${bd[0].slice(2)}</b><span>${hh}:${mm} ${ap}</span>`;
-    };
-    clock(); setInterval(clock, 15000);
+    // v8.2 the shared seconds clock (same component as the public site and the gate dashboard)
+    $('#liveClock').innerHTML = NX7.clockHtml({ cls: 'adm-nx-clock' }); NX7.clockStart();
     // Sync: manual button + automatic every 30 s while the tab is visible (badges always; the dashboard re-reads its data).
     const sync = async (manual) => {
       const b = $('#syncBtn'); b.classList.add('spin');

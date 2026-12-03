@@ -65,7 +65,7 @@
     const secH = (title, href, label = t('view_all')) => `<div class="acc-h"><h2>${h(title)}</h2>${href ? `<a href="${href}">${h(label)} ${svg('arrow')}</a>` : ''}</div>`;
     const upRow = (b) => `<a class="acc-up" href="/booking.html?ref=${encodeURIComponent(b.reference)}"><span class="acc-up-ph">${NX7.picture(`gallery-${b.activity}-1`, { fallback: b.activity, sizes: '96px', alt: '' })}</span>
       <span class="acc-up-tx"><b>${h(actName(b.activity))} ${sampleTag(b.is_sample)}</b><small>${h(fmtDateTime(b.start_at))}</small><span class="row">${badge(b.display_status)}${b.due > 0 && b.payment_status !== 'covered_by_series' ? `<span class="chip">${h(t('due'))} ${money(b.due)}</span>` : ''}</span></span>${svg('chev')}</a>`;
-    const since = me.member_since ? new Date(me.member_since * 1000).toLocaleDateString(NX7.lang === 'bn' ? 'bn-BD' : 'en-GB', { month: 'short', year: 'numeric', timeZone: 'Asia/Dhaka' }) : '';
+    const since = me.member_since ? NX7.fmtDate(me.member_since) : '';
     const hub = (k, ic, lbl, extra = '') => `<a class="acc-hub-row${k === 'logout' ? ' out' : ''}" href="#/${k}">${svg(ic)}<span>${h(t(lbl))}</span>${extra}${svg('chev')}</a>`;
 
     view.innerHTML = `<div class="acc-dash">

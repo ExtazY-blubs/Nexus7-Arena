@@ -2425,3 +2425,18 @@ html[data-motion="reduced"] .modal-back.sheet .modal { animation: none; }
   .nx7-account .pr-left .pr-pass b, .admin .pr-left .pr-pass b { font-size: 1.12rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .nx7-account .pr-right .pr-tx b, .admin .pr-right .pr-tx b { overflow-wrap: break-word; word-break: normal; }
 }
+
+/* v8.2 live clock — tabular digits (never jitter), Floodlight pill, day + night */
+.nx-clock { display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 999px; white-space: nowrap; line-height: 1;
+  font: 700 .86rem/1 var(--font-body); font-variant-numeric: tabular-nums; letter-spacing: .01em; color: var(--ink);
+  background: color-mix(in srgb, var(--surface-solid, #fff) 80%, transparent); border: 1px solid var(--line-2, var(--line)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .06); }
+.nx-clock .ck-d { font-weight: 700; color: var(--muted); padding-right: 8px; border-right: 1px solid var(--line); }
+.nx-clock .ck-t { display: inline-flex; align-items: baseline; gap: 1px; }
+.nx-clock .ck-hm { font-weight: 800; }
+.nx-clock .ck-s { color: var(--accent-text, var(--accent)); font-weight: 800; min-width: 2.2ch; }
+.nx-clock .ck-ap { margin-left: 4px; font-size: .7em; font-weight: 800; letter-spacing: .06em; color: var(--muted); }
+.nx-clock::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: #22C55E; box-shadow: 0 0 0 3px rgba(34, 197, 94, .2); flex: none; }
+.head-clock { margin-right: 4px; }
+@media (max-width: 1180px) { .head-clock .ck-d { display: none; } }
+@media (max-width: 899px) { .head-clock { padding: 5px 9px; font-size: .74rem; gap: 6px; } .head-clock::before { width: 6px; height: 6px; } .head-clock .ck-ap { margin-left: 2px; } }
+@media (max-width: 380px) { .head-clock { padding: 4px 7px; font-size: .7rem; } .head-clock::before { display: none; } }

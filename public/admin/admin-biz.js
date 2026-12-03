@@ -25,7 +25,7 @@
     const hr = new Date().getHours(), hello = hr < 12 ? 'Good morning' : hr < 17 ? 'Good afternoon' : 'Good evening';
     const done = o.orders.filter((x) => x.status !== 'void'), cancelled = o.orders.length - done.length, todayTotal = done.reduce((a, x) => a + x.total, 0);
     const cash = done.filter((x) => x.method === 'cash').reduce((a, x) => a + x.total, 0);
-    v.innerHTML = `<header class="co-hello"><h1>${hello}, ${h(A.me.full_name.replace(/^SAMPLE\s+/i, '').split(' ')[0])}</h1><p class="muted">${new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })} · Shift #${d.shift.id} open since ${A.dt(d.shift.opened_at).split(' ').slice(-2).join(' ')}</p></header>
+    v.innerHTML = `<header class="co-hello"><h1>${hello}, ${h(A.me.full_name.replace(/^SAMPLE\s+/i, '').split(' ')[0])}</h1><p class="muted">${h(NX7.fmtDate(Math.floor(Date.now() / 1000)))} · Shift #${d.shift.id} open since ${A.dt(d.shift.opened_at).split(' ').slice(-2).join(' ')}</p></header>
       <section class="co-sum" aria-label="Today at the counter"><div class="co-sum-main"><small>Today's sales</small><b class="num" data-count="${todayTotal}" data-money="1">${money(todayTotal)}</b>
         <div class="co-sum-stats"><span><b class="num">${done.length}</b> order${done.length === 1 ? "" : "s"}</span><span><b class="num">${money(cash)}</b> cash</span><span><b class="num">${cancelled}</b> cancelled</span></div></div>
         <div class="co-sum-acts"><button type="button" class="co-act" data-go="menu"><span>${svg('plus')}</span>New order</button><button type="button" class="co-act" data-go="list"><span>${svg('receipt')}</span>Orders</button><a class="co-act" href="#/items/shifts"><span>${svg('lock')}</span>Close shift</a></div></section>

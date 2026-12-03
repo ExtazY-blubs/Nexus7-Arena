@@ -25,10 +25,13 @@
   const MON = { en: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'], bn: ['জানু', 'ফেব্রু', 'মার্চ', 'এপ্রিল', 'মে', 'জুন', 'জুলাই', 'আগস্ট', 'সেপ্টে', 'অক্টো', 'নভে', 'ডিসে'] };
   function fmtTime(e) { const p = dk(e); const h = ((p.h + 11) % 12) + 1; return digits(`${h}:${String(p.min).padStart(2, '0')}`) + ' ' + (lang === 'bn' ? (p.h < 12 ? 'এএম' : 'পিএম') : (p.h < 12 ? 'AM' : 'PM')); }
   const toEpoch = (d, m = 0) => { const [y, mo, da] = d.split('-').map(Number); return Date.UTC(y, mo - 1, da) / 1000 + m * 60 - OFF; };
-  function fmtDate(e, o = {}) { const p = dk(e); return `${o.noDow ? '' : DOW[lang][p.dow] + ', '}${digits(p.d)} ${MON[lang][p.m]}${o.year ? ' ' + digits(p.y) : ''}`; }
+  // v8.2 the ONE date format everywhere: dd/mm/yy in Asia/Dhaka (03/12/26). Options are accepted but ignored.
+  const p2 = (n) => String(n).padStart(2, '0');
+  function fmtDate(e) { const p = dk(e); return digits(`${p2(p.d)}/${p2(p.m + 1)}/${p2(p.y % 100)}`); }
+  const fmtYmd = (s) => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s || ''); return m ? digits(`${m[3]}/${m[2]}/${m[1].slice(2)}`) : (s || ''); };
   const fmtDay = (d, o) => fmtDate(toEpoch(d, 720), o);
   const fmtMinute = (m) => fmtTime(toEpoch('2026-01-01', m));
-  const fmtDateTime = (e) => (e ? `${fmtDate(e, { year: true })} · ${fmtTime(e)}` : '—');
+  const fmtDateTime = (e) => (e ? `${fmtDate(e)} · ${fmtTime(e)}` : '—');
   function ago(e) { const s = Math.floor(Date.now() / 1000) - e; if (s < 60) return t('just_now'); if (s < 3600) return t('min_ago', { n: digits(Math.floor(s / 60)) }); if (s < 86400) return t('h_ago', { n: digits(Math.floor(s / 3600)) }); return fmtDate(e); }
 
   // ---------------------------------------------------------------- DOM
@@ -976,6 +979,7 @@
       <nav class="mainnav" aria-label="${h(t('nav_main'))}"><span class="navpill" aria-hidden="true"></span>${NAV.map(([href, k]) => `<a href="${href}"${cur(href)}>${h(t(k))}</a>`).join('')}</nav>
       <div class="head-actions">
         <button class="icon-btn" type="button" data-install hidden aria-label="${h(t('install_title'))}">${svg('install')}</button>
+        ${clockHtml({ cls: 'head-clock' })}
         <button class="icon-btn lang-btn" type="button" id="langBtn" aria-label="${lang === 'bn' ? 'EN' : 'বাং'} – ${h(t('switch_lang'))}">${lang === 'bn' ? 'EN' : 'বাং'}</button>
         <button class="icon-btn" type="button" data-theme-ico id="themeBtn" aria-label="${h(t('switch_theme'))}">${svg(root.dataset.theme === 'dark' ? 'sun' : 'moon')}</button>
         ${cust ? `<a class="icon-btn" href="/account/#/notifications" aria-label="${h(t('nav_notifications'))}" id="bellBtn">${svg('bell')}</a>` : ''}
@@ -985,6 +989,7 @@
         ${onAcc ? '' : `<button class="icon-btn" type="button" id="menuBtn" aria-label="${h(t('menu'))}" aria-expanded="false" aria-controls="drawer">${svg('menu')}</button>`}
       </div></div>`;
     document.body.insertBefore(head, $('main'));
+    clockStart();
     if (cust) userMenu($('#userBtn'), cust);
     // drawer (the site menu) — not on the account pages: they have their own account menu and the bottom bar (owner, v7.6)
     if (!onAcc) {
@@ -1622,10 +1627,33 @@
         try { await save(v); return v; } catch (e) { er.textContent = (e.fields && Object.values(e.fields)[0]) || e.message; er.hidden = false; el.focus(); return false; }
       } }] });
   }
+  // ---------------------------------------------------------------- v8.2 live clock (Asia/Dhaka, h:mm:ss AM/PM)
+  // One ticker for every .nx-clock on the page, aligned to the second; paused while the tab is hidden.
+  function clockHtml({ date = true, cls = '' } = {}) {
+    return `<span class="nx-clock ${cls}" role="timer" aria-live="off" aria-label="${h(t('clock_label'))}">${date ? '<b class="ck-d"></b>' : ''}<span class="ck-t"><span class="ck-hm"></span><span class="ck-s"></span><small class="ck-ap"></small></span></span>`;
+  }
+  let clockTimer = null;
+  function clockTick() {
+    const now = Math.floor(Date.now() / 1000), p = dk(now);
+    const sec = new Date(Date.now() + OFF * 1000).getUTCSeconds();
+    const hm = digits(`${((p.h + 11) % 12) + 1}:${p2(p.min)}`), ss = digits(':' + p2(sec)), ap = lang === 'bn' ? (p.h < 12 ? 'এএম' : 'পিএম') : (p.h < 12 ? 'AM' : 'PM');
+    const dd = fmtDate(now);
+    for (const c of document.querySelectorAll('.nx-clock')) {
+      const d = c.querySelector('.ck-d'); if (d && d.textContent !== dd) d.textContent = dd;
+      c.querySelector('.ck-hm').textContent = hm; c.querySelector('.ck-s').textContent = ss; c.querySelector('.ck-ap').textContent = ap;
+    }
+  }
+  function clockStart() {
+    clearTimeout(clockTimer); clockTick();
+    const loop = () => { clockTick(); clockTimer = setTimeout(loop, 1000 - (Date.now() % 1000) + 5); };
+    clockTimer = setTimeout(loop, 1000 - (Date.now() % 1000) + 5);
+  }
+  document.addEventListener('visibilitychange', () => { if (document.hidden) clearTimeout(clockTimer); else clockStart(); });
+
   window.NX7 = {
-    bus: NX7Bus, realtime, pushNotif, rulesHtml, showRules, attachPwToggles, productArt, facCard, facSizes, settingsNow: () => settings || {}, t, lang, h, $, $$, qs, api, info, me: () => me, whoami, money, num, digits, pick, fmtTime, fmtDate, fmtDay, fmtMinute, fmtDateTime, ago, toEpoch,
+    bus: NX7Bus, realtime, pushNotif, rulesHtml, showRules, attachPwToggles, productArt, facCard, facSizes, settingsNow: () => settings || {}, t, lang, h, $, $$, qs, api, info, me: () => me, whoami, money, num, digits, pick, fmtTime, fmtDate, fmtYmd, fmtDay, fmtMinute, fmtDateTime, ago, toEpoch,
     svg, actIcon, art, emptyArt, picture, hasPhoto, toast, modal, confirmBox, askReason, showErr, formData, bindForm, skeleton, emptyState, errorState, load,
     badge, facState, foodTile, pwPanel, timePicker, pickGame, tmScan, sampleTag, reveal, counters, swap, themeWipe, dodge, pwToggle, waLink, agentCard, sessionTicker, cameraCapture, mountChart, barsSvg, confetti, slideTo, tabs, barChart, donut, logoHtml, paintLogos, setTheme, toggleTheme, setLang, setMotion, reducedMotion,
-    notify, jelly, lamp, plural, sparkSvg, areaSvg, donutSvg, editSheet, install, shell, onboarding, humanCheck, captcha, otpInputs, applyI18n, LS, settings: () => settings, media: () => media, ICON: P,
+    notify, jelly, lamp, clockHtml, clockStart, plural, sparkSvg, areaSvg, donutSvg, editSheet, install, shell, onboarding, humanCheck, captcha, otpInputs, applyI18n, LS, settings: () => settings, media: () => media, ICON: P,
   };
 })();

@@ -689,3 +689,10 @@ html[data-motion="reduced"] .hb-t i, html[data-motion="reduced"] .chart-box .cha
 .admin .grid.g-kpi.kpi2 > .kpi:first-child .k-vs { color: #EEF1FF; }
 .admin .grid.g-kpi.kpi2 > .kpi:first-child .k-delta { color: #FFFFFF !important; background: rgba(255, 255, 255, .18); }
 .k-delta.up { color: #0B6A4B; } .k-delta.down { color: #A62B2B; }
+
+/* v8.2 admin top bar: the shared seconds clock */
+.adm-clock .nx-clock { background: var(--adm-panel); border-color: var(--adm-line); color: var(--adm-ink, var(--ink)); }
+@media (max-width: 720px) { .adm-clock .nx-clock .ck-d { display: none; } }
+.adm-top .adm-clock { border: 0; padding: 0; height: auto; background: none; }
+@media (max-width: 700px) { .admin .adm-top #liveClock { display: inline-flex; } }
+@media (max-width: 640px) { .adm-clock .nx-clock { padding: 5px 8px; font-size: .74rem; gap: 5px; } }

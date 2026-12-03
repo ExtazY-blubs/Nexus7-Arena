@@ -197,7 +197,7 @@ function invoicePdf(res, sale) {
   header(doc, sale.status === 'void' ? 'INVOICE (VOID)' : 'SALES INVOICE', sale.invoice_no, s);
   let y = 100;
   const kv = (k, v) => { doc.fillColor(muted).font('M').fontSize(8).text(k, M, y, { width: 100 }); doc.fillColor(ink).font('M').fontSize(9.5).text(v, M + 100, y - 1); y += 15; };
-  kv('Sale date', `${time.fmtDate(sale.created_at)} ${time.fmtTime(sale.created_at)} (business day ${sale.business_date})`);
+  kv('Sale date', `${time.fmtDate(sale.created_at)} ${time.fmtTime(sale.created_at)} (business day ${time.fmtYmd(sale.business_date)})`);
   kv('Staff', sale.staff_name);
   if (sale.customer_name || sale.customer_mobile) kv('Customer', [sale.customer_name, sale.customer_mobile].filter(Boolean).join(' · '));
   kv('Payment method', sale.method + (sale.trx_id ? ` · ${sale.trx_id}` : ''));

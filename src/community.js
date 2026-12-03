@@ -97,7 +97,7 @@ function join(customer, requestId, message) {
     db.get().prepare(`INSERT INTO player_request_members(request_id, customer_id, message, status, created_at) VALUES (?, ?, ?, 'joined', ?)
       ON CONFLICT(request_id, customer_id) DO UPDATE SET status = 'joined', message = excluded.message`).run(requestId, customer.id, str(message, 200) || null, db.now());
     if (n + 1 >= r.players_needed) db.get().prepare(`UPDATE player_requests SET status = 'full', updated_at = ? WHERE id = ?`).run(db.now(), requestId);
-    notify.toCustomer(r.customer_id, 'community_update', 'A player joined', 'একজন খেলোয়াড় যোগ দিয়েছেন', `${customer.full_name.split(' ')[0]} joined your ${r.sport} request for ${r.play_date}.`, null, '/account/#/community');
+    notify.toCustomer(r.customer_id, 'community_update', 'A player joined', 'একজন খেলোয়াড় যোগ দিয়েছেন', `${customer.full_name.split(' ')[0]} joined your ${r.sport} request for ${time.fmtYmd(r.play_date)}.`, null, '/account/#/community');
     return requestView(db.get().prepare('SELECT * FROM player_requests WHERE id = ?').get(requestId), customer.id);
   });
 }
