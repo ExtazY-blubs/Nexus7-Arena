@@ -270,7 +270,10 @@ const staff = express.Router();
 
 function staffMe(s) {
   return { id: s.id, full_name: s.full_name, username: s.username, role: s.role, role_label: perms.roleLabel(s.role), permissions: perms.permsOfStaff(s),
-    totp_enabled: !!s.totp_enabled, must_setup_2fa: !!settings.get('staff_2fa_required') && !s.totp_enabled };
+    totp_enabled: !!s.totp_enabled, must_setup_2fa: !!settings.get('staff_2fa_required') && !s.totp_enabled,
+    // v8.1 own profile
+    email: s.email || null, mobile: s.mobile || null, department: s.department || null, branch: s.branch || null, photo: s.photo || null,
+    email_verified: !!s.email_verified_at, staff_code: `N7-STF-${String(s.id).padStart(4, '0')}` };
 }
 
 staff.post('/login', rl.perIp('admin_login', 10, 900), asyncH(async (req, res) => {
@@ -369,4 +372,4 @@ staff.post('/invite/:token', rl.perIp('admin_invite', 10, 3600), asyncH(async (r
   res.status(201).json({ staff: staffMe(db.get().prepare('SELECT * FROM staff WHERE id = ?').get(id)) });
 }));
 
-module.exports = { customer, staff, customerPublic, bookingsModule: bookings };
+module.exports = { customer, staff, customerPublic, staffMe, bookingsModule: bookings };

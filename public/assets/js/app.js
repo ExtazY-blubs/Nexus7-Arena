@@ -261,9 +261,9 @@
   // ---------------------------------------------------------------- toasts, modals
   function toast(msg, kind) { return kind === 'err' ? notify.error(String(msg)) : notify.slide(String(msg)); }
   /** modal({ title, body (html), wide, actions: [{label, cls, value}] }) -> Promise(value|null). onOpen(el) for wiring. */
-  function modal({ title = '', body = '', wide = false, actions = [{ label: t('close'), cls: 'btn-glass', value: null }], onOpen, dismissable = true } = {}) {
+  function modal({ title = '', body = '', wide = false, actions = [{ label: t('close'), cls: 'btn-glass', value: null }], onOpen, dismissable = true, sheet = false } = {}) {
     return new Promise((resolve) => {
-      const back = document.createElement('div'); back.className = 'modal-back';
+      const back = document.createElement('div'); back.className = 'modal-back' + (sheet ? ' sheet' : '');
       back.innerHTML = `<div class="modal ${wide ? 'wide' : ''}" role="dialog" aria-modal="true" aria-label="${h(title)}"><div class="modal-head"><h3>${h(title)}</h3>${dismissable ? `<button class="icon-btn" type="button" data-x aria-label="${h(t('close'))}">${svg('x')}</button>` : ''}</div><div class="modal-body">${body}</div>${actions.length ? `<div class="modal-foot">${actions.map((a, i) => `<button type="button" class="btn ${a.cls || 'btn-glass'}" data-a="${i}">${h(a.label)}</button>`).join('')}</div>` : ''}</div>`;
       const prev = document.activeElement;
       const done = (v) => { back.remove(); document.removeEventListener('keydown', esc); if (prev && prev.focus) prev.focus(); resolve(v); };
@@ -799,30 +799,50 @@
         if (hh > 0.5) o += `<rect class="bar" x="${(x0 + j * (bw + gap)).toFixed(1)}" y="${yy.toFixed(1)}" width="${bw.toFixed(1)}" height="${hh.toFixed(1)}" rx="${Math.min(5, bw / 2).toFixed(1)}" style="fill:${colorOf ? colorOf(i, j) : x.color || CHART_COLORS[j]}"/>`;
       });
       if (i % every === 0 || (i === last && last - lastTick >= every * 0.8)) o += `<text class="xa" x="${(P.l + i * cw + cw / 2).toFixed(1)}" y="${H - 9}" text-anchor="middle">${h(label(r))}</text>`;
-      o += `<rect class="hit" data-i="${i}" x="${(P.l + i * cw).toFixed(1)}" y="${P.t}" width="${cw.toFixed(1)}" height="${H - P.t - P.b}" fill="transparent"/>`;
+      o += `<rect class="hit" data-i="${i}"${series.every((x) => !((r[x.k] || 0) > 0)) ? ' data-z="1"' : ''} x="${(P.l + i * cw).toFixed(1)}" y="${P.t}" width="${cw.toFixed(1)}" height="${H - P.t - P.b}" fill="transparent"/>`;
     });
     return o + '</svg>';
   }
-  /** Live chart in `host`: draw(width) -> SVG; tip(i) -> HTML of the value pill for column i. */
-  function mountChart(host, draw, tip) {
+  /** Live chart in `host`: draw(width) -> SVG; tip(i) -> HTML of the value pill for column i.
+   * v8.1 tooltip rules (dashboard-wide): only ONE tooltip is open at a time on the whole page; touch drags that scroll
+   * the page never open one (touch opens on a real tap only); columns whose values are all zero (data-z) never pin one;
+   * it closes on scroll, on a tap outside, on Escape and when the pointer leaves; the pill wraps instead of being cut off.
+   * opts.place = 'top' (pill above the plot, default) | 'point' (pill next to the hovered shape, e.g. donut slices). */
+  const chartTip = { cur: null, hide() { const c = chartTip.cur; chartTip.cur = null; if (c) c(); } };
+  addEventListener('scroll', () => chartTip.hide(), { passive: true, capture: true });
+  document.addEventListener('pointerdown', (e) => { if (chartTip.cur && !(e.target.closest && e.target.closest('.chart-box.tip-on'))) chartTip.hide(); }, { capture: true, passive: true });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') chartTip.hide(); });
+  function mountChart(host, draw, tip, { place = 'top' } = {}) {
     host.classList.add('chart-box');
     host.innerHTML = '<div class="chart-plot"></div><div class="chart-tip" role="status" hidden></div>';
     const plot = host.firstChild, pill = host.lastChild;
-    let w = 0;
-    const paint = () => { const nw = Math.floor(host.clientWidth); if (nw > 40 && nw !== w) { w = nw; plot.innerHTML = draw(w); pill.hidden = true; } };
+    let w = 0, onIdx = -1;
+    const off = () => { pill.hidden = true; onIdx = -1; host.classList.remove('tip-on'); plot.querySelectorAll('.hit.on').forEach((n) => n.classList.remove('on')); };
+    const close = () => { if (chartTip.cur === off) chartTip.cur = null; off(); };
+    const paint = () => { const nw = Math.floor(host.clientWidth); if (nw > 40 && nw !== w) { w = nw; plot.innerHTML = draw(w); close(); } };
     if (window.ResizeObserver) new ResizeObserver(() => requestAnimationFrame(paint)).observe(host);
     paint();
-    const show = (e) => {
-      const hit = e.target.closest && e.target.closest('.hit'); if (!hit || !tip) return;
-      const i = +hit.dataset.i, bx = hit.getBBox();
-      pill.innerHTML = tip(i); pill.hidden = false;
-      const x = Math.max(4, Math.min(w - pill.offsetWidth - 4, bx.x + bx.width / 2 - pill.offsetWidth / 2));
-      pill.style.transform = `translate3d(${x.toFixed(0)}px, 0, 0)`;
+    const show = (hit) => {
+      if (!tip) return;
+      const i = +hit.dataset.i;
+      if (hit.dataset.z === '1') { close(); return; }        // nothing to say about an empty column
+      const html = tip(i); if (!html) { close(); return; }
+      if (chartTip.cur !== off) chartTip.hide();               // another chart's tooltip closes first
+      chartTip.cur = off; onIdx = i; host.classList.add('tip-on');
+      pill.innerHTML = html; pill.hidden = false;
+      pill.style.maxWidth = Math.max(120, w - 8) + 'px';      // never wider than the chart: it wraps instead of clipping
+      const bx = hit.getBBox(), pw = pill.offsetWidth, ph = pill.offsetHeight;
+      const x = Math.max(4, Math.min(w - pw - 4, bx.x + bx.width / 2 - pw / 2));
+      const y = place === 'point' ? Math.max(0, bx.y + bx.height / 2 - ph - 10) : 0;
+      pill.style.transform = `translate3d(${x.toFixed(0)}px, ${y.toFixed(0)}px, 0)`;
       plot.querySelectorAll('.hit.on').forEach((n) => n.classList.remove('on')); hit.classList.add('on');
     };
-    plot.addEventListener('pointermove', show); plot.addEventListener('click', show);
-    plot.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') { pill.hidden = true; plot.querySelectorAll('.hit.on').forEach((n) => n.classList.remove('on')); } });
-    return { redraw() { w = 0; paint(); } };
+    const hitOf = (e) => e.target.closest && e.target.closest('.hit');
+    plot.addEventListener('pointermove', (e) => { if (e.pointerType !== 'mouse') return; const hit = hitOf(e); if (hit) show(hit); else close(); });
+    // Touch / pen: only a real tap (the browser does not send "click" after a scroll drag). Tapping the open column closes it.
+    plot.addEventListener('click', (e) => { const hit = hitOf(e); if (!hit) { close(); return; } if (+hit.dataset.i === onIdx && e.pointerType !== 'mouse') close(); else show(hit); });
+    plot.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') close(); });
+    return { redraw() { w = 0; paint(); }, close };
   }
   /**
    * Bar chart as HTML (any page). It is drawn as soon as it is on the page.
@@ -1538,10 +1558,74 @@
     addEventListener('blur', () => { reset(cur); cur = null; });
   }
 
+  // ---------------------------------------------------------------- v8.1 chart + profile helpers
+  /** "1 booking" / "2 bookings" (English) — Bangla has no plural form, so it is the number + the word.
+   *  plural(n, 'booking') · plural(n, 'person', 'people') · plural(n, ...) with {num:false} returns just the word. */
+  function plural(n, one, many, { num: withNum = true } = {}) {
+    const v = Number(n) || 0, w = v === 1 ? one : (many || (/(s|x|z|ch|sh)$/.test(one) ? one + 'es' : /[^aeiou]y$/.test(one) ? one.slice(0, -1) + 'ies' : one + 's'));
+    return withNum ? `${num(v)} ${w}` : w;
+  }
+  /** Tiny trend line for KPI tiles (decorative: the tile shows the number in text). */
+  function sparkSvg(vals, { w = 96, hgt = 30, color = 'var(--chart-1)' } = {}) {
+    const v = (vals || []).map((x) => Math.max(0, +x || 0)); if (v.length < 2) return '';
+    const max = Math.max(1, ...v), stepX = w / (v.length - 1);
+    const pts = v.map((x, i) => [i * stepX, hgt - 3 - (x / max) * (hgt - 6)]);
+    const line = pts.map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(1)} ${y.toFixed(1)}`).join('');
+    return `<svg class="spark" viewBox="0 0 ${w} ${hgt}" width="${w}" height="${hgt}" aria-hidden="true" focusable="false"><path d="${line}L${w} ${hgt}L0 ${hgt}Z" style="fill:${color};opacity:.14"/><path d="${line}" style="stroke:${color}" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="${pts[pts.length - 1][0].toFixed(1)}" cy="${pts[pts.length - 1][1].toFixed(1)}" r="2.6" style="fill:${color}"/></svg>`;
+  }
+  /** Area chart (one series) with columns you can hover / tap. rows: [{label, v}] */
+  function areaSvg(W, rows, { money = false, aria = '', color = 'var(--chart-1)' } = {}) {
+    const H = W < 460 ? 200 : 230, n = rows.length;
+    const max = Math.max(money ? 1 : 2, ...rows.map((r) => r.v || 0)), step = money ? niceStep(max / 4) : Math.max(1, Math.ceil(max / 4)), top = step * 4;
+    const ax = (v) => (money ? '৳' : '') + compact(v);
+    const P = { l: Math.max(26, ...[0, 1, 2, 3, 4].map((i) => ax(step * i).length * 6.6 + 12)), r: 10, t: 14, b: 28 };
+    const cw = (W - P.l - P.r) / Math.max(1, n - 1), y = (v) => P.t + (H - P.t - P.b) * (1 - v / top), x = (i) => P.l + i * cw;
+    const gid = 'ag' + (++chartSeq);
+    let o = `<svg class="chart-svg area" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${h(aria || t('chart'))}"><defs><linearGradient id="${gid}" x1="0" x2="0" y1="0" y2="1"><stop offset="0" style="stop-color:${color};stop-opacity:.32"/><stop offset="1" style="stop-color:${color};stop-opacity:0"/></linearGradient></defs>`;
+    for (let i = 0; i <= 4; i++) o += `<line class="gl" x1="${P.l}" x2="${W - P.r}" y1="${y(step * i).toFixed(1)}" y2="${y(step * i).toFixed(1)}"/><text class="ya" x="${P.l - 8}" y="${(y(step * i) + 4).toFixed(1)}" text-anchor="end">${h(ax(step * i))}</text>`;
+    const line = rows.map((r, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)} ${y(r.v || 0).toFixed(1)}`).join('');
+    o += `<path class="area-fill" d="${line}L${x(n - 1).toFixed(1)} ${y(0).toFixed(1)}L${x(0).toFixed(1)} ${y(0).toFixed(1)}Z" fill="url(#${gid})"/><path class="area-line" d="${line}" style="stroke:${color}" fill="none" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>`;
+    const every = Math.max(1, Math.ceil(56 / Math.max(1, cw)));
+    rows.forEach((r, i) => {
+      if (i % every === 0 || i === n - 1) o += `<text class="xa" x="${x(i).toFixed(1)}" y="${H - 9}" text-anchor="${i === 0 ? 'start' : i === n - 1 ? 'end' : 'middle'}">${h(r.label)}</text>`;
+      o += `<circle class="pt" cx="${x(i).toFixed(1)}" cy="${y(r.v || 0).toFixed(1)}" r="3.2" style="stroke:${color}"/>`;
+      const hx = Math.max(P.l - 4, x(i) - cw / 2), hw = Math.min(x(i) + cw / 2, W - P.r + 4) - hx;
+      o += `<rect class="hit" data-i="${i}"${r.v ? '' : ' data-z="1"'} x="${hx.toFixed(1)}" y="${P.t}" width="${Math.max(2, hw).toFixed(1)}" height="${H - P.t - P.b}" fill="transparent"/>`;
+    });
+    return o + '</svg>';
+  }
+  /** Donut with hover / tap slices (use with mountChart(..., {place: 'point'})). parts: [{label, value, color}] */
+  function donutSvg(W, parts, { center = '', sub = '', aria = '' } = {}) {
+    const S = Math.min(W, 220), r = S / 2 - 14, cx = W / 2, cy = S / 2, total = parts.reduce((a, p) => a + p.value, 0);
+    let a0 = -Math.PI / 2, o = `<svg class="chart-svg donut" width="${W}" height="${S}" viewBox="0 0 ${W} ${S}" role="img" aria-label="${h(aria)}"><circle cx="${cx}" cy="${cy}" r="${r}" fill="none" class="donut-track" stroke-width="22"/>`;
+    parts.forEach((p, i) => {
+      if (!total || !p.value) return;
+      const sw = (p.value / total) * Math.PI * 2, a1 = a0 + sw - (parts.filter((q) => q.value).length > 1 ? 0.03 : 0), large = sw > Math.PI ? 1 : 0;
+      const pt = (a) => `${(cx + r * Math.cos(a)).toFixed(2)} ${(cy + r * Math.sin(a)).toFixed(2)}`;
+      const d = sw >= Math.PI * 2 - 0.001 ? `M${cx} ${cy - r}A${r} ${r} 0 1 1 ${cx - 0.01} ${cy - r}` : `M${pt(a0)}A${r} ${r} 0 ${large} 1 ${pt(a1)}`;
+      o += `<path class="seg hit" data-i="${i}" d="${d}" fill="none" stroke-width="22" style="stroke:${p.color}"/>`;
+      a0 += sw;
+    });
+    return o + `<text class="d-c" x="${cx}" y="${cy + 2}" text-anchor="middle">${h(center)}</text><text class="d-s" x="${cx}" y="${cy + 20}" text-anchor="middle">${h(sub)}</text></svg>`;
+  }
+  /** Edit one profile field in a bottom sheet (phones) / small dialog (desktop). Resolves the saved value or null.
+   *  field: {name, label, type: text|email|tel|date|textarea|select, value, options:[[v,l]], max, min, maxlength, hint}
+   *  save(value) -> Promise (throws {fields, message} on validation errors, shown in the sheet). */
+  function editSheet({ title, field, save }) {
+    const f = field, id = 'es_' + f.name;
+    const input = f.type === 'textarea' ? `<textarea class="input" id="${id}" name="${h(f.name)}" rows="4" maxlength="${f.maxlength || 300}">${h(f.value || '')}</textarea>`
+      : f.type === 'select' ? `<select class="input" id="${id}" name="${h(f.name)}">${(f.options || []).map(([v, l]) => `<option value="${h(v)}"${String(v) === String(f.value) ? ' selected' : ''}>${h(l)}</option>`).join('')}</select>`
+      : `<input class="input" id="${id}" name="${h(f.name)}" type="${f.type || 'text'}" value="${h(f.value || '')}"${f.max ? ` max="${h(f.max)}"` : ''}${f.min ? ` min="${h(f.min)}"` : ''}${f.maxlength ? ` maxlength="${f.maxlength}"` : ''}${f.type === 'email' ? ' autocomplete="email" inputmode="email"' : f.type === 'tel' ? ' autocomplete="tel" inputmode="tel"' : ''}>`;
+    return modal({ title, body: `<div class="field"><label for="${id}">${h(f.label)}</label>${input}${f.hint ? `<small class="muted">${h(f.hint)}</small>` : ''}<p class="err" hidden></p></div>`, sheet: true,
+      actions: [{ label: t('cancel'), value: null }, { label: t('save'), cls: 'btn-primary', handler: async (m) => {
+        const el = $('#' + id, m), v = el.value.trim(), er = $('.err', m);
+        try { await save(v); return v; } catch (e) { er.textContent = (e.fields && Object.values(e.fields)[0]) || e.message; er.hidden = false; el.focus(); return false; }
+      } }] });
+  }
   window.NX7 = {
     bus: NX7Bus, realtime, pushNotif, rulesHtml, showRules, attachPwToggles, productArt, facCard, facSizes, settingsNow: () => settings || {}, t, lang, h, $, $$, qs, api, info, me: () => me, whoami, money, num, digits, pick, fmtTime, fmtDate, fmtDay, fmtMinute, fmtDateTime, ago, toEpoch,
     svg, actIcon, art, emptyArt, picture, hasPhoto, toast, modal, confirmBox, askReason, showErr, formData, bindForm, skeleton, emptyState, errorState, load,
     badge, facState, foodTile, pwPanel, timePicker, pickGame, tmScan, sampleTag, reveal, counters, swap, themeWipe, dodge, pwToggle, waLink, agentCard, sessionTicker, cameraCapture, mountChart, barsSvg, confetti, slideTo, tabs, barChart, donut, logoHtml, paintLogos, setTheme, toggleTheme, setLang, setMotion, reducedMotion,
-    notify, jelly, lamp, install, shell, onboarding, humanCheck, captcha, otpInputs, applyI18n, LS, settings: () => settings, media: () => media, ICON: P,
+    notify, jelly, lamp, plural, sparkSvg, areaSvg, donutSvg, editSheet, install, shell, onboarding, humanCheck, captcha, otpInputs, applyI18n, LS, settings: () => settings, media: () => media, ICON: P,
   };
 })();

@@ -429,6 +429,57 @@ router.post('/security/sessions/revoke', P('security.manage'), (req, res) => {
   res.json({ revoked: n });
 });
 
+// v8.1 Own staff profile (any staff, own record only): e-mail, phone, department, branch, photo; own shift, check-in and
+// activity records. Partial updates: only the fields sent change; an empty value removes an optional field.
+router.patch('/me/profile', (req, res) => {
+  const b = req.body || {};
+  const cur = db.get().prepare('SELECT * FROM staff WHERE id = ?').get(req.staff.id);
+  const next = { email: cur.email, mobile: cur.mobile, department: cur.department || null, branch: cur.branch || null };
+  const e = {};
+  if (b.email !== undefined) {
+    const raw = String(b.email || '').trim();
+    if (!raw) next.email = null;
+    else { const em = normEmail(raw); if (!em) e.email = 'Enter a valid e-mail address.'; else next.email = em; }
+  }
+  if (b.mobile !== undefined) {
+    const raw = String(b.mobile || '').trim();
+    if (!raw) next.mobile = null;
+    else { const m = normMobile(raw); if (!m) e.mobile = 'Enter a Bangladesh mobile number (01XXXXXXXXX).'; else next.mobile = m; }
+  }
+  for (const k of ['department', 'branch']) if (b[k] !== undefined) { const v = str(b[k], 61).trim(); if (v.length > 60) e[k] = 'Use 60 characters or fewer.'; else next[k] = v || null; }
+  const unknown = Object.keys(b).filter((k) => !['email', 'mobile', 'department', 'branch'].includes(k));
+  if (unknown.length) e[unknown[0]] = 'This field cannot be changed here.';
+  if (Object.keys(e).length) fail(400, 'validation', Object.values(e)[0], { fields: e });
+  if (next.email && next.email !== cur.email && db.get().prepare('SELECT 1 FROM staff WHERE email = ? AND id <> ?').get(next.email, cur.id)) fail(409, 'validation', 'That e-mail is used by another staff account.', { fields: { email: 'Already used.' } });
+  db.get().prepare(`UPDATE staff SET email = ?, mobile = ?, department = ?, branch = ?,
+      email_verified_at = CASE WHEN ? IS NOT email THEN NULL ELSE email_verified_at END, email_verified_to = CASE WHEN ? IS NOT email THEN NULL ELSE email_verified_to END WHERE id = ?`)
+    .run(next.email, next.mobile, next.department, next.branch, next.email, next.email, cur.id);
+  audit.log(actor(req), 'staff.profile_update', 'staff', cur.id, { email: cur.email, mobile: cur.mobile, department: cur.department || null, branch: cur.branch || null }, next, null, req.ip);
+  res.json({ staff: require('./authRoutes').staffMe(db.get().prepare('SELECT * FROM staff WHERE id = ?').get(cur.id)) });
+});
+router.post('/me/photo', raw, asyncH(async (req, res) => {
+  let crop = null; try { crop = req.headers['x-crop'] ? JSON.parse(req.headers['x-crop']) : null; } catch { crop = null; }
+  const out = await media.processImage(req.body, { crop, aspect: '1:1', maxWidth: 480, prefix: 'staff' });
+  const src = `${out.base}-${out.sizes[out.sizes.length - 1]}.webp`;
+  db.get().prepare('UPDATE staff SET photo = ? WHERE id = ?').run(src, req.staff.id);
+  audit.log(actor(req), 'staff.photo_change', 'staff', req.staff.id, null, null, null, req.ip);
+  res.json({ photo: src });
+}));
+router.delete('/me/photo', (req, res) => {
+  db.get().prepare('UPDATE staff SET photo = NULL WHERE id = ?').run(req.staff.id);
+  audit.log(actor(req), 'staff.photo_remove', 'staff', req.staff.id, null, null, null, req.ip);
+  res.json({ ok: true });
+});
+router.get('/me/records', (req, res) => {
+  const d = db.get(), id = req.staff.id;
+  const shifts = d.prepare('SELECT id, business_date, opened_at, closed_at, difference, status FROM pos_shifts WHERE staff_id = ? ORDER BY id DESC LIMIT 30').all(id);
+  const checkins = d.prepare(`SELECT b.reference, a.name_en activity_name, b.checked_in_at at FROM bookings b JOIN activities a ON a.code = b.activity WHERE b.checked_in_by = ? AND b.checked_in_at IS NOT NULL
+    UNION SELECT b.reference, a.name_en, v.used_at FROM vouchers v JOIN bookings b ON b.id = v.booking_id JOIN activities a ON a.code = b.activity WHERE v.used_by = ? AND v.used_at IS NOT NULL
+    ORDER BY at DESC LIMIT 30`).all(id, id);
+  const activity = d.prepare(`SELECT action, entity, entity_id, created_at FROM audit_logs WHERE actor_type = 'staff' AND actor_id = ? ORDER BY id DESC LIMIT 50`).all(id);
+  res.json({ shifts, checkins, activity });
+});
+
 // Own 2FA (any staff)
 router.post('/me/2fa/setup', asyncH(async (req, res) => {
   const sec = totp.secret();

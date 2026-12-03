@@ -31,6 +31,7 @@ router.get('/overview', (req, res) => {
   const d = db.get();
   res.json({
     customer: customerPublic(req.customer), sessions: require('../gate').mine(id), server_now: t,
+    active_vouchers: d.prepare(`SELECT COUNT(*) n FROM vouchers v JOIN bookings b ON b.id = v.booking_id WHERE b.customer_id = ? AND v.status = 'approved' AND b.end_at > ?`).get(id, t).n,
     upcoming: d.prepare(`SELECT * FROM bookings WHERE customer_id = ? AND booking_status = 'approved' AND start_at > ? ORDER BY start_at LIMIT 5`).all(id, t).map(v),
     active: d.prepare(`SELECT * FROM bookings WHERE customer_id = ? AND booking_status = 'approved' AND start_at <= ? AND end_at > ? ORDER BY start_at`).all(id, t, t).map(v),
     pending: d.prepare(`SELECT * FROM bookings WHERE customer_id = ? AND booking_status IN ('pending','on_hold') ORDER BY start_at LIMIT 5`).all(id).map(v),

@@ -4,6 +4,8 @@
   'use strict';
   const R = [
     // ---- core / shell
+    // v8.1 profile
+    ['my_passes', 'My passes', 'আমার পাস'], ['membership_id', 'Membership ID', 'সদস্য আইডি'], ['active_vouchers', 'Active vouchers', 'চালু ভাউচার'], ['pts_to_next', '{n} points to the next tier', 'পরের ধাপে যেতে আর {n} পয়েন্ট'], ['records', 'Records', 'রেকর্ড'], ['payment_statements', 'Payment statements', 'পেমেন্টের হিসাব'], ['loyalty_rewards', 'Loyalty & rewards', 'লয়্যালটি ও রিওয়ার্ড'], ['add_name', 'Add your name', 'নাম যোগ করুন'], ['add_email', 'Add email', 'ইমেইল যোগ করুন'], ['add_address', 'Add address', 'ঠিকানা যোগ করুন'], ['add_dob', 'Add date of birth', 'জন্মতারিখ যোগ করুন'], ['add_bio', 'Add bio / favourite sports', 'নিজের কথা / প্রিয় খেলা যোগ করুন'], ['bio_sports', 'Bio / preferred sports', 'নিজের কথা / প্রিয় খেলা'],
     // v8.0 notifications
     ['undo', 'Undo', 'ফিরিয়ে আনুন'], ['back_online', 'You are back online — everything is up to date again.', 'আবার অনলাইনে আছেন — সব তথ্য আবার হালনাগাদ।'], ['profile_100', 'Profile complete', 'প্রোফাইল সম্পূর্ণ'], ['lamp_hint', 'Pull the cord or tap to switch day / night', 'দিন / রাত বদলাতে দড়ি টানুন বা চাপুন'],
     // v7.9 Food & Stationery

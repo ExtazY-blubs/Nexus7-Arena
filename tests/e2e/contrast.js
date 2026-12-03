@@ -28,7 +28,7 @@ const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p);
   const base = `http://127.0.0.1:${server.address().port}`;
   const tour = db.get().prepare('SELECT code FROM tournaments ORDER BY id LIMIT 1').get().code;
   const ref = db.get().prepare(`SELECT reference FROM bookings WHERE booking_status = 'approved' AND customer_id = (SELECT id FROM customers WHERE mobile = '01900000001') ORDER BY start_at LIMIT 1`).get().reference;
-  const pages = (process.env.CONTRAST_PAGES || `/,/facilities.html,/facility.html?code=football,/availability.html,/book.html?activity=football,/shop.html,/tournaments.html,/tournament.html?code=${tour},/community.html,/about.html,/login.html,/track.html,account:/account/,account:/account/#/bookings,account:/booking.html?ref=${ref},admin:/admin/#/,admin:/admin/#/bookings,admin:/admin/#/payments,admin:/admin/#/pos,admin:/admin/#/brand,admin:/admin/#/media,admin:/admin/#/security`).split(',');
+  const pages = (process.env.CONTRAST_PAGES || `/,/facilities.html,/facility.html?code=football,/availability.html,/book.html?activity=football,/shop.html,/tournaments.html,/tournament.html?code=${tour},/community.html,/about.html,/login.html,/track.html,account:/account/,account:/account/#/bookings,account:/account/#/profile,account:/booking.html?ref=${ref},admin:/admin/#/,admin:/admin/#/me,admin:/admin/#/bookings,admin:/admin/#/payments,admin:/admin/#/pos,admin:/admin/#/brand,admin:/admin/#/media,admin:/admin/#/security`).split(',');
   const themes = (process.env.CONTRAST_THEMES || 'dark,light').split(',');
   const browser = await chromium.launch();
   const fails = new Map();

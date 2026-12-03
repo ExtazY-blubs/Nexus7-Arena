@@ -371,27 +371,83 @@
   } });
 
   // ---- My account: password & 2FA
+  // v8.1 Staff profile: the same centred layout as the customer Profile. Own details only (least privilege): e-mail,
+  // phone, department, branch; passes for Staff ID, role & permissions and counter / check-in access; own shift,
+  // check-in and activity records. Password and two-factor stay below under "Account security".
   A.page('me', { title: 'My account', async render(v) {
-    const me = (await api.get('/api/admin/auth/me')).staff;
-    v.innerHTML = A.head('My account', `${h(me.full_name)} · ${h(me.role_label)}`) + `${me.must_setup_2fa ? `<p class="note warn" style="margin-bottom:16px">${svg('shield')} The Super Admin requires two-factor authentication. Set it up below to use the admin.</p>` : ''}
-      <div class="split even"><div class="card stack pw-card"><div class="row between"><h2 style="font-size:var(--fs-h3);margin:0">Password</h2><button class="btn btn-glass" type="button" id="pwOpen" aria-expanded="false" aria-controls="pw">${svg('lock')} Change password</button></div>
-        <form class="stack pw-form" id="pw" novalidate hidden>${A.fields([{ name: 'current_password', label: 'Current password', type: 'password' }, { name: 'new_password', label: 'New password', type: 'password' }])}<div class="row"><button class="btn btn-primary" type="submit">Save password</button><button class="btn btn-glass" type="button" id="pwCancel">Cancel</button><button class="linkbtn small" type="button" id="pwForgot">Forgot password?</button></div><p class="form-err" hidden></p></form></div>
-      <div class="card stack" id="tf"><h2 style="font-size:var(--fs-h3)">Two-factor authentication</h2>${me.totp_enabled ? `<p class="note ok">${svg('check')} On. You need your authenticator app to log in.</p><button class="btn btn-danger" type="button" id="off">Turn off</button>` : `<p class="muted">Use Google Authenticator, Microsoft Authenticator, 2FAS or Aegis.</p><button class="btn btn-primary" type="button" id="on">${svg('shield')} Set up 2FA</button>`}<div id="tfs"></div></div></div>`;
-    NX7.pwPanel($('#pwOpen'), $('#pw'), $('#pwCancel'));
-    NX7.bindForm($('#pw'), async (f) => { await api.post('/api/admin/me/password', f); toast('Password changed'); $('#pwCancel').click(); });
-    $('#pwForgot').addEventListener('click', async (e) => {
-      const b = e.currentTarget; if (b.disabled) return; b.disabled = true;
-      try {
-        const r = await api.post('/api/admin/me/forgot-password');
-        if (r.sent) NX7.modal({ title: 'Check your Gmail', body: `<p>A reset link was sent to <b>${h(r.to_hint)}</b>. It works for 1 hour. Check Spam if you don't see it.</p>` });
-        else NX7.modal({ title: 'Test mode — reset link', body: `<p class="small muted">E-mail is not connected yet, so the link is shown here (test mode only, before go-live).</p><p><a class="btn btn-primary" href="${h(r.test_link)}">Set a new password</a></p>` });
-      } catch (err) { toast(err.message, 'err'); } finally { b.disabled = false; }
+    const [{ staff: me }, rec] = await Promise.all([api.get('/api/admin/auth/me'), api.get('/api/admin/me/records').catch(() => ({ shifts: [], checkins: [], activity: [] }))]);
+    let s = me;
+    const ROWS = [['email', 'mail', 'Email', 'email', 'Add email'], ['mobile', 'phone', 'Phone', 'tel', 'Add phone'], ['department', 'grid', 'Department', 'text', 'Add department'], ['branch', 'pin', 'Branch', 'text', 'Add branch']];
+    const box = document.createElement('div'); box.className = 'pr staff-pr';
+    const access = [A.can('pos.sell') ? 'Counter (POS)' : '', A.can('vouchers.checkin') ? 'Gate check-in' : ''].filter(Boolean);
+    const paint = () => {
+      box.innerHTML = `${s.must_setup_2fa ? `<p class="note warn" style="margin-bottom:16px">${svg('shield')} The Super Admin requires two-factor authentication. Set it up under Account security to use the admin.</p>` : ''}
+        <header class="pr-top"><a class="pr-icon" href="#/" aria-label="Back to dashboard">${svg('back')}</a><h1>Profile</h1><a class="pr-icon" href="#/me" data-sec-go aria-label="Account security">${svg('settings')}</a></header>
+        <section class="pr-id"><div class="pr-av"><span class="avatar" id="stAv">${s.photo ? `<img src="${h(s.photo)}" alt="">` : h((s.full_name || '?')[0])}</span>
+          <label class="pr-pen" for="stPh" title="Change photo"><span class="sr-only">Change photo</span>${svg('edit')}</label><input id="stPh" type="file" accept="image/*" hidden></div>
+          <h2>${h(s.full_name)}</h2><div class="pr-badges"><span class="pr-tier">${svg('shield')} ${h(s.role_label)}</span>${s.photo ? `<button class="linkbtn small" type="button" id="stRm">Remove photo</button>` : ''}</div></section>
+        <p class="pr-sec">Personal details</p>
+        <section class="pr-card" role="list" aria-label="Personal details">${ROWS.map(([k, ic, l, , add]) => `<button type="button" class="pr-row${s[k] ? '' : ' empty'}" data-edit="${k}" role="listitem"><span class="pr-ic">${svg(ic)}</span><span class="pr-tx"><small>${h(l)}</small>${s[k] ? `<b class="${k === 'mobile' ? 'num' : ''}">${h(s[k])}</b>` : `<b class="pr-add">${h(add)}</b>`}</span><span class="pr-end">${svg('chev')}</span></button>`).join('')}</section>
+        <p class="pr-note">${svg('lock')} Only you and the Super Admin can see these.${s.email && !s.email_verified ? ' A new e-mail needs confirming again before password resets use it.' : ''}</p>
+        <p class="pr-sec">Passes</p>
+        <div class="pr-passes" role="list">
+          <div class="pr-pass dark" role="listitem"><small>Staff ID</small><b class="num">${h(s.staff_code)}</b><button type="button" class="pr-copy" data-copy="${h(s.staff_code)}">${svg('copy')} Copy</button></div>
+          <div class="pr-pass" role="listitem"><small>Role & permissions</small><b>${h(s.role_label)}</b><span>${s.role === 'super_admin' ? 'Full access' : h(NX7.plural(s.permissions.length, 'permission'))}</span></div>
+          <div class="pr-pass warm" role="listitem"><small>Counter / check-in access</small><b>${access.length ? h(access.join(' · ')) : 'None'}</b><span>${access.length ? 'Allowed for your role' : 'Ask the Super Admin'}</span></div>
+        </div>
+        <p class="pr-sec">Records</p>
+        <nav class="pr-card" aria-label="Records">
+          <button type="button" class="pr-row" data-rec="shifts"><span class="pr-ic">${svg('clock')}</span><span class="pr-tx"><b>Shift & check-in logs</b><small>${h(NX7.plural(rec.shifts.length, 'shift'))} · ${h(NX7.plural(rec.checkins.length, 'check-in'))}</small></span><span class="pr-end">${svg('chev')}</span></button>
+          <button type="button" class="pr-row" data-rec="activity"><span class="pr-ic">${svg('log')}</span><span class="pr-tx"><b>Activity history</b><small>Your last ${h(NX7.plural(rec.activity.length, 'action'))}</small></span><span class="pr-end">${svg('chev')}</span></button>
+          <a class="pr-row" href="#/me" data-sec-go><span class="pr-ic">${svg('shield')}</span><span class="pr-tx"><b>Account security / password</b><small>${s.totp_enabled ? 'Two-factor on' : 'Two-factor off'}</small></span><span class="pr-end">${svg('chev')}</span></a>
+          <button type="button" class="pr-row out" data-logout><span class="pr-ic">${svg('logout')}</span><span class="pr-tx"><b>Log out</b></span></button>
+        </nav>
+        <p class="pr-sec pr-sec-anchor" id="meSecurity">Account security</p>
+        <div class="stack" style="gap:14px"><div class="card stack pw-card"><div class="row between"><h2 style="font-size:var(--fs-h3);margin:0">Password</h2><button class="btn btn-glass" type="button" id="pwOpen" aria-expanded="false" aria-controls="pw">${svg('lock')} Change password</button></div>
+          <form class="stack pw-form" id="pw" novalidate hidden>${A.fields([{ name: 'current_password', label: 'Current password', type: 'password' }, { name: 'new_password', label: 'New password', type: 'password' }])}<div class="row"><button class="btn btn-primary" type="submit">Save password</button><button class="btn btn-glass" type="button" id="pwCancel">Cancel</button><button class="linkbtn small" type="button" id="pwForgot">Forgot password?</button></div><p class="form-err" hidden></p></form></div>
+        <div class="card stack" id="tf"><h2 style="font-size:var(--fs-h3)">Two-factor authentication</h2>${s.totp_enabled ? `<p class="note ok">${svg('check')} On. You need your authenticator app to log in.</p><button class="btn btn-danger" type="button" id="off">Turn off</button>` : `<p class="muted">Use Google Authenticator, Microsoft Authenticator, 2FAS or Aegis.</p><button class="btn btn-primary" type="button" id="on">${svg('shield')} Set up 2FA</button>`}<div id="tfs"></div></div></div>`;
+      NX7.pwPanel($('#pwOpen', box), $('#pw', box), $('#pwCancel', box));
+      NX7.bindForm($('#pw', box), async (f) => { await api.post('/api/admin/me/password', f); NX7.notify.progress('Password changed'); $('#pwCancel', box).click(); });
+    };
+    v.replaceChildren(box); paint();
+    if (s.must_setup_2fa) $('#meSecurity', box).scrollIntoView();
+    const FIELD = { email: { type: 'email', maxlength: 120, hint: 'Your Gmail — used for password resets after you confirm it.' }, mobile: { type: 'tel', maxlength: 20 }, department: { type: 'text', maxlength: 60, hint: 'For example: Front desk, Café, Maintenance.' }, branch: { type: 'text', maxlength: 60, hint: 'For example: Joydebpur.' } };
+    const list = (rows, empty, line) => (rows.length ? `<ul class="rec-list">${rows.map((r) => `<li>${line(r)}</li>`).join('')}</ul>` : `<p class="muted">${h(empty)}</p>`);
+    box.addEventListener('click', async (e) => {
+      const ed = e.target.closest('[data-edit]');
+      if (ed) {
+        const k = ed.dataset.edit, l = ROWS.find((r) => r[0] === k)[2];
+        const val = await NX7.editSheet({ title: l, field: { name: k, label: l, value: s[k] || '', ...FIELD[k] }, save: async (x) => { const r = await api.patch('/api/admin/me/profile', { [k]: x }); s = { ...s, ...r.staff }; } });
+        if (val === null) return;
+        NX7.notify.progress('Saved'); paint(); $(`[data-edit="${k}"]`, box)?.focus(); return;
+      }
+      if (e.target.closest('[data-sec-go]')) { e.preventDefault(); $('#meSecurity', box).scrollIntoView({ behavior: NX7.reducedMotion() ? 'auto' : 'smooth' }); $('#pwOpen', box).focus({ preventScroll: true }); return; }
+      const c = e.target.closest('.pr-copy'); if (c) { try { await navigator.clipboard.writeText(c.dataset.copy); NX7.notify.bubble('Copied'); } catch { toast(c.dataset.copy); } return; }
+      const rc = e.target.closest('[data-rec]');
+      if (rc && rc.dataset.rec === 'shifts') NX7.modal({ title: 'Shift & check-in logs', sheet: true, body: `<h3 class="rec-h">Counter shifts</h3>${list(rec.shifts, 'No counter shifts yet.', (r) => `<b class="num">${h(A.d(r.business_date))}</b><span>${h(A.dt(r.opened_at))} → ${r.closed_at ? h(A.dt(r.closed_at)) : 'open now'}</span>${r.difference != null ? `<small>Cash difference ${h(money(r.difference))}</small>` : ''}`)}
+        <h3 class="rec-h">Gate check-ins</h3>${list(rec.checkins, 'No check-ins by you yet.', (r) => `<b class="num">${h(r.reference)}</b><span>${h(r.activity_name || '')}</span><small>${h(A.dt(r.at))}</small>`)}` });
+      if (rc && rc.dataset.rec === 'activity') NX7.modal({ title: 'Activity history', sheet: true, body: list(rec.activity, 'Nothing recorded yet.', (r) => `<b>${h(A.label(r.action.replace(/\./g, ' · ')))}</b><span>${h(r.entity)}${r.entity_id ? ' #' + h(r.entity_id) : ''}</span><small>${h(A.dt(r.created_at))}</small>`) });
+      if (e.target.closest('#stRm')) { await api.del('/api/admin/me/photo'); s = { ...s, photo: null }; NX7.notify.progress('Saved'); paint(); return; }
+      if (e.target.closest('#pwForgot')) {
+        const b = e.target.closest('#pwForgot'); if (b.disabled) return; b.disabled = true;
+        try {
+          const r = await api.post('/api/admin/me/forgot-password');
+          if (r.sent) NX7.modal({ title: 'Check your Gmail', body: `<p>A reset link was sent to <b>${h(r.to_hint)}</b>. It works for 1 hour. Check Spam if you don't see it.</p>` });
+          else NX7.modal({ title: 'Test mode — reset link', body: `<p class="small muted">E-mail is not connected yet, so the link is shown here (test mode only, before go-live).</p><p><a class="btn btn-primary" href="${h(r.test_link)}">Set a new password</a></p>` });
+        } catch (err) { toast(err.message, 'err'); } finally { b.disabled = false; }
+        return;
+      }
+      if (e.target.closest('#on')) {
+        const r2 = await api.post('/api/admin/me/2fa/setup');
+        $('#tfs', box).innerHTML = `<div class="stack-sm"><div style="background:#fff;padding:10px;border-radius:12px;max-width:200px">${r2.qr_svg}</div><p class="small">Or enter this key: <code class="k">${h(r2.secret)}</code></p><div class="field"><label for="c6">6-digit code</label><input id="c6" class="input" inputmode="numeric" maxlength="6"></div><button class="btn btn-primary" type="button" id="en">Enable</button><p class="form-err" hidden></p></div>`;
+        return;
+      }
+      if (e.target.closest('#en')) { try { await api.post('/api/admin/me/2fa/enable', { code: $('#c6', box).value }); NX7.notify.achievement('Two-factor enabled', { title: 'Account security' }); setTimeout(() => location.reload(), 900); } catch (err) { NX7.showErr($('#tfs', box), err); } return; }
+      if (e.target.closest('#off')) A.form({ title: 'Turn off 2FA', fields: [{ name: 'password', label: 'Your password', type: 'password', required: true }], submit: async (f) => { await api.post('/api/admin/me/2fa/disable', f); toast('2FA turned off'); A.reload(); } });
     });
-    $('#on')?.addEventListener('click', async () => {
-      const s = await api.post('/api/admin/me/2fa/setup');
-      $('#tfs').innerHTML = `<div class="stack-sm"><div style="background:#fff;padding:10px;border-radius:12px;max-width:200px">${s.qr_svg}</div><p class="small">Or enter this key: <code class="k">${h(s.secret)}</code></p><div class="field"><label for="c6">6-digit code</label><input id="c6" class="input" inputmode="numeric" maxlength="6"></div><button class="btn btn-primary" type="button" id="en">Enable</button><p class="form-err" hidden></p></div>`;
-      $('#en').addEventListener('click', async () => { try { await api.post('/api/admin/me/2fa/enable', { code: $('#c6').value }); toast('Two-factor enabled'); location.reload(); } catch (e) { NX7.showErr($('#tfs'), e); } });
+    box.addEventListener('change', async (e) => {
+      if (e.target.id !== 'stPh') return; const file = e.target.files[0]; if (!file) return;
+      try { const out = await api.upload('/api/admin/me/photo', file); s = { ...s, photo: out.photo }; paint(); NX7.notify.confetti('Photo changed'); } catch (err) { toast(err.message, 'err'); }
     });
-    $('#off')?.addEventListener('click', () => A.form({ title: 'Turn off 2FA', fields: [{ name: 'password', label: 'Your password', type: 'password', required: true }], submit: async (f) => { await api.post('/api/admin/me/2fa/disable', f); toast('2FA turned off'); A.reload(); } }));
   } });
 })();

@@ -317,40 +317,82 @@
     NX7.counters(view);
   };
 
-  // v7.8 My profile (Edit profile): every personal detail in one place, empty ones clearly marked so they are easy to
-  // fill in. Stacked soft field cards (owner's settings reference); saved to /api/me/profile.
+  // v8.1 Profile (also opened from the avatar menu "Edit profile"): minimal top bar (← Profile ⚙), centred photo with a
+  // pencil badge, name + tier, one grouped card of personal details (tap a row → bottom-sheet editor → saved to
+  // /api/me/profile + a toast), a sideways strip of passes, and a grouped card of records / actions.
   V.profile = async () => {
-    const who = (await api.get('/api/auth/me')).customer;
-    const F = [['full_name', 'full_name', 'text', 'name'], ['email', 'email', 'email', 'email'], ['date_of_birth', 'date_of_birth', 'date', 'bday'], ['address', 'address', 'textarea', 'street-address'], ['bio', 'bio', 'textarea', 'off']];
-    const filled = () => [who.full_name, who.email, who.mobile, who.date_of_birth, who.address, who.bio, who.photo].filter((x) => x && String(x).trim()).length;
-    const pct = () => Math.round(filled() / 7 * 100);
+    const [{ customer: who0 }, ov] = await Promise.all([api.get('/api/auth/me'), api.get('/api/me/overview').catch(() => ({}))]);
+    let who = who0;
+    const lo = ov.loyalty || {}, tier = lo.tier || null;
+    const filled = (c) => [c.full_name, c.email, c.mobile, c.date_of_birth, c.address, c.bio, c.photo].filter((x) => x && String(x).trim()).length;
     const today = new Date().toISOString().slice(0, 10);
-    view.innerHTML = head(t('my_profile')) + `<form class="pf" id="pf" novalidate>
-      <section class="pf-top card"><label class="pf-av" for="pfPh" title="${h(t('change_photo'))}"><span class="avatar xl" id="pfAv">${who.photo ? `<img src="${h(who.photo)}" alt="">` : h(who.full_name[0])}</span><i class="pf-cam">${svg('camera')}</i></label>
-        <input id="pfPh" type="file" accept="image/*" hidden>
-        <div class="pf-id"><b>${h(who.full_name)}</b><small class="num">${h(who.customer_code)}</small>${who.photo ? `<button class="linkbtn small" type="button" id="pfRm">${h(t('remove_photo'))}</button>` : `<label class="linkbtn small" for="pfPh">${h(t('change_photo'))}</label>`}</div>
-        <div class="pf-meter" role="progressbar" aria-label="${h(t('profile_complete', { n: digits(pct()) }))}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct()}"><span class="bar"><i data-p="${pct() / 100}"></i></span><small>${h(t('profile_complete', { n: digits(pct()) }))}</small></div></section>
-      <p class="pf-sec">${h(t('personal_details'))}</p>
-      <div class="pf-list">${F.map(([k, l, type, ac]) => {
-        const v = who[k] || ''; const miss = !String(v).trim();
-        const input = type === 'textarea' ? `<textarea id="pf_${k}" name="${k}" rows="${k === 'bio' ? 3 : 2}" maxlength="${k === 'bio' ? 300 : 200}" autocomplete="${ac}" placeholder="${h(t('not_added_yet'))}">${h(v)}</textarea>`
-          : `<input id="pf_${k}" name="${k}" type="${type}" value="${h(v)}" autocomplete="${ac}" ${type === 'date' ? `max="${today}" min="1916-01-01"` : ''} placeholder="${h(t('not_added_yet'))}">`;
-        return `<div class="pf-field${miss ? ' missing' : ''}"><label for="pf_${k}">${h(t(l))}</label>${input}${k === 'bio' ? `<small class="pf-hint">${h(t('bio_hint'))}</small>` : k === 'address' ? `<small class="pf-hint">${h(t('address_hint'))}</small>` : ''}</div>`;
-      }).join('')}
-        <div class="pf-field locked"><label for="pf_mobile">${h(t('mobile'))}</label><input id="pf_mobile" value="${h(who.mobile)}" disabled><small class="pf-hint">${h(t('mobile_change_note'))}</small></div>
-        <div class="pf-field"><label for="pf_language">${h(t('language'))}</label><select id="pf_language" name="language"><option value="en" ${who.language === 'en' ? 'selected' : ''}>English</option><option value="bn" ${who.language === 'bn' ? 'selected' : ''}>বাংলা</option></select></div></div>
-      <p class="small muted pf-note">${svg('lock')} ${h(t('only_you_see'))}</p>
-      <div class="pf-save"><button class="btn btn-primary btn-lg btn-block" type="submit">${svg('check')} ${h(t('save'))}</button><p class="form-err" hidden></p></div></form>`;
-    $$('.pf-meter i', view).forEach((i) => i.style.setProperty('--p', i.dataset.p));
-    $$('.pf-field input, .pf-field textarea', view).forEach((i) => i.addEventListener('input', () => i.closest('.pf-field').classList.toggle('missing', !i.value.trim())));
-    NX7.bindForm($('#pf'), async (f) => {
-      await api.patch('/api/me/profile', { full_name: f.full_name, email: f.email, date_of_birth: f.date_of_birth, address: f.address, bio: f.bio, language: f.language });
-      const was = filled(), now = [f.full_name, f.email, who.mobile, f.date_of_birth, f.address, f.bio, who.photo].filter((x) => x && String(x).trim()).length;
-      if (now === 7 && was < 7) NX7.notify.achievement(t('profile_complete', { n: digits(100) }), { title: t('profile_100') }); else NX7.notify.progress(t('saved'));
-      if (f.language !== NX7.lang) { NX7.setLang(f.language); return; } route();
+    const dob = (v) => (v ? NX7.fmtDay(v, { year: true }) : '');
+    const ROWS = [
+      ['full_name', 'user', 'full_name', 'text', 'add_name'], ['mobile', 'phone', 'mobile', 'tel', null], ['email', 'mail', 'email', 'email', 'add_email'],
+      ['address', 'map', 'address', 'textarea', 'add_address'], ['date_of_birth', 'cal', 'date_of_birth', 'date', 'add_dob'], ['bio', 'football', 'bio_sports', 'textarea', 'add_bio'],
+      ['language', 'chat', 'language', 'select', null],
+    ];
+    const shown = (k) => (k === 'date_of_birth' ? dob(who[k]) : k === 'language' ? (who.language === 'bn' ? 'বাংলা' : 'English') : who[k] || '');
+    const row = ([k, ic, l, , add]) => {
+      const v = shown(k), locked = k === 'mobile';
+      const inner = `<span class="pr-ic">${svg(ic)}</span><span class="pr-tx"><small>${h(t(l))}</small>${v ? `<b class="${k === 'mobile' ? 'num' : ''}">${h(v)}</b>` : `<b class="pr-add">${h(t(add))}</b>`}</span>${locked ? `<span class="pr-end" title="${h(t('mobile_change_note'))}">${svg('lock')}</span>` : `<span class="pr-end">${svg('chev')}</span>`}`;
+      return locked ? `<div class="pr-row locked" role="listitem">${inner}</div>` : `<button type="button" class="pr-row${v ? '' : ' empty'}" data-edit="${k}" role="listitem">${inner}</button>`;
+    };
+    const box = document.createElement('div'); box.className = 'pr'; view.replaceChildren(box); // listeners live on this view only
+    const paint = () => {
+      box.innerHTML = `
+        <header class="pr-top"><a class="pr-icon" href="#/" aria-label="${h(t('back_to_account'))}">${svg('back')}</a><h1>${h(t('profile'))}</h1><a class="pr-icon" href="#/settings" aria-label="${h(t('nav_security_pw'))}">${svg('settings')}</a></header>
+        <section class="pr-id">
+          <div class="pr-av"><span class="avatar" id="pfAv">${who.photo ? `<img src="${h(who.photo)}" alt="">` : h((who.full_name || '?')[0])}</span>
+            <label class="pr-pen" for="pfPh" title="${h(t('change_photo'))}"><span class="sr-only">${h(t('change_photo'))}</span>${svg('edit')}</label><input id="pfPh" type="file" accept="image/*" hidden></div>
+          <h2>${h(who.full_name)}</h2>
+          <div class="pr-badges">${tier && lo.enabled ? `<span class="pr-tier">${svg('crown')} ${h(NX7.pick(tier, 'name') || tier.code || '')}</span>` : `<span class="pr-tier">${svg('user')} ${h(t('member'))}</span>`}${who.photo ? `<button class="linkbtn small" type="button" id="pfRm">${h(t('remove_photo'))}</button>` : ''}</div>
+        </section>
+        <p class="pr-sec">${h(t('personal_details'))}</p>
+        <section class="pr-card" role="list" aria-label="${h(t('personal_details'))}">${ROWS.map(row).join('')}</section>
+        <p class="pr-note">${svg('lock')} ${h(t('only_you_see'))}</p>
+        <p class="pr-sec">${h(t('my_passes'))}</p>
+        <div class="pr-passes" role="list">
+          <div class="pr-pass dark" role="listitem"><small>${h(t('membership_id'))}</small><b class="num">${h(who.customer_code)}</b><button type="button" class="pr-copy" data-copy="${h(who.customer_code)}">${svg('copy')} ${h(t('copy'))}</button></div>
+          <a class="pr-pass" role="listitem" href="#/vouchers"><small>${h(t('active_vouchers'))}</small><b class="num">${h(digits(ov.active_vouchers || 0))}</b><span>${h(t('view_all'))} ›</span></a>
+          ${lo.enabled ? `<a class="pr-pass warm" role="listitem" href="#/loyalty"><small>${h(t('loyalty_points'))}</small><b class="num">${h(digits(lo.balance || 0))}</b><span>${tier && tier.next ? h(t('pts_to_next', { n: digits(tier.next.needed) })) : h(t('nav_loyalty'))}</span></a>` : ''}
+        </div>
+        <p class="pr-sec">${h(t('records'))}</p>
+        <nav class="pr-card" aria-label="${h(t('records'))}">
+          ${[['#/bookings', 'cal', 'nav_my_bookings'], ['#/payments', 'receipt', 'payment_statements'], ['#/loyalty', 'gift', 'loyalty_rewards'], ['#/settings', 'shield', 'nav_security_pw']]
+            .map(([href, ic, l]) => `<a class="pr-row" href="${href}"><span class="pr-ic">${svg(ic)}</span><span class="pr-tx"><b>${h(t(l))}</b></span><span class="pr-end">${svg('chev')}</span></a>`).join('')}
+          <button type="button" class="pr-row out" id="prOut"><span class="pr-ic">${svg('logout')}</span><span class="pr-tx"><b>${h(t('logout'))}</b></span></button>
+        </nav>`;
+    };
+    paint();
+    const FIELD = {
+      full_name: { type: 'text', maxlength: 80 }, email: { type: 'email', maxlength: 120 }, address: { type: 'textarea', maxlength: 200, hint: t('address_hint') },
+      date_of_birth: { type: 'date', max: today, min: '1916-01-01' }, bio: { type: 'textarea', maxlength: 300, hint: t('bio_hint') },
+      language: { type: 'select', options: [['en', 'English'], ['bn', 'বাংলা']] },
+    };
+    box.addEventListener('click', async (e) => {
+      const b = e.target.closest('[data-edit]');
+      if (b) {
+        const k = b.dataset.edit, l = ROWS.find((r) => r[0] === k)[2], was = filled(who);
+        const v = await NX7.editSheet({ title: t(l), field: { name: k, label: t(l), value: who[k] || '', ...FIELD[k] }, save: async (val) => { const r = await api.patch('/api/me/profile', { [k]: val }); who = r.customer || { ...who, [k]: val }; } });
+        if (v === null) return;
+        if (k === 'language' && v !== NX7.lang) { NX7.setLang(v); return; }
+        if (filled(who) === 7 && was < 7) NX7.notify.achievement(t('profile_complete', { n: digits(100) }), { title: t('profile_100') }); else NX7.notify.progress(t('saved'));
+        paint(); $(`[data-edit="${k}"]`, box)?.focus();
+        return;
+      }
+      const c = e.target.closest('.pr-copy');
+      if (c) { try { await navigator.clipboard.writeText(c.dataset.copy); NX7.notify.bubble(t('copied')); } catch { toast(c.dataset.copy); } return; }
+      if (e.target.closest('#prOut')) { await api.post('/api/auth/logout').catch(() => {}); location.href = '/'; return; }
+      if (e.target.closest('#pfRm')) { await api.del('/api/me/profile/photo'); who = { ...who, photo: null }; NX7.notify.progress(t('saved')); paint(); }
     });
-    $('#pfPh').addEventListener('change', async (e) => { const file = e.target.files[0]; if (!file) return; try { const out = await api.upload('/api/me/profile/photo', file); $('#pfAv').innerHTML = `<img src="${h(out.photo)}" alt="">`; toast(t('saved')); } catch (err) { toast(err.message, 'err'); } });
-    $('#pfRm')?.addEventListener('click', async () => { await api.del('/api/me/profile/photo'); route(); });
+    box.addEventListener('change', async (e) => {
+      if (e.target.id !== 'pfPh') return;
+      const file = e.target.files[0]; if (!file) return;
+      try { const was = filled(who); const out = await api.upload('/api/me/profile/photo', file); who = { ...who, photo: out.photo }; paint();
+        if (filled(who) === 7 && was < 7) NX7.notify.achievement(t('profile_complete', { n: digits(100) }), { title: t('profile_100') }); else NX7.notify.confetti(t('photo_changed'));
+      } catch (err) { toast(err.message, 'err'); }
+    });
   };
 
   V.settings = async () => {

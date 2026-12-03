@@ -48,7 +48,7 @@ router.get('/overview', P('overview.view'), (req, res) => {
   const d = db.get();
   const t = db.now();
   const dash = require('../reports').dashboard();
-  const out = { today: dash.today, kpis: dash.kpis, sample_data: dash.sample_data, chart_facilities: dash.chart_facilities, trend: dash.trend.map(({ date, total, approved }) => ({ date, total, approved })) };
+  const out = { today: dash.today, kpis: dash.kpis, sample_data: dash.sample_data, chart_facilities: dash.chart_facilities, trend: dash.trend.map(({ date, total, approved, new_customers }) => ({ date, total, approved, new_customers })) };
   // Money figures only for roles that may see payments / finance.
   if (!auth.can(req, 'payments.view') && !auth.can(req, 'finance.view')) for (const k of ['today_revenue', 'monthly_revenue', 'outstanding_due', 'today_expenses', 'items_sales_today']) delete out.kpis[k];
   else { out.chart_revenue = dash.chart_revenue; out.trend = dash.trend; out.month = dash.month; }
@@ -57,6 +57,10 @@ router.get('/overview', P('overview.view'), (req, res) => {
     out.payments_needs_review = d.prepare(`SELECT COUNT(*) c FROM payments WHERE status = 'pending_verification' AND review_status = 'needs_review'`).get().c;
   }
   out.upcoming = d.prepare(`SELECT * FROM bookings WHERE booking_status IN ('approved','pending') AND end_at > ? ORDER BY start_at LIMIT 6`).all(t).map((b) => staffBookingView(b, req));
+  // v8.1 dashboard extras; money columns only for roles that may see money.
+  const money = out.kpis.today_revenue !== undefined, ex = dash.extra;
+  out.extra = { from: ex.from, status_mix: ex.status_mix, funnel: ex.funnel, top_facilities: ex.top_facilities.map((r) => (money ? r : { ...r, revenue: undefined })), top_items: money ? ex.top_items : [] };
+  out.recent = ex.recent.map((id) => staffBookingView(bookings.byId(id), req));
   // Live status per unit right now.
   const units = d.prepare(`SELECT * FROM resources WHERE bookable = 1 AND active = 1 ORDER BY sort`).all();
   out.live = units.map((u) => {

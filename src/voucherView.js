@@ -70,7 +70,7 @@ const PILL = { approved: ['#E3F6EA', '#13703A'], paid: ['#E3F6EA', '#13703A'], f
   partial: ['#E4EEFD', '#1B4FA8'], partially_paid: ['#E4EEFD', '#1B4FA8'], pending: ['#FFF3DC', '#8A5300'], pending_approval: ['#FFF3DC', '#8A5300'], unpaid: ['#FFF3DC', '#8A5300'],
   cancelled: ['#FDE6E8', '#A3162B'], rejected: ['#FDE6E8', '#A3162B'], expired: ['#FDE6E8', '#A3162B'], void: ['#FDE6E8', '#A3162B'], used: ['#ECEFF1', '#3B4A52'] };
 
-async function pdf(res, b, v) {
+async function pdf(res, b, v, { trace = null } = {}) {
   const d = data(b, v);
   const s = settings.getAll();
   const qrPng = await QRCode.toBuffer(d.qr_url, { margin: 1, width: 420, errorCorrectionLevel: 'M' });
@@ -119,6 +119,7 @@ async function pdf(res, b, v) {
       doc.roundedRect(VX, y + 4, tw, 18, 9).fill(bg);
       doc.fillColor(fg).font('MB').fontSize(8.8).text(txt, VX + 9, y + 8.6, { lineBreak: false });
     } else doc.fillColor(ink).font(bold ? 'MB' : 'M').fontSize(size).text(String(value ?? '—'), VX, y + 6, { width: VW });
+    if (trace) trace.push({ label, top: y, bottom: y + h });
     y += h;
     doc.moveTo(M, y).lineTo(W - M, y).lineWidth(0.6).strokeColor(line).stroke();
   };
@@ -146,12 +147,14 @@ async function pdf(res, b, v) {
   const qs = Math.max(96, Math.min(150, room - 30));
   y += 18;
   doc.image(qrPng, (W - qs) / 2, y, { width: qs, height: qs });
+  if (trace) trace.push({ label: 'qr', top: y, bottom: y + qs });
   y += qs + 6;
   doc.fillColor(ink).font('MB').fontSize(10).text('Show at the counter', M, y, { width: CW, align: 'center' });
   y += 22;
   doc.moveTo(M, y).lineTo(W - M, y).dash(4, { space: 4 }).lineWidth(1).strokeColor('#B8C2BD').stroke().undash();
   y += 12;
   doc.fillColor(muted).font('M').fontSize(8.2).text('Terms: ' + (d.terms_en || ''), M, y, { width: CW });
+  if (trace) { trace.push({ label: 'terms', top: y, bottom: y + termsH }); trace.push({ label: 'footer', top: H - 30, bottom: H - 20 }); }
   doc.fillColor(muted).font('M').fontSize(7.6).text(`Issued ${time.fmtDate(v.issued_at)} · Times in Asia/Dhaka · ${s.business_phone || ''}`, M, H - 30, { width: CW, align: 'center', lineBreak: false });
   doc.end();
 }

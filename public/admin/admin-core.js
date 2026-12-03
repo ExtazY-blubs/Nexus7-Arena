@@ -274,7 +274,7 @@
       e.stopPropagation();
       let m = $('.adm-user-menu'); if (m) { m.remove(); return; }
       m = document.createElement('div'); m.className = 'adm-user-menu'; m.setAttribute('role', 'menu');
-      m.innerHTML = `<div class="adm-um-head"><b>${h(me.full_name)}</b><small>${h(me.role_label)}</small></div><a href="#/me" role="menuitem">${svg('key')} Password & 2-step sign-in</a><a href="/" target="_blank" rel="noopener" role="menuitem">${svg('home')} Public website</a><button type="button" data-logout role="menuitem">${svg('logout')} Sign out</button>`;
+      m.innerHTML = `<div class="adm-um-head"><b>${h(me.full_name)}</b><small>${h(me.role_label)}</small></div><a href="#/me" role="menuitem">${svg('user')} My profile</a><a href="/" target="_blank" rel="noopener" role="menuitem">${svg('home')} Public website</a><button type="button" data-logout role="menuitem">${svg('logout')} Sign out</button>`;
       document.body.appendChild(m);
       setTimeout(() => document.addEventListener('click', () => m.remove(), { once: true }));
     });

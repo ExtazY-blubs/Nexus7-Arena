@@ -122,13 +122,34 @@ function dashboard() {
     day_start: ts,
     // 30-day booking trend (by business date) for the 7 / 14 / 30-day chart.
     trend: (() => {
-      const from = time.addDays(today, -29);
+      const from = time.addDays(today, -59); // v8.1: 60 days, so a 30-day view can compare with the 30 days before
+      const nc = {};
+      for (const c of d.prepare('SELECT created_at FROM customers WHERE created_at >= ?').all(time.toEpoch(from, 0) - 86400)) { const k = time.businessDate(c.created_at); nc[k] = (nc[k] || 0) + 1; }
       const rows = d.prepare(`SELECT booking_date dt, COUNT(*) total, SUM(CASE WHEN booking_status IN ('approved','completed') THEN 1 ELSE 0 END) approved
         FROM bookings WHERE booking_status NOT IN ('expired') AND booking_date BETWEEN ? AND ? GROUP BY booking_date`).all(from, today);
       const by = Object.fromEntries(rows.map((r) => [r.dt, r]));
       const fin30 = financial(from, today);
       const rev = Object.fromEntries(fin30.daily.map((x) => [x.date, x.booking + x.sales]));
-      return days(from, today).map((dt) => ({ date: dt, total: by[dt]?.total || 0, approved: by[dt]?.approved || 0, revenue: rev[dt] || 0 }));
+      return days(from, today).map((dt) => ({ date: dt, total: by[dt]?.total || 0, approved: by[dt]?.approved || 0, revenue: rev[dt] || 0, new_customers: nc[dt] || 0 }));
+    })(),
+    // v8.1 SaaS dashboard: status mix, booking funnel, top facilities / POS items, recent bookings, new customers per day.
+    extra: (() => {
+      const from = `${month}-01`;
+      const status_mix = d.prepare(`SELECT booking_status s, COUNT(*) n FROM bookings WHERE booking_date BETWEEN ? AND ? AND booking_status <> 'expired' GROUP BY booking_status`).all(from, today);
+      const f = d.prepare(`SELECT COUNT(*) requested,
+          SUM(CASE WHEN EXISTS (SELECT 1 FROM payments p WHERE p.booking_id = b.id) OR b.payment_status = 'covered_by_series' THEN 1 ELSE 0 END) paid_submitted,
+          SUM(CASE WHEN b.payment_status IN ('paid','partially_paid','covered_by_series') THEN 1 ELSE 0 END) verified,
+          SUM(CASE WHEN b.booking_status IN ('approved','completed') THEN 1 ELSE 0 END) approved,
+          SUM(CASE WHEN b.checked_in_at IS NOT NULL OR b.booking_status = 'completed' THEN 1 ELSE 0 END) checked_in
+        FROM bookings b WHERE b.booking_date BETWEEN ? AND ?`).get(from, today);
+      const funnel = ['requested', 'paid_submitted', 'verified', 'approved', 'checked_in'].map((k) => ({ k, n: f[k] || 0 }));
+      const top_facilities = d.prepare(`SELECT b.activity code, a.name_en name, COUNT(*) bookings, COALESCE(SUM((b.end_at - b.start_at) / 60.0), 0) minutes
+        FROM bookings b JOIN activities a ON a.code = b.activity WHERE b.booking_date BETWEEN ? AND ? AND b.booking_status IN ('approved','completed','pending','on_hold')
+        GROUP BY b.activity ORDER BY bookings DESC`).all(from, today).map((r) => ({ ...r, hours: Math.round(r.minutes / 6) / 10, revenue: Math.max(0, (monthFin.booking_by_facility || {})[r.code] || 0) }));
+      const top_items = d.prepare(`SELECT si.name, SUM(si.qty) qty, SUM(si.line_total) revenue FROM sale_items si JOIN sales s ON s.id = si.sale_id
+        WHERE s.status = 'completed' AND s.business_date BETWEEN ? AND ? GROUP BY si.name ORDER BY revenue DESC LIMIT 5`).all(from, today);
+      const recent = d.prepare(`SELECT id FROM bookings ORDER BY created_at DESC, id DESC LIMIT 6`).all().map((r) => r.id);
+      return { from, status_mix, funnel, top_facilities, top_items, recent };
     })(),
     // Month-to-date money picture (Total Facility Revenue, Revenue Streams & Net Position).
     month: {
