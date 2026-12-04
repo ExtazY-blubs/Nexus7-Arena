@@ -175,7 +175,8 @@ h1{margin:0 0 8px;font-size:1.6rem}p{margin:0;color:#DDD3C6}.dot{width:56px;heig
   app.use('/images', (req, res, next) => (req.query.v ? imgStatic(req, res, next) : next()));
   // Text files (CSS/JS/SVG/HTML…) compressed with Brotli/gzip: about 4–5× fewer bytes, same files.
   app.use(compressed(pub, { maxAge: config.env === 'production' ? 3600 * 1000 : 0, html: true }));
-  app.use(express.static(pub, { extensions: ['html'], maxAge: config.env === 'production' ? '1h' : 0 }));
+  app.use(express.static(pub, { extensions: ['html'], maxAge: config.env === 'production' ? '1h' : 0,
+    setHeaders: (res, p) => { if (['.js', '.css', '.html', '.webmanifest', '.json'].includes(path.extname(p).toLowerCase())) res.setHeader('Cache-Control', 'no-cache'); } }));
   app.use((req, res) => res.status(404).sendFile(path.join(pub, '404.html')));
 
   // ------------------------------------------------------------ errors

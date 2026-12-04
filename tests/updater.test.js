@@ -164,3 +164,12 @@ test('v8.4.1 the offline cache is named after the installed version, so an updat
   assert.equal(r.headers.get('cache-control'), 'no-cache');
   assert.ok(String(r.data).includes(`const VERSION = 'nx7-shell-${v}';`), 'cache name follows package.json');
 });
+
+test('v8.4.1 scripts, styles and pages are re-checked on every visit, so an update shows at once (images keep caching)', async () => {
+  const c = new T.Client();
+  for (const u of ['/assets/js/app.js', '/assets/css/app.css', '/']) {
+    const r = await c.req('GET', u, undefined, { 'accept-encoding': 'br' });
+    assert.equal(r.status, 200, u); assert.equal(r.headers.get('cache-control'), 'no-cache', u);
+  }
+  assert.ok(require('../src/staticCompress').REVALIDATE.includes('.js'));
+});

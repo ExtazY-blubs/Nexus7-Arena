@@ -17,6 +17,7 @@ function encodingFor(req) {
   return /\bbr\b/.test(a) ? 'br' : /\bgzip\b/.test(a) ? 'gzip' : null;
 }
 
+const REVALIDATE = ['.js', '.css', '.html', '.webmanifest', '.json'];
 /** compressed(root, { maxAge, immutable, html }) → express middleware for files under `root`. */
 function compressed(root, { maxAge = 0, immutable = false, html = false } = {}) {
   const base = path.resolve(root);
@@ -48,7 +49,9 @@ function compressed(root, { maxAge = 0, immutable = false, html = false } = {}) 
     res.setHeader('Vary', 'Accept-Encoding');
     res.setHeader('ETag', c.etag);
     res.setHeader('Last-Modified', c.mtime);
-    res.setHeader('Cache-Control', `public, max-age=${Math.floor(maxAge / 1000)}${immutable ? ', immutable' : ''}`);
+    // v8.4.1 pages, scripts and styles keep the same name in every version: browsers and Cloudflare must check for a newer
+    // copy each time (a cheap 304 when nothing changed), so an update is visible at once. Images keep their max-age.
+    res.setHeader('Cache-Control', REVALIDATE.includes(ext) ? 'no-cache' : `public, max-age=${Math.floor(maxAge / 1000)}${immutable ? ', immutable' : ''}`);
     if (req.headers['if-none-match'] === c.etag) return res.status(304).end();
     const body = enc === 'br' ? c.br : c.gz;
     res.setHeader('Content-Type', TYPES[ext]);
@@ -77,4 +80,4 @@ function jsonCompress(req, res, next) {
   next();
 }
 
-module.exports = { compressed, jsonCompress };
+module.exports = { REVALIDATE, compressed, jsonCompress };
