@@ -14,6 +14,7 @@ point, so you can download or go back to it at any time.
 
 | Version | What changed | Get it |
 |---|---|---|
+| **v8.12** | Staff login is a decoy page (Are you lost, baby girl? 😬); Super Admin signs in only at the admin address, other admins/staff only at a separate staff address (STAFF_PATH) | [Download zip](https://github.com/ExtazY-blubs/Nexus7-Arena/archive/9290cd94b73d2cae3557347d30232cd22ef0fb21.zip) · [View code](https://github.com/ExtazY-blubs/Nexus7-Arena/tree/9290cd94b73d2cae3557347d30232cd22ef0fb21) |
 | **v8.11** | Fix: admin login page opens on Cloudflare after the secret address | [Download zip](https://github.com/ExtazY-blubs/Nexus7-Arena/archive/94f7a96bda3a56345f0bbc13a2ebc1500a346b3c.zip) · [View code](https://github.com/ExtazY-blubs/Nexus7-Arena/tree/94f7a96bda3a56345f0bbc13a2ebc1500a346b3c) |
 | **v8.10** | Nixie header clock shows seconds on phones too, with the glowing flicker on every change | [Download zip](https://github.com/ExtazY-blubs/Nexus7-Arena/archive/584536fdc73f684bfd048eda8cbaa570620c52b5.zip) · [View code](https://github.com/ExtazY-blubs/Nexus7-Arena/tree/584536fdc73f684bfd048eda8cbaa570620c52b5) |
 | **v8.9** | Nixie tube clock in the site header and customer panel (tap for the big card); admin clock unchanged | [Download zip](https://github.com/ExtazY-blubs/Nexus7-Arena/archive/5f6ce28279f9d346cc43516861c6f92897627793.zip) · [View code](https://github.com/ExtazY-blubs/Nexus7-Arena/tree/5f6ce28279f9d346cc43516861c6f92897627793) |
