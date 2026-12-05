@@ -14,6 +14,7 @@ point, so you can download or go back to it at any time.
 
 | Version | What changed | Get it |
 |---|---|---|
+| **v8.5.1** | Oracle Cloud Always Free setup guide (ORACLE-CLOUD.md): free 24/7 server, all features work | [Download zip](https://github.com/ExtazY-blubs/Nexus7-Arena/archive/8986b79d5e06ab4f5e7879a1598243a130abd304.zip) · [View code](https://github.com/ExtazY-blubs/Nexus7-Arena/tree/8986b79d5e06ab4f5e7879a1598243a130abd304) |
 | **v8.5** | Cheap shared hosting mode (cPanel Node.js): app.js entry, scheduler hook /api/cron, screenshot reader off, setup guide | [Download zip](https://github.com/ExtazY-blubs/Nexus7-Arena/archive/c5a9e4f82993a0e592572c34517c92b52fdaa12b.zip) · [View code](https://github.com/ExtazY-blubs/Nexus7-Arena/tree/c5a9e4f82993a0e592572c34517c92b52fdaa12b) |
 | **v8.4.2** | Updates show at once: scripts, styles and pages are no longer cached for an hour by browsers and Cloudflare | [Download zip](https://github.com/ExtazY-blubs/Nexus7-Arena/archive/12efc3b2a2370130ad1d246d2b6e7516b90f0a63.zip) · [View code](https://github.com/ExtazY-blubs/Nexus7-Arena/tree/12efc3b2a2370130ad1d246d2b6e7516b90f0a63) |
 | **v8.4.1** | Updates install by themselves (package-lock no longer blocks, launchers restart after updating, browsers drop the old cache); pill clock; tournaments can reopen registration | [Download zip](https://github.com/ExtazY-blubs/Nexus7-Arena/archive/4057b72b87b2eb04f679658966a2c15c3ef60084.zip) · [View code](https://github.com/ExtazY-blubs/Nexus7-Arena/tree/4057b72b87b2eb04f679658966a2c15c3ef60084) |
