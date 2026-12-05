@@ -84,6 +84,7 @@ customer.post('/login', rl.perIp('login', 20, 900), asyncH(async (req, res) => {
   auth.destroySession(req, res, 'customer');
   auth.createSession(res, req, 'customer', c.id);
   db.get().prepare('UPDATE customers SET last_login_at = ? WHERE id = ?').run(db.now(), c.id);
+  await auth.upgradeHash('customers', c.id, String(req.body?.password || ''), c.password_hash);
   res.json({ customer: customerPublic(c) });
 }));
 
@@ -286,6 +287,7 @@ staff.post('/login', rl.perIp('admin_login', 10, 900), asyncH(async (req, res) =
     audit.log({ type: 'system', id: null }, 'staff.login_failed', 'staff', s ? s.id : null, null, { username }, null, req.ip);
     fail(401, 'bad_credentials', 'Username or password is incorrect.');
   }
+  await auth.upgradeHash('staff', s.id, String(req.body?.password || ''), s.password_hash); // password is right (2FA may still follow)
   if (s.totp_enabled) {
     if (!req.body?.code) return res.status(401).json({ error: 'code_required', message: 'Enter the 6-digit code from your authenticator app.', two_factor: true });
     if (!totp.verify(s.totp_secret, req.body.code)) {

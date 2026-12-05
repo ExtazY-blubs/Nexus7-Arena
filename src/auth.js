@@ -43,8 +43,27 @@ function appendCookie(res, c) {
 }
 
 // ------------------------------------------------------------------ passwords
-const hashPassword = (pw) => bcrypt.hash(pw, BCRYPT_COST);
-const checkPassword = (pw, hash) => (hash ? bcrypt.compare(pw, hash) : Promise.resolve(false));
+// v8.6 Cloudflare move: every stored hash is "<bcrypt>|pbkdf2-sha256$<iterations>$<salt>$<key>". bcrypt stays the check
+// used here; the PBKDF2 part is what the Cloudflare Workers version verifies (bcrypt needs ~250 ms CPU, Workers Free allows
+// 10 ms). Old bcrypt-only hashes get the second part at the next successful login (upgradeHash), so people who sign in
+// before the move never notice it. Iterations are stored in the hash, so they can be raised later.
+const CF_ITERATIONS = 30000;
+const cfHash = (pw) => new Promise((ok, bad) => {
+  const salt = crypto.randomBytes(16);
+  crypto.pbkdf2(String(pw), salt, CF_ITERATIONS, 32, 'sha256', (e, key) => (e ? bad(e) : ok(`pbkdf2-sha256$${CF_ITERATIONS}$${salt.toString('base64')}$${key.toString('base64')}`)));
+});
+const bcryptPart = (hash) => String(hash || '').split('|')[0];
+const hasCfHash = (hash) => String(hash || '').includes('|pbkdf2-sha256$');
+const hashPassword = async (pw) => `${await bcrypt.hash(pw, BCRYPT_COST)}|${await cfHash(pw)}`;
+const checkPassword = (pw, hash) => (hash ? bcrypt.compare(pw, bcryptPart(hash)) : Promise.resolve(false));
+/** After a successful password check: add the Cloudflare part to an old bcrypt-only hash (table: customers | staff). */
+async function upgradeHash(table, id, pw, hash) {
+  if (!hash || hasCfHash(hash) || !['customers', 'staff'].includes(table)) return;
+  try {
+    const next = `${bcryptPart(hash)}|${await cfHash(pw)}`;
+    db.get().prepare(`UPDATE ${table} SET password_hash = ? WHERE id = ? AND password_hash = ?`).run(next, id, hash);
+  } catch (e) { console.error('password hash upgrade failed', e.message); }
+}
 // Used to keep timing similar when the account does not exist.
 const DUMMY_HASH = bcrypt.hashSync('nexus7-dummy-password', 10);
 
@@ -192,7 +211,7 @@ function sweepSessions() {
 }
 
 module.exports = {
-  COOKIE, parseCookies, hashPassword, checkPassword, DUMMY_HASH, validatePassword,
+  COOKIE, parseCookies, hashPassword, checkPassword, upgradeHash, hasCfHash, CF_ITERATIONS, DUMMY_HASH, validatePassword,
   createSession, loadSession, destroySession, saveSessionData, attach,
   issueCsrf, csrfProtect, requireCustomer, requireStaff, requirePerm, can, actorOf, sweepSessions,
 };
