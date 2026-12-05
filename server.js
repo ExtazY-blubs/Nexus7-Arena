@@ -85,6 +85,16 @@ function createApp() {
   // ------------------------------------------------------------ API
   // SMS forwarder webhook: token-authenticated server-to-server call, so it sits before the CSRF check.
   app.use('/api/sms-webhook', require('./src/routes/smsWebhook'));
+  // v8.5 scheduler hook for shared hosting: the host's cron calls this every few minutes with the header X-Cron-Token.
+  // Answers 404 unless CRON_TOKEN (24+ characters) is set and matches, like the hidden admin.
+  app.all('/api/cron', (req, res) => {
+    const want = Buffer.from(config.cronToken || ''), got = Buffer.from(String(req.get('x-cron-token') || ''));
+    if (want.length < 24 || want.length !== got.length || !require('crypto').timingSafeEqual(want, got)) return res.status(404).json({ error: 'not_found', message: 'Not found.' });
+    runMaintenance();
+    try { require('./src/discounts').expirePoints(); } catch (e) { console.error('points expiry failed', e); }
+    const nightly = require('./src/nightly').runIfDue();
+    res.json({ ok: true, nightly });
+  });
 
   const api = express.Router();
   api.use(require('./src/staticCompress').jsonCompress);
@@ -197,15 +207,17 @@ h1{margin:0 0 8px;font-size:1.6rem}p{margin:0;color:#DDD3C6}.dot{width:56px;heig
   return app;
 }
 
+/** The once-a-minute housekeeping (also run by the host's scheduler on shared hosting, see /api/cron). */
+function runMaintenance() {
+  try { require('./src/gate').sweep(); } catch (e) { console.error('session sweep', e.message); }
+  try {
+    bookings.expireStale(); bookings.autoComplete(); require('./src/notify').runAutomations();
+    require('./src/recurring').sweep(); auth.sweepSessions(); rl.sweep(); require('./src/social').sweepExpired();
+    const upd = require('./src/updater'); upd.checkRestart(); upd.autoTick(); // restart after update-windows.bat; auto-update every hour
+  } catch (e) { console.error('sweep failed', e); }
+}
 function startMaintenanceTimers() {
-  const tick = () => {
-    try { require('./src/gate').sweep(); } catch (e) { console.error('session sweep', e.message); }
-    try {
-      bookings.expireStale(); bookings.autoComplete(); require('./src/notify').runAutomations();
-      require('./src/recurring').sweep(); auth.sweepSessions(); rl.sweep(); require('./src/social').sweepExpired();
-      const upd = require('./src/updater'); upd.checkRestart(); upd.autoTick(); // restart after update-windows.bat; auto-update every hour
-    } catch (e) { console.error('sweep failed', e); }
-  };
+  const tick = runMaintenance;
   setInterval(() => { try { require('./src/discounts').expirePoints(); } catch (e) { console.error('points expiry failed', e); } }, 6 * 3600 * 1000).unref();
   setInterval(tick, 60 * 1000).unref();
   // Nightly self-check just after 02:00 (Dhaka): integrity check, verified backup, tidy-up, file self-test (src/nightly.js).
@@ -240,4 +252,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { createApp };
+module.exports = { createApp, runMaintenance, startMaintenanceTimers };

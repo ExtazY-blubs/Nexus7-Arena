@@ -119,6 +119,8 @@ function decide(text, entered) {
  */
 async function verify(buffer, enteredTrx) {
   const t0 = Date.now();
+  // shared hosting (SHARED_HOSTING=1): too little memory for OCR; the payment goes to normal manual review
+  if (process.env.SHARED_HOSTING === '1') return { status: 'unavailable', extracted: null, passes: 0, ms: 0, error: 'disabled on shared hosting' };
   const entered = String(enteredTrx || '').toUpperCase().replace(/\s+/g, '');
   let prep;
   try { prep = await preprocess(buffer); } catch { return { status: 'unreadable', extracted: null, passes: 0, ms: Date.now() - t0 }; }

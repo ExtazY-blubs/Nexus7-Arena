@@ -100,20 +100,22 @@ function run({ reason = 'nightly' } = {}) {
 }
 
 /** Run once per business night at/after 02:05 local (also catches up if the PC was asleep at that time). */
+/** Runs the nightly check when it is due (after 02:05 and not yet done today). Returns true when it ran. */
+function runIfDue() {
+  try {
+    const now = db.now();
+    const p = time.parts(now);
+    const minute = p.minute;
+    const last = settings.get('nightly_last');
+    const lp = last ? time.parts(last.ran_at) : null;
+    const ranToday = !!lp && lp.ymd === p.ymd && lp.minute >= RUN_AT_MIN;
+    if (minute >= RUN_AT_MIN && !ranToday) { run(); return true; }
+  } catch (e) { console.error('[nightly] failed to run', e); }
+  return false;
+}
 function schedule() {
-  const tick = () => {
-    try {
-      const now = db.now();
-      const p = time.parts(now);
-      const minute = p.minute;
-      const last = settings.get('nightly_last');
-      const lp = last ? time.parts(last.ran_at) : null;
-      const ranToday = !!lp && lp.ymd === p.ymd && lp.minute >= RUN_AT_MIN;
-      if (minute >= RUN_AT_MIN && !ranToday) run(); // automatic updates: every 2 hours (src/updater.js autoTick)
-    } catch (e) { console.error('[nightly] failed to run', e); }
-  };
-  setInterval(tick, 5 * 60 * 1000).unref();
-  setTimeout(tick, 30 * 1000).unref();
+  setInterval(runIfDue, 5 * 60 * 1000).unref();
+  setTimeout(runIfDue, 30 * 1000).unref();
 }
 
-module.exports = { run, schedule, RUN_AT_MIN };
+module.exports = { run, runIfDue, schedule, RUN_AT_MIN };

@@ -22,6 +22,11 @@ const config = {
   backupCopyDir: process.env.BACKUP_COPY_DIR ? path.resolve(process.env.BACKUP_COPY_DIR) : '',
   uploadDir: abs(process.env.UPLOAD_DIR, './storage/uploads'),
   smsWebhookToken: process.env.SMS_WEBHOOK_TOKEN || '',
+  // v8.5 shared hosting (cPanel "Setup Node.js App"): the app may sleep between visits, so the host's scheduler calls
+  // /api/cron every few minutes with CRON_TOKEN to run reminders / expiry / the nightly check, and the heavy
+  // screenshot reader is switched off (payments go to manual review).
+  sharedHosting: process.env.SHARED_HOSTING === '1',
+  cronToken: process.env.CRON_TOKEN || '',
 };
 
 if (!config.sessionSecret || config.sessionSecret === 'change-me' || config.sessionSecret.length < 32) {
