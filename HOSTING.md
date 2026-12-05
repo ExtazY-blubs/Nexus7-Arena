@@ -7,7 +7,7 @@ every restart, which would delete bookings.
 | Option | Cost | Your data | Good for |
 |---|---|---|---|
 | **Your PC + Cloudflare Tunnel** (recommended now) | Free, no card | Stays on your PC | Testing with local customers; also fine long-term if the PC stays on |
-| Oracle Cloud "Always Free" server | Free, card needed to sign up | On the server | When the PC cannot stay on 24/7 |
+| Oracle Cloud "Always Free" server — **step-by-step guide: [ORACLE-CLOUD.md](ORACLE-CLOUD.md)** | Free, card needed to sign up | On the server | When the PC cannot stay on 24/7 (all features work) |
 | Render / Railway / Vercel / Netlify free plans | Free | **Lost** on restart / no Node server with a database | Not suitable |
 
 (Free plans change; check the provider's current terms before relying on one.)
