@@ -12,6 +12,8 @@ import { fileURLToPath } from 'node:url';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, '../..');
 const require = createRequire(path.join(root, 'package.json'));
+// Fixed clock so the generated files are identical on every run (CI checks they are up to date): 2026-01-01 00:00 UTC.
+Date.now = () => 1767225600 * 1000;
 const tmp = mkdtempSync(path.join(tmpdir(), 'nx7-schema-'));
 process.env.DB_PATH = path.join(tmp, 'fresh.db');
 process.env.NODE_ENV = 'test';
