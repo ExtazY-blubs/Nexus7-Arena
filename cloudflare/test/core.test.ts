@@ -46,22 +46,23 @@ describe('hidden admin', () => {
     expect((await staff.get('/api/admin/bookings')).status).toBe(200);
     expect((await anon.get((await adminPath()) + '/')).status).not.toBe(500);
   });
-  it('the secret address opens the admin login page (handed to Pages), and /admin redirects to /admin/', async () => {
+  it('the admin panel lives at the secret address (files handed to Pages); /admin shows nothing', async () => {
     const v = new Client();
-    const gate = await v.get(await adminPath());
+    const ap = await adminPath();
+    const gate = await v.get(ap);
     expect(gate.status).toBe(302);
-    expect(gate.headers.get('location')).toBe('/admin/');
-    const login = await v.get('/admin/login.html');
+    expect(gate.headers.get('location')).toBe(ap + '/');
+    const login = await v.get(ap + '/login.html');
     expect(login.status).toBe(200);
     expect(login.headers.get('x-nx7-asset')).toBe('/admin/login.html');
-    const idx = await v.get('/admin/');
-    expect(idx.headers.get('x-nx7-asset')).toBe('/admin/index.html');
-    const bare = await v.get('/admin');
-    expect(bare.status).toBe(301);
-    expect(bare.headers.get('location')).toBe('/admin/');
-    expect((await v.get('/admin/admin-login.js')).headers.get('x-nx7-asset')).toBe('/admin/admin-login.js');
-    expect((await v.get('/admin/nope.html')).headers.get('x-nx7-asset')).toBe('/404.html');
-    expect((await new Client().get('/admin/login.html')).headers.get('x-nx7-asset')).toBe('/404.html'); // still hidden without the gate
+    expect((await v.get(ap + '/')).headers.get('x-nx7-asset')).toBe('/admin/index.html');
+    expect((await v.get(ap + '/admin-login.js')).headers.get('x-nx7-asset')).toBe('/admin/admin-login.js');
+    expect((await v.get(ap + '/nope.html')).headers.get('x-nx7-asset')).toBe('/404.html');
+    for (const c of [v, new Client()]) {
+      const r = await c.get('/admin/login.html');
+      expect(r.status).toBe(404);
+      expect(r.headers.get('x-nx7-asset')).toBe('/404.html'); // typing /admin shows nothing, cookie or not
+    }
   });
   it('/staff-login is a decoy page; the Super Admin and staff each sign in only through their own address', async () => {
     const lost = await new Client().get('/staff-login');

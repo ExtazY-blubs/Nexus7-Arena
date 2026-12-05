@@ -80,7 +80,7 @@
   const info = () => (infoP ||= (() => {
     try {
       const c = JSON.parse(sessionStorage.getItem(INFO_KEY) || 'null');
-      if (c && c.lang === lang && c.d && Date.now() - c.at < INFO_TTL && !location.pathname.startsWith('/admin')) { freshInfo().catch(() => {}); return Promise.resolve(useInfo(c.d)); }
+      if (c && c.lang === lang && c.d && Date.now() - c.at < INFO_TTL && !document.documentElement.hasAttribute('data-admin')) { freshInfo().catch(() => {}); return Promise.resolve(useInfo(c.d)); }
     } catch { /* bad copy: fetch */ }
     return freshInfo().then(useInfo);
   })());
@@ -911,7 +911,7 @@
   addEventListener('appinstalled', () => { deferredInstall = null; LS.set('nx7_installed', '1'); $$('[data-install]').forEach((b) => (b.hidden = true)); $('.install-sheet')?.remove(); toast(t('install_done')); });
   // Offer the app once the visitor has seen a few pages (never on the first page view, never again for 14 days after "Not now").
   function maybeOfferInstall() {
-    if (isApp() || LS.get('nx7_installed') || location.pathname.startsWith('/admin')) return;
+    if (isApp() || LS.get('nx7_installed') || document.documentElement.hasAttribute('data-admin')) return;
     const snooze = +(LS.get('nx7_install_snooze') || 0);
     if (snooze && Date.now() < snooze) return;
     const views = +(LS.get('nx7_views') || 0);

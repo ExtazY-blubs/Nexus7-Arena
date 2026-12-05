@@ -102,7 +102,7 @@ const expect = (cond, msg) => { if (!cond) throw new Error(msg); };
       const r2 = await a.goto(`${base}/admin/login.html`); expect(r2.status() === 404, '/admin/login.html returned ' + r2.status());
     });
     await step('Secret admin link opens the staff login; staff signs in', async () => {
-      await a.goto(`${base}${secret}/`); await a.waitForURL(/\/admin\/login\.html/);
+      await a.goto(`${base}${secret}/`); await a.waitForURL(/\/login\.html/);
       // The sign-in button runs away while the password is empty, and Enter cannot sign in without it.
       await a.waitForSelector('#f .dodge-btn');
       // Let the page-change animation finish (the browser ignores the pointer while it runs).
@@ -119,7 +119,7 @@ const expect = (cond, msg) => { if (!cond) throw new Error(msg); };
       expect(await a.evaluate(() => document.activeElement.id) === 'p', 'focus should move to the empty password field');
       await a.fill('#p', sample.password); await a.waitForTimeout(500);
       expect(await btn.getAttribute('aria-disabled') === 'false' && !(await btn.evaluate((e) => e.style.transform)), 'button should stand still once the password is in');
-      await Promise.all([a.waitForURL(/\/admin\/(#.*)?$/, { timeout: 8000 }), a.click('#f button[type="submit"]')]);
+      await Promise.all([a.waitForURL((u) => u.pathname === secret + "/", { timeout: 8000 }), a.click('#f button[type="submit"]')]);
       await a.waitForSelector('#aside a[href="#/"]');
     });
     await step('Staff verifies the payment (Payment verification page)', async () => {

@@ -27,12 +27,12 @@ function createApp() {
   // Instant page switches: the browser prepares a public page as soon as a finger touches (or a mouse rests on) a link.
   // Same pages, same animations — they are just ready before the tap ends. Never for admin, API, account or logout.
   const SPEC_RULES = JSON.stringify({
-    prerender: [{ source: 'document', where: { and: [{ href_matches: '/*' }, { not: { href_matches: ['/admin*', '/api/*', '/account*', '/v/*', '/voucher*', '/booking*', '/*\\?*logout*'] } }, { not: { selector_matches: '[data-logout], [target=_blank], [download], [rel~=nofollow]' } }] }, eagerness: 'moderate' }],
-    prefetch: [{ source: 'document', where: { and: [{ href_matches: '/*' }, { not: { href_matches: ['/admin*', '/api/*', '/v/*'] } }, { not: { selector_matches: '[data-logout]' } }] }, eagerness: 'moderate' }],
+    prerender: [{ source: 'document', where: { and: [{ href_matches: '/*' }, { not: { href_matches: ['/admin*', '/manage-*', '/api/*', '/account*', '/v/*', '/voucher*', '/booking*', '/*\\?*logout*'] } }, { not: { selector_matches: '[data-logout], [target=_blank], [download], [rel~=nofollow]' } }] }, eagerness: 'moderate' }],
+    prefetch: [{ source: 'document', where: { and: [{ href_matches: '/*' }, { not: { href_matches: ['/admin*', '/manage-*', '/api/*', '/v/*'] } }, { not: { selector_matches: '[data-logout]' } }] }, eagerness: 'moderate' }],
   });
   app.get('/speculation-rules.json', (req, res) => { res.type('application/speculationrules+json'); res.setHeader('Cache-Control', 'public, max-age=3600'); res.send(SPEC_RULES); });
   app.use((req, res, next) => {
-    if (req.method === 'GET' && !req.path.startsWith('/api/') && !req.path.startsWith('/admin') && (req.path === '/' || /\.html$|^\/[a-z-]+$/.test(req.path) || req.path.startsWith('/account'))) res.setHeader('Speculation-Rules', '"/speculation-rules.json"');
+    if (req.method === 'GET' && !req.path.startsWith('/api/') && !req.path.startsWith('/admin') && !req.path.startsWith('/manage-') && (req.path === '/' || /\.html$|^\/[a-z-]+$/.test(req.path) || req.path.startsWith('/account'))) res.setHeader('Speculation-Rules', '"/speculation-rules.json"');
     next();
   });
 

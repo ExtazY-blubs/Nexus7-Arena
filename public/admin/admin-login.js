@@ -22,7 +22,7 @@
     if (!twofa) NX7.pwToggle($('#p'));
     NX7.dodge($('#f [type="submit"]'), { fields: twofa ? [$('#code')] : [$('#u'), $('#p')], hint: twofa ? 'Code first — then I will hold still.' : 'Nice try! Password first, then I will stand still.' });
     NX7.bindForm($('#f'), async (d) => {
-      try { await api.post('/api/admin/auth/login', twofa ? { ...creds, code: d.code } : d); location.href = '/admin/' + (location.hash.startsWith('#/') ? location.hash : ''); }
+      try { await api.post('/api/admin/auth/login', twofa ? { ...creds, code: d.code } : d); location.href = window.NX7_ADMIN + (location.hash.startsWith('#/') ? location.hash : ''); }
       catch (e) { if (e.data && e.data.two_factor && !twofa) return login(true, d); throw e; }
     });
     $('#forgot')?.addEventListener('click', forgot);
@@ -49,10 +49,10 @@
     pane.innerHTML = `<form id="f" class="stack" novalidate><h1 style="font-size:var(--fs-h2);margin:0">Join the team</h1><p class="muted">Welcome, ${h(inv.full_name)}. You were invited as <b>${h(inv.role_label)}</b>.</p>
       <div class="field"><label for="u">Choose a username</label><input id="u" name="username" class="input" autocomplete="username" required></div><div class="field"><label for="p">Password</label><input id="p" name="password" type="password" class="input" autocomplete="new-password" required></div>
       <div class="field"><label for="c">Confirm password</label><input id="c" name="confirm_password" type="password" class="input" autocomplete="new-password" required></div><button class="btn btn-primary btn-block" type="submit">Create my staff account</button><p class="form-err" hidden></p></form>`;
-    NX7.bindForm($('#f'), async (d) => { await api.post('/api/admin/auth/invite/' + encodeURIComponent(token), d); location.href = '/admin/'; });
+    NX7.bindForm($('#f'), async (d) => { await api.post('/api/admin/auth/invite/' + encodeURIComponent(token), d); location.href = window.NX7_ADMIN; });
   }
   const hs = location.hash.slice(1);
   if (hs.startsWith('reset=')) reset(hs.slice(6));
   else if (hs.startsWith('invite=')) invite(hs.slice(7));
-  else api.get('/api/admin/auth/me').then((d) => { if (d.staff) location.href = '/admin/'; else login(); }).catch(() => login());
+  else api.get('/api/admin/auth/me').then((d) => { if (d.staff) location.href = window.NX7_ADMIN; else login(); }).catch(() => login());
 })();

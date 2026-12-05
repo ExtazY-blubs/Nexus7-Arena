@@ -77,20 +77,24 @@ function setGate(res, kind = 'super') {
 
 /**
  * Express middleware, mounted before the API and static files.
- *   /<secret>[/anything]  -> set gate cookie, redirect to /admin/<anything> (the #fragment, e.g. an invite token, is kept by the browser)
- *   /admin, /admin/*      -> 404 page unless allowed
+ *   /<secret>/[file]      -> set gate cookie, serve the admin panel file (internally /admin/[file]); the URL keeps the secret address
+ *   /admin, /admin/*      -> 404 page (signed-in staff are sent to their own address)
  *   /api/admin/*          -> 404 JSON unless allowed
  */
 function middleware(pub) {
   return (req, res, next) => {
     const url = req.path;
-    const p = [['super', adminPath()], ['staff', staffPath()]].find(([, x]) => url === x || url.startsWith(x + '/'));
-    if (p) {
-      setGate(res, p[0]);
+    // v8.13: the panel lives AT the secret address (/manage-xxxx/, /manage-xxxx/login.html, its css/js). There is no
+    // public /admin page: the request is handed on internally as /admin/... and the browser never sees that name.
+    const door = [['super', adminPath()], ['staff', staffPath()]].find(([, x]) => url === x || url.startsWith(x + '/'));
+    if (door) {
       res.setHeader('Cache-Control', 'no-store');
       res.setHeader('X-Robots-Tag', 'noindex, nofollow');
-      const rest = url.slice(p[1].length).replace(/^\/+/, '');
-      return res.redirect(302, '/admin/' + (rest && /^[a-z0-9._-]+\.html$/i.test(rest) ? rest : ''));
+      if (gateKind(req) !== door[0]) setGate(res, door[0]);
+      const q = req.originalUrl.indexOf('?');
+      if (url === door[1]) return res.redirect(302, door[1] + '/' + (q < 0 ? '' : req.originalUrl.slice(q)));
+      req.url = '/admin' + req.url.slice(door[1].length);
+      return next();
     }
     // Public "Staff login" link (footer): a decoy. It opens nothing and sets no cookie (v8.12).
     if (url === '/staff-login') {
@@ -103,12 +107,17 @@ function middleware(pub) {
     const isAdminApi = url.startsWith('/api/admin/') || url === '/api/admin';
     if (!isAdminPage && !isAdminApi) return next();
     res.setHeader('X-Robots-Tag', 'noindex, nofollow');
-    if (allowed(req)) {
-      if (isAdminPage) res.setHeader('Cache-Control', 'no-store');
-      return next();
+    if (isAdminPage) {
+      // Old /admin/#/... links (notifications, e-mails) still work for someone already signed in: they go to their own
+      // address. Everyone else gets the ordinary "page not found" — typing /admin shows nothing, not even a login page.
+      if (req.staff && (req.method === 'GET' || req.method === 'HEAD')) {
+        res.setHeader('Cache-Control', 'no-store');
+        return res.redirect(302, pathFor(req.staff.role) + (req.originalUrl.slice('/admin'.length).replace(/^\/?/, '/')));
+      }
+      return res.status(404).sendFile(path.join(pub, '404.html'));
     }
-    if (isAdminApi) return res.status(404).json({ error: 'not_found', message: 'Not found.' });
-    return res.status(404).sendFile(path.join(pub, '404.html'));
+    if (allowed(req)) return next();
+    return res.status(404).json({ error: 'not_found', message: 'Not found.' });
   };
 }
 

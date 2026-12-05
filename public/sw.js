@@ -5,7 +5,7 @@
      personal data) is fetched in the background after the first visit and then opens instantly from this phone,
      while a fresh copy is fetched behind the scenes for next time. Offline: the cached page or /offline.html. */
 'use strict';
-const VERSION = 'nx7-shell-v73';
+const VERSION = 'nx7-shell-v74';
 const SHELL = [
   '/offline.html', '/assets/css/tokens.css', '/assets/css/app.css', '/assets/css/account.css', '/assets/css/chat.css', '/assets/css/messages.css', '/assets/js/boot.js', '/assets/js/i18n.js', '/assets/js/app.js', '/assets/js/offline.js',
   '/brand/logo-mark.svg', '/brand/icon-192.png', '/brand/favicon.svg', '/brand/logo-lockup-dark.svg', '/brand/logo-lockup-light.svg',
@@ -37,7 +37,7 @@ self.addEventListener('activate', (e) => {
   e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== VERSION).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
 });
 
-const isPrivate = (url) => url.pathname.startsWith('/api/') || url.pathname.startsWith('/admin') || url.pathname.startsWith('/v/')
+const isPrivate = (url) => url.pathname.startsWith('/api/') || url.pathname.startsWith('/admin') || url.pathname.startsWith('/manage-') || url.pathname.startsWith('/v/')
   || url.pathname.startsWith('/account') || url.pathname.startsWith('/booking.html') || url.pathname.startsWith('/voucher.html') || url.pathname.startsWith('/series.html');
 
 self.addEventListener('fetch', (e) => {

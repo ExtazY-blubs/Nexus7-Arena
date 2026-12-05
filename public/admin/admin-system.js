@@ -287,7 +287,7 @@
     if (cp) { const i = document.getElementById(cp.dataset.copy); i.select(); try { await navigator.clipboard.writeText(i.value); } catch { document.execCommand('copy'); } NX7.toast('Address copied'); }
     if (e.target.closest('#admRotate')) {
       if (!(await A.confirm('Generate a new admin address?', 'The current secret link stops working immediately. Staff who are signed in stay signed in; everyone else needs the new link.', 'Generate', 'btn-danger'))) return;
-      try { const r = await api.post('/api/admin/security/admin-path/rotate'); document.getElementById('admUrl').value = r.admin_url; NX7.toast('New admin address ready — copy and bookmark it'); } catch (err) { NX7.toast(err.message, 'err'); }
+      try { const r = await api.post('/api/admin/security/admin-path/rotate'); document.getElementById('admUrl').value = r.admin_url; NX7.toast('New admin address ready — copy and bookmark it'); setTimeout(() => { location.href = r.admin_url + '#/security'; }, 1500); } catch (err) { NX7.toast(err.message, 'err'); }
     }
   });
   A.page('security', { title: 'Security', perm: 'security.manage', async render(v) {

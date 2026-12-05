@@ -359,19 +359,28 @@ test('admin panel is hidden: /admin and the admin API look non-existent until th
   // Public pages never mention it.
   for (const u of ['/', '/robots.txt', '/manifest.webmanifest', '/api/public/info']) assert.equal(JSON.stringify((await anon.get(u)).data).includes(secret), false, u);
   // The secret link opens the door (and keeps a #fragment such as an invite token, because the redirect has none).
+  // v8.13: the panel is served AT the secret address; /admin stays "not found" even with the cookie.
+  const bare = await anon.get(secret);
+  assert.equal(bare.status, 302); assert.equal(bare.headers.get('location'), secret + '/');
   const r = await anon.get(secret + '/login.html');
-  assert.equal(r.status, 302); assert.equal(r.headers.get('location'), '/admin/login.html');
-  assert.equal((await anon.get('/admin/login.html')).status, 200);
+  assert.equal(r.status, 200); assert.match(String(r.data), /admin-login\.js/);
+  assert.equal((await anon.get(secret + '/admin.css')).status, 200);
+  assert.equal((await anon.get(secret + '/')).status, 200);
+  assert.equal((await anon.get('/admin/login.html')).status, 404, 'typing /admin shows nothing');
   assert.equal((await anon.post('/api/admin/auth/login', { username: 'v2_owner', password: 'staff-password-123' })).status, 200);
   // Only Super Admin can generate a new address; afterwards the old link does nothing and old gate cookies are void.
   assert.equal((await manager.post('/api/admin/security/admin-path/rotate')).status, 403);
   const other = new Client(); await other.get(secret + '/');
-  assert.equal((await other.get('/admin/')).status, 200);
+  assert.equal((await other.get('/api/admin/auth/me')).status, 200);
   const rot = await owner.post('/api/admin/security/admin-path/rotate');
   assert.equal(rot.status, 200);
   const fresh = gate.adminPath();
   assert.notEqual(fresh, secret); assert.ok(rot.data.admin_url.endsWith(fresh + '/'));
-  assert.equal((await other.get('/admin/')).status, 404, 'old gate cookie no longer works');
+  assert.equal((await other.get('/api/admin/auth/me')).status, 404, 'old gate cookie no longer works');
+  assert.equal((await new Client().get(fresh + '/login.html')).status, 200);
+  // signed-in staff following an old /admin/#/... link land at their own address
+  const old = await owner.get('/admin/');
+  assert.equal(old.status, 302); assert.equal(old.headers.get('location'), fresh + '/');
   assert.equal((await new Client().get(secret + '/')).status, 404, 'old secret link is now an ordinary unknown page');
   assert.equal((await owner.get('/api/admin/overview')).status, 200, 'signed-in staff stay in');
   // Invite links use the hidden address.
@@ -580,7 +589,7 @@ test('separate doors: Super Admin signs in only through the admin address, every
   }
   assert.notEqual(gate.staffPath(), gate.adminPath());
   assert.match(gate.staffPath(), /^\/manage-[a-z0-9]{12}$/);
-  const via = async (door, username) => { db.get().prepare(`DELETE FROM rate_limits WHERE bucket LIKE 'admin_login%'`).run(); const c = new Client(); const g = await c.get(door + '/'); assert.equal(g.status, 302); return (await c.post('/api/admin/auth/login', { username, password: 'staff-password-123' })); };
+  const via = async (door, username) => { db.get().prepare(`DELETE FROM rate_limits WHERE bucket LIKE 'admin_login%'`).run(); const c = new Client(); const g = await c.get(door + '/'); assert.equal(g.status, 200); return (await c.post('/api/admin/auth/login', { username, password: 'staff-password-123' })); };
   assert.equal((await via(gate.adminPath(), 'door_super')).status, 200);
   for (const u of ['door_admin', 'door_desk']) {
     const wrong = await via(gate.adminPath(), u);
@@ -589,9 +598,10 @@ test('separate doors: Super Admin signs in only through the admin address, every
   }
   const su = await via(gate.staffPath(), 'door_super');
   assert.equal(su.status, 401); assert.equal(su.data.message, 'Username or password is incorrect.');
-  // the staff door opens the admin pages too (the login page lives there)
-  const c = new Client(); await c.get(gate.staffPath() + '/');
-  assert.equal((await c.get('/admin/login.html')).status, 200);
+  // the staff door serves the panel too (the login page lives there)
+  const c = new Client();
+  assert.equal((await c.get(gate.staffPath() + '/login.html')).status, 200);
+  assert.equal((await c.get('/admin/login.html')).status, 404);
   // STAFF_PATH from the environment wins; it can never equal the Super Admin address
   process.env.STAFF_PATH = '/manage-door-test-staff';
   try {

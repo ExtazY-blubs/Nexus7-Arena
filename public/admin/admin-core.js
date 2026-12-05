@@ -262,7 +262,7 @@
   async function boot() {
     let me;
     try { me = (await api.get('/api/admin/auth/me')).staff; } catch { me = null; }
-    if (!me) { location.replace('/admin/login.html' + location.hash); return; }
+    if (!me) { location.replace(window.NX7_ADMIN + 'login.html' + location.hash); return; }
     ADM.me = me;
     try { ADM.meta = await api.get('/api/admin/meta'); } catch (e) { if (e.code === 'setup_2fa') { ADM.meta = { activities: [], units: [], today: '' }; } }
     await NX7.info().catch(() => {});
@@ -288,7 +288,7 @@
       document.body.appendChild(m);
       setTimeout(() => document.addEventListener('click', () => m.remove(), { once: true }));
     });
-    document.addEventListener('click', async (e) => { if (e.target.closest('[data-logout]')) { e.preventDefault(); await api.post('/api/admin/auth/logout'); location.href = '/admin/login.html'; } });
+    document.addEventListener('click', async (e) => { if (e.target.closest('[data-logout]')) { e.preventDefault(); await api.post('/api/admin/auth/logout'); location.href = window.NX7_ADMIN + 'login.html'; } });
     // Business date (dd/mm/yy) and live Dhaka clock.
     // v8.2 the shared seconds clock (same component as the public site and the gate dashboard)
     $('#liveClock').innerHTML = NX7.clockHtml({ cls: 'adm-nx-clock', size: 'bar' }); NX7.clockStart();

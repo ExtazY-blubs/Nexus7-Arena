@@ -177,7 +177,7 @@ try { ({ chromium } = require('playwright')); } catch { console.error('Playwrigh
       const page0 = await ctx.newPage();
       let cur = `/admin/login @${width}`;
       watch(page0, () => cur);
-      await page0.goto(base + '/admin/login.html');
+      await page0.goto(base + require('../../src/adminGate').adminPath() + '/login.html');
       await check(page0, '/admin/login', width);
       await page0.close();
       await login(ctx, 'staff');
