@@ -9,6 +9,7 @@ import { parseCookies } from './lib/cookies';
 import { csrfProtect, issueCsrf } from './lib/csrf';
 import { all, first } from './lib/db';
 import { errorResponse, notFound } from './lib/http';
+import { customerAuth } from './routes/customerAuth';
 import * as settings from './lib/settings';
 
 export const app = new Hono<AppEnv>();
@@ -61,6 +62,8 @@ api.get('/_cf/health', async (c) => {
   const t = await first<{ n: number }>(c.env.DB, `SELECT COUNT(*) n FROM sqlite_master WHERE type = 'table'`);
   return c.json({ ok: true, tables: t?.n ?? 0 });
 });
+
+api.route('/auth', customerAuth);
 
 api.all('*', notFound);
 app.route('/api', api);
