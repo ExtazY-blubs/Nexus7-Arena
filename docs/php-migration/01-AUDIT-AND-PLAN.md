@@ -1,5 +1,7 @@
 # Nexus7 → PHP/Laravel + MySQL (shared hosting) — Audit & Migration Plan
 
+> **Superseded (2026-12-05):** the owner chose the zero-cost Cloudflare plan — see `docs/cloudflare-migration/`. Kept for history.
+
 Status: **AUDIT ONLY — nothing migrated yet.** Waiting for owner review (section 9).
 Audited version: v8.5.1 (main). Date: 2026-12-05.
 
