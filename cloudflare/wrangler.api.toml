@@ -15,10 +15,6 @@ class_name = "NexusDB"
 tag = "v1"
 new_sqlite_classes = ["NexusDB"]
 
-[[r2_buckets]]
-binding = "FILES"
-bucket_name = "nexus7-files"
-
 [vars]
 ENVIRONMENT = "production"
 # SESSION_SECRET, CRON_TOKEN, SMS_WEBHOOK_TOKEN: secrets (npx wrangler secret put NAME -c wrangler.api.toml)
