@@ -75,6 +75,7 @@ function createApp() {
   api.use(auth.csrfProtect);
   api.use((req, res, next) => { res.setHeader('Cache-Control', 'no-store'); next(); });
   api.use('/auth', require('./src/routes/authRoutes').customer);
+  api.use('/staff-login', require('./src/adminGate').decoyApi());
   api.use('/admin/auth', require('./src/routes/authRoutes').staff);
   api.use('/admin', require('./src/routes/admin'));
   api.use('/me', require('./src/routes/customer'));

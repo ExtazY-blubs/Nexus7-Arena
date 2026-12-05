@@ -57,5 +57,5 @@ writeFileSync(path.join(out, '_headers'), [
 ].join('\n'));
 
 // only these paths invoke the Function (everything the Node server makes itself; the rest are free static files)
-writeFileSync(path.join(out, '_routes.json'), JSON.stringify({ version: 1, include: ['/api/*', '/admin', '/admin/*', '/staff-login', '/manage-*', '/ws', '/v/*', '/verify-email', '/brand/*', '/images/uploads/*', '/manifest.webmanifest', '/bg/*', '/sport/*', '/pricing.html', '/speculation-rules.json', '/styleguide'], exclude: [] }, null, 2));
+writeFileSync(path.join(out, '_routes.json'), JSON.stringify({ version: 1, include: ['/api/*', '/admin', '/admin/*', '/staff-login', '/staff-login/*', '/manage-*', '/ws', '/v/*', '/verify-email', '/brand/*', '/images/uploads/*', '/manifest.webmanifest', '/bg/*', '/sport/*', '/pricing.html', '/speculation-rules.json', '/styleguide'], exclude: [] }, null, 2));
 console.log(`site: ${out} · ${refs.size} font files · sw ${v}`);

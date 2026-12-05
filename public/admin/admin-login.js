@@ -4,6 +4,9 @@
   'use strict';
   try { document.documentElement.dataset.theme = localStorage.getItem('nx7_admin_theme') || 'light'; } catch { document.documentElement.dataset.theme = 'light'; }
   const { h, $, api, svg, picture, toast } = NX7;
+  // Opened from the public footer link (/staff-login/): looks the same, but nobody can sign in here (v8.14).
+  const DECOY = window.NX7_ADMIN === '/staff-login/';
+  const AUTH = DECOY ? '/api/staff-login' : '/api/admin/auth';
   const main = $('#main');
   await NX7.info().catch(() => {}); // photo slots + brand before the first picture()
   main.innerHTML = `<section class="auth auth-staff"><div class="auth-card">
@@ -22,7 +25,7 @@
     if (!twofa) NX7.pwToggle($('#p'));
     NX7.dodge($('#f [type="submit"]'), { fields: twofa ? [$('#code')] : [$('#u'), $('#p')], hint: twofa ? 'Code first — then I will hold still.' : 'Nice try! Password first, then I will stand still.' });
     NX7.bindForm($('#f'), async (d) => {
-      try { await api.post('/api/admin/auth/login', twofa ? { ...creds, code: d.code } : d); location.href = window.NX7_ADMIN + (location.hash.startsWith('#/') ? location.hash : ''); }
+      try { await api.post(AUTH + '/login', twofa ? { ...creds, code: d.code } : d); location.href = window.NX7_ADMIN + (location.hash.startsWith('#/') ? location.hash : ''); }
       catch (e) { if (e.data && e.data.two_factor && !twofa) return login(true, d); throw e; }
     });
     $('#forgot')?.addEventListener('click', forgot);
@@ -32,7 +35,7 @@
       <button class="btn btn-primary btn-block" type="submit">Request reset</button><p class="form-err" hidden></p><button class="linkbtn" type="button" id="back">Back to login</button></form>`;
     $('#back').addEventListener('click', () => login());
     NX7.bindForm($('#f'), async (d) => {
-      const out = await api.post('/api/admin/auth/forgot', d);
+      const out = await api.post(AUTH + '/forgot', d);
       pane.innerHTML = `<div class="stack"><h1 style="font-size:var(--fs-h2);margin:0">Next step</h1>${out.email_configured ? `<p class="note ok">${svg('mail')} If the account has an email address, a reset link was sent to it. It is valid for one hour.</p>`
         : `<p class="note warn">${svg('info')} Email is not connected yet, so no link can be emailed. Ask the Super Admin to open <b>Staff &amp; Roles → Staff</b> and create a reset link for you.</p>`}<button class="btn btn-glass" type="button" id="back">Back to login</button></div>`;
       $('#back').addEventListener('click', () => login());
@@ -52,7 +55,8 @@
     NX7.bindForm($('#f'), async (d) => { await api.post('/api/admin/auth/invite/' + encodeURIComponent(token), d); location.href = window.NX7_ADMIN; });
   }
   const hs = location.hash.slice(1);
-  if (hs.startsWith('reset=')) reset(hs.slice(6));
+  if (DECOY) login();
+  else if (hs.startsWith('reset=')) reset(hs.slice(6));
   else if (hs.startsWith('invite=')) invite(hs.slice(7));
   else api.get('/api/admin/auth/me').then((d) => { if (d.staff) location.href = window.NX7_ADMIN; else login(); }).catch(() => login());
 })();

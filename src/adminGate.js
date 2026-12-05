@@ -96,12 +96,18 @@ function middleware(pub) {
       req.url = '/admin' + req.url.slice(door[1].length);
       return next();
     }
-    // Public "Staff login" link (footer): a decoy. It opens nothing and sets no cookie (v8.12).
-    if (url === '/staff-login') {
+    // Public "Staff login" link (footer): a decoy (v8.14). It looks exactly like the staff login, but it opens no door,
+    // sets no cookie and its form never signs anyone in — not even with the Super Admin's real password. Only the
+    // secret addresses lead to the real login.
+    if (url === '/staff-login' || url.startsWith('/staff-login/')) {
       if (require('./settings').get('show_staff_login') === false) return next();
       res.setHeader('Cache-Control', 'no-store');
       res.setHeader('X-Robots-Tag', 'noindex, nofollow');
-      return res.status(200).sendFile(path.join(pub, 'lost.html'));
+      if (url === '/staff-login') return res.redirect(302, '/staff-login/');
+      const f = { '/staff-login/': 'login.html', '/staff-login/login.html': 'login.html', '/staff-login/admin.css': 'admin.css', '/staff-login/admin-login.js': 'admin-login.js' }[url];
+      if (!f || (req.method !== 'GET' && req.method !== 'HEAD')) return res.status(404).sendFile(path.join(pub, '404.html'));
+      req.url = '/admin/' + f;
+      return next();
     }
     const isAdminPage = url === '/admin' || url.startsWith('/admin/');
     const isAdminApi = url.startsWith('/api/admin/') || url === '/api/admin';
@@ -119,6 +125,26 @@ function middleware(pub) {
     if (allowed(req)) return next();
     return res.status(404).json({ error: 'not_found', message: 'Not found.' });
   };
+}
+
+/** API of the decoy login (/api/staff-login): every attempt is refused like a wrong password and recorded. */
+function decoyApi() {
+  const router = require('express').Router();
+  const rl = require('./ratelimit');
+  const wait = () => new Promise((r) => setTimeout(r, 400 + crypto.randomInt(400))); // about as slow as a real password check
+  router.post('/login', rl.perIp('decoy_login', 10, 900), async (req, res, next) => {
+    try {
+      const username = String(req.body?.username || '').trim().toLowerCase().slice(0, 120);
+      audit.log({ type: 'system', id: null }, 'staff.decoy_login', 'staff', null, null, { username, page: '/staff-login' }, 'Sign-in tried on the public decoy page (never allowed)', req.ip);
+      await wait();
+      res.status(401).json({ error: 'bad_credentials', message: 'Username or password is incorrect.' });
+    } catch (e) { next(e); }
+  });
+  router.post('/forgot', rl.perIp('decoy_forgot', 5, 3600), async (req, res) => {
+    await wait();
+    res.json({ ok: true, email_configured: require('./messaging').providerStatus().email.configured });
+  });
+  return router;
 }
 
 /** Super Admin: new secret address. Old links and gate cookies stop working; signed-in staff keep their session. */
@@ -141,5 +167,5 @@ const staffEntranceUrl = (suffix = '') => `${config.publicBaseUrl}${staffPath()}
 const pathFor = (role) => (role === 'super_admin' ? adminPath() : staffPath());
 const urlFor = (role, suffix) => (role === 'super_admin' ? entranceUrl(suffix) : staffEntranceUrl(suffix));
 
-module.exports = { COOKIE, adminPath, staffPath, fromEnv, staffFromEnv, gateKind, hasGate, allowed, entranceFits, setGate, middleware, rotate,
+module.exports = { decoyApi, COOKIE, adminPath, staffPath, fromEnv, staffFromEnv, gateKind, hasGate, allowed, entranceFits, setGate, middleware, rotate,
   entranceUrl, staffEntranceUrl, pathFor, urlFor };

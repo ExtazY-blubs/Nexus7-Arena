@@ -64,11 +64,14 @@ describe('hidden admin', () => {
       expect(r.headers.get('x-nx7-asset')).toBe('/404.html'); // typing /admin shows nothing, cookie or not
     }
   });
-  it('/staff-login is a decoy page; the Super Admin and staff each sign in only through their own address', async () => {
-    const lost = await new Client().get('/staff-login');
-    expect(lost.status).toBe(200);
-    expect(lost.headers.get('x-nx7-asset')).toBe('/lost.html');
-    expect(lost.headers.get('set-cookie')).toBeNull();
+  it('/staff-login is a decoy login (nobody signs in there); the Super Admin and staff each sign in only through their own address', async () => {
+    const d = new Client();
+    expect((await d.get('/staff-login')).headers.get('location')).toBe('/staff-login/');
+    const page = await d.get('/staff-login/');
+    expect(page.status).toBe(200);
+    expect(page.headers.get('x-nx7-asset')).toBe('/admin/login.html');
+    expect(page.headers.get('set-cookie')).toBeNull();
+    expect((await d.get('/staff-login/admin-login.js')).headers.get('x-nx7-asset')).toBe('/admin/admin-login.js');
     const [sp, ap] = [await staffPath(), await adminPath()];
     expect(sp).not.toBe(ap);
     const username = 'door_' + Math.random().toString(36).slice(2, 7);
@@ -76,6 +79,8 @@ describe('hidden admin', () => {
     await sql(`DELETE FROM rate_limits WHERE bucket LIKE 'admin_login%'`);
     const wrong = new Client(); await wrong.get(ap + '/');
     expect((await wrong.post('/api/admin/auth/login', { username, password: 'staff-password-123' })).status).toBe(401);
+    const decoy = await d.post('/api/staff-login/login', { username, password: 'staff-password-123' });
+    expect(decoy.status).toBe(401);
     const right = new Client(); await right.get(sp + '/');
     expect((await right.post('/api/admin/auth/login', { username, password: 'staff-password-123' })).status).toBe(200);
   });
