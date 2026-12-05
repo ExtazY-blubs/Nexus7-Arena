@@ -282,9 +282,12 @@ staff.post('/login', rl.perIp('admin_login', 10, 900), asyncH(async (req, res) =
   rl.hit(`admin_login:id:${username}`, 6, 900);
   const s = db.get().prepare('SELECT * FROM staff WHERE lower(username) = ? OR lower(email) = ?').get(username, username);
   const ok = await auth.checkPassword(String(req.body?.password || ''), s?.password_hash || auth.DUMMY_HASH);
-  if (!s || !ok || s.status !== 'active') {
+  // v8.12: the Super Admin signs in only through the admin address, everyone else only through the staff address.
+  // A wrong door answers exactly like a wrong password (nobody learns which door is whose).
+  const door = !s || require('../adminGate').entranceFits(req, s.role);
+  if (!s || !ok || s.status !== 'active' || !door) {
     db.get().prepare('INSERT INTO login_events(subject_type, identifier, success, ip, created_at) VALUES (?, ?, 0, ?, ?)').run('staff', username, req.ip, db.now());
-    audit.log({ type: 'system', id: null }, 'staff.login_failed', 'staff', s ? s.id : null, null, { username }, null, req.ip);
+    audit.log({ type: 'system', id: null }, 'staff.login_failed', 'staff', s ? s.id : null, null, ok && !door ? { username, reason: 'wrong_entrance' } : { username }, null, req.ip);
     fail(401, 'bad_credentials', 'Username or password is incorrect.');
   }
   await auth.upgradeHash('staff', s.id, String(req.body?.password || ''), s.password_hash); // password is right (2FA may still follow)
@@ -329,7 +332,7 @@ staff.post('/forgot', rl.perIp('admin_forgot', 5, 3600), (req, res) => {
   if (s && s.email && emailReady) {
     const token = randomToken(24);
     db.get().prepare('INSERT INTO password_resets(token_hash, subject_type, subject_id, created_by, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?)').run(sha256(token), 'staff', s.id, 'self', db.now(), db.now() + 3600);
-    messaging.send('email', s.email, `Reset your staff password: ${require('../adminGate').entranceUrl('login.html')}#reset=${token} (valid 1 hour).`, { subject: 'Password reset', purpose: 'staff_reset', sensitive: true });
+    messaging.send('email', s.email, `Reset your staff password: ${require('../adminGate').urlFor(s.role, 'login.html')}#reset=${token} (valid 1 hour).`, { subject: 'Password reset', purpose: 'staff_reset', sensitive: true });
   }
   audit.log({ type: 'system', id: null }, 'staff.forgot', 'staff', s ? s.id : null, null, null, null, req.ip);
   res.json({ ok: true, email_configured: emailReady });

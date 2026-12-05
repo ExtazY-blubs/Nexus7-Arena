@@ -51,7 +51,7 @@ test('every staff sign-in queues an alert to that address (honestly "not connect
   assert.match(m.subject, /Staff sign-in/); assert.match(m.body, /al_desk/); assert.match(m.body, /IP address/);
   // A wrong password sends no "signed in" alert.
   const bad = new T.Client();
-  await bad.get(require('../src/adminGate').adminPath() + '/');
+  await bad.get(require('../src/adminGate').staffPath() + '/');
   await bad.post('/api/admin/auth/login', { username: 'al_desk', password: 'wrong-password' });
   assert.equal(alerts().length, n0 + 1);
   // Clearing the address switches alerts off.

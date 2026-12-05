@@ -1,7 +1,7 @@
 // The real Node app running inside the SQLite Durable Object: database, sign-in, admin gate, bookings, maintenance alarm.
 import { describe, expect, it } from 'vitest';
 import { runDurableObjectAlarm } from 'cloudflare:test';
-import { Client, H, adminPath, day, newCustomer, newStaff, one, sql, stub } from './helpers';
+import { Client, H, adminPath, day, newCustomer, newStaff, one, pbkdf2Hash, sql, staffPath, stub } from './helpers';
 
 const fb = (date: string, h: number, hours = 1) => ({ activity: 'football', date, start_minute: H(h), duration_minutes: hours * 60 });
 
@@ -63,12 +63,27 @@ describe('hidden admin', () => {
     expect((await v.get('/admin/nope.html')).headers.get('x-nx7-asset')).toBe('/404.html');
     expect((await new Client().get('/admin/login.html')).headers.get('x-nx7-asset')).toBe('/404.html'); // still hidden without the gate
   });
+  it('/staff-login is a decoy page; the Super Admin and staff each sign in only through their own address', async () => {
+    const lost = await new Client().get('/staff-login');
+    expect(lost.status).toBe(200);
+    expect(lost.headers.get('x-nx7-asset')).toBe('/lost.html');
+    expect(lost.headers.get('set-cookie')).toBeNull();
+    const [sp, ap] = [await staffPath(), await adminPath()];
+    expect(sp).not.toBe(ap);
+    const username = 'door_' + Math.random().toString(36).slice(2, 7);
+    await sql(`INSERT INTO staff(full_name, username, password_hash, role, status, created_at, is_sample) VALUES ('Sample Door', ?, ?, 'admin', 'active', 1, 1)`, username, await pbkdf2Hash('staff-password-123'));
+    await sql(`DELETE FROM rate_limits WHERE bucket LIKE 'admin_login%'`);
+    const wrong = new Client(); await wrong.get(ap + '/');
+    expect((await wrong.post('/api/admin/auth/login', { username, password: 'staff-password-123' })).status).toBe(401);
+    const right = new Client(); await right.get(sp + '/');
+    expect((await right.post('/api/admin/auth/login', { username, password: 'staff-password-123' })).status).toBe(200);
+  });
   it('a staff account with an old bcrypt-only hash still signs in, and the hash gets the PBKDF2 part', async () => {
     const ok = '$2b$04$dNBbD8dDOXvwhoBtAOrMwufxYxUS3wuz9MNhASBb930MLMwl9x0we'; // bcrypt of the test password (cost 4, test only)
     const username = 'oldhash_' + Math.random().toString(36).slice(2, 7);
     await sql(`INSERT INTO staff(full_name, username, password_hash, role, status, created_at, is_sample) VALUES ('Sample Old', ?, ?, 'viewer', 'active', 1, 1)`, username, ok);
     const c = new Client();
-    await c.get((await adminPath()) + '/');
+    await c.get((await staffPath()) + '/'); // a viewer uses the staff address (v8.12)
     const r = await c.post('/api/admin/auth/login', { username, password: 'staff-password-123' });
     expect(r.status).toBe(200);
     const row = await one<{ password_hash: string }>('SELECT password_hash FROM staff WHERE username = ?', username);

@@ -2684,3 +2684,11 @@ html[data-motion="reduced"] .lamp-cone { transition: none; }
 .pm-facts { margin-top: 8px; }
 @media (prefers-reduced-motion: reduce) { .pm-card { transition: none; } }
 :root[data-motion="reduced"] .pm-card { transition: none; }
+
+/* v8.12 /staff-login decoy */
+.lost { text-align: center; padding-block: clamp(48px, 12vh, 120px); }
+.lost-emoji { font-size: clamp(72px, 18vw, 120px); line-height: 1; display: inline-block; animation: lostWobble 1.6s ease-in-out infinite; }
+.lost-title { margin: 18px 0 8px; font-size: clamp(28px, 6vw, 44px); }
+.lost-text { margin: 0 0 24px; }
+@keyframes lostWobble { 0%, 100% { transform: rotate(-6deg); } 50% { transform: rotate(6deg) scale(1.05); } }
+@media (prefers-reduced-motion: reduce) { .lost-emoji { animation: none; } }

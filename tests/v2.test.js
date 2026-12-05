@@ -376,7 +376,7 @@ test('admin panel is hidden: /admin and the admin API look non-existent until th
   assert.equal((await owner.get('/api/admin/overview')).status, 200, 'signed-in staff stay in');
   // Invite links use the hidden address.
   const inv = await owner.post('/api/admin/staff/invites', { full_name: 'Sample Invitee', role: 'viewer' });
-  assert.equal(inv.status, 201); assert.ok(inv.data.link.startsWith(fresh + '/login.html#invite='));
+  assert.equal(inv.status, 201); assert.ok(inv.data.link.startsWith(gate.staffPath() + '/login.html#invite='), 'staff invites use the staff address');
 });
 
 test('nightly self-check: integrity, verified backup, tidy-up and file self-test; staff-only; never touches bookings', async () => {
@@ -558,15 +558,51 @@ test('floodlight colours: old default brand colours move to the new palette, own
   assert.equal(v('brand_version'), 4);
 });
 
-test('staff login link: /staff-login opens the admin login; /admin itself stays hidden; owner can switch the link off', async () => {
+test('staff login link: /staff-login is a decoy (no cookie, no login); /admin stays hidden; owner can switch the link off', async () => {
   const r = await fetch(base + '/staff-login', { redirect: 'manual' });
-  assert.equal(r.status, 302); assert.equal(r.headers.get('location'), '/admin/login.html');
-  const cookie = (r.headers.get('set-cookie') || '').split(';')[0];
-  assert.ok(cookie.startsWith('nx7_gate='));
-  assert.equal((await fetch(base + '/admin/', { headers: { cookie } })).status, 200);
+  assert.equal(r.status, 200);
+  assert.equal(r.headers.get('set-cookie'), null, 'the decoy opens no door');
+  const html = await r.text();
+  assert.match(html, /Are you lost, baby girl\?/); assert.match(html, /lost\.js/); assert.doesNotMatch(html, /password/i);
   assert.equal((await fetch(base + '/admin/', { redirect: 'manual' })).status, 404);
   const settings = require('../src/settings');
   settings.set('show_staff_login', false);
   try { assert.equal((await fetch(base + '/staff-login', { redirect: 'manual' })).status, 404); }
   finally { settings.set('show_staff_login', true); }
+});
+
+test('separate doors: Super Admin signs in only through the admin address, every other role only through the staff address', async () => {
+  const gate = require('../src/adminGate');
+  const auth = require('../src/auth');
+  const hash = await auth.hashPassword('staff-password-123');
+  for (const [u, role] of [['door_super', 'super_admin'], ['door_admin', 'admin'], ['door_desk', 'booking_staff']]) {
+    db.get().prepare(`INSERT INTO staff(full_name, username, password_hash, role, status, created_at) VALUES (?, ?, ?, ?, 'active', ?)`).run('Sample ' + role, u, hash, role, db.now());
+  }
+  assert.notEqual(gate.staffPath(), gate.adminPath());
+  assert.match(gate.staffPath(), /^\/manage-[a-z0-9]{12}$/);
+  const via = async (door, username) => { db.get().prepare(`DELETE FROM rate_limits WHERE bucket LIKE 'admin_login%'`).run(); const c = new Client(); const g = await c.get(door + '/'); assert.equal(g.status, 302); return (await c.post('/api/admin/auth/login', { username, password: 'staff-password-123' })); };
+  assert.equal((await via(gate.adminPath(), 'door_super')).status, 200);
+  for (const u of ['door_admin', 'door_desk']) {
+    const wrong = await via(gate.adminPath(), u);
+    assert.equal(wrong.status, 401, u); assert.equal(wrong.data.message, 'Username or password is incorrect.', 'same answer as a wrong password');
+    assert.equal((await via(gate.staffPath(), u)).status, 200, u);
+  }
+  const su = await via(gate.staffPath(), 'door_super');
+  assert.equal(su.status, 401); assert.equal(su.data.message, 'Username or password is incorrect.');
+  // the staff door opens the admin pages too (the login page lives there)
+  const c = new Client(); await c.get(gate.staffPath() + '/');
+  assert.equal((await c.get('/admin/login.html')).status, 200);
+  // STAFF_PATH from the environment wins; it can never equal the Super Admin address
+  process.env.STAFF_PATH = '/manage-door-test-staff';
+  try {
+    assert.equal(gate.staffPath(), '/manage-door-test-staff'); assert.equal(gate.staffFromEnv(), true);
+    assert.equal((await via('/manage-door-test-staff', 'door_desk')).status, 200);
+    process.env.STAFF_PATH = gate.adminPath();
+    assert.notEqual(gate.staffPath(), gate.adminPath()); assert.equal(gate.staffFromEnv(), false);
+  } finally { delete process.env.STAFF_PATH; }
+  // only the Super Admin sees the Super Admin address in Security
+  const owner2 = await T.newStaff('super_admin'); const adm = await T.newStaff('admin');
+  const so = (await owner2.get('/api/admin/security')).data, sa = await adm.get('/api/admin/security');
+  assert.ok(so.admin_url.endsWith(gate.adminPath() + '/')); assert.ok(so.staff_url.endsWith(gate.staffPath() + '/'));
+  if (sa.status === 200) { assert.equal(sa.data.admin_url, null); assert.equal(JSON.stringify(sa.data).includes(gate.adminPath()), false); }
 });

@@ -100,7 +100,7 @@ router.post('/staff/:id/reset-link', P('staff.edit'), (req, res) => {
   const token = randomToken(24);
   db.get().prepare('INSERT INTO password_resets(token_hash, subject_type, subject_id, created_by, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?)').run(sha256(token), 'staff', s.id, `staff:${req.staff.id}`, db.now(), db.now() + 86400);
   audit.log(actor(req), 'staff.reset_link', 'staff', s.id, null, null, null, req.ip);
-  res.json({ link: `${require('../adminGate').adminPath()}/login.html#reset=${token}`, expires_in_hours: 24 });
+  res.json({ link: `${require('../adminGate').pathFor(s.role)}/login.html#reset=${token}`, expires_in_hours: 24 });
 });
 router.post('/staff/:id/reset-2fa', P('security.manage'), (req, res) => {
   db.get().prepare('UPDATE staff SET totp_enabled = 0, totp_secret = NULL WHERE id = ?').run(int(req.params.id));
@@ -126,7 +126,7 @@ router.post('/staff/invites', P('staff.edit'), (req, res) => {
   const id = db.get().prepare('INSERT INTO staff_invites(token_hash, full_name, email, role, created_by, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
     .run(sha256(token), name, email, role, req.staff.id, db.now(), db.now() + 3 * 86400).lastInsertRowid;
   audit.log(actor(req), 'staff.invite', 'staff_invite', id, null, { full_name: name, role, email }, null, req.ip);
-  const link = `${require('../adminGate').adminPath()}/login.html#invite=${token}`;
+  const link = `${require('../adminGate').pathFor(role)}/login.html#invite=${token}`;
   let emailed = 'not_configured';
   if (email) emailed = messaging.send('email', email, `You are invited to ${settings.get('business_name')} staff. Open ${config.publicBaseUrl}${link} (valid 3 days).`, { subject: 'Staff invitation', purpose: 'invite', sensitive: true }).status;
   res.status(201).json({ link, expires_in_days: 3, email_status: emailed });
@@ -366,7 +366,9 @@ router.get('/security', P('security.manage'), (req, res) => {
     login_alert: { email: settings.get('staff_login_alert_email') || '', from_env: !settings.get('staff_login_alert_email') && !!process.env.STAFF_LOGIN_ALERT_EMAIL,
       email_provider: messaging.providerStatus().email,
       recent: db.get().prepare(`SELECT status, created_at, sent_at, error FROM outbox_messages WHERE purpose = 'staff_login_alert' ORDER BY id DESC LIMIT 5`).all() },
-    admin_url: require('../adminGate').entranceUrl(), admin_path_from_env: require('../adminGate').fromEnv(),
+    // the Super Admin's own door is shown only to the Super Admin (least privilege)
+    admin_url: req.staff.role === 'super_admin' ? require('../adminGate').entranceUrl() : null, admin_path_from_env: require('../adminGate').fromEnv(),
+    staff_url: require('../adminGate').staffEntranceUrl(), staff_path_from_env: require('../adminGate').staffFromEnv(),
     sessions: db.get().prepare(`SELECT s.id_hash, s.subject_type, s.subject_id, s.created_at, s.last_seen_at, s.expires_at, s.ip, s.user_agent, COALESCE(st.full_name, c.full_name) AS name
       FROM sessions s LEFT JOIN staff st ON s.subject_type = 'staff' AND st.id = s.subject_id LEFT JOIN customers c ON s.subject_type = 'customer' AND c.id = s.subject_id
       WHERE s.subject_type IN ('staff','customer') ORDER BY s.last_seen_at DESC LIMIT 200`).all().map((x) => ({ ...x, id_hash: x.id_hash.slice(0, 16) })),
@@ -526,7 +528,7 @@ router.post('/me/forgot-password', require('../ratelimit').perIp('staff_self_for
   if (!emailReady && !testMode) fail(409, 'email_off', 'E-mail is not connected yet, so no link can be sent. Ask the Super Admin to reset your password from Staff & Roles.');
   const token = randomToken(24);
   db.get().prepare('INSERT INTO password_resets(token_hash, subject_type, subject_id, created_by, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?)').run(sha256(token), 'staff', s.id, 'self', db.now(), db.now() + 3600);
-  const link = `${require('../adminGate').entranceUrl('login.html')}#reset=${token}`;
+  const link = `${require('../adminGate').urlFor(s.role, 'login.html')}#reset=${token}`;
   audit.log(actor(req), 'staff.forgot_self', 'staff', s.id, null, null, null, req.ip);
   if (emailReady && to) {
     messaging.send('email', to, `Reset your staff password: ${link} (valid 1 hour). If you did not ask for this, ignore this e-mail.`, { subject: 'Password reset', purpose: 'staff_reset', sensitive: true });

@@ -51,7 +51,7 @@ test('old bcrypt-only hashes get the Cloudflare part at the next successful logi
   db.get().prepare(`INSERT INTO staff(full_name, username, password_hash, role, status, created_at) VALUES ('Sample staff', ?, ?, 'manager', 'active', ?)`)
     .run(username, bcrypt.hashSync('staff-password-123', 4), db.now());
   const sc = new Client();
-  await sc.get(require('../src/adminGate').adminPath() + '/'); // hidden admin entrance
+  await sc.get(require('../src/adminGate').staffPath() + '/'); // hidden staff entrance
   const s = await sc.post('/api/admin/auth/login', { username, password: 'staff-password-123' });
   assert.equal(s.status, 200, JSON.stringify(s.data));
   const sh = db.get().prepare('SELECT password_hash FROM staff WHERE username = ?').get(username).password_hash;

@@ -56,7 +56,7 @@ const DEFAULTS = {
   bkash_api_test: null,
   // ---- reviews & community
   reviews_min_count: 5,
-  show_staff_login: true,         // small "Staff login" link at the bottom of every public page (/staff-login → admin login)
+  show_staff_login: true,         // small "Staff login" link at the bottom of every public page (/staff-login → decoy page, v8.12)
   photos_are_stock: false,        // true = show a small "Stock photo" / "AI image" tag on default pictures (owner's choice: off)
   player_ratings_enabled: false,   // Blueprint §15: disabled in the first version
   community_requires_approval: false,
@@ -148,7 +148,7 @@ function set(key, value, staffId = null) {
 }
 
 // Keys never returned by the generic settings API and never editable through it.
-const SECRET_KEYS = ['push_vapid_private', 'admin_path', 'nightly_last', 'sms_webhook_token_hash', 'sms_api_key', 'email_api_key', 'turnstile_secret', 'staff_login_alert_email', 'email_smtp_pass', 'staff_default_email'];
+const SECRET_KEYS = ['push_vapid_private', 'admin_path', 'staff_path', 'nightly_last', 'sms_webhook_token_hash', 'sms_api_key', 'email_api_key', 'turnstile_secret', 'staff_login_alert_email', 'email_smtp_pass', 'staff_default_email'];
 const SMS_KEYS = ['sms_auto_match_enabled', 'sms_sender_allowlist', 'sms_auto_verify_limit', 'auto_approve_after_verified', 'sms_webhook_token_hash'];
 // Keys only the Super Admin (security.manage / brand.manage) may change through dedicated screens.
 const RESTRICTED_KEYS = ['go_live', 'staff_2fa_required', 'staff_session_hours', 'customer_session_days', 'password_min_length', 'login_attempts_limit',

@@ -29,7 +29,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     const c = await b.newContext({ ...opt, serviceWorkers: 'block' });
     await c.addInitScript((l) => { try { localStorage.setItem('nx7_onboarded', '1'); localStorage.setItem('nx7_lang', l); localStorage.setItem('nx7_install_later', String(Date.now() + 9e12)); } catch { /* off */ } }, lang);
     await c.request.get(base + '/api/csrf');
-    if (who === 'staff') await c.request.get(base + require(R + 'src/adminGate').adminPath() + '/', { maxRedirects: 0 });
+    if (who === 'staff') { const g = require(R + 'src/adminGate'); const role = require(R + 'src/db').get().prepare('SELECT role FROM staff WHERE username = ?').get(user)?.role; await c.request.get(base + g.pathFor(role) + '/', { maxRedirects: 0 }); }
     const cc = decodeURIComponent((await c.cookies()).find((x) => x.name === 'nx7_csrf').value);
     if (who === 'staff') await c.request.post(base + '/api/admin/auth/login', { data: { username: user, password: sample.password }, headers: { 'x-csrf-token': cc } });
     if (who === 'cust') await c.request.post(base + '/api/auth/login', { data: { identifier: '01900000001', password: sample.password }, headers: { 'x-csrf-token': cc } });

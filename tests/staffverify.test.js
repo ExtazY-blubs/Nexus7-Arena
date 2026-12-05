@@ -125,7 +125,7 @@ test('"must confirm before signing in": only after a successful Gmail test; unco
   assert.equal((await owner.patch('/api/admin/security', { staff_email_verification_required: true })).status, 200);
 
   // sv_desk1 changed e-mail and is unconfirmed now.
-  const c = new Client(); await c.get(require('../src/adminGate').adminPath() + '/');
+  const c = new Client(); await c.get(require('../src/adminGate').staffPath() + '/');
   let r = await c.post('/api/admin/auth/login', { username: 'sv_desk1', password: 'sample-desk-pass-1' });
   assert.equal(r.status, 403); assert.equal(r.data.error, 'email_unverified');
   // A fresh link, opened → can sign in.

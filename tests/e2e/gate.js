@@ -30,7 +30,7 @@ const assert = (c, m) => { if (!c) { console.error('FAIL:', m); process.exitCode
   execFileSync('ffmpeg', ['-loglevel', 'error', '-loop', '1', '-i', png, '-vf', 'pad=640:480:(ow-iw)/2:(oh-ih)/2:white,format=yuv420p', '-t', '2', '-r', '10', y4m]);
   const br = await chromium.launch({ args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', `--use-file-for-fake-video-capture=${y4m}`] });
   const ctx = await br.newContext({ ...devices['Pixel 7'], serviceWorkers: 'block', permissions: ['camera'] });
-  await ctx.request.get(base + '/api/csrf'); await ctx.request.get(base + require(R + 'src/adminGate').adminPath() + '/', { maxRedirects: 0 });
+  await ctx.request.get(base + '/api/csrf'); await ctx.request.get(base + require(R + 'src/adminGate').staffPath() + '/', { maxRedirects: 0 });
   const sc = decodeURIComponent((await ctx.cookies()).find((c) => c.name === 'nx7_csrf').value);
   // a gate staff member (Booking Staff role: may check in)
   const auth = require(R + 'src/auth');
