@@ -42,7 +42,10 @@ export class NexusDB extends DurableObject {
     const path = new URL(request.url).pathname;
     if (path === '/ws') return realtime.upgrade(request);
     if (path.startsWith('/api/_import/')) return importer.handle(request, this.env, this.ctx);
-    return handler.fetch(request, this.env, this.ctx);
+    // Cloudflare compresses responses at the edge; the app must not compress them a second time
+    const h = new Headers(request.headers);
+    h.delete('accept-encoding');
+    return handler.fetch(new Request(request, { headers: h }), this.env, this.ctx);
   }
 
   // live updates (/ws): hibernatable WebSockets, see shim/realtime.js

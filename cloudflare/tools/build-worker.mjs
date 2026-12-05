@@ -43,7 +43,10 @@ const stubs = { 'better-sqlite3': 'unavailable.js', sharp: 'sharp.js', 'tesserac
 const emb = {};
 const addFile = (abs, as) => { emb[as] = readFileSync(abs).toString('base64'); };
 const addDir = (abs, as, re) => { for (const f of readdirSync(abs)) { const p = path.join(abs, f); if (statSync(p).isDirectory()) continue; if (re.test(f)) addFile(p, `${as}/${f}`); } };
-addDir(path.join(root, 'public', 'brand'), '/public/brand', /\.svg$|^logo-mark\.png$/);
+addDir(path.join(root, 'public', 'brand'), '/public/brand', /./); // logos, icons and the .variant / .tint choices
+// the smallest stock photos: src/pageBackground.js blurs these into the page backgrounds (/bg/<slot>.webp)
+addDir(path.join(root, 'public', 'images', 'stock'), '/public/images/stock', /-480\.webp$/);
+addDir(path.join(root, 'public', 'images', 'stock', 'v5'), '/public/images/stock/v5', /-480\.webp$/);
 addDir(path.join(root, 'public', 'brand', 'variants'), '/public/brand/variants', /\.svg$/);
 addFile(path.join(root, 'config', 'sms-parsers.json'), '/config/sms-parsers.json');
 addFile(path.join(root, 'node_modules', '@fontsource', 'hind-siliguri', 'files', 'hind-siliguri-bengali-600-normal.woff'), '/node_modules/@fontsource/hind-siliguri/files/hind-siliguri-bengali-600-normal.woff');
@@ -88,7 +91,9 @@ const r = await build({
   bundle: true, format: 'esm', platform: 'node', target: 'es2022', minify: false, sourcemap: false, metafile: true,
   external: ['cloudflare:*'], plugins: [plugin], logLevel: 'warning',
   // CommonJS code requires Node built-ins (fs, crypto, ...): give the bundle a real require (nodejs_compat)
-  banner: { js: "import { createRequire as __cr } from 'node:module'; const require = __cr('/worker.js'); const __dirname = '/bundle/src'; const __filename = '/bundle/src/index.js';" },
+  // wrangler would replace process.env.NODE_ENV with a fixed word; the app's mode comes from ENVIRONMENT at run time instead
+  define: { 'process.env.NODE_ENV': 'globalThis.__nx7NodeEnv' },
+  banner: { js: "import { createRequire as __cr } from 'node:module'; const require = __cr('/worker.js'); const __dirname = '/src'; const __filename = '/src/index.js'; globalThis.__nx7NodeEnv ??= 'production';" },
 });
 const kb = Math.round(Object.values(r.metafile.outputs)[0].bytes / 1024);
 console.log(`worker: dist-worker/index.js · ${kb} KB · ${files.length} migrations embedded`);

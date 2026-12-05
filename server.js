@@ -19,35 +19,9 @@ function createApp() {
   app.disable('x-powered-by');
   if (config.trustProxy) app.set('trust proxy', config.trustProxy);
 
-  app.use(helmet({
-    contentSecurityPolicy: {
-      useDefaults: true,
-      directives: {
-        'default-src': ["'self'"],
-        'script-src': ["'self'", 'https://challenges.cloudflare.com', 'https://accounts.google.com/gsi/client'],
-        'style-src': ["'self'", "'unsafe-inline'", 'https://accounts.google.com/gsi/style'],
-        'img-src': ["'self'", 'data:', 'blob:'],
-        'frame-src': ['https://www.google.com', 'https://maps.google.com', 'https://challenges.cloudflare.com', 'https://accounts.google.com/gsi/'],
-        'font-src': ["'self'"],
-        'connect-src': ["'self'", 'https://accounts.google.com/gsi/', ...(config.cookieSecure ? ['wss:'] : ['ws:', 'wss:'])],
-        'object-src': ["'none'"],
-        'base-uri': ["'self'"],
-        'script-src-attr': ["'none'"],
-        'worker-src': ["'self'"],
-        'manifest-src': ["'self'"],
-        'frame-ancestors': ["'none'"],
-        'form-action': ["'self'"],
-        'upgrade-insecure-requests': config.cookieSecure ? [] : null,
-      },
-    },
-    strictTransportSecurity: config.cookieSecure ? { maxAge: 31536000, includeSubDomains: true } : false,
-    crossOriginEmbedderPolicy: false,
-    // Google sign-in opens a pop-up that must be able to answer this page.
-    crossOriginOpenerPolicy: { policy: 'same-origin-allow-popups' },
-    referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
-  }));
+  app.use(helmet(require('./src/securityHeaders').helmetOptions(config)));
   // Browser features the site never uses are switched off (camera stays on for the staff QR gate check-in).
-  const PERMISSIONS = 'camera=(self), microphone=(), geolocation=(), payment=(), usb=(), serial=(), bluetooth=(), hid=(), midi=(), magnetometer=(), gyroscope=(), accelerometer=(), browsing-topics=(), interest-cohort=()';
+  const { PERMISSIONS } = require('./src/securityHeaders');
   app.use((req, res, next) => { res.setHeader('Permissions-Policy', PERMISSIONS); next(); });
 
   // Instant page switches: the browser prepares a public page as soon as a finger touches (or a mouse rests on) a link.

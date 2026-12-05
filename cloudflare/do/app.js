@@ -12,7 +12,8 @@ const fs = require('./shim/fs.js');
 //  - anything else -> 404.
 express.response.sendFile = function sendFile(p, opts, cb) {
   const done = typeof opts === 'function' ? opts : cb;
-  const file = path.posix.resolve('/', String(p).replace(/\\/g, '/'));
+  // server.js builds paths from its own folder (/bundle/src/public/…): everything after /public/ is the site file
+  const file = path.posix.resolve('/', String(p).replace(/\\/g, '/')).replace(/^.*?\/public\//, '/public/');
   try {
     if (fs._stored(file)) {
       if (!this.get('Content-Type')) this.type(path.extname(file) || 'application/octet-stream');

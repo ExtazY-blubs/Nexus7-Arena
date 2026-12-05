@@ -11,7 +11,7 @@ const embedded = require('../files.gen.js');
 const site = embedded.__meta.listing; // files of the static site (on Pages): visible to existsSync/statSync/readdirSync only
 
 const CHUNK = 1.5 * 1024 * 1024;
-const norm = (p) => path.posix.resolve('/', String(p instanceof URL ? p.pathname : p).replace(/\\/g, '/'));
+const norm = (p) => path.posix.resolve('/', String(p instanceof URL ? p.pathname : p).replace(/\\/g, '/')).replace(/^\/bundle(?=\/)/, '');
 const err = (code, p, syscall) => Object.assign(new Error(`${code}: no such file or directory, ${syscall} '${p}'`), { code, errno: -2, syscall, path: p });
 
 let ready = false;
