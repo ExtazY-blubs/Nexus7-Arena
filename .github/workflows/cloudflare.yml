@@ -1,9 +1,13 @@
 # Cloudflare version: type-check, bundle the shared Node app, Workers-runtime tests on every push/PR that touches it.
-# Deploy steps are added in a later phase (they need the CLOUDFLARE_API_TOKEN repository secret — never in code).
+# One code base: the PC and Cloudflare run the same src/, public/ and db/migrations. Every push to main that passes the
+# tests is also deployed to Cloudflare (API Worker + site), so one upgrade reaches both — the PC picks it up with its
+# hourly auto-update. Deploying needs two repository secrets (Settings > Secrets and variables > Actions), never in code:
+# CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID. Without them the deploy step is skipped with a note.
 name: cloudflare
 on:
   push:
-    paths: ['cloudflare/**', 'db/migrations/**', 'src/**', '.github/workflows/cloudflare.yml']
+    paths: ['cloudflare/**', 'db/migrations/**', 'src/**', 'public/**', 'server.js', 'config/**', 'package.json', '.github/workflows/cloudflare.yml']
+  workflow_dispatch:
   pull_request:
     paths: ['cloudflare/**', 'db/migrations/**', 'src/**']
 permissions:
@@ -29,3 +33,40 @@ jobs:
       - name: Bundle the Node app for the Durable Object
         run: npm run build:worker
       - run: npm test
+  deploy:
+    needs: test
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    concurrency: cloudflare-deploy
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    defaults:
+      run:
+        working-directory: cloudflare
+    steps:
+      - name: Deploy secrets present?
+        id: ok
+        working-directory: .
+        run: |
+          if [ -n "$CLOUDFLARE_API_TOKEN" ] && [ -n "$CLOUDFLARE_ACCOUNT_ID" ]; then echo "go=1" >> "$GITHUB_OUTPUT";
+          else echo "::notice::Cloudflare deploy skipped: add CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID repository secrets."; fi
+      - if: steps.ok.outputs.go == '1'
+        uses: actions/checkout@v4
+      - if: steps.ok.outputs.go == '1'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - if: steps.ok.outputs.go == '1'
+        working-directory: .
+        run: npm ci --omit=optional
+      - if: steps.ok.outputs.go == '1'
+        run: npm ci --legacy-peer-deps
+      - name: API Worker + database (migrations run inside on start)
+        if: steps.ok.outputs.go == '1'
+        run: npm run build:worker && npx wrangler deploy -c wrangler.api.toml
+      - name: Site (Pages)
+        if: steps.ok.outputs.go == '1'
+        run: |
+          npx wrangler pages project create nexus7 --production-branch main > /dev/null 2>&1 || true  # first time only
+          npm run build && npx wrangler pages deploy dist --project-name nexus7 --branch main --commit-dirty=true

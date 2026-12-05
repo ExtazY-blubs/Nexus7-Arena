@@ -40,4 +40,27 @@ describe('import door', () => {
     await newCustomer();
     expect((await call('POST', 'begin', {})).status).toBe(409);
   });
+  it('exports an exact copy for the PC (read only), without the object\'s own bookkeeping tables', async () => {
+    expect((await SELF.fetch(`${BASE}/api/_import/export/schema`)).status).toBe(404);
+    const schema = await (await call('GET', 'export/schema')).json() as { objects: { type: string; name: string; tbl_name: string }[]; counts: Record<string, number>; migrations: string[] };
+    const names = schema.objects.map((o) => o.tbl_name);
+    expect(names).toContain('customers');
+    expect(schema.objects.some((o) => o.type === 'trigger' && o.tbl_name === 'audit_logs')).toBe(true);
+    expect(names.some((n) => n.startsWith('cf_') || n.startsWith('_cf_') || n.startsWith('__'))).toBe(false);
+    expect(schema.migrations.length).toBe(36);
+    let after = 0, got = 0;
+    for (;;) {
+      const page = await (await call('GET', `export/rows?table=settings&after=${after}&limit=7`)).json() as { rows: unknown[][]; last: number | null };
+      if (!page.rows.length) break;
+      got += page.rows.length; after = page.last!;
+    }
+    expect(got).toBe(schema.counts.settings);
+    expect((await call('GET', 'export/rows?table=cf_files')).status).toBe(400);
+    await call('PUT', 'file?path=' + encodeURIComponent('/data/payment-screenshots/x.png'), new Uint8Array([9, 8, 7]), TOKEN, 'application/octet-stream');
+    const files = await (await call('GET', 'export/files')).json() as { files: { path: string; size: number }[] };
+    expect(files.files).toContainEqual({ path: '/data/payment-screenshots/x.png', size: 3 });
+    const bytes = new Uint8Array(await (await call('GET', 'export/file?path=' + encodeURIComponent('/data/payment-screenshots/x.png'))).arrayBuffer());
+    expect([...bytes]).toEqual([9, 8, 7]);
+    expect((await call('GET', 'export/file?path=' + encodeURIComponent('/public/index.html'))).status).toBe(404);
+  });
 });

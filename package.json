@@ -33,7 +33,9 @@
     "test:pwa": "node tests/e2e/pwa.js",
     "pwa:screenshots": "node scripts/pwa-screenshots.js",
     "release": "node scripts/release.js",
-    "update": "node scripts/update.js"
+    "update": "node scripts/update.js",
+    "go-cloud": "node scripts/move-to-cloudflare.js",
+    "go-pc": "node scripts/back-to-pc.js"
   },
   "license": "UNLICENSED",
   "dependencies": {

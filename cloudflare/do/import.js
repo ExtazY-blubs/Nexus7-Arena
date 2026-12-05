@@ -9,6 +9,11 @@
 //   PUT  /api/_import/file?path=…   raw bytes of one stored file (screenshots, chat files, uploads, brand files)
 //   POST /api/_import/finish        { keep: { table: [[key…]…] } } removes the sample rows the PC does not have (where nothing
 //                                   append-only points at them), checks foreign keys, restarts the object (caches reload)
+// The other way (scripts/back-to-pc.js: an exact copy of the Cloudflare data for the PC; read only, nothing changes here):
+//   GET  /api/_import/export/schema         tables, indexes and triggers (their SQL) + migrations
+//   GET  /api/_import/export/rows?table=&after=&limit=   rows in rowid order: { columns, rows, last }
+//   GET  /api/_import/export/files          stored files (screenshots, chat files, uploads, brand files): path + size
+//   GET  /api/_import/export/file?path=     the bytes of one stored file
 // Append-only tables (payments, audit, refunds…) are never emptied: the seed rows a fresh database already has (same ids,
 // made by the same migrations) stay, and nothing in them is ever deleted or changed.
 const crypto = require('node:crypto');
@@ -111,6 +116,43 @@ function finish(ctx, body) {
   return json(200, { ok: true, removed, kept_sample_rows: kept, ...status() });
 }
 
+// ---- export (read only)
+const INTERNAL = (name) => name.startsWith('__') || SKIP.has(name) && name !== 'schema_migrations' && name !== 'rate_limits';
+const enc = (v) => (v instanceof ArrayBuffer || ArrayBuffer.isView(v) ? { $b64: Buffer.from(v.buffer ? new Uint8Array(v.buffer, v.byteOffset, v.byteLength) : v).toString('base64') } : v);
+
+function exportSchema() {
+  const c = db.get();
+  const objects = c.prepare(`SELECT type, name, tbl_name, sql FROM sqlite_master WHERE sql IS NOT NULL AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' ORDER BY CASE type WHEN 'table' THEN 0 WHEN 'index' THEN 1 WHEN 'view' THEN 2 ELSE 3 END, rowid`).all()
+    .filter((o) => !INTERNAL(o.tbl_name));
+  let sequence = [];
+  try { sequence = c.prepare('SELECT name, seq FROM sqlite_sequence').all().filter((r) => !INTERNAL(r.name)); } catch { /* no AUTOINCREMENT tables */ }
+  const counts = {};
+  for (const o of objects) if (o.type === 'table') counts[o.name] = count(o.name);
+  return json(200, { objects, sequence, counts, migrations: status().migrations });
+}
+
+function exportRows(url) {
+  const table = String(url.searchParams.get('table') || '');
+  if (!tables().includes(table) || INTERNAL(table)) return json(400, { error: 'bad_table' });
+  const after = Number(url.searchParams.get('after') || 0) || 0;
+  const limit = Math.min(Math.max(Number(url.searchParams.get('limit') || 500) || 500, 1), 2000);
+  const c = db.get();
+  const columns = c.prepare(`PRAGMA table_info("${table}")`).all().map((r) => r.name);
+  const list = c.prepare(`SELECT rowid, ${columns.map((x) => `"${x}"`).join(', ')} FROM "${table}" WHERE rowid > ? ORDER BY rowid LIMIT ?`).raw().all(after, limit);
+  return json(200, { table, columns, rows: list.map((r) => r.slice(1).map(enc)), last: list.length ? list[list.length - 1][0] : null });
+}
+
+function exportFiles() {
+  const list = db.get().prepare('SELECT path, size FROM cf_files WHERE chunks >= 0 ORDER BY path').all();
+  return json(200, { files: list.filter((f) => FILE_PREFIXES.some((x) => f.path.startsWith(x))) });
+}
+
+function exportFile(url) {
+  const p = String(url.searchParams.get('path') || '');
+  if (!FILE_PREFIXES.some((x) => p.startsWith(x)) || p.includes('..') || !fs._stored(p)) return json(404, { error: 'not_found' });
+  return new Response(fs.readFileSync(p), { headers: { 'content-type': 'application/octet-stream', 'cache-control': 'no-store' } });
+}
+
 /** Returns a Response for /api/_import/*, or null for every other path. */
 async function handle(request, env, ctx) {
   const url = new URL(request.url);
@@ -122,6 +164,10 @@ async function handle(request, env, ctx) {
     if (route === 'POST begin') return begin(url);
     if (route === 'POST rows') return rows(await request.json());
     if (route === 'PUT file') return file(request, url);
+    if (route === 'GET export/schema') return exportSchema();
+    if (route === 'GET export/rows') return exportRows(url);
+    if (route === 'GET export/files') return exportFiles();
+    if (route === 'GET export/file') return exportFile(url);
     if (route === 'POST finish') return finish(ctx, await request.json().catch(() => ({})));
     return json(404, { error: 'not_found' });
   } catch (e) {
