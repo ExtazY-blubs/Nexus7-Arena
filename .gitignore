@@ -23,3 +23,7 @@ shots-*/
 
 # every released version, downloadable (added on purpose, see VERSIONS.md)
 !versions/*.zip
+
+# Cloudflare local state and local secrets (never commit)
+.wrangler/
+.dev.vars

@@ -1,0 +1,18 @@
+# Worker-format config used only by the Vitest runner (local Miniflare: local D1 + R2, nothing touches Cloudflare).
+name = "nexus7-test"
+main = "src/worker.ts"
+compatibility_date = "2026-11-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "nexus7-test"
+database_id = "00000000-0000-0000-0000-000000000001"
+migrations_dir = "migrations"
+
+[[r2_buckets]]
+binding = "FILES"
+bucket_name = "nexus7-test-files"
+
+[vars]
+ENVIRONMENT = "test"
+SESSION_SECRET = "test-only-secret-not-used-anywhere-else-0123456789abcdef"

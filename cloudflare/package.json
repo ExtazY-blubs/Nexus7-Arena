@@ -1,0 +1,23 @@
+{
+  "name": "nexus7-cloudflare",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Nexus7 Arena on Cloudflare Pages + Workers (Hono) + D1 + R2. See ../docs/cloudflare-migration/.",
+  "type": "module",
+  "scripts": {
+    "schema": "node tools/build-schema.mjs",
+    "dev": "wrangler pages dev ../public --d1=DB --r2=FILES",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "hono": "4.13.23"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "1.8.5",
+    "@cloudflare/workers-types": "5.20261203.1",
+    "typescript": "5.9.3",
+    "vitest": "4.1.12",
+    "wrangler": "4.171.0"
+  }
+}
