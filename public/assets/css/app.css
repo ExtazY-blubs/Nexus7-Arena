@@ -2462,7 +2462,7 @@ html[data-motion="reduced"] .modal-back.sheet .modal { animation: none; }
 @media (prefers-reduced-motion: reduce) { .nx-clock .ck-tip, .nx-clock .ck-prog { transition: none !important; } }
 :root[data-motion="reduced"] .nx-clock .ck-tip, :root[data-motion="reduced"] .nx-clock .ck-prog { transition: none !important; }
 /* v8.9 NIXIE tube clock (public header + customer panel): glass tubes, glowing orange digit, mesh grid, two-dot colons.
-   Small in the header (HH:MM on phones, HH:MM:SS from 600px); tap / hover opens the big "NIXIE TUBE TIME" card. */
+   Small in the header (HH:MM:SS everywhere, smaller tubes on phones); tap / hover opens the big "NIXIE TUBE TIME" card. */
 .nx-clock.ck-nixie { border-radius: 10px; cursor: pointer; }
 .nx-face { display: inline-flex; align-items: center; height: 34px; padding: 3px 6px; border-radius: 10px;
   background: radial-gradient(130% 160% at 50% 0%, #1E1714 0%, #0C0A09 72%); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .07), 0 4px 14px rgba(0, 0, 0, .3); }
@@ -2491,8 +2491,8 @@ html[data-motion="reduced"] .modal-back.sheet .modal { animation: none; }
 .nx-card .nx-foot { font: 600 .58rem/1 var(--font-body); letter-spacing: .24em; color: rgba(237, 237, 240, .45); }
 .nx-big { gap: 6px; } .nx-big .nx-sec { gap: 6px; }
 .nx-big .nx-tube { --tw: clamp(22px, 7.2vw, 32px); } .nx-big .nx-col { --cg: 7px; padding: 0 4px; } .nx-big .nx-col i { width: 4px; height: 4px; }
-@media (max-width: 599px) { .nx-face .nx-sec { display: none; } }
-@media (max-width: 380px) { .nx-face .nx-tube { --tw: 12px; } .nx-face { padding: 3px 4px; height: 30px; } }
+@media (max-width: 599px) { .nx-face { padding: 3px 4px; height: 30px; } .nx-face .nx-row, .nx-face .nx-sec { gap: 2px; } .nx-face .nx-tube { --tw: 12px; } .nx-face .nx-col { --cg: 3px; } .nx-face .nx-col i { width: 2.5px; height: 2.5px; } }
+@media (max-width: 380px) { .nx-face .nx-tube { --tw: 10.5px; } .nx-face { padding: 2px 3px; } }
 @media (prefers-reduced-motion: reduce) { .nx-tube.nx-flick .nx-dig { animation: none; } }
 :root[data-motion="reduced"] .nx-tube.nx-flick .nx-dig { animation: none; }
 @media (max-width: 1379px) { body:not(.admin) .site-head .mainnav { display: none; } }

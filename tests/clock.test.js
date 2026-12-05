@@ -65,6 +65,7 @@ test('v8.9 nixie tubes (header + customer panel): 24-hour HHMMSS in Dhaka time, 
   }
   assert.match(src, /clockHtml\(\{ cls: 'head-clock', size: 'nixie' \}\)/, 'the shared site header (public + customer panel) uses the nixie face');
   assert.match(src, /NIXIE TUBE TIME/, 'tap / hover card');
-  assert.match(css, /@media \(max-width: 599px\) \{ \.nx-face \.nx-sec \{ display: none; \} \}/, 'phones: HH:MM in the header');
+  assert.doesNotMatch(css, /\.nx-face \.nx-sec \{ display: none; \}/, 'phones show the seconds too (owner)');
+  assert.match(css, /@media \(max-width: 599px\) \{[^\n]*\.nx-face \.nx-tube \{ --tw: 12px; \}/, 'smaller tubes on phones');
   assert.match(css, /:root\[data-motion="reduced"\] \.nx-tube\.nx-flick \.nx-dig \{ animation: none; \}/, 'reduced motion: no flicker');
 });
