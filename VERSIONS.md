@@ -14,6 +14,7 @@ point, so you can download or go back to it at any time.
 
 | Version | What changed | Get it |
 |---|---|---|
+| **v8.9** | Nixie tube clock in the site header and customer panel (tap for the big card); admin clock unchanged | [Download zip](https://github.com/ExtazY-blubs/Nexus7-Arena/archive/5f6ce28279f9d346cc43516861c6f92897627793.zip) · [View code](https://github.com/ExtazY-blubs/Nexus7-Arena/tree/5f6ce28279f9d346cc43516861c6f92897627793) |
 | **v8.8** | Cloudflare: secret staff address can be set in the Worker settings (ADMIN_PATH) | [Download zip](https://github.com/ExtazY-blubs/Nexus7-Arena/archive/0a9c64d3081edd1d7083f27400587e0027bf1a4b.zip) · [View code](https://github.com/ExtazY-blubs/Nexus7-Arena/tree/0a9c64d3081edd1d7083f27400587e0027bf1a4b) |
 | **v8.7** | Cloudflare deploy-ready: one command moves data both ways (go-cloud / go-pc), main auto-deploys the site and API to Cloudflare | [Download zip](https://github.com/ExtazY-blubs/Nexus7-Arena/archive/fd531868caceb431409bb8de663c3372e923d94f.zip) · [View code](https://github.com/ExtazY-blubs/Nexus7-Arena/tree/fd531868caceb431409bb8de663c3372e923d94f) |
 | **v8.6** | Cloudflare move step 1: every login now also stores a Cloudflare-compatible password hash (PBKDF2), so accounts move over without a reset | [Download zip](https://github.com/ExtazY-blubs/Nexus7-Arena/archive/5ddaba3a7d08320bc34dbbf53bde00fc82035e4c.zip) · [View code](https://github.com/ExtazY-blubs/Nexus7-Arena/tree/5ddaba3a7d08320bc34dbbf53bde00fc82035e4c) |
