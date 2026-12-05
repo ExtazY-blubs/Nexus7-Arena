@@ -12,25 +12,21 @@ import { fail } from '../lib/http';
 import * as google from '../lib/google';
 import * as otp from '../lib/otp';
 import * as rl from '../lib/ratelimit';
+import { body, ctxOf, isTest, isUnique } from '../lib/req';
 import * as settings from '../lib/settings';
 import { businessDate } from '../lib/time';
 import { makeId, normEmail, normMobile, str } from '../lib/util';
 
 type C = Context<AppEnv>;
 type Customer = Record<string, unknown> & { id: number; status: string; mobile: string; email: string | null; password_hash: string | null; mobile_verified_at: number | null };
-type Body = Record<string, unknown>;
 
 export const customerAuth = new Hono<AppEnv>();
 
-const isTest = (c: C) => c.env.ENVIRONMENT === 'test';
-const ctxOf = (c: C) => { try { return c.executionCtx; } catch { return null; } };
-const body = async (c: C): Promise<Body> => { try { const b = await c.req.json(); return b && typeof b === 'object' ? b : {}; } catch { return {}; } };
 const ip = rl.clientIp;
 const byId = (db: D1Database, id: unknown) => first<Customer>(db, 'SELECT * FROM customers WHERE id = ?', id);
 const byIdent = (db: D1Database, mobile: string | null, email: string | null | undefined) =>
   mobile ? first<Customer>(db, 'SELECT * FROM customers WHERE mobile = ?', mobile) : email ? first<Customer>(db, 'SELECT * FROM customers WHERE email = ?', email) : Promise.resolve(null);
 const guestData = (c: C) => (c.get('guestSession')?.data || {}) as { verified_mobile?: string; quick_mobile?: string; verified_name?: string; bookings?: number[] };
-const isUnique = (e: unknown) => /UNIQUE constraint failed/i.test(String((e as Error)?.message || e));
 
 export function customerPublic(c: Record<string, unknown>) {
   return { customer_code: c.customer_code, full_name: c.full_name, mobile: c.mobile, email: c.email, language: c.language, member_since: c.created_at, photo: c.photo || null, date_of_birth: c.date_of_birth || null, address: c.address || null, bio: c.bio || null,

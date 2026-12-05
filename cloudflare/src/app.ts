@@ -10,6 +10,7 @@ import { csrfProtect, issueCsrf } from './lib/csrf';
 import { all, first } from './lib/db';
 import { errorResponse, notFound } from './lib/http';
 import { customerAuth } from './routes/customerAuth';
+import { staffAuth } from './routes/staffAuth';
 import * as settings from './lib/settings';
 
 export const app = new Hono<AppEnv>();
@@ -64,6 +65,7 @@ api.get('/_cf/health', async (c) => {
 });
 
 api.route('/auth', customerAuth);
+api.route('/admin/auth', staffAuth);
 
 api.all('*', notFound);
 app.route('/api', api);
