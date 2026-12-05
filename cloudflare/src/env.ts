@@ -8,6 +8,8 @@ export interface Env {
   ADMIN_PATH?: string;
   /** "production" on the live site; "test" in Vitest. */
   ENVIRONMENT?: string;
+  /** Static files of the site (Cloudflare Pages); absent in Worker tests. */
+  ASSETS?: Fetcher;
 }
 
 /** Per-request values shared by middleware and handlers. */
@@ -16,6 +18,12 @@ export interface Vars {
   /** Set-Cookie values collected during the request (appended to the response by the cookie middleware). */
   setCookies: string[];
   secure: boolean;
+  customer?: Record<string, unknown> & { id: number; status: string };
+  customerSession?: import('./lib/auth').Session;
+  staff?: import('./lib/permissions').StaffRow;
+  staffSession?: import('./lib/auth').Session;
+  guestSession?: import('./lib/auth').Session;
+  perms?: Set<string>;
 }
 
 export type AppEnv = { Bindings: Env; Variables: Vars };

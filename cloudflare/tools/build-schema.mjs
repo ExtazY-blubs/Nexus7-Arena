@@ -53,6 +53,10 @@ const pick2 = { DEFAULTS: S.DEFAULTS, PUBLIC_KEYS: S.PUBLIC_KEYS, SECRET_KEYS: S
 mkdirSync(path.join(here, '../src/generated'), { recursive: true });
 writeFileSync(path.join(here, '../src/generated/settings-data.ts'), `// GENERATED from src/settings.js by tools/build-schema.mjs — do not edit.\n`
   + Object.entries(pick2).map(([k, v]) => `export const ${k} = ${JSON.stringify(v, null, 2)} as const;`).join('\n') + '\n');
+// permission names (src/permissions.js) — role/permission rows themselves live in the database
+const P = require(path.join(root, 'src/permissions'));
+writeFileSync(path.join(here, '../src/generated/permissions-data.ts'), `// GENERATED from src/permissions.js by tools/build-schema.mjs — do not edit.\n`
+  + `export const GROUPS: [string, string[]][] = ${JSON.stringify(P.GROUPS)};\nexport const ALL: string[] = GROUPS.flatMap(([, p]) => p);\n`);
 db.close();
 rmSync(tmp, { recursive: true, force: true });
 console.log(`schema: ${tables.length} tables, ${indexes.length} indexes, ${triggers.length} triggers · seed: ${rows} rows`);

@@ -27,3 +27,4 @@ shots-*/
 # Cloudflare local state and local secrets (never commit)
 .wrangler/
 .dev.vars
+dist/

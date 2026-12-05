@@ -6,7 +6,8 @@
   "type": "module",
   "scripts": {
     "schema": "node tools/build-schema.mjs",
-    "dev": "wrangler pages dev ../public --d1=DB --r2=FILES",
+    "build": "node tools/build-site.mjs",
+    "dev": "npm run build && wrangler pages dev",
     "test": "vitest run",
     "typecheck": "tsc --noEmit"
   },

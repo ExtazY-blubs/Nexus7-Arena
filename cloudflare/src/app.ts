@@ -3,6 +3,8 @@
 // (docs/cloudflare-migration/API_MIGRATION_MAP.md).
 import { Hono } from 'hono';
 import type { AppEnv } from './env';
+import { gate } from './lib/adminGate';
+import { attach } from './lib/auth';
 import { parseCookies } from './lib/cookies';
 import { csrfProtect, issueCsrf } from './lib/csrf';
 import { all, first } from './lib/db';
@@ -27,6 +29,9 @@ app.use('*', async (c, next) => {
   h.set('Cross-Origin-Resource-Policy', 'same-origin');
   if (c.get('secure')) h.set('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
 });
+// sessions first (a signed-in staff member passes the admin gate), then the hidden-admin gate
+app.use('*', attach);
+app.use('*', gate);
 
 const api = new Hono<AppEnv>();
 api.use('*', csrfProtect);

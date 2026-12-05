@@ -1,0 +1,42 @@
+// Builds the static site for Cloudflare Pages into cloudflare/dist (never edits ../public):
+//  - copies ../public
+//  - copies the self-hosted fonts and libraries the Node server serves from node_modules (/fonts, /vendor/*)
+//  - injects the release version into sw.js (as server.js does at /sw.js)
+//  - writes _routes.json: ONLY these paths run code (Worker requests are counted against the free quota);
+//    every other file is served as a free static file.
+// Run from cloudflare/: npm run build   (needs the root project's node_modules)
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const root = path.resolve(here, '../..');
+const pub = path.join(root, 'public');
+const out = path.resolve(here, '../dist');
+const nm = path.join(root, 'node_modules');
+
+rmSync(out, { recursive: true, force: true });
+// public/images/uploads holds owner uploads on the PC (not in git) — on Cloudflare uploads live in R2.
+cpSync(pub, out, { recursive: true, filter: (src) => !src.startsWith(path.join(pub, 'images', 'uploads')) });
+
+// fonts: copy exactly the files the pages reference (/fonts/<family>/files/<file>.woff2)
+const refs = new Set();
+const walk = (d) => { for (const f of readdirSync(d)) { const p = path.join(d, f); if (statSync(p).isDirectory()) walk(p); else if (/\.(css|html|js)$/.test(f)) for (const m of readFileSync(p, 'utf8').matchAll(/\/fonts\/([A-Za-z0-9@/._-]+\.woff2)/g)) refs.add(m[1]); } };
+walk(pub);
+for (const r of refs) {
+  const src = path.join(nm, '@fontsource', r);
+  if (!existsSync(src)) throw new Error(`font missing in node_modules: ${r}`);
+  mkdirSync(path.dirname(path.join(out, 'fonts', r)), { recursive: true });
+  cpSync(src, path.join(out, 'fonts', r));
+}
+// libraries (same folders as server.js /vendor/*)
+for (const [name, dir] of [['gsap', 'gsap/dist'], ['lenis', 'lenis/dist'], ['jsqr', 'jsqr/dist']]) cpSync(path.join(nm, dir), path.join(out, 'vendor', name), { recursive: true });
+
+// service worker cache version = release version (server.js /sw.js)
+const v = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8')).version;
+const sw = path.join(out, 'sw.js');
+writeFileSync(sw, readFileSync(sw, 'utf8').replace(/const VERSION = '[^']*';/, `const VERSION = 'nx7-shell-${v}';`));
+
+// only these paths invoke the Function
+writeFileSync(path.join(out, '_routes.json'), JSON.stringify({ version: 1, include: ['/api/*', '/admin', '/admin/*', '/staff-login', '/manage-*'], exclude: [] }, null, 2));
+console.log(`site: ${out} · ${refs.size} font files · sw ${v}`);
