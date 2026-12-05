@@ -984,7 +984,7 @@
       <nav class="mainnav" aria-label="${h(t('nav_main'))}"><span class="navpill" aria-hidden="true"></span>${NAV.map(([href, k]) => `<a href="${href}"${cur(href)}>${h(t(k))}</a>`).join('')}</nav>
       <div class="head-actions">
         <button class="icon-btn" type="button" data-install hidden aria-label="${h(t('install_title'))}">${svg('install')}</button>
-        ${clockHtml({ cls: 'head-clock' })}
+        ${clockHtml({ cls: 'head-clock', size: 'nixie' })}
         <button class="icon-btn lang-btn" type="button" id="langBtn" aria-label="${lang === 'bn' ? 'EN' : 'বাং'} – ${h(t('switch_lang'))}">${lang === 'bn' ? 'EN' : 'বাং'}</button>
         <button class="icon-btn" type="button" data-theme-ico id="themeBtn" aria-label="${h(t('switch_theme'))}">${svg(root.dataset.theme === 'dark' ? 'sun' : 'moon')}</button>
         ${cust ? `<a class="icon-btn" href="/account/#/notifications" aria-label="${h(t('nav_notifications'))}" id="bellBtn">${svg('bell')}</a>` : ''}
@@ -1801,16 +1801,30 @@
   // while the tab is hidden, stopped when no clock is left. Screen readers get the full text (hh:mm:ss AM · dd/mm/yy),
   // which is also the hover / tap tooltip.
   const CK_C = 45.239; // circumference of the ring (r = 7.2)
+  // v8.9 NIXIE tube clock (public header + customer panel, owner's picture): glass tubes with a glowing orange digit,
+  // a mesh grid and two-dot colons, 24-hour HH:MM:SS (phones show HH:MM in the header). Tap / hover opens the big
+  // "NIXIE TUBE TIME" card. Admin keeps the pill clock ('bar' / 'widget').
+  const nxTube = (k) => `<span class="nx-tube" data-k="${k}"><b class="nx-dig">0</b></span>`;
+  const nxCol = () => '<span class="nx-col"><i></i><i></i></span>';
+  const nxRow = (cls = '') => `<span class="nx-row ${cls}">${nxTube(0)}${nxTube(1)}${nxCol()}${nxTube(2)}${nxTube(3)}<span class="nx-sec">${nxCol()}${nxTube(4)}${nxTube(5)}</span></span>`;
   function clockFace(size) {
+    if (size === 'nixie') return `<span class="nx-face" aria-hidden="true">${nxRow()}</span>`;
     if (size === 'widget') {
       return `<span class="ck-card" aria-hidden="true"><svg class="ck-frame" viewBox="0 0 320 132" preserveAspectRatio="none" focusable="false"><rect class="ck-track" x="4" y="4" width="312" height="124" rx="40" pathLength="100"/><rect class="ck-prog" x="4" y="4" width="312" height="124" rx="40" pathLength="100"/></svg>
         <span class="ck-sub ck-date"></span><b class="ck-big"><span class="ck-hm">--:--</span><small class="ck-ap"></small></b><span class="ck-sub">${h(t('clock_dhaka'))}</span></span>`;
     }
     return `<span class="ck-pill" aria-hidden="true"><svg class="ck-ring" viewBox="0 0 18 18" focusable="false"><circle class="ck-track" cx="9" cy="9" r="7.2"/><circle class="ck-prog" cx="9" cy="9" r="7.2" transform="rotate(-90 9 9)"/></svg><b class="ck-hm">--:--</b></span>`;
   }
-  /** size: 'nav' (header, compact) | 'bar' (admin top bar) | 'widget' (Gate dashboard). */
+  /** size: 'nixie' (public header + customer panel) | 'nav' (compact pill) | 'bar' (admin top bar) | 'widget' (Gate dashboard). */
   function clockHtml({ cls = '', size = 'nav' } = {}) {
-    return `<span class="nx-clock ck-${size} ${cls}" role="timer" tabindex="0" aria-live="off" aria-label="${h(t('clock_label'))}">${clockFace(size)}<span class="ck-tip" aria-hidden="true"></span><span class="sr-only ck-txt"></span></span>`;
+    const tip = size === 'nixie'
+      ? `<span class="ck-tip nx-card" aria-hidden="true"><span class="nx-title">NIXIE TUBE TIME</span>${nxRow('nx-big')}<span class="nx-foot"></span></span>`
+      : '<span class="ck-tip" aria-hidden="true"></span>';
+    return `<span class="nx-clock ck-${size} ${cls}" role="timer" tabindex="0" aria-live="off" aria-label="${h(t('clock_label'))}">${clockFace(size)}${tip}<span class="sr-only ck-txt"></span></span>`;
+  }
+  /** The six nixie digits, 24-hour 'HHMMSS' (tubes always show 0-9, as real nixie tubes do). */
+  function clockDigits(p) {
+    return `${p2(p.h)}${p2(p.m)}${p2(p.s)}`;
   }
   /** Dhaka wall-clock parts from a millisecond timestamp (device time zone ignored). */
   function dhakaNow(ms = Date.now()) {
@@ -1843,7 +1857,17 @@
       const ap = c.querySelector('.ck-ap'); if (ap) ap.textContent = hm.ap;
       const dt = c.querySelector('.ck-date'); if (dt) dt.textContent = fmtDate(p.sec);
       const tx = c.querySelector('.ck-txt'); if (tx) tx.textContent = txt;
-      const tp = c.querySelector('.ck-tip'); if (tp) tp.textContent = txt;
+      const tp = c.querySelector('.ck-tip'); if (tp && !tp.classList.contains('nx-card')) tp.textContent = txt;
+      if (c.classList.contains('ck-nixie')) {
+        const dg = clockDigits(p);
+        for (const tb of c.querySelectorAll('.nx-tube')) {
+          const b = tb.firstElementChild, v = dg[tb.dataset.k];
+          if (b.textContent === v) continue;
+          b.textContent = v;
+          if (smooth) { tb.classList.remove('nx-flick'); void tb.offsetWidth; tb.classList.add('nx-flick'); } // the cathode lights up
+        }
+        const ft = c.querySelector('.nx-foot'); if (ft) ft.textContent = `DHAKA · ${fmtDate(p.sec)} · 24-HOUR`;
+      }
       c.title = txt;
     }
     return true;
@@ -1870,6 +1894,6 @@
     bus: NX7Bus, realtime, pushNotif, rulesHtml, showRules, attachPwToggles, productArt, facCard, facSizes, settingsNow: () => settings || {}, t, lang, h, $, $$, qs, api, info, me: () => me, whoami, money, num, digits, pick, fmtTime, fmtDate, fmtYmd, fmtDay, fmtMinute, fmtDateTime, ago, toEpoch,
     svg, actIcon, art, emptyArt, picture, hasPhoto, toast, modal, confirmBox, askReason, showErr, formData, bindForm, skeleton, emptyState, errorState, load,
     badge, facState, foodTile, pwPanel, timePicker, pickGame, tmScan, sampleTag, reveal, counters, swap, themeWipe, dodge, pwToggle, waLink, agentCard, sessionTicker, cameraCapture, mountChart, barsSvg, confetti, slideTo, tabs, barChart, donut, logoHtml, paintLogos, setTheme, toggleTheme, setLang, setMotion, reducedMotion,
-    notify, jelly, lamp, clockHtml, clockStart, clockStop, clockFrac, clockHM, clockText, dhakaNow, trxInput, trxCount, payStatus, contactInput, contactCheck, shotCheck, shotWire, paySubmit, pmText, plural, sparkSvg, areaSvg, barSvg, donutSvg, editSheet, install, shell, onboarding, humanCheck, captcha, otpInputs, applyI18n, LS, settings: () => settings, media: () => media, ICON: P,
+    notify, jelly, lamp, clockHtml, clockStart, clockStop, clockFrac, clockHM, clockText, clockDigits, dhakaNow, trxInput, trxCount, payStatus, contactInput, contactCheck, shotCheck, shotWire, paySubmit, pmText, plural, sparkSvg, areaSvg, barSvg, donutSvg, editSheet, install, shell, onboarding, humanCheck, captcha, otpInputs, applyI18n, LS, settings: () => settings, media: () => media, ICON: P,
   };
 })();

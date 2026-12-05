@@ -13,7 +13,7 @@ function load(lang = 'en') {
   const ctx = { OFF: 6 * 3600, lang, p2: (n) => String(n).padStart(2, '0'), digits: (s) => (lang === 'bn' ? String(s).replace(/\d/g, (d) => '০১২৩৪৫৬৭৮৯'[d]) : String(s)),
     fmtDate: (e) => { const d = new Date((e + 6 * 3600) * 1000); const p = (n) => String(n).padStart(2, '0'); return `${p(d.getUTCDate())}/${p(d.getUTCMonth() + 1)}/${p(d.getUTCFullYear() % 100)}`; } };
   vm.createContext(ctx);
-  vm.runInContext(['dhakaNow', 'clockFrac', 'clockHM', 'clockText'].map(grab).join('\n') + '\nthis.f = { dhakaNow, clockFrac, clockHM, clockText };', ctx);
+  vm.runInContext(['dhakaNow', 'clockFrac', 'clockHM', 'clockText', 'clockDigits'].map(grab).join('\n') + '\nthis.f = { dhakaNow, clockFrac, clockHM, clockText, clockDigits };', ctx);
   return ctx.f;
 }
 
@@ -55,4 +55,16 @@ test('the clock is the shared component everywhere, with aria label, tooltip, re
   assert.match(css, /\.nx-clock \.ck-pill \{[^}]*background: #0A0A0B;/, 'black pill');
   assert.match(css, /--ck-on: #FF9F0A;/, 'orange ring and digits');
   for (const f of ['public/admin/admin-core.js', 'public/admin/admin-ops.js']) assert.match(fs.readFileSync(path.join(__dirname, '..', f), 'utf8'), /NX7\.clockHtml\(\{ cls: '[a-z-]+', size: '(bar|widget)' \}\)/, f);
+});
+
+test('v8.9 nixie tubes (header + customer panel): 24-hour HHMMSS in Dhaka time, Latin digits in Bangla too; admin keeps the pill', () => {
+  for (const l of ['en', 'bn']) {
+    const f = load(l);
+    assert.equal(f.clockDigits(f.dhakaNow(Date.UTC(2026, 11, 3, 7, 4, 43))), '130443', l);
+    assert.equal(f.clockDigits(f.dhakaNow(Date.UTC(2026, 11, 3, 18, 0, 5))), '000005', l + ' midnight');
+  }
+  assert.match(src, /clockHtml\(\{ cls: 'head-clock', size: 'nixie' \}\)/, 'the shared site header (public + customer panel) uses the nixie face');
+  assert.match(src, /NIXIE TUBE TIME/, 'tap / hover card');
+  assert.match(css, /@media \(max-width: 599px\) \{ \.nx-face \.nx-sec \{ display: none; \} \}/, 'phones: HH:MM in the header');
+  assert.match(css, /:root\[data-motion="reduced"\] \.nx-tube\.nx-flick \.nx-dig \{ animation: none; \}/, 'reduced motion: no flicker');
 });
