@@ -1,0 +1,29 @@
+# Cloudflare version: type-check + Workers-runtime tests on every push/PR that touches it.
+# Deploy steps are added in a later phase (they need the CLOUDFLARE_API_TOKEN repository secret — never in code).
+name: cloudflare
+on:
+  push:
+    paths: ['cloudflare/**', 'db/migrations/**', 'src/settings.js', '.github/workflows/cloudflare.yml']
+  pull_request:
+    paths: ['cloudflare/**', 'db/migrations/**', 'src/settings.js']
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: cloudflare
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Root dependencies (schema generator reads the Node migrations)
+        working-directory: .
+        run: npm ci --omit=optional
+      - run: npm ci --legacy-peer-deps
+      - name: Schema is up to date with db/migrations
+        run: npm run schema && git diff --exit-code -- migrations seed.sql src/generated
+      - run: npm run typecheck
+      - run: npm test
