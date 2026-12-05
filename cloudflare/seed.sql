@@ -1,4 +1,4 @@
--- Default rows of a fresh install (generated). NOT for production: production data comes from tools/sqlite-to-d1.mjs.
+-- Default rows of a fresh install (generated). NOT for production: production data comes from the import tool.
 PRAGMA defer_foreign_keys = true;
 INSERT INTO "settings" ("key", "value", "updated_at", "updated_by") VALUES ('pending_hold_minutes', '15', 1767225600, NULL);
 INSERT INTO "settings" ("key", "value", "updated_at", "updated_by") VALUES ('business_phone', '"+880 1518-974500"', 1767225600, NULL);

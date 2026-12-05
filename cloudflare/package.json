@@ -2,10 +2,11 @@
   "name": "nexus7-cloudflare",
   "private": true,
   "version": "0.1.0",
-  "description": "Nexus7 Arena on Cloudflare Pages + Workers (Hono) + D1 + R2. See ../docs/cloudflare-migration/.",
+  "description": "Nexus7 Arena on Cloudflare Pages + Workers (Hono) + SQLite Durable Object + R2. See ../docs/cloudflare-migration/.",
   "type": "module",
   "scripts": {
     "schema": "node tools/build-schema.mjs",
+    "build:worker": "node tools/build-schema.mjs && node tools/build-worker.mjs",
     "build": "node tools/build-site.mjs",
     "dev": "npm run build && wrangler pages dev",
     "test": "vitest run",

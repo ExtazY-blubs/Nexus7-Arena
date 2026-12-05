@@ -54,8 +54,25 @@ const cfHash = (pw) => new Promise((ok, bad) => {
 });
 const bcryptPart = (hash) => String(hash || '').split('|')[0];
 const hasCfHash = (hash) => String(hash || '').includes('|pbkdf2-sha256$');
-const hashPassword = async (pw) => `${await bcrypt.hash(pw, BCRYPT_COST)}|${await cfHash(pw)}`;
-const checkPassword = (pw, hash) => (hash ? bcrypt.compare(pw, bcryptPart(hash)) : Promise.resolve(false));
+// On Cloudflare (cloudflare/do) new hashes are PBKDF2 only and the PBKDF2 part is the one checked; an old bcrypt-only
+// hash is still checked with bcrypt there (slower, once) and upgraded at that login.
+const ON_CF = config.platform === 'cloudflare';
+const cfPart = (hash) => { const s = String(hash || ''); const i = s.indexOf('pbkdf2-sha256$'); return i < 0 ? null : s.slice(i); };
+function cfVerify(pw, part) {
+  const [, it, salt, key] = String(part).split('$');
+  const iter = Number(it);
+  if (!(iter >= 1000 && iter <= 1000000) || !salt || !key) return false;
+  const want = Buffer.from(key, 'base64');
+  const got = crypto.pbkdf2Sync(String(pw), Buffer.from(salt, 'base64'), iter, want.length || 32, 'sha256');
+  return want.length === got.length && crypto.timingSafeEqual(want, got);
+}
+const hashPassword = async (pw) => (ON_CF ? cfHash(pw) : `${await bcrypt.hash(pw, BCRYPT_COST)}|${await cfHash(pw)}`);
+function checkPassword(pw, hash) {
+  if (!hash) return Promise.resolve(false);
+  const part = cfPart(hash);
+  if (part && (ON_CF || String(hash).startsWith('pbkdf2-sha256$'))) return Promise.resolve(cfVerify(pw, part));
+  return bcrypt.compare(pw, bcryptPart(hash));
+}
 /** After a successful password check: add the Cloudflare part to an old bcrypt-only hash (table: customers | staff). */
 async function upgradeHash(table, id, pw, hash) {
   if (!hash || hasCfHash(hash) || !['customers', 'staff'].includes(table)) return;
@@ -64,8 +81,9 @@ async function upgradeHash(table, id, pw, hash) {
     db.get().prepare(`UPDATE ${table} SET password_hash = ? WHERE id = ? AND password_hash = ?`).run(next, id, hash);
   } catch (e) { console.error('password hash upgrade failed', e.message); }
 }
-// Used to keep timing similar when the account does not exist.
-const DUMMY_HASH = bcrypt.hashSync('nexus7-dummy-password', 10);
+// Used to keep timing similar when the account does not exist (made on first use; same kind of hash as real accounts).
+let dummyHash = null;
+const dummy = () => (dummyHash ??= ON_CF ? `pbkdf2-sha256$${CF_ITERATIONS}$${crypto.randomBytes(16).toString('base64')}$${crypto.randomBytes(32).toString('base64')}` : bcrypt.hashSync('nexus7-dummy-password', 10));
 
 function validatePassword(pw) {
   const min = Math.max(8, require('./settings').get('password_min_length') || 8);
@@ -211,7 +229,8 @@ function sweepSessions() {
 }
 
 module.exports = {
-  COOKIE, parseCookies, hashPassword, checkPassword, upgradeHash, hasCfHash, CF_ITERATIONS, DUMMY_HASH, validatePassword,
+  COOKIE, parseCookies, hashPassword, checkPassword, upgradeHash, hasCfHash, CF_ITERATIONS, validatePassword,
   createSession, loadSession, destroySession, saveSessionData, attach,
   issueCsrf, csrfProtect, requireCustomer, requireStaff, requirePerm, can, actorOf, sweepSessions,
 };
+Object.defineProperty(module.exports, "DUMMY_HASH", { get: dummy, enumerable: true });

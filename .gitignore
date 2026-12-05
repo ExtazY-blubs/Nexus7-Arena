@@ -28,3 +28,7 @@ shots-*/
 .wrangler/
 .dev.vars
 dist/
+
+# Cloudflare build output (made by npm run build:worker)
+cloudflare/dist-worker/
+cloudflare/do/migrations.gen.js

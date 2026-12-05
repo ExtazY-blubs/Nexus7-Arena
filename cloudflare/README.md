@@ -1,24 +1,30 @@
 # Nexus7 Arena on Cloudflare (work in progress)
 
-The zero-cost version: Cloudflare **Pages** (site) + **Pages Functions / Workers with Hono** (`/api`) + **D1** (database) +
-**R2** (private files) + **Brevo** (e-mail). Plan and audit: `../docs/cloudflare-migration/`.
+The zero-cost version: Cloudflare **Pages** (site + one Hono Function) → **API Worker** → **SQLite Durable Object** (database
+and the shared Node app) + **R2** (private files) + **Brevo** (e-mail). Plan and audit: `../docs/cloudflare-migration/`.
 **The live site is still the Node version** (repo root) until the final phase; nothing here affects it.
+
+Why a Durable Object and not D1 (owner's decision, 2026-12-05): the Node app uses 59 real transactions (booking overlap
+checks, payments, refunds). D1 has no interactive transactions; a SQLite Durable Object does (`transactionSync`), so the
+same tested Node code (`../src`) runs inside it unchanged, behind a small better-sqlite3-compatible shim.
 
 | Path | What |
 |---|---|
-| `src/app.ts` | Hono app: global middleware (cookies, security headers, CSRF, no-store, JSON errors) + ported routes |
-| `src/lib/` | ports of the Node modules (`settings`, `crypto`/passwords, `csrf`, `cookies`, `db`, `http`) |
-| `src/generated/` | generated from the Node source (`npm run schema`) — never edit |
-| `functions/api/[[path]].ts` | Pages Functions entry (same origin as the site) |
-| `migrations/0001_schema.sql` | D1 schema, generated from `../db/migrations` (80 tables, 64 indexes, 29 triggers) |
-| `seed.sql` | default rows of a fresh install (tests / empty installs only) |
-| `test/` | Vitest inside the real Workers runtime (local D1/R2) |
+| `functions/[[path]].ts`, `src/proxy.ts` | Pages Function (Hono): forwards `/api/*`, `/admin*`, `/staff-login`, `/manage-*` to the API Worker; serves gated admin pages as static files |
+| `do/index.js` | API Worker + `NexusDB` Durable Object: runs the Express app (`../src`) with `cloudflare:node`, maintenance alarm every 60 s |
+| `do/app.js` | the Express app as in `../server.js`, without the Node-only parts (file serving, listening) |
+| `do/shim/` | `db.js` (better-sqlite3 API over the Durable Object's SQLite), `config.js` (settings from Worker secrets), `migrate.js` |
+| `migrations/0001_schema.sql`, `seed.sql` | schema snapshot generated from `../db/migrations` (new database = snapshot + later migrations) |
+| `tools/build-worker.mjs` | bundles `do/` + `../src` with esbuild into `dist-worker/` (not committed) |
+| `wrangler.toml` / `wrangler.api.toml` / `wrangler.test.toml` | Pages project / API Worker / tests |
+| `test/` | Vitest inside the real Workers runtime |
 
 ## Commands (in this folder)
 ```
 npm install
-npm run schema      # regenerate migrations/0001_schema.sql, seed.sql, src/generated/* from the Node source
-npm test            # Workers-runtime tests
+npm run build:worker  # regenerate the schema snapshot and bundle the API Worker
+npm run build         # static site into dist/
+npm test              # Workers-runtime tests (needs build:worker first)
 npm run typecheck
 ```
 
@@ -33,3 +39,10 @@ npm run typecheck
 
 Verified on local D1 (Miniflare/workerd): all 29 append-only triggers created, UPDATE/DELETE on `audit_logs` refused,
 foreign keys enforced, partial unique indexes created. Still to verify on a real D1 database in Phase 13.
+
+| Date | Phase | Done | Tests |
+|---|---|---|---|
+| 2026-12-05 | 6 | **Switched D1 → SQLite Durable Object** (owner's choice). The D1 TypeScript ports (phases 4–5) were removed (still in git history); the Node app now runs inside the Durable Object: shim, schema snapshot, bundle (2.6 MB), Pages proxy, maintenance alarm. Passwords on Cloudflare: new hashes PBKDF2 only; old bcrypt-only hashes still sign in and get the PBKDF2 part | Vitest 10/10 (schema, append-only, register/login, hidden admin 404, old bcrypt login, booking overlap, 6 parallel bookings → 1 wins, alarm expiry, proxy), tsc clean, Node `tests/cfhash.test.js` 2/2 |
+
+Not done yet: R2 file storage (uploads, payment screenshots), PDF vouchers, web push, realtime (WebSocket), Brevo e-mail,
+deploy. Free-plan Durable Object limits are to be checked on the real account before go-live.

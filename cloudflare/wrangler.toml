@@ -1,17 +1,9 @@
-# Cloudflare Pages project for Nexus7 Arena. IDs and names only — secrets are set in the dashboard / `wrangler secret put`.
+# Cloudflare Pages project for Nexus7 Arena (static site + one Function that forwards API calls). IDs and names only.
 name = "nexus7"
 pages_build_output_dir = "dist"
 compatibility_date = "2026-11-01"
 
-[[d1_databases]]
-binding = "DB"
-database_name = "nexus7-db"
-database_id = "00000000-0000-0000-0000-000000000000" # replace with the ID shown after creating nexus7-db (DEPLOYMENT_PLAN §3)
-migrations_dir = "migrations"
-
-[[r2_buckets]]
-binding = "FILES"
-bucket_name = "nexus7-files"
-
-[vars]
-ENVIRONMENT = "production"
+# The API Worker (wrangler.api.toml) holds the database (SQLite Durable Object) and the app logic.
+[[services]]
+binding = "API"
+service = "nexus7-api"

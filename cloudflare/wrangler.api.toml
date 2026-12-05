@@ -1,0 +1,24 @@
+# API Worker (Durable Object with the database). Deployed with: npx wrangler deploy -c wrangler.api.toml
+# Not reachable from the internet directly (workers_dev = false, no routes): the Pages project calls it via a service binding.
+name = "nexus7-api"
+main = "dist-worker/index.js"
+compatibility_date = "2026-11-01"
+compatibility_flags = ["nodejs_compat"]
+workers_dev = false
+preview_urls = false
+
+[[durable_objects.bindings]]
+name = "NEXUS_DB"
+class_name = "NexusDB"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["NexusDB"]
+
+[[r2_buckets]]
+binding = "FILES"
+bucket_name = "nexus7-files"
+
+[vars]
+ENVIRONMENT = "production"
+# SESSION_SECRET, CRON_TOKEN, SMS_WEBHOOK_TOKEN: secrets (npx wrangler secret put NAME -c wrangler.api.toml)

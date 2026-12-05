@@ -1,5 +1,11 @@
 # HOSTING_COMPATIBILITY — what fits the free tiers, what does not, and the safe alternative
 
+> **Update 2026-12-05 (owner's decision):** the database is a **SQLite Durable Object** instead of D1. D1 has no
+> interactive transactions and the app relies on 59 of them (bookings, payments, refunds); the Durable Object's SQLite has
+> them, so the tested Node code runs inside it unchanged. Where this document says D1, read "the Durable Object's SQLite
+> database" (same SQL, same schema; data import goes through an admin-only import endpoint instead of `wrangler d1`).
+> See `cloudflare/README.md`.
+
 Free-tier numbers below are the published allowances as known at the time of writing (Dec 2026). **Providers change them —
 re-check the Cloudflare and Brevo dashboards before go-live.** Nothing here is unlimited, and "zero cost" holds only while
 usage stays inside these allowances. Billing is never enabled by this project.

@@ -1,5 +1,11 @@
 # DEPLOYMENT_PLAN — Cloudflare Pages + Workers (Hono) + D1 + R2 + Brevo, own domain, no PC
 
+> **Update 2026-12-05 (owner's decision):** the database is a **SQLite Durable Object** instead of D1. D1 has no
+> interactive transactions and the app relies on 59 of them (bookings, payments, refunds); the Durable Object's SQLite has
+> them, so the tested Node code runs inside it unchanged. Where this document says D1, read "the Durable Object's SQLite
+> database" (same SQL, same schema; data import goes through an admin-only import endpoint instead of `wrangler d1`).
+> See `cloudflare/README.md`.
+
 ## 1. Architecture (same origin)
 
 ```

@@ -1,0 +1,22 @@
+'use strict';
+// Cloudflare replacement for src/config.js: values come from the Worker environment (wrangler.toml vars + secrets).
+const config = {
+  root: '/', port: 0, host: '0.0.0.0', env: 'production', sessionSecret: '', publicBaseUrl: '', cookieSecure: true, trustProxy: 1,
+  dbPath: ':durable-object:', backupDir: '', backupKeep: 30, backupDaily: false, backupCopyDir: '', uploadDir: '/uploads',
+  smsWebhookToken: '', sharedHosting: true, cronToken: '', platform: 'cloudflare',
+};
+config.load = function load(env) {
+  config.env = env.ENVIRONMENT === 'test' ? 'test' : 'production';
+  config.sessionSecret = env.SESSION_SECRET || '';
+  config.publicBaseUrl = String(env.PUBLIC_BASE_URL || '').replace(/\/$/, '');
+  config.cookieSecure = env.COOKIE_SECURE !== 'false';
+  config.smsWebhookToken = env.SMS_WEBHOOK_TOKEN || '';
+  config.cronToken = env.CRON_TOKEN || '';
+  if (!config.sessionSecret || config.sessionSecret.length < 32) {
+    if (config.env === 'production') throw new Error('SESSION_SECRET must be set (wrangler secret put SESSION_SECRET)');
+    config.sessionSecret = 'dev-only-insecure-secret-' + 'x'.repeat(32);
+  }
+  process.env.NODE_ENV = config.env;
+  return config;
+};
+module.exports = config;

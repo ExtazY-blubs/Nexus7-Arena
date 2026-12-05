@@ -1,13 +1,15 @@
-# Worker-format config used only by the Vitest runner (local Miniflare: local D1 + R2, nothing touches Cloudflare).
-name = "nexus7-test"
-main = "src/worker.ts"
+name = "nexus7-api-test"
+main = "dist-worker/index.js"
 compatibility_date = "2026-11-01"
+compatibility_flags = ["nodejs_compat"]
 
-[[d1_databases]]
-binding = "DB"
-database_name = "nexus7-test"
-database_id = "00000000-0000-0000-0000-000000000001"
-migrations_dir = "migrations"
+[[durable_objects.bindings]]
+name = "NEXUS_DB"
+class_name = "NexusDB"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["NexusDB"]
 
 [[r2_buckets]]
 binding = "FILES"
