@@ -9,6 +9,7 @@ const config = {
 config.load = function load(env) {
   config.env = env.ENVIRONMENT === 'test' ? 'test' : 'production';
   config.sessionSecret = env.SESSION_SECRET || '';
+  if (env.ADMIN_PATH) process.env.ADMIN_PATH = String(env.ADMIN_PATH); // secret staff address (src/adminGate.js), set in the Worker variables
   config.publicBaseUrl = String(env.PUBLIC_BASE_URL || '').replace(/\/$/, '');
   config.cookieSecure = env.COOKIE_SECURE !== 'false';
   config.smsWebhookToken = env.SMS_WEBHOOK_TOKEN || '';
