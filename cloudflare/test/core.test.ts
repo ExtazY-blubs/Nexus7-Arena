@@ -46,6 +46,23 @@ describe('hidden admin', () => {
     expect((await staff.get('/api/admin/bookings')).status).toBe(200);
     expect((await anon.get((await adminPath()) + '/')).status).not.toBe(500);
   });
+  it('the secret address opens the admin login page (handed to Pages), and /admin redirects to /admin/', async () => {
+    const v = new Client();
+    const gate = await v.get(await adminPath());
+    expect(gate.status).toBe(302);
+    expect(gate.headers.get('location')).toBe('/admin/');
+    const login = await v.get('/admin/login.html');
+    expect(login.status).toBe(200);
+    expect(login.headers.get('x-nx7-asset')).toBe('/admin/login.html');
+    const idx = await v.get('/admin/');
+    expect(idx.headers.get('x-nx7-asset')).toBe('/admin/index.html');
+    const bare = await v.get('/admin');
+    expect(bare.status).toBe(301);
+    expect(bare.headers.get('location')).toBe('/admin/');
+    expect((await v.get('/admin/admin-login.js')).headers.get('x-nx7-asset')).toBe('/admin/admin-login.js');
+    expect((await v.get('/admin/nope.html')).headers.get('x-nx7-asset')).toBe('/404.html');
+    expect((await new Client().get('/admin/login.html')).headers.get('x-nx7-asset')).toBe('/404.html'); // still hidden without the gate
+  });
   it('a staff account with an old bcrypt-only hash still signs in, and the hash gets the PBKDF2 part', async () => {
     const ok = '$2b$04$dNBbD8dDOXvwhoBtAOrMwufxYxUS3wuz9MNhASBb930MLMwl9x0we'; // bcrypt of the test password (cost 4, test only)
     const username = 'oldhash_' + Math.random().toString(36).slice(2, 7);

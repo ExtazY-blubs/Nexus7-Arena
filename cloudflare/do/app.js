@@ -31,6 +31,35 @@ express.response.sendFile = function sendFile(p, opts, cb) {
   return this;
 };
 
+// express.static(root under public/): the static site lives on Cloudflare Pages, so a file found there is handed over
+// with the same X-NX7-Asset header (via res.sendFile above). This is how the admin pages are served once the hidden-admin
+// gate let the visitor in. Index pages, "/admin" -> "/admin/" and the extensions option work as in express.static.
+// Other roots (node_modules fonts / vendor files) keep the normal handler.
+const nodeStatic = express.static;
+express.static = function staticFromPages(root, opts = {}) {
+  const base = path.posix.resolve('/', String(root).replace(/\\/g, '/')).replace(/^.*?\/public(?=\/|$)/, '/public');
+  if (base !== '/public' && !base.startsWith('/public/')) return nodeStatic.call(this, root, opts);
+  const isFile = (f) => { try { return fs.statSync(f).isFile(); } catch { return false; } };
+  return function servePagesFile(req, res, next) {
+    if (req.method !== 'GET' && req.method !== 'HEAD') return next();
+    let rel;
+    try { rel = decodeURIComponent(req.path); } catch { return next(); }
+    if (rel.includes('\0')) return next();
+    const file = path.posix.join(base, rel);
+    if (file !== base && !file.startsWith(base + '/')) return next();
+    let hit = null;
+    if (rel.endsWith('/')) { if (opts.index !== false && isFile(file + 'index.html')) hit = file + 'index.html'; }
+    else if (isFile(file)) hit = file;
+    else if (opts.index !== false && isFile(file + '/index.html')) {
+      const u = req.originalUrl, q = u.indexOf('?');
+      return res.redirect(301, q < 0 ? u + '/' : u.slice(0, q) + '/' + u.slice(q));
+    } else for (const e of opts.extensions || []) if (isFile(`${file}.${e}`)) { hit = `${file}.${e}`; break; }
+    if (!hit) return opts.fallthrough === false ? res.status(404).end() : next();
+    if (opts.setHeaders) opts.setHeaders(res, hit, null);
+    return res.sendFile(hit);
+  };
+};
+
 const server = require('../../server.js');
 
 /** Uploaded images and brand files the app stored: served from here (the static site only has the defaults). */
