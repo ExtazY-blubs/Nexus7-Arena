@@ -18,3 +18,4 @@ bucket_name = "nexus7-test-files"
 [vars]
 ENVIRONMENT = "test"
 SESSION_SECRET = "test-only-secret-not-used-anywhere-else-0123456789abcdef"
+IMPORT_TOKEN = "test-only-import-token-0123456789abcdef0123"

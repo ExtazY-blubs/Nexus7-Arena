@@ -9,6 +9,9 @@ import config from './shim/config.js';
 import migrate from './shim/migrate.js';
 import sharp from './shim/sharp.js';
 import realtime from './shim/realtime.js';
+import smtp from './shim/smtp.js';
+import { connect } from 'cloudflare:sockets';
+import importer from './import.js';
 import resvgWasm from '@resvg/resvg-wasm/index_bg.wasm';
 
 const PORT = 8787;
@@ -21,6 +24,7 @@ export class NexusDB extends DurableObject {
     config.load(env);
     dbShim.install(ctx.storage);
     realtime.bind(ctx);
+    smtp.setConnect(connect);
     ctx.blockConcurrencyWhile(async () => {
       await sharp.init(resvgWasm);
       migrate();
@@ -34,8 +38,10 @@ export class NexusDB extends DurableObject {
     });
   }
 
-  fetch(request) {
-    if (new URL(request.url).pathname === '/ws') return realtime.upgrade(request);
+  async fetch(request) {
+    const path = new URL(request.url).pathname;
+    if (path === '/ws') return realtime.upgrade(request);
+    if (path.startsWith('/api/_import/')) return importer.handle(request, this.env, this.ctx);
     return handler.fetch(request, this.env, this.ctx);
   }
 

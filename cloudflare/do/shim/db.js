@@ -83,7 +83,11 @@ function exec1(sql, args) {
 class Statement {
   constructor(sql) { this.source = sql; this.reader = /^\s*(WITH\b[\s\S]*?\bSELECT|SELECT|PRAGMA|VALUES)\b/i.test(sql) || /\bRETURNING\b/i.test(sql); this._pluck = false; }
   pluck(on = true) { this._pluck = on; return this; }
-  all(...a) { const rows = exec1(this.source, a).toArray().map(rowOut); return this._pluck ? rows.map((r) => r[Object.keys(r)[0]]) : rows; }
+  raw(on = true) { this._raw = on; return this; }
+  all(...a) {
+    if (this._raw) return exec1(this.source, a).raw().toArray().map((r) => r.map((v) => (v instanceof ArrayBuffer ? Buffer.from(v) : v)));
+    const rows = exec1(this.source, a).toArray().map(rowOut); return this._pluck ? rows.map((r) => r[Object.keys(r)[0]]) : rows;
+  }
   get(...a) { const r = exec1(this.source, a).toArray()[0]; if (!r) return undefined; rowOut(r); return this._pluck ? r[Object.keys(r)[0]] : r; }
   iterate(...a) { return this.all(...a)[Symbol.iterator](); }
   run(...a) {

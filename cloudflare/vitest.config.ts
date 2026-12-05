@@ -5,5 +5,5 @@ import { defineConfig } from 'vitest/config';
 // Durable Object + SQLite + R2 all local; nothing touches Cloudflare.
 export default defineConfig({
   plugins: [cloudflareTest({ wrangler: { configPath: './wrangler.test.toml' } })],
-  test: { testTimeout: 30000 },
+  test: { testTimeout: 30000, include: ['test/**/*.test.ts'] },
 });

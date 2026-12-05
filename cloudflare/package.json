@@ -9,7 +9,7 @@
     "build:worker": "node tools/build-schema.mjs && node tools/build-worker.mjs",
     "build": "node tools/build-site.mjs",
     "dev": "npm run build && wrangler pages dev",
-    "test": "vitest run",
+    "test": "vitest run && node --test test-node/*.test.cjs",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

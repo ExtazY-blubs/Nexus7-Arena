@@ -34,6 +34,7 @@ const swap = new Map([
   [path.join(root, 'scripts', 'migrate.js'), shim('migrate.js')],
   [path.join(root, 'src', 'updater.js'), shim('updater.js')],
   [path.join(root, 'src', 'realtime.js'), shim('realtime.js')],
+  [path.join(root, 'src', 'smtp.js'), shim('smtp.js')],
 ]);
 const stubs = { 'better-sqlite3': 'unavailable.js', sharp: 'sharp.js', 'tesseract.js': 'unavailable.js', 'web-push': 'webpush.js', pdfkit: 'pdfkit.js', ws: 'unavailable.js', dotenv: 'dotenv.js' };
 
@@ -76,7 +77,7 @@ const plugin = {
     b.onResolve({ filter: /^\./ }, (a) => {
       let p = path.resolve(a.resolveDir, a.path);
       if (!p.endsWith('.js')) p += '.js';
-      return swap.has(p) ? { path: swap.get(p) } : undefined;
+      return swap.has(p) && swap.get(p) !== a.importer ? { path: swap.get(p) } : undefined; // a shim may use the original
     });
   },
 };
