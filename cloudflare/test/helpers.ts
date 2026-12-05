@@ -36,15 +36,22 @@ export class Client {
   async req(method: string, url: string, body?: unknown, extra: Record<string, string> = {}): Promise<Res> {
     if (!this.jar.has('nx7_csrf') && method !== 'GET') await this.req('GET', '/api/csrf');
     const headers: Record<string, string> = { cookie: this.cookie(), 'x-forwarded-for': this.ip, 'x-forwarded-proto': 'https', ...extra };
-    const form = body instanceof FormData;
-    if (body !== undefined && !form) headers['content-type'] = 'application/json';
+    const form = body instanceof FormData, bin = body instanceof Uint8Array;
+    if (body !== undefined && !form) headers['content-type'] = bin ? 'application/octet-stream' : 'application/json';
     if (this.jar.has('nx7_csrf')) headers['x-csrf-token'] = decodeURIComponent(this.jar.get('nx7_csrf')!);
-    const r = await SELF.fetch(BASE + url, { method, headers, body: body === undefined ? undefined : form ? (body as FormData) : JSON.stringify(body), redirect: 'manual' });
+    const r = await SELF.fetch(BASE + url, { method, headers, body: body === undefined ? undefined : form || bin ? (body as BodyInit) : JSON.stringify(body), redirect: 'manual' });
     this.store(r);
     const ct = r.headers.get('content-type') || '';
     return { status: r.status, data: ct.includes('json') ? await r.json() : await r.text(), headers: r.headers };
   }
   get(u: string) { return this.req('GET', u); }
+  /** Payment form: fields + one screenshot (multipart), as the booking page sends it. */
+  pay(u: string, fields: Record<string, unknown>, shot: Uint8Array | null, type = 'image/png', name = 'payment.png') {
+    const fd = new FormData();
+    for (const [k, v] of Object.entries(fields)) if (v != null) fd.append(k, String(v));
+    if (shot) fd.append('screenshot', new Blob([shot], { type }), name);
+    return this.req('POST', u, fd);
+  }
   post(u: string, b: unknown = {}) { return this.req('POST', u, b); }
   patch(u: string, b: unknown = {}) { return this.req('PATCH', u, b); }
   put(u: string, b: unknown = {}) { return this.req('PUT', u, b); }
@@ -92,3 +99,34 @@ export async function newStaff(role: string, username = `${role}_${Math.random()
 /** Date N days ahead in Asia/Dhaka (UTC+6), and minutes-from-midnight for an hour. */
 export const day = (n = 1) => new Date(Date.now() + 6 * 3600e3 + n * 86400e3).toISOString().slice(0, 10);
 export const H = (h: number) => h * 60;
+
+// ---- test images (built here: the Workers runtime has no image library of its own)
+const crcTable = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
+const crc32 = (b: Uint8Array) => { let c = 0xffffffff; for (const x of b) c = crcTable[(c ^ x) & 255] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
+async function deflate(b: Uint8Array) { return new Uint8Array(await new Response(new Blob([b]).stream().pipeThrough(new CompressionStream('deflate'))).arrayBuffer()); }
+let pngN = 0;
+/** A valid RGB PNG with unique noise (so every image has its own hash). */
+export async function png(w: number, h: number): Promise<Uint8Array> {
+  pngN++;
+  const raw = new Uint8Array((w * 3 + 1) * h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w * 3; x++) raw[y * (w * 3 + 1) + 1 + x] = (x * 7 + y * 13 + pngN * 131 + ((x * y) % 97)) & 255;
+  const chunk = (type: string, data: Uint8Array) => {
+    const out = new Uint8Array(12 + data.length); const dv = new DataView(out.buffer);
+    dv.setUint32(0, data.length); out.set(new TextEncoder().encode(type), 4); out.set(data, 8);
+    dv.setUint32(8 + data.length, crc32(out.subarray(4, 8 + data.length))); return out;
+  };
+  const ihdr = new Uint8Array(13); const dv = new DataView(ihdr.buffer); dv.setUint32(0, w); dv.setUint32(4, h); ihdr.set([8, 2, 0, 0, 0], 8);
+  const parts = [new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk('IHDR', ihdr), chunk('IDAT', await deflate(raw)), chunk('IEND', new Uint8Array())];
+  const out = new Uint8Array(parts.reduce((a, p) => a + p.length, 0)); let o = 0; for (const p of parts) { out.set(p, o); o += p.length; }
+  return out;
+}
+/** Width x height of a PNG or WebP. */
+export function size(b: Uint8Array): [number, number] {
+  const dv = new DataView(b.buffer, b.byteOffset, b.byteLength);
+  if (b[0] === 0x89) return [dv.getUint32(16), dv.getUint32(20)];
+  const kind = String.fromCharCode(...b.subarray(12, 16));
+  if (kind === 'VP8L') { const v = dv.getUint32(21, true); return [(v & 0x3fff) + 1, ((v >> 14) & 0x3fff) + 1]; }
+  if (kind === 'VP8 ') return [dv.getUint16(26, true) & 0x3fff, dv.getUint16(28, true) & 0x3fff];
+  if (kind === 'VP8X') return [1 + (b[24] | (b[25] << 8) | (b[26] << 16)), 1 + (b[27] | (b[28] << 8) | (b[29] << 16))];
+  throw new Error('unknown image');
+}

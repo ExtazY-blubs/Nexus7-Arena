@@ -37,6 +37,6 @@ const v = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8')).vers
 const sw = path.join(out, 'sw.js');
 writeFileSync(sw, readFileSync(sw, 'utf8').replace(/const VERSION = '[^']*';/, `const VERSION = 'nx7-shell-${v}';`));
 
-// only these paths invoke the Function
-writeFileSync(path.join(out, '_routes.json'), JSON.stringify({ version: 1, include: ['/api/*', '/admin', '/admin/*', '/staff-login', '/manage-*'], exclude: [] }, null, 2));
+// only these paths invoke the Function (everything the Node server makes itself; the rest are free static files)
+writeFileSync(path.join(out, '_routes.json'), JSON.stringify({ version: 1, include: ['/api/*', '/admin', '/admin/*', '/staff-login', '/manage-*', '/ws', '/v/*', '/verify-email', '/brand/*', '/images/uploads/*', '/manifest.webmanifest', '/bg/*', '/sport/*', '/pricing.html', '/speculation-rules.json', '/styleguide'], exclude: [] }, null, 2));
 console.log(`site: ${out} · ${refs.size} font files · sw ${v}`);

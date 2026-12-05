@@ -7,6 +7,9 @@ import http from 'node:http';
 import dbShim from './shim/db.js';
 import config from './shim/config.js';
 import migrate from './shim/migrate.js';
+import sharp from './shim/sharp.js';
+import realtime from './shim/realtime.js';
+import resvgWasm from '@resvg/resvg-wasm/index_bg.wasm';
 
 const PORT = 8787;
 let handler = null;
@@ -17,7 +20,9 @@ export class NexusDB extends DurableObject {
     super(ctx, env);
     config.load(env);
     dbShim.install(ctx.storage);
+    realtime.bind(ctx);
     ctx.blockConcurrencyWhile(async () => {
+      await sharp.init(resvgWasm);
       migrate();
       if (!handler) {
         const { createApp, runMaintenance: rm } = require('./app.js');
@@ -29,7 +34,15 @@ export class NexusDB extends DurableObject {
     });
   }
 
-  fetch(request) { return handler.fetch(request, this.env, this.ctx); }
+  fetch(request) {
+    if (new URL(request.url).pathname === '/ws') return realtime.upgrade(request);
+    return handler.fetch(request, this.env, this.ctx);
+  }
+
+  // live updates (/ws): hibernatable WebSockets, see shim/realtime.js
+  webSocketMessage(ws, msg) { realtime.message(ws, msg); }
+  webSocketClose(ws, code) { realtime.closed(ws); try { ws.close(code === 1005 || code === 1006 ? 1000 : code); } catch { /* closed */ } }
+  webSocketError(ws) { realtime.closed(ws); }
 
   async alarm() {
     try { runMaintenance(); } finally { await this.ctx.storage.setAlarm(Date.now() + 60_000); }

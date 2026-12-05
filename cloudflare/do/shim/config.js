@@ -17,6 +17,7 @@ config.load = function load(env) {
     config.sessionSecret = 'dev-only-insecure-secret-' + 'x'.repeat(32);
   }
   process.env.NODE_ENV = config.env;
+  process.env.SHARED_HOSTING = '1'; // no server-side OCR on Cloudflare (payments go to manual review; see src/paymentVerificationAgent.js)
   return config;
 };
 module.exports = config;

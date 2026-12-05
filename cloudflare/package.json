@@ -16,8 +16,10 @@
     "hono": "4.13.23"
   },
   "devDependencies": {
+    "@cf-wasm/photon": "^0.4.0",
     "@cloudflare/vitest-plugin": "1.8.5",
     "@cloudflare/workers-types": "5.20261203.1",
+    "@resvg/resvg-wasm": "^2.6.2",
     "typescript": "5.9.3",
     "vitest": "4.1.12",
     "wrangler": "4.171.0"
