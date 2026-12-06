@@ -1333,6 +1333,19 @@
     }).catch(() => { /* motion is optional: the site works fully without it */ });
   }
 
+  /** Venue address + Plus Code (one-tap copy) and the map buttons (Apple Maps on iPhone/iPad, Google Maps elsewhere).
+   *  Location values come only from public/assets/js/venue.js. */
+  const V = () => (window.NX7Venue && window.NX7Venue.VENUE) || null;
+  function venueAddress(s) {
+    const v = V(), addr = pick(s, 'business_address');
+    return `<span class="venue-addr">${addr ? `<span>${h(addr)}</span>` : ''}${v ? `<button class="plus-code" type="button" data-copy-plus title="${h(t('copy_plus_code'))}" aria-label="${h(t('copy_plus_code'))}: ${h(v.plusCode)}">${svg('pin')} <span class="num">${h(v.plusCode)}</span> ${svg('copy')}</button>` : (addr ? '' : h(t('address_not_set')))}</span>`;
+  }
+  function mapButtons(cls = 'btn btn-glass') {
+    const v = V(); if (!v) return '';
+    return `<a class="btn btn-primary" data-map="directions" href="${h(v.google.directions)}" target="_blank" rel="noopener">${svg('map')} <span>${h(t('directions'))}</span></a><a class="${cls}" data-map="place" href="${h(v.google.place)}" target="_blank" rel="noopener">${svg('pin')} <span>${h(t('open_map'))}</span></a>`;
+  }
+  const mapEmbed = () => { const v = V(); return v ? `<iframe class="map-frame" title="${h(t('map'))}" loading="lazy" referrerpolicy="no-referrer-when-downgrade" src="${h(v.google.embed)}"></iframe>` : ''; };
+
   function footer(s) {
     const f = document.createElement('footer'); f.className = 'site-foot';
     const soc = [['social_facebook', 'fb', 'Facebook'], ['social_instagram', 'ig', 'Instagram'], ['social_youtube', 'yt', 'YouTube'], ['social_tiktok', 'tiktok', 'TikTok']].filter(([k]) => s[k]);
@@ -1343,7 +1356,8 @@
       <div><h2 class="foot-title">${h(t('contact'))}</h2><ul>
         <li>${s.business_phone ? `<a href="tel:${h(s.business_phone)}">${svg('phone')}&nbsp;${h(s.business_phone)}</a>` : `<span class="muted small">${h(t('phone_not_set'))}</span>`}</li>
         <li>${s.business_email ? `<a href="mailto:${h(s.business_email)}">${svg('mail')}&nbsp;${h(s.business_email)}</a>` : ''}</li>
-        <li><span class="muted small">${h(pick(s, 'business_address') || t('address_not_set'))}</span></li>
+        <li><span class="muted small">${venueAddress(s)}</span></li>
+        <li>${V() ? `<a class="small" data-map="place" href="${h(V().google.place)}" target="_blank" rel="noopener">${svg('pin')} ${h(t('open_map'))}</a>` : ''}</li>
         <li><span class="muted small">${h(t('hours_line'))}</span></li></ul></div>
       <div class="stack-sm"><h2 class="foot-title">${h(t('preferences'))}</h2>
         <label class="switch"><input type="checkbox" id="footMotion" ${root.dataset.motion === 'reduced' ? 'checked' : ''}><span class="track"></span>${h(t('reduce_motion'))}</label>
@@ -1892,6 +1906,7 @@
   new MutationObserver(() => clockStart()).observe(root, { attributes: true, attributeFilter: ['data-motion'] });
 
   window.NX7 = {
+    venueAddress, mapButtons, mapEmbed,
     bus: NX7Bus, realtime, pushNotif, rulesHtml, showRules, attachPwToggles, productArt, facCard, facSizes, settingsNow: () => settings || {}, t, lang, h, $, $$, qs, api, info, me: () => me, whoami, money, num, digits, pick, fmtTime, fmtDate, fmtYmd, fmtDay, fmtMinute, fmtDateTime, ago, toEpoch,
     svg, actIcon, art, emptyArt, picture, hasPhoto, toast, modal, confirmBox, askReason, showErr, formData, bindForm, skeleton, emptyState, errorState, load,
     badge, facState, foodTile, pwPanel, timePicker, pickGame, tmScan, sampleTag, reveal, counters, swap, themeWipe, dodge, pwToggle, waLink, agentCard, sessionTicker, cameraCapture, mountChart, barsSvg, confetti, slideTo, tabs, barChart, donut, logoHtml, paintLogos, setTheme, toggleTheme, setLang, setMotion, reducedMotion,

@@ -1,4 +1,5 @@
 'use strict';
+const { VENUE } = require('../public/assets/js/venue.js'); // the one venue location (v8.18)
 // Voucher (Blueprint §14) and POS invoice (§18.4) documents. Both use the logo from /public/brand.
 const fs = require('fs');
 const path = require('path');
@@ -36,7 +37,8 @@ function data(b, v) {
     booking: view,
     approval: { approved_at: b.approved_at, approved_by: approver ? approver : (b.approved_at ? 'System (auto-approval setting)' : null) },
     terms_en: s.voucher_terms_en, terms_bn: s.voucher_terms_bn,
-    business: { name: s.business_name, phone: s.business_phone, address_en: s.business_address_en, tagline: s.tagline_en },
+    business: { name: s.business_name, phone: s.business_phone, address_en: s.business_address_en, tagline: s.tagline_en,
+      plus_code: VENUE.plusCode, lat: VENUE.lat, lng: VENUE.lng, map_url: VENUE.google.place },
     brand: { mark: `/brand/logo-mark.svg?v=${s.brand_version || 1}`, primary: s.brand_primary, accent: s.brand_accent },
   };
 }
@@ -155,7 +157,7 @@ async function pdf(res, b, v, { trace = null } = {}) {
   y += 12;
   doc.fillColor(muted).font('M').fontSize(8.2).text('Terms: ' + (d.terms_en || ''), M, y, { width: CW });
   if (trace) { trace.push({ label: 'terms', top: y, bottom: y + termsH }); trace.push({ label: 'footer', top: H - 30, bottom: H - 20 }); }
-  doc.fillColor(muted).font('M').fontSize(7.6).text(`Issued ${time.fmtDate(v.issued_at)} · Times in Asia/Dhaka · ${s.business_phone || ''}`, M, H - 30, { width: CW, align: 'center', lineBreak: false });
+  doc.fillColor(muted).font('M').fontSize(7.6).text(`${[s.business_address_en, VENUE.plusCode].filter(Boolean).join(' · ')} · Issued ${time.fmtDate(v.issued_at)} · Times in Asia/Dhaka${s.business_phone ? ' · ' + s.business_phone : ''}`, M, H - 30, { width: CW, align: 'center', lineBreak: false });
   doc.end();
 }
 

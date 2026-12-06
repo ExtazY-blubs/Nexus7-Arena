@@ -10,7 +10,7 @@ function helmetOptions(config) {
       'script-src': ["'self'", 'https://challenges.cloudflare.com', 'https://accounts.google.com/gsi/client'],
       'style-src': ["'self'", "'unsafe-inline'", 'https://accounts.google.com/gsi/style'],
       'img-src': ["'self'", 'data:', 'blob:'],
-      'frame-src': ['https://www.google.com', 'https://maps.google.com', 'https://challenges.cloudflare.com', 'https://accounts.google.com/gsi/'],
+      'frame-src': ['https://www.google.com', 'https://challenges.cloudflare.com', 'https://accounts.google.com/gsi/'],
       'font-src': ["'self'"],
       'connect-src': ["'self'", 'https://accounts.google.com/gsi/', ...(config.cookieSecure ? ['wss:'] : ['ws:', 'wss:'])],
       'object-src': ["'none'"],

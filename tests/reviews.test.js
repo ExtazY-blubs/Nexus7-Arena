@@ -71,10 +71,10 @@ test('admin can hide abusive reviews with a reason; it is audited and leaves the
   assert.equal((await new Client().get('/api/public/reviews')).data.average, 4);
 });
 
-test('location settings are validated and public', async () => {
-  assert.equal((await admin.patch('/api/admin/settings', { venue_lat: 'abc' })).status, 400);
-  assert.equal((await admin.patch('/api/admin/settings', { venue_lat: '123.5' })).status, 400);
-  assert.equal((await admin.patch('/api/admin/settings', { venue_lat: '23.7808', venue_lng: '90.4152', business_city_en: 'Dhaka' })).status, 200);
+test('venue location is fixed by the shared config; other contact settings stay editable and public', async () => {
+  for (const b of [{ venue_lat: 'abc' }, { venue_lat: '23.5' }, { venue_lng: '90.1' }, { map_url: 'https://example.com' }]) assert.equal((await admin.patch('/api/admin/settings', b)).status, 400, JSON.stringify(b));
+  assert.equal((await admin.patch('/api/admin/settings', { business_city_en: 'Gazipur' })).status, 200);
   const info = await new Client().get('/api/public/info');
-  assert.equal(info.data.settings.venue_lat, '23.7808'); assert.equal(info.data.settings.business_city_en, 'Dhaka');
+  assert.equal(info.data.settings.venue_lat, '23.9890879'); assert.equal(info.data.settings.venue_lng, '90.4316026');
+  assert.equal(info.data.settings.business_city_en, 'Gazipur');
 });

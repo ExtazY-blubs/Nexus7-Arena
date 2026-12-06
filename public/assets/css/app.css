@@ -2683,3 +2683,10 @@ html[data-motion="reduced"] .lamp-cone { transition: none; }
 .pm-facts { margin-top: 8px; }
 @media (prefers-reduced-motion: reduce) { .pm-card { transition: none; } }
 :root[data-motion="reduced"] .pm-card { transition: none; }
+
+/* v8.18 venue address + Plus Code (one-tap copy) */
+.venue-addr { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.plus-code { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface-2); color: inherit; font: inherit; font-size: .9em; cursor: pointer; }
+.plus-code:hover { border-color: rgba(var(--brand-accent-rgb) / .6); }
+.plus-code:focus-visible { outline: 2px solid rgb(var(--brand-accent-rgb)); outline-offset: 2px; }
+.plus-code svg { width: 16px; height: 16px; }

@@ -10,9 +10,9 @@ INSERT INTO "settings" ("key", "value", "updated_at", "updated_by") VALUES ('bus
 INSERT INTO "settings" ("key", "value", "updated_at", "updated_by") VALUES ('business_area_bn', '"জয়দেবপুর"', 1767225600, NULL);
 INSERT INTO "settings" ("key", "value", "updated_at", "updated_by") VALUES ('business_city_en', '"Gazipur"', 1767225600, NULL);
 INSERT INTO "settings" ("key", "value", "updated_at", "updated_by") VALUES ('business_city_bn', '"গাজীপুর"', 1767225600, NULL);
-INSERT INTO "settings" ("key", "value", "updated_at", "updated_by") VALUES ('map_url', '"https://www.google.com/maps/search/?api=1&query=Banggal+Gach%2C+Joydebpur%2C+Gazipur+1700"', 1767225600, NULL);
-INSERT INTO "settings" ("key", "value", "updated_at", "updated_by") VALUES ('venue_lat', '"23.9999"', 1767225600, NULL);
-INSERT INTO "settings" ("key", "value", "updated_at", "updated_by") VALUES ('venue_lng', '"90.4203"', 1767225600, NULL);
+INSERT INTO "settings" ("key", "value", "updated_at", "updated_by") VALUES ('map_url', '"https://maps.app.goo.gl/uCRPNjwc67SQvssPA?g_st=ac"', 1767225600, NULL);
+INSERT INTO "settings" ("key", "value", "updated_at", "updated_by") VALUES ('venue_lat', '"23.9890879"', 1767225600, NULL);
+INSERT INTO "settings" ("key", "value", "updated_at", "updated_by") VALUES ('venue_lng', '"90.4316026"', 1767225600, NULL);
 INSERT INTO "settings" ("key", "value", "updated_at", "updated_by") VALUES ('loyalty_tiers', '[{"code":"bronze","name_en":"Bronze Member","name_bn":"ব্রোঞ্জ মেম্বার","min":0,"perk_en":"Instant QR vouchers · Booking history · Community match join","perk_bn":"তাৎক্ষণিক QR ভাউচার · বুকিং ইতিহাস · কমিউনিটি ম্যাচে যোগদান"},{"code":"silver","name_en":"Silver Squad","name_bn":"সিলভার স্কোয়াড","min":250,"perk_en":"Weekly recurring slot priority · Off-peak bundle discounts","perk_bn":"সাপ্তাহিক রিকারিং স্লটে অগ্রাধিকার · অফ-পিক বান্ডেল ছাড়"},{"code":"gold","name_en":"Gold Captain","name_bn":"গোল্ড ক্যাপ্টেন","min":500,"perk_en":"Priority tournament invites · Complimentary Mini Bar drink voucher","perk_bn":"টুর্নামেন্টে অগ্রাধিকার আমন্ত্রণ · মিনি বারে ফ্রি ড্রিংক ভাউচার"}]', 1767225600, NULL);
 INSERT INTO "settings" ("key", "value", "updated_at", "updated_by") VALUES ('sms_auto_match_enabled', 'false', 1767225600, NULL);
 INSERT INTO "settings" ("key", "value", "updated_at", "updated_by") VALUES ('social_facebook', '"https://www.facebook.com/share/1KcKYZbKxt/"', 1767225600, NULL);

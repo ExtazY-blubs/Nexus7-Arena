@@ -829,8 +829,7 @@ router.patch('/settings', P('settings.edit'), (req, res) => {
     if (k === 'advance_value' && cur.advance_type === 'percent' && v > 100 && b.advance_type !== 'fixed') fail(400, 'validation', 'Percent must be 0–100.');
     if (k === 'swimming_mode' && !['hire', 'per_person'].includes(v)) fail(400, 'validation', 'Invalid swimming mode.');
     if (k === 'whatsapp_number' && v && !normMobile(v)) fail(400, 'validation', 'Enter a valid WhatsApp number.');
-    if (k === 'venue_lat' && v !== '' && !(Math.abs(Number(v)) <= 90 && /^-?\d{1,2}(\.\d+)?$/.test(v))) fail(400, 'validation', 'Latitude must be a decimal number such as 23.7808.');
-    if (k === 'venue_lng' && v !== '' && !(Math.abs(Number(v)) <= 180 && /^-?\d{1,3}(\.\d+)?$/.test(v))) fail(400, 'validation', 'Longitude must be a decimal number such as 90.4152.');
+    if (['venue_lat', 'venue_lng', 'map_url'].includes(k)) fail(400, 'validation', 'The venue location is fixed in the shared venue config (public/assets/js/venue.js).');
     if (k === 'reviews_min_count' && (v < 1 || v > 1000)) fail(400, 'validation', 'Minimum reviews must be 1 to 1000.');
     if (JSON.stringify(cur[k]) !== JSON.stringify(v)) { changed[k] = v; settings.set(k, v, req.staff.id); }
   }

@@ -29,6 +29,7 @@
         : `<p class="note warn">${svg('info')} ${h(t('price_not_set_long'))}</p>`}</div>
       <div class="card reveal"><h2>${h(t('available_time'))}</h2><p class="muted">${h(t('open_daily'))}: <b>${h(fmtMinute(a.open_minute))} – ${h(fmtMinute(a.close_minute))}</b> · ${h(t('slot_length', { n: digits(a.slot_minutes) }))}</p><div id="today"></div></div>
     </div><div class="stack side-col">
+      <div class="card reveal stack-sm"><h3>${h(t('find_us'))}</h3><p class="small" style="margin:0">${NX7.venueAddress(NX7.settingsNow())}</p><div class="row">${NX7.mapButtons()}</div></div>
       <div class="card reveal"><h3>${h(t('areas_resources'))}</h3><ul class="list">${a.units.map((u) => `<li><span class="ico-circle">${actIcon(a.code)}</span><div><b>${h(pick(u, 'name'))}</b>${a.unit_mode === 'capacity' ? `<div class="muted small">${h(t('capacity_n', { n: digits(u.capacity) }))}</div>` : ''}</div></li>`).join('')}</ul></div>
       <div class="card reveal"><h3>${h(t('booking_rules'))}</h3><ul class="list">
         <li><span class="ico-circle">${svg('info')}</span><span>${h(pick(a, 'rules') || '')}</span></li>

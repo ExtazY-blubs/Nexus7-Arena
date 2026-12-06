@@ -18,7 +18,7 @@
         <dt>${h(t('payment_status'))}</dt><dd>${badge(b.payment_status)}</dd><dt>${h(t('booking_status'))}</dt><dd>${badge(b.booking_status)}</dd><dt>${h(t('voucher_status'))}</dt><dd>${badge(d.voucher_status)}</dd>
         <dt>${h(t('approved_by'))}</dt><dd>${h(d.approval.approved_by || '—')} ${d.approval.approved_at ? '· ' + h(fmtDateTime(d.approval.approved_at)) : ''}</dd></dl>
         <div style="display:grid;justify-items:center;gap:8px"><div class="qr">${d.qr_svg}</div><small class="muted">${h(t('scan_to_validate'))}</small></div></div>
-      <div class="perf"></div><div class="t-body" style="display:block"><p class="small muted">${h(pick(d, 'terms'))}</p></div></div>
+      <div class="perf"></div><div class="t-body" style="display:block"><p class="small" style="margin:0 0 8px"><b>${h(t('address'))}:</b> ${NX7.venueAddress(NX7.settingsNow())}</p><div class="row no-print" style="margin-bottom:8px">${NX7.mapButtons()}</div><p class="small muted">${h(pick(d, 'terms'))}</p></div></div>
       <div class="row no-print" style="margin-top:16px"><a class="btn btn-primary" href="/api/vouchers/${encodeURIComponent(ref)}/pdf" target="_blank" rel="noopener">${svg('download')} ${h(t('download_pdf'))}</a><button class="btn btn-glass" type="button" id="printBtn">${svg('print')} ${h(t('print'))}</button><a class="btn btn-ghost" href="/booking.html?ref=${encodeURIComponent(ref)}">${h(t('view_booking'))}</a></div>`;
     NX7.paintLogos();
     $('#printBtn').addEventListener('click', () => print());

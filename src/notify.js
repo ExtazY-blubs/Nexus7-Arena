@@ -3,6 +3,7 @@
 // thank-you, due reminder) are also handed to messaging.send(), which records them as 'not_configured' until an
 // SMS/email provider is connected. Nothing here claims an SMS or email was delivered.
 const db = require('./db');
+const { VENUE } = require('../public/assets/js/venue.js');
 const settings = require('./settings');
 
 const bk = (fn) => fn;
@@ -19,7 +20,7 @@ const T = {
   payment_verified: ['Payment received', 'পেমেন্ট গৃহীত', bk((b) => [`Your payment for ${b.reference} was verified.`, `${b.reference} এর পেমেন্ট যাচাই হয়েছে।`])],
   payment_rejected: ['Payment rejected', 'পেমেন্ট প্রত্যাখ্যাত', bk((b) => [`A payment for ${b.reference} could not be verified.`, `${b.reference} এর একটি পেমেন্ট যাচাই করা যায়নি।`])],
   voucher_generated: ['Voucher generated', 'ভাউচার তৈরি হয়েছে', bk((b) => [`Your voucher for ${b.reference} is ready to download.`, `${b.reference} এর ভাউচার ডাউনলোডের জন্য প্রস্তুত।`])],
-  booking_reminder: ['Starting soon', 'শীঘ্রই শুরু', bk((b) => [`${b.reference} starts in about 30 minutes. See you soon!`, `${b.reference} প্রায় ৩০ মিনিটের মধ্যে শুরু। দেখা হবে!`])],
+  booking_reminder: ['Starting soon', 'শীঘ্রই শুরু', bk((b) => [`${b.reference} starts in about 30 minutes. See you soon! ${VENUE.name}, ${VENUE.plusCode}: ${VENUE.google.place}`, `${b.reference} প্রায় ৩০ মিনিটের মধ্যে শুরু। দেখা হবে! ${VENUE.name}, ${VENUE.plusCode}: ${VENUE.google.place}`])],
   booking_thanks: ['Thanks for playing', 'খেলার জন্য ধন্যবাদ', bk((b) => [`Thanks for playing at Nexus7 (${b.reference}). We hope to see you again.`, `Nexus7-এ খেলার জন্য ধন্যবাদ (${b.reference})। আবার দেখা হবে।`])],
   due_reminder: ['Payment due', 'বকেয়া পেমেন্ট', bk((b) => [`৳${b.due_amount} is still due for ${b.reference}.`, `${b.reference} এর ৳${b.due_amount} বকেয়া আছে।`])],
   refund_update: ['Refund update', 'রিফান্ড আপডেট', bk((b) => [`There is an update on the refund for ${b.reference}.`, `${b.reference} এর রিফান্ডে আপডেট আছে।`])],

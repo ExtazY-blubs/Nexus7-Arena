@@ -522,7 +522,7 @@
       const b = e.target.closest('[data-plus]'); if (!b) return; closePlus();
       if (b.dataset.plus === 'photo') { $('.ch-tool input', el).click(); return; }
       if (b.dataset.plus === 'location') {
-        const s = NX7.settingsNow(); const url = s.map_url || (s.venue_lat && s.venue_lng ? `https://www.google.com/maps?q=${s.venue_lat},${s.venue_lng}` : '');
+        const s = NX7.settingsNow(); const url = window.NX7Venue ? window.NX7Venue.VENUE.google.place : '';
         if (!url) { toast(t('location_not_set'), 'err'); return; }
         send({ loc: { name: s.business_name || 'Nexus7 Arena', url } }); return;
       }

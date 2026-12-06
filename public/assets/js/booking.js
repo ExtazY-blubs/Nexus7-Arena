@@ -65,6 +65,7 @@
         ${(b.discount_lines || []).map((l) => `<div class="sum-row" style="color:var(--ok)"><span>${h(l.name)}</span><span class="num">−${money(l.amount)}</span></div>`).join('')}
         <div class="sum-row total"><span>${h(t('total'))}</span><b class="num">${money(b.total)}</b></div>
         <div class="grid g3"><div class="kpi card solid"><span class="k-lbl">${h(t('advance_required'))}</span><span class="k-val">${money(b.advance)}</span></div><div class="kpi card solid"><span class="k-lbl">${h(t('paid_verified'))}</span><span class="k-val">${money(b.paid)}</span></div><div class="kpi card solid"><span class="k-lbl">${h(t('due'))}</span><span class="k-val">${money(b.due)}</span></div></div>
+        <div class="stack-sm venue-line"><p class="small" style="margin:0"><b>${h(t('address'))}:</b> ${NX7.venueAddress(NX7.settingsNow())}</p><div class="row">${NX7.mapButtons()}</div></div>
         <div class="row">${owner && b.voucher && b.voucher.status === 'approved' ? `<a class="btn btn-primary" href="/voucher.html?ref=${encodeURIComponent(b.reference)}">${svg('ticket')} ${h(t('view_voucher'))}</a>` : ''}
           ${owner && b.can_cancel ? `<button class="btn btn-danger" type="button" id="cancelBtn">${svg('ban')} ${h(t('cancel_booking'))}</button>` : ''}<a class="btn btn-glass" href="${r.me.customer ? (owner ? '/account/#/bookings' : '/account/') : '/track.html'}">${h(t('back'))}</a></div></div>
       ${teamCard(d, owner)}
