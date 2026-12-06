@@ -275,13 +275,13 @@
       <div class="row"><button class="btn btn-primary btn-sm" type="submit">Save</button></div><p class="form-err" hidden></p></form>`;
   };
   const adminAddressCard = (d) => `<div class="card stack" style="margin-bottom:16px" id="admAddr"><div class="row between"><h2 style="margin:0;font-size:var(--fs-h3)">${svg('lock')} Hidden sign-in addresses</h2>${A.badge('active', 'Hidden')}</div>
-    <p class="small muted" style="margin:0">The admin panel is invisible to the public: <code class="k">/admin</code> and the admin API answer "page not found" unless someone opens a secret link (or is already signed in). The footer "Staff login" link is only a decoy — nobody can sign in there.</p>
+    <p class="small muted" style="margin:0">The admin panel is invisible to the public: <code class="k">/admin</code> and the admin API answer "page not found" unless someone opens a secret link (or is already signed in). The Super Admin can sign in only at the Super Admin address.</p>
     ${d.admin_url ? `<label class="small" for="admUrl" style="margin:0"><b>Super Admin address</b> — only the Super Admin signs in here. Never share it.</label>
     <div class="row nowrap"><input class="input" id="admUrl" readonly value="${h(d.admin_url)}" aria-label="Super Admin address"><button class="btn btn-glass" type="button" id="admCopy" data-copy="admUrl">${svg('copy')} Copy</button></div>
     ${d.admin_path_from_env ? `<p class="small muted" style="margin:0">Fixed by <code class="k">ADMIN_PATH</code> (.env / Cloudflare variable).</p>` : `<div><button class="btn btn-danger btn-sm" type="button" id="admRotate">${svg('refresh')} Generate a new secret address</button> <span class="small muted">The old link stops working at once for everyone not signed in.</span></div>`}` : ''}
     <label class="small" for="stfUrl" style="margin:0"><b>Staff address</b> — admins, managers and staff sign in here (the Super Admin cannot).</label>
     <div class="row nowrap"><input class="input" id="stfUrl" readonly value="${h(d.staff_url || '')}" aria-label="Staff address"><button class="btn btn-glass" type="button" id="stfCopy" data-copy="stfUrl">${svg('copy')} Copy</button></div>
-    <p class="small muted" style="margin:0">${d.staff_path_from_env ? 'Fixed by <code class="k">STAFF_PATH</code> (.env / Cloudflare variable).' : 'Generated automatically. To choose your own, set <code class="k">STAFF_PATH</code> (e.g. /manage-…) in the .env file or the Cloudflare Worker variables.'}</p></div>`;
+    <p class="small muted" style="margin:0">${d.staff_path_from_env ? 'Fixed by <code class="k">STAFF_PATH</code> (.env / Cloudflare variable).' : 'This is the footer "Staff login" link. To use a private address instead, set <code class="k">STAFF_PATH</code> (e.g. /manage-…) in the .env file or the Cloudflare Worker variables.'}</p></div>`;
   document.addEventListener('click', async (e) => {
     const cp = e.target.closest('#admCopy, #stfCopy');
     if (cp) { const i = document.getElementById(cp.dataset.copy); i.select(); try { await navigator.clipboard.writeText(i.value); } catch { document.execCommand('copy'); } NX7.toast('Address copied'); }

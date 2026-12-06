@@ -64,25 +64,25 @@ describe('hidden admin', () => {
       expect(r.headers.get('x-nx7-asset')).toBe('/404.html'); // typing /admin shows nothing, cookie or not
     }
   });
-  it('/staff-login is a decoy login (nobody signs in there); the Super Admin and staff each sign in only through their own address', async () => {
+  it('/staff-login is the staff sign-in: everyone but the Super Admin signs in there; the Super Admin only at the admin address', async () => {
     const d = new Client();
     expect((await d.get('/staff-login')).headers.get('location')).toBe('/staff-login/');
-    const page = await d.get('/staff-login/');
+    const page = await d.get('/staff-login/login.html');
     expect(page.status).toBe(200);
     expect(page.headers.get('x-nx7-asset')).toBe('/admin/login.html');
-    expect(page.headers.get('set-cookie')).toBeNull();
     expect((await d.get('/staff-login/admin-login.js')).headers.get('x-nx7-asset')).toBe('/admin/admin-login.js');
     const [sp, ap] = [await staffPath(), await adminPath()];
     expect(sp).not.toBe(ap);
-    const username = 'door_' + Math.random().toString(36).slice(2, 7);
-    await sql(`INSERT INTO staff(full_name, username, password_hash, role, status, created_at, is_sample) VALUES ('Sample Door', ?, ?, 'admin', 'active', 1, 1)`, username, await pbkdf2Hash('staff-password-123'));
+    const hash = await pbkdf2Hash('staff-password-123');
+    const staffUser = 'door_' + Math.random().toString(36).slice(2, 7), ownerUser = 'doorsa_' + Math.random().toString(36).slice(2, 7);
+    await sql(`INSERT INTO staff(full_name, username, password_hash, role, status, created_at, is_sample) VALUES ('Sample Door', ?, ?, 'admin', 'active', 1, 1)`, staffUser, hash);
+    await sql(`INSERT INTO staff(full_name, username, password_hash, role, status, created_at, is_sample) VALUES ('Sample Owner', ?, ?, 'super_admin', 'active', 1, 1)`, ownerUser, hash);
     await sql(`DELETE FROM rate_limits WHERE bucket LIKE 'admin_login%'`);
-    const wrong = new Client(); await wrong.get(ap + '/');
-    expect((await wrong.post('/api/admin/auth/login', { username, password: 'staff-password-123' })).status).toBe(401);
-    const decoy = await d.post('/api/staff-login/login', { username, password: 'staff-password-123' });
-    expect(decoy.status).toBe(401);
-    const right = new Client(); await right.get(sp + '/');
-    expect((await right.post('/api/admin/auth/login', { username, password: 'staff-password-123' })).status).toBe(200);
+    const at = async (door: string, username: string) => { const c = new Client(); await c.get(door + '/'); return (await c.post('/api/admin/auth/login', { username, password: 'staff-password-123' })).status; };
+    expect(await at(ap, staffUser)).toBe(401);
+    expect(await at(sp, ownerUser)).toBe(401);
+    expect(await at(sp, staffUser)).toBe(200);
+    expect(await at(ap, ownerUser)).toBe(200);
   });
   it('a staff account with an old bcrypt-only hash still signs in, and the hash gets the PBKDF2 part', async () => {
     const ok = '$2b$04$dNBbD8dDOXvwhoBtAOrMwufxYxUS3wuz9MNhASBb930MLMwl9x0we'; // bcrypt of the test password (cost 4, test only)

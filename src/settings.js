@@ -56,7 +56,7 @@ const DEFAULTS = {
   bkash_api_test: null,
   // ---- reviews & community
   reviews_min_count: 5,
-  show_staff_login: true,         // small "Staff login" link at the bottom of every public page (/staff-login → decoy page, v8.12)
+  show_staff_login: true,         // small "Staff login" link at the bottom of every public page (/staff-login = staff sign-in, never the Super Admin, v8.15)
   photos_are_stock: false,        // true = show a small "Stock photo" / "AI image" tag on default pictures (owner's choice: off)
   player_ratings_enabled: false,   // Blueprint §15: disabled in the first version
   community_requires_approval: false,

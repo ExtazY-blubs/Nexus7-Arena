@@ -4,9 +4,7 @@
   'use strict';
   try { document.documentElement.dataset.theme = localStorage.getItem('nx7_admin_theme') || 'light'; } catch { document.documentElement.dataset.theme = 'light'; }
   const { h, $, api, svg, picture, toast } = NX7;
-  // Opened from the public footer link (/staff-login/): looks the same, but nobody can sign in here (v8.14).
-  const DECOY = window.NX7_ADMIN === '/staff-login/';
-  const AUTH = DECOY ? '/api/staff-login' : '/api/admin/auth';
+  const AUTH = '/api/admin/auth';
   const main = $('#main');
   await NX7.info().catch(() => {}); // photo slots + brand before the first picture()
   main.innerHTML = `<section class="auth auth-staff"><div class="auth-card">
@@ -55,8 +53,7 @@
     NX7.bindForm($('#f'), async (d) => { await api.post('/api/admin/auth/invite/' + encodeURIComponent(token), d); location.href = window.NX7_ADMIN; });
   }
   const hs = location.hash.slice(1);
-  if (DECOY) login();
-  else if (hs.startsWith('reset=')) reset(hs.slice(6));
+  if (hs.startsWith('reset=')) reset(hs.slice(6));
   else if (hs.startsWith('invite=')) invite(hs.slice(7));
   else api.get('/api/admin/auth/me').then((d) => { if (d.staff) location.href = window.NX7_ADMIN; else login(); }).catch(() => login());
 })();

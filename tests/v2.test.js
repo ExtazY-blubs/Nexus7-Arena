@@ -567,29 +567,28 @@ test('floodlight colours: old default brand colours move to the new palette, own
   assert.equal(v('brand_version'), 4);
 });
 
-test('staff login link: /staff-login looks like the staff login but nobody can sign in there (not even the Super Admin)', async () => {
+test('staff login link: /staff-login is the staff sign-in; everyone except the Super Admin can sign in there', async () => {
   const r = await fetch(base + '/staff-login', { redirect: 'manual' });
   assert.equal(r.status, 302); assert.equal(r.headers.get('location'), '/staff-login/');
-  const page = await fetch(base + '/staff-login/', { redirect: 'manual' });
-  assert.equal(page.status, 200); assert.equal(page.headers.get('set-cookie'), null, 'the decoy opens no door');
-  assert.match(await page.text(), /admin-login\.js/);
-  for (const f of ['admin.css', 'admin-login.js']) assert.equal((await fetch(base + '/staff-login/' + f)).status, 200, f);
-  for (const f of ['admin-core.js', 'index.html', '../admin/admin-core.js']) assert.notEqual((await fetch(base + '/staff-login/' + f)).status, 200, f);
-  // the real Super Admin with the real password is refused on the decoy, exactly like a wrong password
+  const page = await fetch(base + '/staff-login/login.html', { redirect: 'manual' });
+  assert.equal(page.status, 200); assert.match(await page.text(), /admin-login\.js/);
   const auth = require('../src/auth');
-  db.get().prepare(`INSERT INTO staff(full_name, username, password_hash, role, status, created_at) VALUES ('Sample decoy owner', 'decoy_owner', ?, 'super_admin', 'active', ?)`).run(await auth.hashPassword('staff-password-123'), db.now());
-  const c = new Client(); await c.get('/staff-login/');
-  const no = await c.post('/api/staff-login/login', { username: 'decoy_owner', password: 'staff-password-123' });
-  assert.equal(no.status, 401); assert.equal(no.data.message, 'Username or password is incorrect.');
-  assert.equal((await c.get('/api/admin/auth/me')).status, 404, 'still no door');
-  assert.equal((await c.post('/api/admin/auth/login', { username: 'decoy_owner', password: 'staff-password-123' })).status, 404);
-  const log = db.get().prepare(`SELECT new_values FROM audit_logs WHERE action = 'staff.decoy_login' ORDER BY id DESC LIMIT 1`).get();
-  assert.match(log.new_values, /decoy_owner/); assert.doesNotMatch(log.new_values, /staff-password/, 'passwords are never recorded');
+  const hash = await auth.hashPassword('staff-password-123');
+  for (const [u, role] of [['pub_owner', 'super_admin'], ['pub_desk', 'booking_staff']]) db.get().prepare(`INSERT INTO staff(full_name, username, password_hash, role, status, created_at) VALUES (?, ?, ?, ?, 'active', ?)`).run('Sample ' + role, u, hash, role, db.now());
+  db.get().prepare(`DELETE FROM rate_limits WHERE bucket LIKE 'admin_login%'`).run();
+  const o = new Client(); await o.get('/staff-login/');
+  const no = await o.post('/api/admin/auth/login', { username: 'pub_owner', password: 'staff-password-123' });
+  assert.equal(no.status, 401); assert.equal(no.data.message, 'Username or password is incorrect.', 'Super Admin never signs in here');
+  const d = new Client(); await d.get('/staff-login/');
+  assert.equal((await d.post('/api/admin/auth/login', { username: 'pub_desk', password: 'staff-password-123' })).status, 200);
+  assert.equal((await d.get('/staff-login/admin-core.js')).status, 200, 'the panel works at this address');
   assert.equal((await fetch(base + '/admin/', { redirect: 'manual' })).status, 404);
   const settings = require('../src/settings');
   settings.set('show_staff_login', false);
-  try { assert.equal((await fetch(base + '/staff-login/', { redirect: 'manual' })).status, 404); }
-  finally { settings.set('show_staff_login', true); }
+  try {
+    assert.equal((await fetch(base + '/staff-login/', { redirect: 'manual' })).status, 404, 'link switched off: no door here');
+    assert.match(require('../src/adminGate').staffPath(), /^\/manage-[a-z0-9]{12}$/, 'staff get a private address instead');
+  } finally { settings.set('show_staff_login', true); }
 });
 
 test('separate doors: Super Admin signs in only through the admin address, every other role only through the staff address', async () => {
@@ -600,7 +599,7 @@ test('separate doors: Super Admin signs in only through the admin address, every
     db.get().prepare(`INSERT INTO staff(full_name, username, password_hash, role, status, created_at) VALUES (?, ?, ?, ?, 'active', ?)`).run('Sample ' + role, u, hash, role, db.now());
   }
   assert.notEqual(gate.staffPath(), gate.adminPath());
-  assert.match(gate.staffPath(), /^\/manage-[a-z0-9]{12}$/);
+  assert.equal(gate.staffPath(), '/staff-login');
   const via = async (door, username) => { db.get().prepare(`DELETE FROM rate_limits WHERE bucket LIKE 'admin_login%'`).run(); const c = new Client(); const g = await c.get(door + '/'); assert.equal(g.status, 200); return (await c.post('/api/admin/auth/login', { username, password: 'staff-password-123' })); };
   assert.equal((await via(gate.adminPath(), 'door_super')).status, 200);
   for (const u of ['door_admin', 'door_desk']) {

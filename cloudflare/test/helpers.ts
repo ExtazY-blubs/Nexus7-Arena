@@ -77,11 +77,9 @@ export async function adminPath(): Promise<string> {
   return JSON.parse(r!.value);
 }
 
-/** Address for every role except the Super Admin (v8.12). */
+/** Address for every role except the Super Admin: the footer "Staff login" link (v8.15; STAFF_PATH is not set in tests). */
 export async function staffPath(): Promise<string> {
-  await SELF.fetch(`${BASE}/api/admin/auth/me`); // created on first use, like the admin address
-  const r = await one<{ value: string }>(`SELECT value FROM settings WHERE key = 'staff_path'`);
-  return JSON.parse(r!.value);
+  return '/staff-login';
 }
 
 /** Password hash the Cloudflare build makes (PBKDF2) — computed in the Worker test runtime. */

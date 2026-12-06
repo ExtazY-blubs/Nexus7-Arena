@@ -8,7 +8,7 @@
 //   - Super Admin can generate a new address in Admin > Security; the old link and every gate cookie stop working at once.
 // v8.12: two separate entrances. The Super Admin signs in only through the admin address (ADMIN_PATH); every other role
 // (admins, managers, staff) only through the staff address (STAFF_PATH, or a generated one stored as staff_path). The public
-// footer "Staff login" (/staff-login) is a decoy page: it opens nothing.
+// footer "Staff login" (/staff-login) is the staff address unless STAFF_PATH is set (v8.15); the Super Admin can never sign in there.
 const crypto = require('crypto');
 const path = require('path');
 const config = require('./config');
@@ -42,10 +42,14 @@ function adminPath() {
 }
 const fromEnv = () => !!envPath('ADMIN_PATH');
 
-/** Address for every other role (admins, managers, staff). Never the same as the Super Admin's. */
+/** Address for every other role (admins, managers, staff). Never the same as the Super Admin's.
+ *  v8.15: STAFF_PATH if set; otherwise the public footer link /staff-login; if that link is switched off, a generated one. */
+const PUBLIC_STAFF = '/staff-login';
+const publicStaffOn = () => settings.get('show_staff_login') !== false;
 function staffPath() {
   const env = envPath('STAFF_PATH');
   if (env && env !== adminPath()) return env;
+  if (publicStaffOn()) return PUBLIC_STAFF;
   let p = settings.get('staff_path');
   if (!p || !VALID.test(p) || p === adminPath()) { p = randomPath(); settings.set('staff_path', p); }
   return p;
@@ -86,7 +90,9 @@ function middleware(pub) {
     const url = req.path;
     // v8.13: the panel lives AT the secret address (/manage-xxxx/, /manage-xxxx/login.html, its css/js). There is no
     // public /admin page: the request is handed on internally as /admin/... and the browser never sees that name.
-    const door = [['super', adminPath()], ['staff', staffPath()]].find(([, x]) => url === x || url.startsWith(x + '/'));
+    const doors = [['super', adminPath()], ['staff', staffPath()]];
+    if (publicStaffOn() && staffPath() !== PUBLIC_STAFF) doors.push(['staff', PUBLIC_STAFF]); // footer link stays a staff door too
+    const door = doors.find(([, x]) => url === x || url.startsWith(x + '/'));
     if (door) {
       res.setHeader('Cache-Control', 'no-store');
       res.setHeader('X-Robots-Tag', 'noindex, nofollow');
@@ -94,19 +100,6 @@ function middleware(pub) {
       const q = req.originalUrl.indexOf('?');
       if (url === door[1]) return res.redirect(302, door[1] + '/' + (q < 0 ? '' : req.originalUrl.slice(q)));
       req.url = '/admin' + req.url.slice(door[1].length);
-      return next();
-    }
-    // Public "Staff login" link (footer): a decoy (v8.14). It looks exactly like the staff login, but it opens no door,
-    // sets no cookie and its form never signs anyone in — not even with the Super Admin's real password. Only the
-    // secret addresses lead to the real login.
-    if (url === '/staff-login' || url.startsWith('/staff-login/')) {
-      if (require('./settings').get('show_staff_login') === false) return next();
-      res.setHeader('Cache-Control', 'no-store');
-      res.setHeader('X-Robots-Tag', 'noindex, nofollow');
-      if (url === '/staff-login') return res.redirect(302, '/staff-login/');
-      const f = { '/staff-login/': 'login.html', '/staff-login/login.html': 'login.html', '/staff-login/admin.css': 'admin.css', '/staff-login/admin-login.js': 'admin-login.js' }[url];
-      if (!f || (req.method !== 'GET' && req.method !== 'HEAD')) return res.status(404).sendFile(path.join(pub, '404.html'));
-      req.url = '/admin/' + f;
       return next();
     }
     const isAdminPage = url === '/admin' || url.startsWith('/admin/');
@@ -125,26 +118,6 @@ function middleware(pub) {
     if (allowed(req)) return next();
     return res.status(404).json({ error: 'not_found', message: 'Not found.' });
   };
-}
-
-/** API of the decoy login (/api/staff-login): every attempt is refused like a wrong password and recorded. */
-function decoyApi() {
-  const router = require('express').Router();
-  const rl = require('./ratelimit');
-  const wait = () => new Promise((r) => setTimeout(r, 400 + crypto.randomInt(400))); // about as slow as a real password check
-  router.post('/login', rl.perIp('decoy_login', 10, 900), async (req, res, next) => {
-    try {
-      const username = String(req.body?.username || '').trim().toLowerCase().slice(0, 120);
-      audit.log({ type: 'system', id: null }, 'staff.decoy_login', 'staff', null, null, { username, page: '/staff-login' }, 'Sign-in tried on the public decoy page (never allowed)', req.ip);
-      await wait();
-      res.status(401).json({ error: 'bad_credentials', message: 'Username or password is incorrect.' });
-    } catch (e) { next(e); }
-  });
-  router.post('/forgot', rl.perIp('decoy_forgot', 5, 3600), async (req, res) => {
-    await wait();
-    res.json({ ok: true, email_configured: require('./messaging').providerStatus().email.configured });
-  });
-  return router;
 }
 
 /** Super Admin: new secret address. Old links and gate cookies stop working; signed-in staff keep their session. */
@@ -167,5 +140,5 @@ const staffEntranceUrl = (suffix = '') => `${config.publicBaseUrl}${staffPath()}
 const pathFor = (role) => (role === 'super_admin' ? adminPath() : staffPath());
 const urlFor = (role, suffix) => (role === 'super_admin' ? entranceUrl(suffix) : staffEntranceUrl(suffix));
 
-module.exports = { decoyApi, COOKIE, adminPath, staffPath, fromEnv, staffFromEnv, gateKind, hasGate, allowed, entranceFits, setGate, middleware, rotate,
+module.exports = { COOKIE, adminPath, staffPath, fromEnv, staffFromEnv, gateKind, hasGate, allowed, entranceFits, setGate, middleware, rotate,
   entranceUrl, staffEntranceUrl, pathFor, urlFor };
