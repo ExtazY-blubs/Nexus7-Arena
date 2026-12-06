@@ -673,6 +673,7 @@ router.patch('/activities/:code', P('facilities.edit'), (req, res) => {
   if (b.name_en !== undefined) { n.name_en = str(b.name_en, 60); if (n.name_en.length < 2) fail(400, 'validation', 'Enter a name.'); }
   if (b.name_bn !== undefined) n.name_bn = str(b.name_bn, 60) || n.name_bn;
   if (b.booking_mode !== undefined && ['both', 'individual', 'group'].includes(b.booking_mode)) n.booking_mode = b.booking_mode;
+  if (b.show_home !== undefined) n.show_home = b.show_home === true || b.show_home === 1 || b.show_home === 'on' ? 1 : 0;
   if (b.active !== undefined) { n.active = b.active ? 1 : 0; n.status = n.active ? 'available' : (a.status === 'coming_soon' ? 'coming_soon' : 'on_hold'); }
   if (b.status !== undefined) {
     if (!STATUSES.includes(b.status)) fail(400, 'validation', 'Status must be Available, On hold or Coming soon.');
@@ -685,12 +686,36 @@ router.patch('/activities/:code', P('facilities.edit'), (req, res) => {
   if (!n.active && !n.closed_reason) n.closed_reason = n.status === 'coming_soon' ? 'Coming soon' : 'Temporarily closed';
   if (n.active) n.closed_reason = null;
   db.get().prepare(`UPDATE activities SET name_en=?, name_bn=?, open_minute=?, close_minute=?, min_minutes=?, max_minutes=?, players_min=?, players_max=?, field_info_en=?, field_info_bn=?, description_en=?, description_bn=?,
-      features_en=?, features_bn=?, rules_en=?, rules_bn=?, closed_reason=?, booking_mode=?, active=?, status=?, advance_amount=? WHERE code=?`)
+      features_en=?, features_bn=?, rules_en=?, rules_bn=?, closed_reason=?, booking_mode=?, active=?, status=?, advance_amount=?, show_home=? WHERE code=?`)
     .run(n.name_en, n.name_bn, n.open_minute, n.close_minute, n.min_minutes, n.max_minutes, n.players_min, n.players_max, n.field_info_en, n.field_info_bn, n.description_en, n.description_bn,
-      n.features_en, n.features_bn, n.rules_en, n.rules_bn, n.closed_reason, n.booking_mode, n.active, n.status, n.advance_amount ?? null, a.code);
+      n.features_en, n.features_bn, n.rules_en, n.rules_bn, n.closed_reason, n.booking_mode, n.active, n.status, n.advance_amount ?? null, n.show_home ?? 1, a.code);
   audit.log(actor(req), 'activity.update', 'activity', a.code, a, n, null, req.ip);
   res.json({ ok: true });
 });
+
+// v8.19 Facility order (Home, Facilities, Booking and Live-snapshot filters follow it) and cover photo upload.
+router.post('/activities/:code/move', P('facilities.edit'), (req, res) => {
+  const a = bookings.getActivity(String(req.params.code));
+  if (!a) fail(404, 'not_found', 'Unknown activity.');
+  const list = db.get().prepare('SELECT code FROM activities ORDER BY sort, code').all().map((x) => x.code);
+  const i = list.indexOf(a.code), j = req.body?.dir === 'up' ? i - 1 : i + 1;
+  if (j >= 0 && j < list.length) {
+    [list[i], list[j]] = [list[j], list[i]];
+    const set = db.get().prepare('UPDATE activities SET sort = ? WHERE code = ?');
+    db.immediate(() => list.forEach((c, k) => set.run(k + 1, c)));
+    audit.log(actor(req), 'activity.move', 'activity', a.code, null, { dir: req.body?.dir === 'up' ? 'up' : 'down' }, null, req.ip);
+  }
+  res.json({ ok: true, order: list });
+});
+router.post('/activities/:code/cover', P('facilities.edit'), express.raw({ type: () => true, limit: '16mb' }), asyncH(async (req, res) => {
+  const a = bookings.getActivity(String(req.params.code));
+  if (!a) fail(404, 'not_found', 'Unknown activity.');
+  if (!require('../paymentShots').sniff(req.body)) fail(400, 'bad_type', 'Only JPG, JPEG, PNG or WEBP photos can be uploaded.');
+  const media = require('../media');
+  const slot = await media.replaceSlot(`activity-${a.code}`, req.body, { alt_en: a.name_en, alt_bn: a.name_bn, staffId: req.staff.id });
+  audit.log(actor(req), 'activity.cover', 'activity', a.code, null, { src: slot.image?.src }, null, req.ip);
+  res.json({ slot });
+}));
 
 // ---------------------------------------------------------------- vouchers
 router.get('/vouchers', P('vouchers.view'), (req, res) => {

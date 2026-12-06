@@ -25,12 +25,16 @@ router.post('/items/products/remove-sample', P('products.edit'), (req, res) => {
   db.immediate(() => ids.forEach((id) => shop.deleteProduct(id, req.staff, req.ip)));
   res.json({ removed: ids.length });
 });
+router.post('/items/products/:id/move', P('products.edit'), (req, res) => res.json({ product: shop.moveProduct(int(req.params.id), req.body?.dir === 'up' ? 'up' : 'down', req.staff, req.ip) }));
+router.post('/items/products/:id/sold-out', P('products.edit'), (req, res) => res.json({ product: shop.setSoldOut(int(req.params.id), !!req.body?.sold_out, req.staff, req.ip) }));
+router.get('/items/balance', P('products.view'), (req, res) => res.json(shop.layoutBalance()));
 router.delete('/items/products/:id', P('products.edit'), (req, res) => { shop.deleteProduct(int(req.params.id), req.staff, req.ip); res.json({ ok: true }); });
 /** Product image: raw image body, optional crop in headers. Stored as WebP sizes under /images/uploads. */
 router.post('/items/products/:id/image', P('products.edit'), raw, asyncH(async (req, res) => {
   const p = shop.product(int(req.params.id));
   if (!p) fail(404, 'not_found', 'Product not found.');
   let crop = null; try { crop = req.headers['x-crop'] ? JSON.parse(req.headers['x-crop']) : null; } catch { crop = null; }
+  if (!require('../paymentShots').sniff(req.body)) fail(400, 'bad_type', 'Only JPG, JPEG, PNG or WEBP photos can be uploaded.'); // v8.19: real file type, not the name
   const out = await media.processImage(req.body, { crop, aspect: '1:1', maxWidth: 960, prefix: 'product' });
   const src = `${out.base}-${out.sizes[out.sizes.length - 1]}.webp`;
   shop.saveProduct(p.id, { ...p, image: src, track_stock: p.track_stock, featured: p.featured }, req.staff, req.ip);

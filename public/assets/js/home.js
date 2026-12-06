@@ -96,8 +96,9 @@
   // Colourful sports band (slow marquee; speeds up and leans with scroll when motion is on).
   const mqItems = acts.map((a, i) => `<span class="mq-item c${i % 6}">${h(pick(a, 'name'))}</span><span class="mq-dot">✦</span>`).join('');
   $('#mq').innerHTML = `<div class="mq-run">${mqItems}</div><div class="mq-run">${mqItems}</div>`;
-  const sizes = NX7.facSizes(acts.length);
-  $('#facCards').innerHTML = acts.map((a, i) => NX7.facCard(a, { settings: s, size: sizes[i] })).join('');
+  const homeActs = acts.filter((a) => a.show_home !== false); // v8.19: admin "Show on home page"
+  const sizes = NX7.facSizes(homeActs.length);
+  $('#facCards').innerHTML = homeActs.map((a, i) => NX7.facCard(a, { settings: s, size: sizes[i] })).join('');
   reveal();
   for (const a of acts.filter((x) => x.active)) {
     api.get('/api/public/next-free?activity=' + a.code).then((n) => {

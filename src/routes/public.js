@@ -28,7 +28,7 @@ function activityList(includeInactive = true) {
   return rows.map((a) => ({
     code: a.code, name_en: a.name_en, name_bn: a.name_bn, active: !!a.active, status: a.status || (a.active ? 'available' : 'on_hold'), closed_reason: a.closed_reason, unit_mode: a.unit_mode, unit_kind: a.unit_kind, icon: a.icon,
     players_min: a.players_min, players_max: a.players_max, advance_amount: a.advance_amount ?? null, open_minute: a.open_minute, close_minute: a.close_minute,
-    slot_minutes: a.slot_minutes, min_minutes: a.min_minutes, max_minutes: a.max_minutes, booking_mode: a.booking_mode,
+    slot_minutes: a.slot_minutes, min_minutes: a.min_minutes, max_minutes: a.max_minutes, booking_mode: a.booking_mode, show_home: a.show_home !== 0, sort: a.sort,
     field_info_en: a.field_info_en, field_info_bn: a.field_info_bn, description_en: a.description_en, description_bn: a.description_bn,
     features_en: a.features_en, features_bn: a.features_bn, rules_en: a.rules_en, rules_bn: a.rules_bn,
     units: R.unitsByKind(a.unit_kind).map((u) => ({ code: u.code, name_en: u.name_en, name_bn: u.name_bn, capacity: u.capacity })),

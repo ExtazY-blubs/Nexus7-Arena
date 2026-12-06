@@ -40,7 +40,7 @@
   const sec = (p) => (p.section === 'gear' ? 'gear' : 'food');
   const price = (p) => (p.selling_price ? money(p.selling_price) : t('price_at_counter'));
   const img = (p, cls = '') => (p.image ? `<img class="${cls}" src="${h(p.image)}" alt="" loading="lazy" decoding="async">` : `<span class="sx-noimg ${cls}">${svg(sec(p) === 'gear' ? 'trophy' : 'coffee')}</span>`);
-  const sold = (p) => p.availability === 'sold_out';
+  const sold = (p) => p.availability === 'sold_out' || p.availability === 'unavailable'; // v8.19: admin "Sold out" switch
 
   // ---------------------------------------------------------------- counter list (cart icon)
   function paintCart() {
@@ -155,7 +155,7 @@
     sheet(`<div class="sx-hero">${img(p, 'sx-hero-img')}<button type="button" class="sx-x float" data-close aria-label="${h(t('close'))}">${svg('x')}</button>
         <button type="button" class="sx-fav${fav ? ' on' : ''}" data-fav aria-pressed="${fav}" aria-label="${h(t('favorite'))}">${svg('heart')}</button>
         ${adds.length ? `<div class="sx-addons">${adds.map((a) => `<div class="sx-addon">${img(a, 'sx-addon-img')}<div><b>${h(pick(a, 'name'))}</b><small class="num">+${h(money(a.selling_price))}</small></div><button type="button" class="sx-addon-t" data-addon="${a.id}" aria-pressed="false" aria-label="${h(t('add'))} ${h(pick(a, 'name'))}">${svg('plus')}</button></div>`).join('')}</div>` : ''}</div>
-      <div class="sx-pbody"><h2>${h(pick(p, 'name'))} ${sampleTag(p.is_sample)}</h2>${pick(p, 'description') ? `<p class="sx-desc">${h(pick(p, 'description'))}</p>` : ''}
+      <div class="sx-pbody"><h2>${h(pick(p, 'name'))} ${sampleTag(p.is_sample)}</h2>${pick(p, 'description') ? `<p class="sx-desc">${h(pick(p, 'description'))}</p>` : ''}${pick(p, 'specs') ? `<p class="sx-desc small">${h(pick(p, 'specs'))}</p>` : ''}
         <p class="sx-lbl">${h(t('custom'))}</p><div class="sx-chips" role="group" aria-label="${h(t('custom'))}">${OPTS[s].map(([k, ic]) => `<button type="button" class="sx-chip" data-opt="${k}" aria-pressed="false"><span>${svg(ic)}</span><small>${h(t('opt_' + k))}</small></button>`).join('')}</div>
         <dl class="sx-specs">${specs.map(([k, v]) => `<div><dt>${h(t(k))}</dt><dd>${h(v)}</dd></div>`).join('')}</dl>
         ${s === 'food' ? `<p class="sx-spec-note">${h(t('nutrition_not_listed'))}</p>` : ''}</div>
@@ -254,7 +254,7 @@
       return;
     }
     if (tab === 'new') {
-      const items = all.slice().sort((a, b) => b.id - a.id);
+      const items = all.slice().sort((a, b) => (b.is_new - a.is_new) || (b.id - a.id)); // v8.19: admin "New arrival" first
       body.innerHTML = `<h2 class="sx-serif">${h(t('new_arrivals_h'))}</h2><div id="sxArc" class="sx-arc-host"></div><h3 class="sx-sec">${h(t('shop_new'))}</h3><div class="sx-grid">${items.map(gridCard).join('')}</div>`;
       stopArc = arc($('#sxArc'), items.slice(0, 5));
       return;

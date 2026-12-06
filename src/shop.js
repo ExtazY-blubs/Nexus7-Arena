@@ -60,6 +60,7 @@ function productView(p, { staff = false } = {}) {
   const c = p.category_id ? category(p.category_id) : null;
   const base = { id: p.id, sku: p.sku, name_en: p.name_en, name_bn: p.name_bn, category_id: p.category_id, category_en: c?.name_en, category_bn: c?.name_bn, section: c?.section || 'food',
     description_en: p.description_en, description_bn: p.description_bn, image: p.image, selling_price: p.selling_price, unit: p.unit, featured: !!p.featured,
+    price_at_counter: !p.selling_price, is_new: !!p.is_new, sort_order: p.sort_order || 0, specs_en: p.specs_en || null, specs_bn: p.specs_bn || null,
     availability: availability(p), is_sample: !!p.is_sample };
   if (!staff) return base;
   return { ...base, purchase_price: p.purchase_price, stock_qty: p.stock_qty, low_stock_level: p.low_stock_level, track_stock: !!p.track_stock, status: p.status,
@@ -67,20 +68,20 @@ function productView(p, { staff = false } = {}) {
 }
 function publicProducts() {
   if (!settings.get('shop_public')) return [];
-  return db.get().prepare(`SELECT * FROM products WHERE deleted_at IS NULL AND status <> 'hidden' ORDER BY featured DESC, name_en`).all().map((p) => productView(p));
+  return db.get().prepare(`SELECT * FROM products WHERE deleted_at IS NULL AND status <> 'hidden' ORDER BY featured DESC, sort_order, name_en`).all().map((p) => productView(p));
 }
 /** Home "Refuel between games" (v8.19): featured items first, topped up with other available items, then cut to a
  *  balanced count (8, 4 or 2) so the grid (2 columns on phones, 4 on desktop) never ends with a hole. */
 function homeFeatured(max = 8) {
   const all = publicProducts();
-  const ok = (p) => p.availability !== 'sold_out';
+  const ok = (p) => !['sold_out', 'unavailable'].includes(p.availability);
   const list = [...all.filter((p) => p.featured), ...all.filter((p) => !p.featured && ok(p)), ...all.filter((p) => !p.featured && !ok(p))];
   const n = Math.min(list.length, max);
   const keep = n >= 8 ? 8 : n >= 4 ? 4 : n >= 2 ? 2 : n;
   return list.slice(0, keep);
 }
 function listProducts({ q = '', category_id = null, status = '' } = {}) {
-  let rows = db.get().prepare('SELECT * FROM products WHERE deleted_at IS NULL ORDER BY name_en').all();
+  let rows = db.get().prepare('SELECT * FROM products WHERE deleted_at IS NULL ORDER BY category_id, sort_order, name_en').all();
   if (q) { const s = q.toLowerCase(); rows = rows.filter((p) => `${p.name_en} ${p.name_bn || ''} ${p.sku || ''}`.toLowerCase().includes(s)); }
   if (category_id) rows = rows.filter((p) => p.category_id === int(category_id));
   if (status === 'low') rows = rows.filter((p) => ['low_stock', 'sold_out'].includes(availability(p)));
@@ -95,7 +96,16 @@ function saveProduct(id, b, staff, ip) {
     purchase_price: int(b.purchase_price) ?? 0, selling_price: int(b.selling_price), unit: str(b.unit, 20) || 'pcs',
     low_stock_level: int(b.low_stock_level) ?? 5, track_stock: b.track_stock === false || b.track_stock === 0 ? 0 : 1,
     status: ['available', 'unavailable', 'hidden'].includes(b.status) ? b.status : 'available', featured: b.featured ? 1 : 0,
+    specs_en: str(b.specs_en, 500) || null, specs_bn: str(b.specs_bn, 500) || null,
   };
+  const prev = id ? product(id) : null;
+  v.is_new = b.is_new === undefined ? (prev ? prev.is_new : 0) : (b.is_new ? 1 : 0);
+  if (b.specs_en === undefined && prev) v.specs_en = prev.specs_en;
+  if (b.specs_bn === undefined && prev) v.specs_bn = prev.specs_bn;
+  // "Price at the counter": no fixed price on the website (stored as 0).
+  if (b.price_at_counter === true || b.price_at_counter === 1 || b.price_at_counter === 'on') v.selling_price = 0;
+  // Create a new subcategory on the fly (admin product form).
+  if (!v.category_id && str(b.new_category_en, 60)) v.category_id = saveCategory(null, { name_en: b.new_category_en, name_bn: b.new_category_bn, section: b.new_category_section || 'food' }, staff, ip).id;
   const errors = {};
   if (v.name_en.length < 2) errors.name_en = 'Enter a product name.';
   if (v.selling_price == null || v.selling_price < 0) errors.selling_price = 'Enter the selling price.';
@@ -110,19 +120,52 @@ function saveProduct(id, b, staff, ip) {
         if (!old) fail(404, 'not_found', 'Product not found.');
         db.get().prepare(`UPDATE products SET sku=@sku, name_en=@name_en, name_bn=@name_bn, category_id=@category_id, description_en=@description_en, description_bn=@description_bn,
           image=@image, purchase_price=@purchase_price, selling_price=@selling_price, unit=@unit, low_stock_level=@low_stock_level, track_stock=@track_stock,
-          status=@status, featured=@featured, updated_at=@t WHERE id=@id`).run({ ...v, t, id });
+          status=@status, featured=@featured, is_new=@is_new, specs_en=@specs_en, specs_bn=@specs_bn, updated_at=@t WHERE id=@id`).run({ ...v, t, id });
         audit.log(A(staff), 'product.update', 'product', id, { selling_price: old.selling_price, purchase_price: old.purchase_price, status: old.status }, v, null, ip);
         return productView(product(id), { staff: true });
       }
       const opening = Math.max(0, int(b.opening_stock) || 0);
       const nid = Number(db.get().prepare(`INSERT INTO products(sku, name_en, name_bn, category_id, description_en, description_bn, image, purchase_price, selling_price, stock_qty, unit,
-        low_stock_level, track_stock, status, featured, is_sample, created_at, updated_at) VALUES (@sku, @name_en, @name_bn, @category_id, @description_en, @description_bn, @image,
-        @purchase_price, @selling_price, 0, @unit, @low_stock_level, @track_stock, @status, @featured, @is_sample, @t, @t)`).run({ ...v, is_sample: b.is_sample ? 1 : 0, t }).lastInsertRowid);
+        low_stock_level, track_stock, status, featured, is_new, specs_en, specs_bn, sort_order, is_sample, created_at, updated_at) VALUES (@sku, @name_en, @name_bn, @category_id, @description_en, @description_bn, @image,
+        @purchase_price, @selling_price, 0, @unit, @low_stock_level, @track_stock, @status, @featured, @is_new, @specs_en, @specs_bn,
+        (SELECT IFNULL(MAX(sort_order), 0) + 1 FROM products WHERE category_id IS @category_id), @is_sample, @t, @t)`).run({ ...v, is_sample: b.is_sample ? 1 : 0, t }).lastInsertRowid);
       if (opening) move(nid, 'opening', opening, { unitCost: v.purchase_price, note: 'Opening stock', staffId: staff.id });
       audit.log(A(staff), 'product.create', 'product', nid, null, { ...v, opening_stock: opening }, null, ip);
       return productView(product(nid), { staff: true });
     } catch (e) { if (String(e.message).includes('UNIQUE')) fail(409, 'validation', 'That SKU is already used.', { fields: { sku: 'Already used.' } }); throw e; }
   });
+}
+/** Move a product one place up / down inside its subcategory (website + POS order). */
+function moveProduct(id, dir, staff, ip) {
+  const p = product(id);
+  if (!p || p.deleted_at) fail(404, 'not_found', 'Product not found.');
+  const list = db.get().prepare('SELECT id FROM products WHERE deleted_at IS NULL AND category_id IS ? ORDER BY sort_order, name_en').all(p.category_id).map((x) => x.id);
+  const i = list.indexOf(p.id), j = dir === 'up' ? i - 1 : i + 1;
+  if (j < 0 || j >= list.length) return productView(product(id), { staff: true });
+  [list[i], list[j]] = [list[j], list[i]];
+  const set = db.get().prepare('UPDATE products SET sort_order = ?, updated_at = ? WHERE id = ?'), t = db.now();
+  db.immediate(() => list.forEach((pid, k) => set.run(k + 1, t, pid)));
+  audit.log(A(staff), 'product.move', 'product', id, null, { dir }, null, ip);
+  return productView(product(id), { staff: true });
+}
+/** Quick website availability: sold out (status "unavailable") or available again. */
+function setSoldOut(id, soldOut, staff, ip) {
+  const p = product(id);
+  if (!p || p.deleted_at) fail(404, 'not_found', 'Product not found.');
+  const status = soldOut ? 'unavailable' : 'available';
+  db.get().prepare('UPDATE products SET status = ?, updated_at = ? WHERE id = ?').run(status, db.now(), id);
+  audit.log(A(staff), 'product.availability', 'product', id, { status: p.status }, { status }, null, ip);
+  return productView(product(id), { staff: true });
+}
+/** Layout balance for Admin: how many items each website section shows and whether its grid ends with an odd row. */
+function layoutBalance() {
+  const vis = publicProducts();
+  const home = homeFeatured();
+  const one = (label, n) => ({ label, count: n, balanced: n > 0 && n % 2 === 0, text: n === 0 ? 'Empty' : n % 2 === 0 ? `${n} items · Balanced` : `${n} item${n === 1 ? '' : 's'} · Odd row — add 1 item or auto-span active` });
+  return {
+    home: { ...one('Home · Refuel between games', home.length), featured_flagged: vis.filter((p) => p.featured).length },
+    categories: categories().map((c) => ({ id: c.id, section: c.section, ...one(c.name_en, vis.filter((p) => p.category_id === c.id).length) })),
+  };
 }
 function deleteProduct(id, staff, ip) {
   const p = product(id);
@@ -346,7 +389,7 @@ function sales({ from, to, staffId = null, status = '' } = {}) {
     WHERE s.business_date BETWEEN ? AND ? ${staffId ? 'AND s.staff_id = ' + int(staffId) : ''} ${status ? "AND s.status = '" + (status === 'void' ? 'void' : 'completed') + "'" : ''} ORDER BY s.id DESC LIMIT 500`).all(from || '0000-00-00', to || '9999-12-31');
 }
 
-module.exports = { homeFeatured,
+module.exports = { homeFeatured, moveProduct, setSoldOut, layoutBalance,
   availability, categories, saveCategory, deleteCategory, productView, publicProducts, listProducts, saveProduct, deleteProduct, product,
   move, adjust, movements, suppliers, saveSupplier, createPurchase, payPurchase, purchase, purchases,
   openShift, closeShift, shift, shifts, currentShift, sell, voidSale, sale, sales,

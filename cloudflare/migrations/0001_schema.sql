@@ -75,7 +75,7 @@ CREATE TABLE activities (
   description_bn TEXT,
   active        INTEGER NOT NULL DEFAULT 1,
   sort          INTEGER NOT NULL DEFAULT 0
-, features_en TEXT, features_bn TEXT, rules_en TEXT, rules_bn TEXT, booking_mode TEXT NOT NULL DEFAULT 'both', closed_reason TEXT, icon TEXT, status TEXT NOT NULL DEFAULT 'available', advance_amount INTEGER);
+, features_en TEXT, features_bn TEXT, rules_en TEXT, rules_bn TEXT, booking_mode TEXT NOT NULL DEFAULT 'both', closed_reason TEXT, icon TEXT, status TEXT NOT NULL DEFAULT 'available', advance_amount INTEGER, show_home INTEGER NOT NULL DEFAULT 1);
 CREATE TABLE holidays (
   date    TEXT PRIMARY KEY,          -- YYYY-MM-DD local
   name_en TEXT NOT NULL,
@@ -643,7 +643,7 @@ CREATE TABLE products (
     is_sample      INTEGER NOT NULL DEFAULT 0,
     created_at     INTEGER NOT NULL,
     updated_at     INTEGER NOT NULL
-  , source TEXT);
+  , source TEXT, is_new INTEGER NOT NULL DEFAULT 0, sort_order INTEGER NOT NULL DEFAULT 0, specs_en TEXT, specs_bn TEXT);
 CREATE TABLE stock_movements (
     id          INTEGER PRIMARY KEY,
     product_id  INTEGER NOT NULL REFERENCES products(id),
