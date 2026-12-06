@@ -14,6 +14,7 @@ point, so you can download or go back to it at any time.
 
 | Version | What changed | Get it |
 |---|---|---|
+| **v8.19.2** | Desktop hero full width and no overlap with the header on short screens | [Download zip](https://github.com/ExtazY-blubs/Nexus7-Arena/archive/c79fda679050686ba293aa5643b17102368cffc9.zip) · [View code](https://github.com/ExtazY-blubs/Nexus7-Arena/tree/c79fda679050686ba293aa5643b17102368cffc9) |
 | **v8.19.1** | Phone: light theme no longer forced dark; updates apply automatically so the gallery shows | [Download zip](https://github.com/ExtazY-blubs/Nexus7-Arena/archive/73fbc6fe7d514bb0b9c18a55a6b87a89fdea3f03.zip) · [View code](https://github.com/ExtazY-blubs/Nexus7-Arena/tree/73fbc6fe7d514bb0b9c18a55a6b87a89fdea3f03) |
 | **v8.19** | Balanced grids (no orphan gaps), header/carousel clipping fixes, admin catalog & facility controls, desktop arc carousel controls | [Download zip](https://github.com/ExtazY-blubs/Nexus7-Arena/archive/8b3a707e5380222158beeefd81eb49202e01a581.zip) · [View code](https://github.com/ExtazY-blubs/Nexus7-Arena/tree/8b3a707e5380222158beeefd81eb49202e01a581) |
 | **v8.18** | Venue location config (Plus Code, Apple/Google maps by device), Live Facility Snapshots + admin upload | [Download zip](https://github.com/ExtazY-blubs/Nexus7-Arena/archive/f42c7ad0c471fd341e83a3b845cbf3054127220a.zip) · [View code](https://github.com/ExtazY-blubs/Nexus7-Arena/tree/f42c7ad0c471fd341e83a3b845cbf3054127220a) |
