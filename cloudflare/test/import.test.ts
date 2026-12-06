@@ -3,6 +3,8 @@
 import { describe, expect, it } from 'vitest';
 import { SELF } from 'cloudflare:test';
 import { BASE, newCustomer, one } from './helpers';
+// @ts-expect-error generated CommonJS module
+import * as gen from '../do/migrations.gen.js';
 
 const TOKEN = 'test-only-import-token-0123456789abcdef0123';
 const call = (method: string, p: string, body?: unknown, token = TOKEN, type = 'application/json') =>
@@ -47,7 +49,7 @@ describe('import door', () => {
     expect(names).toContain('customers');
     expect(schema.objects.some((o) => o.type === 'trigger' && o.tbl_name === 'audit_logs')).toBe(true);
     expect(names.some((n) => n.startsWith('cf_') || n.startsWith('_cf_') || n.startsWith('__'))).toBe(false);
-    expect(schema.migrations.length).toBe(36);
+    expect(schema.migrations.length).toBe((gen as { list: unknown[] }).list.length); // every embedded migration (was a fixed number)
     let after = 0, got = 0;
     for (;;) {
       const page = await (await call('GET', `export/rows?table=settings&after=${after}&limit=7`)).json() as { rows: unknown[][]; last: number | null };
