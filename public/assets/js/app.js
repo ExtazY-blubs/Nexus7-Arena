@@ -1282,7 +1282,7 @@
   // Tiny in-page event bus (realtime updates, read state changes from other screens).
   const NX7Bus = (() => { const m = new Map(); return { on: (k, f) => { if (!m.has(k)) m.set(k, new Set()); m.get(k).add(f); }, off: (k, f) => { m.get(k)?.delete(f); }, emit: (k, v) => (m.get(k) || []).forEach((f) => { try { f(v); } catch { /* listener error */ } }) }; })();
 
-  /** Cinematic motion (GSAP + ScrollTrigger + Lenis): public site only (not the admin or the customer dashboard), skipped for reduced motion and low-end ("lite") devices. */
+  /** Cinematic motion (GSAP + ScrollTrigger + Lenis): public site only (not the admin or the customer dashboard), skipped only for reduced motion (lite devices keep it, v8.17). */
   // ---------------------------------------------------------------- phone motion (v5.9.4)
   // Built for 90–120 Hz phones: every effect animates only transform / opacity, and scroll effects are driven by the
   // browser's own scroll timeline (CSS scroll-driven animations), so they run on the graphics chip, not in JavaScript.
@@ -1324,21 +1324,12 @@
     tmScan();
   }
 
-  /** Frames per second over `ms` of visible time (a hidden tab waits until it is shown). */
-  const frameRate = (ms) => new Promise((ok) => {
-    let n = 0, t0 = 0;
-    const f = (t) => { if (!t0) t0 = t; else n++; if (t - t0 < ms) requestAnimationFrame(f); else ok(n * 1000 / (t - t0)); };
-    requestAnimationFrame(f);
-  });
   function loadMotion() {
-    if (document.body.classList.contains('admin') || document.body.dataset.page === 'account' || reducedMotion() || root.classList.contains('lite') || window.NX7Motion) return;
+    if (document.body.classList.contains('admin') || document.body.dataset.page === 'account' || reducedMotion() || window.NX7Motion) return; // v8.17: animations run in the lite look too (owner's choice)
     if (matchMedia('(pointer: coarse)').matches || innerWidth < 900) return;
     const add = (src) => new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = no; document.head.appendChild(s); });
-    // v8.16: measure about one second of frames first. A computer that cannot draw smoothly (old CPU, graphics
-    // acceleration off) gets the light look instead of animations that would freeze half-way.
-    frameRate(1000).then((fps) => {
-      if (fps < 30) { root.classList.add('lite'); try { localStorage.setItem('nx7_auto_lite', String(Date.now() + 7 * 864e5)); } catch { /* private mode */ } return; }
-      return add('/vendor/gsap/gsap.min.js').then(() => add('/vendor/gsap/ScrollTrigger.min.js')).then(() => add('/vendor/lenis/lenis.min.js')).then(() => add('/assets/js/motion.js?v=11'));
+    Promise.resolve().then(() => {
+      return add('/vendor/gsap/gsap.min.js').then(() => add('/vendor/gsap/ScrollTrigger.min.js')).then(() => add('/vendor/lenis/lenis.min.js')).then(() => add('/assets/js/motion.js?v=12'));
     }).catch(() => { /* motion is optional: the site works fully without it */ });
   }
 

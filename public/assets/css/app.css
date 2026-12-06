@@ -287,7 +287,6 @@ table.table { width: 100%; border-collapse: collapse; font-size: var(--fs-sm); }
 [data-motion="reduced"] .hero-dots button.on span i { animation: none; transform: scaleX(1); }
 .hero .icon-btn { background: rgba(16, 23, 19, .45); color: #F4F6F2; border-color: rgba(244, 246, 242, .2); }
 .floaty { position: absolute; border-radius: 50%; filter: blur(40px); opacity: .5; z-index: -1; pointer-events: none; animation: float 12s ease-in-out infinite; }
-.lite .floaty { display: none; }
 
 /* page header (inner pages) */
 .page-hero { position: relative; overflow: hidden; isolation: isolate; padding: clamp(36px, 6vw, 72px) 0 clamp(28px, 4vw, 48px); border-bottom: 1px solid var(--line); }
@@ -651,7 +650,6 @@ body:not(.admin) .site-head + * { margin-top: 0; }
 /* Lite look: plain backgrounds, no blur. Low priority (:where) so selected chips, times, dates and areas keep their colour. */
 .lite :where(.card, .glass, .bnav, .drawer, .modal, .toast, .icon-btn, .btn-glass, .chip, .slot, .day, .unit), .lite body:not(.admin) .site-head {
   background: var(--surface-solid); -webkit-backdrop-filter: none; backdrop-filter: none; }
-.lite body::before { animation: none; }
 [data-motion="reduced"] body::before { animation: none; }
 @media (prefers-reduced-motion: reduce) { body::before { animation: none; } }
 /* Photo heroes run underneath the floating glass header (content is padded clear of it). */
@@ -1751,8 +1749,8 @@ html.tm :is(.btn, .chip, .sport-tile, .fac-card, .prod-card, .pick-tile, .acc-ro
   @keyframes tm-rise { from { opacity: 0; transform: translate3d(0, 56px, 0) scale(.94); } to { opacity: 1; transform: none; } }
 
   /* photos inside cards drift against the scroll (parallax inside the frame) */
-  html.tm:not(.lite) :is(.fac-card .media, .split .media, .ce-frame) > :is(img, picture img, svg) { animation: tm-par linear both; animation-timeline: view(); animation-range: cover; }
-  html.tm:not(.lite) :is(.fac-card .media, .split .media, .ce-frame) picture img { animation: tm-par linear both; animation-timeline: view(); animation-range: cover; }
+  html.tm :is(.fac-card .media, .split .media, .ce-frame) > :is(img, picture img, svg) { animation: tm-par linear both; animation-timeline: view(); animation-range: cover; }
+  html.tm :is(.fac-card .media, .split .media, .ce-frame) picture img { animation: tm-par linear both; animation-timeline: view(); animation-range: cover; }
   @keyframes tm-par { from { transform: translate3d(0, -7%, 0) scale(1.16); } to { transform: translate3d(0, 7%, 0) scale(1.16); } }
 
   /* sport strip: the centred tile is full size, the others lean back (carousel feel while swiping) */
@@ -2485,7 +2483,6 @@ html[data-motion="reduced"] .modal-back.sheet .modal { animation: none; }
 .nx-tube.nx-flick .nx-dig { animation: nxFlick .34s ease-out; }
 /* opacity only (v8.16): runs on the graphics chip, so the per-second flicker never repaints the page on a weak PC */
 @keyframes nxFlick { 0% { opacity: .2; } 35% { opacity: .95; } 55% { opacity: .55; } 100% { opacity: 1; } }
-.lite .nx-tube.nx-flick .nx-dig { animation: none; }
 /* the big card (picture): title, six large tubes, footer line */
 .nx-clock .ck-tip.nx-card { display: grid; justify-items: center; gap: 12px; padding: 16px 18px 14px; border-radius: 18px; max-width: calc(100vw - 24px);
   background: linear-gradient(180deg, #151116 0%, #0A090B 100%); border: 1px solid rgba(255, 255, 255, .08); box-shadow: 0 24px 60px rgba(0, 0, 0, .6); color: #EDEDF0; }

@@ -186,10 +186,9 @@
     });
   }
 
-  // ---------------------------------------------------------------- slow-PC guard (v8.16)
-  // On a weak computer (or with graphics acceleration off) the browser may draw only a few frames a second, and the
-  // animations then look frozen half-way. If the page keeps running below ~20 frames a second, every animation is
-  // finished at once, smooth scrolling is switched off and the site falls back to its light look (remembered 7 days).
+  // ---------------------------------------------------------------- stop switch (v8.16; automatic use removed in v8.17)
+  // NX7Motion.stop(): finishes every animation at once and switches smooth scrolling off. Animations are always on by the
+  // owner's choice, so nothing calls this automatically any more.
   function stopMotion() {
     if (dead) return;
     dead = true;
@@ -204,25 +203,7 @@
     root.classList.add('lite');
     document.querySelectorAll('.cursor-ring, .cursor-dot').forEach((e) => e.remove());
     document.querySelectorAll('.marquee[data-motion]').forEach((mq) => { mq.classList.remove('js'); delete mq.dataset.motion; const tr = mq.querySelector('.mq-track'); if (tr) tr.style.transform = ''; });
-    try { localStorage.setItem('nx7_auto_lite', String(Date.now() + 7 * 864e5)); } catch { /* private mode */ }
   }
-  (function watchFrames() {
-    let frames = 0, from = 0, slow = 0;
-    const loop = (t) => {
-      if (dead) return;
-      if (document.visibilityState !== 'visible') { from = 0; frames = 0; requestAnimationFrame(loop); return; } // hidden tabs are slowed on purpose
-      if (!from) from = t;
-      frames++;
-      if (t - from >= 2000) {
-        const fps = frames * 1000 / (t - from);
-        slow = fps < 20 ? slow + 1 : 0;
-        frames = 0; from = t;
-        if (slow >= 2) { stopMotion(); return; }
-      }
-      requestAnimationFrame(loop);
-    };
-    requestAnimationFrame(loop);
-  })();
 
   function scan(scope) { if (dead) return; hero(); banners(); expanders(); reveals(scope); marquee(); if (window.NX7Motion.scanMag) window.NX7Motion.scanMag(); ScrollTrigger.refresh(); }
   window.NX7Motion = { lenis, scan, stop: stopMotion };
