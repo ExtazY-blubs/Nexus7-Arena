@@ -15,7 +15,10 @@
   // ---------------------------------------------------------------- smooth scroll (slow, weighted)
   const lenis = new Lenis({ lerp: 0.14, wheelMultiplier: 0.9, smoothWheel: true, anchors: { offset: -90 } });
   lenis.on('scroll', ScrollTrigger.update);
-  gsap.ticker.add((t) => lenis.raf(t * 1000));
+  const ticks = []; // every function this file adds to the GSAP ticker (removed again if motion is switched off)
+  const tick = (fn) => { ticks.push(fn); gsap.ticker.add(fn); };
+  let dead = false;
+  tick((t) => lenis.raf(t * 1000));
   gsap.ticker.lagSmoothing(0);
   root.classList.add('lenis-on');
   // Drawer / modals: stop smooth scroll while open so the page underneath stays put.
@@ -140,6 +143,7 @@
     const xTo = gsap.quickTo(ring, 'x', { duration: 0.12, ease: 'power2.out' }), yTo = gsap.quickTo(ring, 'y', { duration: 0.12, ease: 'power2.out' });
     addEventListener('pointermove', (e) => {
       dot.style.transform = `translate3d(${e.clientX}px, ${e.clientY}px, 0)`;
+      if (dead) return;
       xTo(e.clientX); yTo(e.clientY); ring.classList.add('on'); dot.classList.add('on');
     }, { passive: true });
     document.addEventListener('pointerleave', () => { ring.classList.remove('on'); dot.classList.remove('on'); });
@@ -156,8 +160,8 @@
     const mag = (btn) => {
       if (btn.dataset.mag) return; btn.dataset.mag = '1';
       const bx = gsap.quickTo(btn, 'x', { duration: 0.8, ease: 'elastic.out(1, 0.5)' }), by = gsap.quickTo(btn, 'y', { duration: 0.8, ease: 'elastic.out(1, 0.5)' });
-      btn.addEventListener('pointermove', (e) => { const r = btn.getBoundingClientRect(); bx((e.clientX - r.left - r.width / 2) * 0.22); by((e.clientY - r.top - r.height / 2) * 0.3); });
-      btn.addEventListener('pointerleave', () => { bx(0); by(0); });
+      btn.addEventListener('pointermove', (e) => { if (dead) return; const r = btn.getBoundingClientRect(); bx((e.clientX - r.left - r.width / 2) * 0.22); by((e.clientY - r.top - r.height / 2) * 0.3); });
+      btn.addEventListener('pointerleave', () => { if (!dead) { bx(0); by(0); } });
     };
     const scanMag = () => document.querySelectorAll('.btn-primary, .btn-book, .hero-ctas .btn').forEach(mag);
     scanMag(); window.NX7Motion.scanMag = scanMag;
@@ -175,15 +179,53 @@
     measure(); addEventListener('resize', measure, { passive: true });
     const w = () => W;
     lenis.on('scroll', (e) => { speed = 0.35 + Math.min(6, Math.abs(e.velocity) * 0.35); skew = Math.max(-8, Math.min(8, e.velocity * 0.6)); });
-    gsap.ticker.add(() => {
+    tick(() => {
       x -= speed; const W = w(); if (W && -x >= W) x += W;
       speed += (0.35 - speed) * 0.04; skew += (0 - skew) * 0.08;
       track.style.transform = `translate3d(${x}px,0,0) skewX(${skew.toFixed(2)}deg)`;
     });
   }
 
-  function scan(scope) { hero(); banners(); expanders(); reveals(scope); marquee(); if (window.NX7Motion.scanMag) window.NX7Motion.scanMag(); ScrollTrigger.refresh(); }
-  window.NX7Motion = { lenis, scan };
+  // ---------------------------------------------------------------- slow-PC guard (v8.16)
+  // On a weak computer (or with graphics acceleration off) the browser may draw only a few frames a second, and the
+  // animations then look frozen half-way. If the page keeps running below ~20 frames a second, every animation is
+  // finished at once, smooth scrolling is switched off and the site falls back to its light look (remembered 7 days).
+  function stopMotion() {
+    if (dead) return;
+    dead = true;
+    const targets = new Set();
+    gsap.globalTimeline.getChildren(true, true, false).forEach((t) => (t.targets ? t.targets() : []).forEach((x) => x && x.nodeType === 1 && targets.add(x)));
+    ScrollTrigger.getAll().forEach((s) => s.kill());
+    gsap.globalTimeline.clear();
+    ticks.forEach((fn) => gsap.ticker.remove(fn));
+    if (targets.size) gsap.set([...targets], { clearProps: 'transform,opacity,visibility,translate,rotate,scale' });
+    try { lenis.destroy(); } catch { /* already gone */ }
+    root.classList.remove('lenis-on');
+    root.classList.add('lite');
+    document.querySelectorAll('.cursor-ring, .cursor-dot').forEach((e) => e.remove());
+    document.querySelectorAll('.marquee[data-motion]').forEach((mq) => { mq.classList.remove('js'); delete mq.dataset.motion; const tr = mq.querySelector('.mq-track'); if (tr) tr.style.transform = ''; });
+    try { localStorage.setItem('nx7_auto_lite', String(Date.now() + 7 * 864e5)); } catch { /* private mode */ }
+  }
+  (function watchFrames() {
+    let frames = 0, from = 0, slow = 0;
+    const loop = (t) => {
+      if (dead) return;
+      if (document.visibilityState !== 'visible') { from = 0; frames = 0; requestAnimationFrame(loop); return; } // hidden tabs are slowed on purpose
+      if (!from) from = t;
+      frames++;
+      if (t - from >= 2000) {
+        const fps = frames * 1000 / (t - from);
+        slow = fps < 20 ? slow + 1 : 0;
+        frames = 0; from = t;
+        if (slow >= 2) { stopMotion(); return; }
+      }
+      requestAnimationFrame(loop);
+    };
+    requestAnimationFrame(loop);
+  })();
+
+  function scan(scope) { if (dead) return; hero(); banners(); expanders(); reveals(scope); marquee(); if (window.NX7Motion.scanMag) window.NX7Motion.scanMag(); ScrollTrigger.refresh(); }
+  window.NX7Motion = { lenis, scan, stop: stopMotion };
   cursor();
   scan(document);
   // Late content (images, async sections) changes heights: keep triggers accurate.

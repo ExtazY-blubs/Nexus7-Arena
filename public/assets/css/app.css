@@ -2483,7 +2483,9 @@ html[data-motion="reduced"] .modal-back.sheet .modal { animation: none; }
 .nx-col { display: inline-grid; gap: calc(var(--cg, 4px)); padding: 0 1px; }
 .nx-col i { display: block; width: 3px; height: 3px; border-radius: 50%; background: #FF9A3C; box-shadow: 0 0 3px #FF8A1F, 0 0 7px rgba(255, 110, 15, .7); }
 .nx-tube.nx-flick .nx-dig { animation: nxFlick .34s ease-out; }
-@keyframes nxFlick { 0% { opacity: .2; filter: brightness(1.9); } 35% { opacity: .95; } 55% { opacity: .55; } 100% { opacity: 1; filter: none; } }
+/* opacity only (v8.16): runs on the graphics chip, so the per-second flicker never repaints the page on a weak PC */
+@keyframes nxFlick { 0% { opacity: .2; } 35% { opacity: .95; } 55% { opacity: .55; } 100% { opacity: 1; } }
+.lite .nx-tube.nx-flick .nx-dig { animation: none; }
 /* the big card (picture): title, six large tubes, footer line */
 .nx-clock .ck-tip.nx-card { display: grid; justify-items: center; gap: 12px; padding: 16px 18px 14px; border-radius: 18px; max-width: calc(100vw - 24px);
   background: linear-gradient(180deg, #151116 0%, #0A090B 100%); border: 1px solid rgba(255, 255, 255, .08); box-shadow: 0 24px 60px rgba(0, 0, 0, .6); color: #EDEDF0; }
