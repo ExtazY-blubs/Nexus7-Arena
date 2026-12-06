@@ -28,3 +28,9 @@ test('home gallery + live snapshots have no phone-only hiding rule', () => {
   assert.doesNotMatch(css, /\.gal-split[^{]*\{[^}]*display: none/);
   assert.match(read('public/assets/js/home.js'), /<section class="band" id="gallery"/);
 });
+
+test('desktop hero spans the full width and grows with its content (no height cap pushing text under the header)', () => {
+  const css = read('public/assets/css/app.css');
+  assert.match(css, /#main > \.hero \{ width: 100%; max-width: none; \}/);
+  assert.match(css, /#main > \.hero \{ aspect-ratio: auto; max-height: none; height: auto; min-height: max\(560px, min\(88vh, 56\.25vw\)\); \}/);
+});

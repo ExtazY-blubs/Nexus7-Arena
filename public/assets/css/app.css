@@ -2773,3 +2773,16 @@ body:not(.admin) #main > .hero:first-child { padding-top: var(--navbar-height); 
     height: calc(var(--bottomnav-h) + max(10px, env(safe-area-inset-bottom)) + 18px);
     background: linear-gradient(180deg, transparent 0, var(--bg) 42%, var(--bg) 100%); }
 }
+
+/* v8.19.2 Desktop hero always spans the full width. With aspect-ratio (16:9 / 21:9) plus max-height: 88vh, Chrome turns
+   the height cap into a width cap (transferred max size), so on shorter screens the photo ended early with an empty
+   strip on the right. An explicit width keeps it edge to edge; the height is still capped by max-height. */
+#main > .hero { width: 100%; max-width: none; }
+/* ...and it is never shorter than its content: the fixed shape + 88vh cap made short / low-resolution screens push the
+   heading up under the header. It keeps the wide cinematic shape where there is room, and grows when the text needs it. */
+@media (min-width: 1024px) {
+  #main > .hero { aspect-ratio: auto; max-height: none; height: auto; min-height: max(560px, min(88vh, 56.25vw)); }
+}
+@media (min-width: 1600px) { #main > .hero { min-height: max(560px, min(88vh, 42.86vw)); } }
+/* the hero already starts below the header (padding-top: --navbar-height), so its text needs only a little more room */
+@media (min-width: 1024px) { #main > .hero .hero-body { padding-top: 48px; } }
