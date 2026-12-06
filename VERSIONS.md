@@ -14,6 +14,7 @@ point, so you can download or go back to it at any time.
 
 | Version | What changed | Get it |
 |---|---|---|
+| **v8.18** | Venue location config (Plus Code, Apple/Google maps by device), Live Facility Snapshots + admin upload | [Download zip](https://github.com/ExtazY-blubs/Nexus7-Arena/archive/f42c7ad0c471fd341e83a3b845cbf3054127220a.zip) · [View code](https://github.com/ExtazY-blubs/Nexus7-Arena/tree/f42c7ad0c471fd341e83a3b845cbf3054127220a) |
 | **v8.17** | Animations forced on in lite mode and on slow PCs (no automatic switch-off); lite only removes blur | [Download zip](https://github.com/ExtazY-blubs/Nexus7-Arena/archive/2a9772adb002b4d4ace4ced4b98586c82c76f049.zip) · [View code](https://github.com/ExtazY-blubs/Nexus7-Arena/tree/2a9772adb002b4d4ace4ced4b98586c82c76f049) |
 | **v8.16** | Slow PCs: animations no longer freeze half-way (site checks frame rate and switches to light look; stuck animations finish at once); nixie clock flicker made lighter | [Download zip](https://github.com/ExtazY-blubs/Nexus7-Arena/archive/8b6ed9a63f53ede91f0fbade8443899c0a852cff.zip) · [View code](https://github.com/ExtazY-blubs/Nexus7-Arena/tree/8b6ed9a63f53ede91f0fbade8443899c0a852cff) |
 | **v8.15** | Footer Staff login now really signs in all staff and admins; the Super Admin cannot sign in there (only at the Super Admin address) | [Download zip](https://github.com/ExtazY-blubs/Nexus7-Arena/archive/82e9a056075596bf7d32463b98f69db9b2ffdf2c.zip) · [View code](https://github.com/ExtazY-blubs/Nexus7-Arena/tree/82e9a056075596bf7d32463b98f69db9b2ffdf2c) |
