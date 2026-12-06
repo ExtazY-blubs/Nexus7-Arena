@@ -725,7 +725,7 @@
     els.forEach((e) => pendingReveal.add(e));
     queueReveal();
     // Safety net: nothing may stay hidden (e.g. a tab restored in the background, print, or a missed frame).
-    setTimeout(() => { if (document.visibilityState !== 'visible') pendingReveal.forEach((e) => e.classList.add('in')); }, 2500);
+    setTimeout(() => { if (document.visibilityState !== 'visible') pendingReveal.forEach((e) => e.classList.add('in')); else queueReveal(); }, 2500);
   }
   function counters(scope = document) {
     for (const el of $$('[data-count]', scope)) {
@@ -1323,8 +1323,10 @@
     // Headlines: masked word-by-word rise. Hero / page titles start at once; section titles when they arrive.
     $$('.hero h1, .page-hero h1, .sec-head h2, .co-hello h1', scope).forEach(splitWords);
     $$('.hero, .page-hero', scope).forEach((el) => requestAnimationFrame(() => el.classList.add('tm-in')));
-    if (!tmIO) tmIO = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { e.target.classList.add('tm-in'); tmIO.unobserve(e.target); } }), { rootMargin: '0px 0px -12% 0px' });
-    $$('.sec-head:not(.tm-in)', scope).forEach((el) => tmIO.observe(el));
+    // v8.19: threshold 0.05 + a 40px bottom margin (a % margin left tall widescreen sections waiting), and anything already
+    // on screen (or scrolled past) when the page loads is shown at once instead of waiting for an observer callback.
+    if (!tmIO) tmIO = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { e.target.classList.add('tm-in'); tmIO.unobserve(e.target); } }), { threshold: 0.05, rootMargin: '0px 0px -40px 0px' });
+    $$('.sec-head:not(.tm-in)', scope).forEach((el) => { if (el.getBoundingClientRect().top < innerHeight - 40) requestAnimationFrame(() => el.classList.add('tm-in')); else tmIO.observe(el); });
   }
   function touchMotion() {
     if (!touchMotionOn()) return;

@@ -2753,6 +2753,9 @@ html[data-motion="reduced"] .lamp-cone { transition: none; }
    padding-top: var(--navbar-height) only where the header floats over a photo hero (pulled up by the same amount),
    and every anchor / section stops below the header when jumped to. */
 :root { --navbar-height: var(--header-h); }
+/* v8.19 step 4: magnetic hover lift / tilt never adds a horizontal scrollbar (clip does not create a scroll box, so the
+   sticky header keeps working). */
+html, body { overflow-x: clip; }
 html { scroll-padding-top: calc(var(--navbar-height) + 16px); }
 main [id], main section, .band[id], .sec-head, :target { scroll-margin-top: calc(var(--navbar-height) + 16px); }
 body:not(.admin) #main > .hero:first-child { padding-top: var(--navbar-height); }

@@ -277,6 +277,17 @@ body.shop-v2 .sx { position: relative; isolation: isolate; }
 }
 body[data-page="shop"] #list { min-height: 0; }
 
+/* v8.19 arc chevrons (desktop and touch): left / right of the track, vertically centred on the items */
+.sx-arc-nav { position: absolute; z-index: 3; top: 128px; width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; cursor: pointer;
+  border: 1px solid var(--sx-line); background: var(--sx-soft); color: var(--sx-ink); padding: 0; box-shadow: 0 8px 20px -10px rgba(0, 0, 0, .5); transition: transform .18s ease-out, opacity .18s; }
+.sx-arc-nav svg { width: 18px; height: 18px; }
+.sx-arc-nav.prev { left: 4px; } .sx-arc-nav.prev svg { transform: rotate(180deg); }
+.sx-arc-nav.next { right: 4px; }
+.sx-arc-nav:hover { transform: scale(1.06); } .sx-arc-nav:focus-visible { outline: 2px solid var(--sx-acc); outline-offset: 2px; }
+@media (max-width: 759px) { .sx-arc-nav { width: 36px; height: 36px; opacity: .85; } }
+@media (min-width: 760px) { .sx-arc { height: 320px; } .sx-arc-it { width: 180px; margin-left: -90px; } .sx-arc-img { width: 150px; height: 150px; } .sx-arc-it b { max-width: 180px; } }
+html[data-motion="reduced"] .sx-arc-nav { transition: none; }
+@media (prefers-reduced-motion: reduce) { .sx-arc-nav { transition: none; } }
 /* v8.19 arc carousel: the centre item's lift (translateY up to -40px) and scale(1.14), plus its glow, are never clipped
    at the top. Only the sides are clipped (overflow-x: clip keeps overflow-y visible); the track has top room. */
 .sx-arc { overflow: visible; overflow-x: clip; overflow-y: visible; height: 300px; padding-top: 56px; }

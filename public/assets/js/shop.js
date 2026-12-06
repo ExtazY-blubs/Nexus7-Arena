@@ -189,16 +189,19 @@
   // ---------------------------------------------------------------- parabolic arc carousel (3 visible, centre lifted)
   // Each item's offset o from the centre (fractional while dragging / gliding) sets translateX = o·gap,
   // translateY = lift·(o²−1)·… (inverted U: centre highest), scale = 1.14 → 0.88 at |o| = 1. Layout units only.
+  /** Spacing between arc items from the container width: phones up to 170px, wide screens up to 260px (v8.19). */
+  const arcGap = (W) => Math.min(W >= 760 ? 260 : 170, W * (W >= 760 ? 0.27 : 0.34));
   function arc(host, items) {
     if (!items.length) { host.innerHTML = ''; return () => {}; }
     host.innerHTML = `<div class="sx-arc" role="region" aria-roledescription="carousel" aria-label="${h(t('featured_picks'))}" tabindex="0">${items.map((p, i) => `<button type="button" class="sx-arc-it" data-open="${p.id}" data-i="${i}" aria-label="${h(pick(p, 'name'))} · ${h(price(p))}">${img(p, 'sx-arc-img')}<b>${h(pick(p, 'name'))}</b><span class="num">${h(price(p))}</span></button>`).join('')}</div>
+      ${items.length > 1 ? `<button type="button" class="sx-arc-nav prev" data-arc="-1" aria-label="${h(t('previous'))}">${svg('chev')}</button><button type="button" class="sx-arc-nav next" data-arc="1" aria-label="${h(t('next'))}">${svg('chev')}</button>` : ''}
       <div class="sx-dots" role="tablist" aria-label="${h(t('featured_picks'))}">${items.map((p, i) => `<button type="button" role="tab" data-dot="${i}" aria-label="${digits(i + 1)} / ${digits(items.length)}" aria-selected="${i === 0}"></button>`).join('')}</div>`;
     const wrap = $('.sx-arc', host), els = $$('.sx-arc-it', wrap), dots = $$('[data-dot]', host), n = items.length;
     const spot = document.createElement('span'); spot.className = 'sx-spot'; spot.setAttribute('aria-hidden', 'true'); host.prepend(spot);
     let pos = 0, target = 0, raf = 0, drag = null, timer = 0, hover = false, alive = true;
     const norm = (o) => { let v = ((o % n) + n) % n; if (v > n / 2) v -= n; return v; };
     const layout = () => {
-      const W = wrap.offsetWidth, gap = Math.min(170, W * 0.34), lift = Math.min(40, W * 0.08);
+      const W = wrap.offsetWidth, gap = arcGap(W), lift = Math.min(W >= 760 ? 52 : 40, W * 0.08);
       els.forEach((el, i) => {
         const o = norm(i - pos), a = Math.min(Math.abs(o), 2);
         const sc = a <= 1 ? 1.14 - 0.26 * a : 0.88 - 0.2 * (a - 1);
@@ -210,7 +213,7 @@
       });
       const c = ((Math.round(pos) % n) + n) % n; dots.forEach((d, i) => d.setAttribute('aria-selected', String(i === c)));
       // ambient spotlight: drifts with the fractional offset of the centre item and takes its section colour
-      const frac = pos - Math.round(pos); spot.style.transform = `translate3d(${(-frac * Math.min(170, W * 0.34) * 0.6).toFixed(1)}px, 0, 0)`;
+      const frac = pos - Math.round(pos); spot.style.transform = `translate3d(${(-frac * gap * 0.6).toFixed(1)}px, 0, 0)`;
       spot.classList.toggle('gear', sec(items[c]) === 'gear');
     };
     const tick = () => {
@@ -222,13 +225,13 @@
     const go = (to) => { target = to; if (!raf) raf = requestAnimationFrame(tick); };
     const auto = () => { clearInterval(timer); if (reduced() || n < 2) return; timer = setInterval(() => { if (!hover && !drag && document.visibilityState === 'visible') go(Math.round(target) + 1); }, 3600); };
     wrap.addEventListener('pointerdown', (e) => { drag = { x: e.clientX, p: pos, moved: false }; wrap.setPointerCapture(e.pointerId); });
-    wrap.addEventListener('pointermove', (e) => { if (!drag) return; const gap = Math.min(170, wrap.offsetWidth * 0.34); const dx = (e.clientX - drag.x) / zoom(); if (Math.abs(dx) > 6) drag.moved = true; pos = target = drag.p - dx / gap; layout(); });
+    wrap.addEventListener('pointermove', (e) => { if (!drag) return; const gap = arcGap(wrap.offsetWidth); const dx = (e.clientX - drag.x) / zoom(); if (Math.abs(dx) > 6) drag.moved = true; pos = target = drag.p - dx / gap; layout(); });
     const end = () => { if (!drag) return; const moved = drag.moved; drag = null; go(Math.round(pos)); auto(); if (moved) wrap.dataset.moved = '1'; else delete wrap.dataset.moved; };
     wrap.addEventListener('pointerup', end); wrap.addEventListener('pointercancel', end);
     wrap.addEventListener('click', (e) => { if (wrap.dataset.moved) { e.stopPropagation(); e.preventDefault(); delete wrap.dataset.moved; return; } const it = e.target.closest('.sx-arc-it'); if (it && norm(+it.dataset.i - Math.round(pos)) !== 0) { e.stopPropagation(); e.preventDefault(); go(Math.round(pos) + norm(+it.dataset.i - Math.round(pos))); } }, true);
     wrap.addEventListener('keydown', (e) => { if (e.key === 'ArrowRight') { e.preventDefault(); go(Math.round(target) + 1); } else if (e.key === 'ArrowLeft') { e.preventDefault(); go(Math.round(target) - 1); } });
     wrap.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') hover = true; }); wrap.addEventListener('pointerleave', () => { hover = false; });
-    host.addEventListener('click', (e) => { const d = e.target.closest('[data-dot]'); if (d) { const c = Math.round(target); go(c + norm(+d.dataset.dot - c)); auto(); } });
+    host.addEventListener('click', (e) => { const nv = e.target.closest('[data-arc]'); if (nv) { go(Math.round(target) + Number(nv.dataset.arc)); auto(); return; } const d = e.target.closest('[data-dot]'); if (d) { const c = Math.round(target); go(c + norm(+d.dataset.dot - c)); auto(); } });
     const ro = window.ResizeObserver ? new ResizeObserver(layout) : null; if (ro) ro.observe(wrap);
     layout(); auto();
     return () => { alive = false; clearInterval(timer); if (raf) cancelAnimationFrame(raf); if (ro) ro.disconnect(); };
