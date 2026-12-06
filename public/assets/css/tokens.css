@@ -76,7 +76,9 @@
 
 /* ---------------------------------------------------------------- light */
 [data-theme="light"] {
-  color-scheme: light;
+  /* v8.19.1 "only light": phone browsers with "dark mode for websites" (Chrome, Brave night mode) must not repaint
+     the light theme dark — the site has its own dark theme. */
+  color-scheme: only light;
   --bg: rgb(var(--brand-light-rgb));
   --bg-2: #E9EEE8;
   --bg-3: #DCE8DF;

@@ -20,7 +20,7 @@ const PUBLIC_PAGES = ['/', '/index.html', '/rules.html', '/facilities.html', '/f
 
 self.addEventListener('install', (e) => {
   // First install activates at once; later versions wait until the page says "update now" (no surprise reloads).
-  e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL)).then(() => (self.registration.active ? null : self.skipWaiting())));
+  e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting())); // v8.19.1: never stay on an old version
 });
 
 // Fill the cache in the background, one file at a time (never blocks the page; a failed file is simply skipped).

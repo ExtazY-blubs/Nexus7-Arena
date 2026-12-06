@@ -955,13 +955,19 @@
   }
   try { LS.set('nx7_views', String(+(LS.get('nx7_views') || 0) + 1)); } catch { /* storage blocked */ }
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
-    let wantUpdate = false; // set only by the "Update now" button
+    let wantUpdate = false; // v8.19.1: a downloaded new version is applied on its own (phones rarely close every tab)
     addEventListener('load', () => navigator.serviceWorker.register('/sw.js').then((reg) => {
       // A new version was downloaded in the background: offer a one-tap refresh (like an app update).
-      const offer = (w) => { if (!w || !navigator.serviceWorker.controller) return; const tb = document.createElement('div'); tb.className = 'update-bar'; tb.setAttribute('role', 'status');
+      // New version downloaded: switch to it at once. The page reloads by itself unless someone is typing in a form —
+      // then a one-tap "Update now" bar is shown instead (the next page opened uses the new version anyway).
+      const typing = () => [...document.querySelectorAll('input:not([type=hidden]):not([type=checkbox]):not([type=radio]), textarea')].some((i) => i.value && i.closest('form, .modal, dialog'));
+      const offer = (w) => { if (!w || !navigator.serviceWorker.controller) return;
+        if (!typing()) { wantUpdate = true; w.postMessage('skipWaiting'); return; }
+        const tb = document.createElement('div'); tb.className = 'update-bar'; tb.setAttribute('role', 'status');
         tb.innerHTML = `${svg('refresh')}<span>${h(t('update_ready'))}</span><button class="btn btn-sm btn-primary" type="button">${h(t('update_now'))}</button>`;
         tb.querySelector('button').addEventListener('click', () => { wantUpdate = true; w.postMessage('skipWaiting'); }); document.body.appendChild(tb); };
       if (reg.waiting) offer(reg.waiting);
+      reg.update().catch(() => {}); // check for a new version on every visit, not only every 24 h
       reg.addEventListener('updatefound', () => { const w = reg.installing; w && w.addEventListener('statechange', () => { if (w.state === 'installed') offer(w); }); });
       let reloaded = false;
       navigator.serviceWorker.addEventListener('controllerchange', () => { if (wantUpdate && !reloaded) { reloaded = true; location.reload(); } });
