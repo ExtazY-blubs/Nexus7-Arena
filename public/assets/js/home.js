@@ -31,6 +31,10 @@
     <section class="band" id="community"><div class="wrap split"><div class="media wide reveal">${picture('section-community', { fallback: 'football' })}</div>
       <div class="stack reveal"><p class="eyebrow">${h(t('player_community'))}</p><h2>${h(t('community_title'))}</h2><p class="lead">${h(t('community_text'))}</p><div id="reqList" class="stack-sm"></div><a class="btn btn-primary" href="/community.html">${svg('users')} ${h(t('find_players'))}</a></div></div></section>
     <section class="band" id="reviews" hidden><div class="wrap"><div class="card" id="reviewBox"></div></div></section>
+    <section class="band" id="gallery" aria-label="${h(t('gallery_title'))}"><div class="wrap"><div class="gal-split">
+      <div class="card gal-card"><div class="live-head"><div><p class="eyebrow">${h(t('gallery_eyebrow'))}</p><h3 class="live-title">${h(t('gallery_title'))}</h3></div></div><div class="gal-body" id="galBody"></div>
+        <div class="live-bar"><a class="btn btn-glass" href="/facilities.html">${svg('grid')} <span>${h(t('view_all'))}</span></a><a class="btn btn-primary" href="/book.html">${svg('plus')} <span>${h(t('book_now'))}</span></a></div></div>
+      <div id="liveSnap"></div></div></div></section>
     <section class="band" id="location"><div class="wrap split even"><div class="stack reveal"><p class="eyebrow">${h(t('contact'))}</p><h2>${h(t('find_us'))}</h2><div id="contactBox" class="stack-sm"></div></div><div class="reveal" id="mapBox"></div></div></section>`;
 
   const inf = (await NX7.shell()).info;
@@ -143,6 +147,22 @@
     ${s.whatsapp_number ? `<li><span class="ico-circle">${svg('wa')}</span><div><b>WhatsApp</b><div><a href="${h(NX7.waLink(s.whatsapp_number))}" target="_blank" rel="noopener">${h(s.whatsapp_number)}</a></div></div></li>` : ''}</ul>
     <div class="row">${NX7.mapButtons()}<a class="btn btn-glass" href="/about.html">${h(t('more_info'))}</a></div>`;
   $('#mapBox').innerHTML = NX7.mapEmbed() || `<div class="media wide">${picture('section-location', { fallback: 'swimming' })}</div>`;
+
+  // ---------------------------------------------------------------- arena gallery + live facility snapshots (v8.18)
+  {
+    const acts = (inf && inf.activities ? inf.activities : []).filter((a) => a.active !== false);
+    const slots = acts.map((a) => ({ slot: `gallery-${a.code}-1`, code: a.code, name: pick(a, 'name') }));
+    const gal = $('#galBody');
+    const paintGal = (i) => {
+      if (!slots.length) { gal.innerHTML = ''; return; }
+      const f = slots[i];
+      gal.innerHTML = `<a class="gal-feature" href="/facility.html?code=${encodeURIComponent(f.code)}">${picture(f.slot, { fallback: f.code, sizes: '(max-width: 900px) 100vw, 46vw', alt: f.name })}<span class="live-cap"><b>${h(f.name)}</b></span></a>
+        <div class="live-thumbs">${slots.map((x, j) => `<button class="live-thumb${j === i ? ' on' : ''}" type="button" data-gal="${j}" aria-label="${h(x.name)}" aria-pressed="${j === i}">${picture(x.slot, { fallback: x.code, sizes: '96px', alt: '' })}</button>`).join('')}</div>`;
+    };
+    paintGal(0);
+    gal.addEventListener('click', (e) => { const b = e.target.closest('[data-gal]'); if (b) paintGal(+b.dataset.gal); });
+    if (window.NX7Live) window.NX7Live.mount($('#liveSnap'), inf);
+  }
 
   // onboarding on first visit (or ?intro=1)
   NX7.onboarding(NX7.qs('intro') === '1');
