@@ -247,3 +247,32 @@ body.shop-v2 .sx { position: relative; isolation: isolate; }
 @keyframes sx-shimmer { 0% { transform: translate3d(-120%, 0, 0); opacity: 0; } 20% { opacity: 1; } 70% { transform: translate3d(260%, 0, 0); opacity: 0; } 100% { transform: translate3d(260%, 0, 0); opacity: 0; } }
 @keyframes sx-bump { 0% { transform: scale(1); } 35% { transform: scale(1.22); } 65% { transform: scale(.94); } 100% { transform: scale(1); } }
 @keyframes sx-pulse { 0% { transform: scale(1); box-shadow: 0 0 0 0 var(--sx-glow); } 50% { transform: scale(1.12); } 100% { transform: scale(1); box-shadow: 0 0 0 14px rgba(255, 107, 0, 0); } }
+
+/* ---------------------------------------------------------------- v8.19 balanced shop grids (no empty half rows)
+   Phones: 2 columns; an odd last card becomes a full-width horizontal card (photo left, details + "+" right).
+   Tablets: 3 per row (6-column track); Desktop: 4 per row (12-column track). The last row always fills the width:
+   2 left over share it, 1 left over becomes the horizontal featured card. */
+.sx-grid > :not(.sx-card) { grid-column: 1 / -1; }
+.sx-card.sx-wide, .sx-grid > .sx-card:only-child { grid-column: 1 / -1; grid-template-columns: minmax(96px, 34%) minmax(0, 1fr); align-items: center; gap: 14px; }
+.sx-grid > .sx-card:only-child .sx-card-img, .sx-grid > .sx-card:only-child .sx-noimg { width: 100%; max-width: 200px; }
+@media (max-width: 759px) {
+  .sx-grid > .sx-card:nth-child(odd):last-child { grid-column: 1 / -1; grid-template-columns: minmax(96px, 38%) minmax(0, 1fr); align-items: center; gap: 14px; }
+  .sx-grid > .sx-card:nth-child(odd):last-child .sx-card-img, .sx-grid > .sx-card:nth-child(odd):last-child .sx-noimg { width: 100%; }
+}
+@media (min-width: 760px) and (max-width: 1099px) {
+  .sx-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .sx-grid > .sx-card { grid-column: span 2; }
+  .sx-grid > .sx-card:nth-child(3n+1):nth-last-child(2), .sx-grid > .sx-card:nth-child(3n+1):nth-last-child(2) ~ .sx-card { grid-column: span 3; }
+  .sx-grid > .sx-card:nth-child(3n+1):last-child { grid-column: 1 / -1; grid-template-columns: minmax(120px, 28%) minmax(0, 1fr); align-items: center; gap: 18px; }
+  .sx-grid > .sx-card:nth-child(3n+1):last-child .sx-card-img { width: 100%; max-width: 200px; }
+}
+@media (min-width: 1100px) {
+  .sx-grid { grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 16px; }
+  .sx-grid > .sx-card { grid-column: span 3; }
+  .sx-grid > .sx-card:nth-child(4n+1):nth-last-child(2), .sx-grid > .sx-card:nth-child(4n+1):nth-last-child(2) ~ .sx-card { grid-column: span 6; }
+  .sx-grid > .sx-card:nth-child(4n+1):nth-last-child(3), .sx-grid > .sx-card:nth-child(4n+1):nth-last-child(3) ~ .sx-card { grid-column: span 4; }
+  .sx-grid > .sx-card:nth-child(4n+1):last-child { grid-column: 1 / -1; grid-template-columns: minmax(140px, 22%) minmax(0, 1fr); align-items: center; gap: 20px; }
+  .sx-card-img, .sx-card .sx-noimg { max-width: 220px; }
+  .sx-sec { margin-top: 22px; }
+}
+body[data-page="shop"] #list { min-height: 0; }

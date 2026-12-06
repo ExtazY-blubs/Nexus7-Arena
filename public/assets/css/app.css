@@ -2724,3 +2724,26 @@ html[data-motion="reduced"] .lamp-cone { transition: none; }
   .gal-feature, .live-feature, .live-empty { aspect-ratio: 4 / 3; }
 }
 @media (max-width: 420px) { .gal-feature, .live-feature, .live-empty { aspect-ratio: 4 / 5; } }
+
+/* ---------------------------------------------------------------- v8.19 balanced grids: no orphan holes */
+/* Facilities: a single card is full width; on tablets (2 per row) an odd last card spans the row. */
+.fac-grid > .fac-card.fac-full { grid-column: 1 / -1; }
+@media (min-width: 700px) and (max-width: 1099px) { .fac-grid > .fac-card.fac-odd { grid-column: 1 / -1; } }
+/* Home "Refuel between games": 2 columns on phones, 4 on desktop; the server sends 2 / 4 / 8 items, and any odd
+   remainder still fills its row (last card spans the row on phones, the remaining cards share it on desktop). */
+.bal-grid { display: grid; gap: clamp(12px, 1.6vw, 24px); grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.bal-grid > :not(.card) { grid-column: 1 / -1; }
+.bal-grid > .card:nth-child(odd):last-child { grid-column: 1 / -1; }
+.bal-grid > .card:nth-child(odd):last-child .media { aspect-ratio: 16 / 9; }
+@media (min-width: 900px) {
+  .bal-grid { grid-template-columns: repeat(12, minmax(0, 1fr)); }
+  .bal-grid > .card { grid-column: span 3; }
+  .bal-grid > .card:nth-child(odd):last-child { grid-column: span 3; }
+  .bal-grid > .card:nth-child(odd):last-child .media { aspect-ratio: 1; }
+  .bal-grid > .card:nth-child(4n+1):nth-last-child(1) { grid-column: 4 / span 6; }
+  .bal-grid > .card:nth-child(4n+1):nth-last-child(2), .bal-grid > .card:nth-child(4n+1):nth-last-child(2) ~ .card { grid-column: span 6; }
+  .bal-grid > .card:nth-child(4n+1):nth-last-child(3), .bal-grid > .card:nth-child(4n+1):nth-last-child(3) ~ .card { grid-column: span 4; }
+  .bal-grid > .card:nth-child(4n+1):nth-last-child(-n+2) .media { aspect-ratio: 16 / 10; }
+}
+/* Less dead space on wide monitors. */
+@media (min-width: 1100px) { .band { padding-block: clamp(48px, 4.6vw, 84px); } }

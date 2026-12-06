@@ -167,7 +167,17 @@
         <div class="fac-foot"><a class="fac-link" href="${href}">${h(t('fac_rules_details'))}</a><span class="fac-next" data-next="${a.code}"></span>${a.active ? `<a class="btn btn-primary btn-sm" href="/book.html?activity=${a.code}">${h(t('book_now'))}</a>` : ''}</div></div></article>`;
   }
   /** Card sizes for n facilities: 6 → 2 large + 4; 3 → three; otherwise halves. */
-  const facSizes = (n) => (n === 6 ? ['lg', 'lg', 'sm', 'sm', 'sm', 'sm'] : n === 3 || n === 5 ? Array(n).fill('md') : Array(n).fill('lg'));
+  /** Facility card sizes for n cards (v8.19: no empty grid holes). Desktop rows hold 2 (lg, 6/12), 3 (md, 4/12) or
+   *  4 (sm, 3/12) cards and always add up to 12 columns; on tablets (2 per row) an odd last card spans the full row;
+   *  a single card is full width everywhere. Returned strings become the card's `fac-…` classes. */
+  const facSizes = (n) => {
+    if (n <= 0) return [];
+    if (n === 1) return ['lg fac-full'];
+    const rows = n <= 4 ? [n] : ((r) => Array.from({ length: r }, (_, i) => Math.floor(n / r) + (i < n % r ? 1 : 0)))(Math.ceil(n / 4));
+    const out = rows.flatMap((k) => Array(k).fill(k === 2 ? 'lg' : k === 3 ? 'md' : 'sm'));
+    if (n % 2) out[n - 1] += ' fac-odd';
+    return out;
+  };
   function productArt(p = {}) {
     const c = String(p.category_en || '').toLowerCase();
     const ic = /coffee/.test(c) ? 'coffee' : /juice|drink/.test(c) ? 'drink' : /snack|food/.test(c) ? 'snack' : 'box';

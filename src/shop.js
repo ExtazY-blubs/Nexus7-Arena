@@ -69,6 +69,16 @@ function publicProducts() {
   if (!settings.get('shop_public')) return [];
   return db.get().prepare(`SELECT * FROM products WHERE deleted_at IS NULL AND status <> 'hidden' ORDER BY featured DESC, name_en`).all().map((p) => productView(p));
 }
+/** Home "Refuel between games" (v8.19): featured items first, topped up with other available items, then cut to a
+ *  balanced count (8, 4 or 2) so the grid (2 columns on phones, 4 on desktop) never ends with a hole. */
+function homeFeatured(max = 8) {
+  const all = publicProducts();
+  const ok = (p) => p.availability !== 'sold_out';
+  const list = [...all.filter((p) => p.featured), ...all.filter((p) => !p.featured && ok(p)), ...all.filter((p) => !p.featured && !ok(p))];
+  const n = Math.min(list.length, max);
+  const keep = n >= 8 ? 8 : n >= 4 ? 4 : n >= 2 ? 2 : n;
+  return list.slice(0, keep);
+}
 function listProducts({ q = '', category_id = null, status = '' } = {}) {
   let rows = db.get().prepare('SELECT * FROM products WHERE deleted_at IS NULL ORDER BY name_en').all();
   if (q) { const s = q.toLowerCase(); rows = rows.filter((p) => `${p.name_en} ${p.name_bn || ''} ${p.sku || ''}`.toLowerCase().includes(s)); }
@@ -336,7 +346,7 @@ function sales({ from, to, staffId = null, status = '' } = {}) {
     WHERE s.business_date BETWEEN ? AND ? ${staffId ? 'AND s.staff_id = ' + int(staffId) : ''} ${status ? "AND s.status = '" + (status === 'void' ? 'void' : 'completed') + "'" : ''} ORDER BY s.id DESC LIMIT 500`).all(from || '0000-00-00', to || '9999-12-31');
 }
 
-module.exports = {
+module.exports = { homeFeatured,
   availability, categories, saveCategory, deleteCategory, productView, publicProducts, listProducts, saveProduct, deleteProduct, product,
   move, adjust, movements, suppliers, saveSupplier, createPurchase, payPurchase, purchase, purchases,
   openShift, closeShift, shift, shifts, currentShift, sell, voidSale, sale, sales,

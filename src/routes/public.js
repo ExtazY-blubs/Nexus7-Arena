@@ -79,7 +79,7 @@ router.get('/live-photos', (req, res) => { res.set('Cache-Control', 'no-store');
 router.get('/public/home', (req, res) => {
   const today = time.businessDate();
   res.json({
-    products: shop.publicProducts().filter((p) => p.featured).slice(0, 8),
+    products: shop.homeFeatured(),
     tournaments: tournaments.list().filter((t) => ['registration', 'ongoing'].includes(t.status)).slice(0, 4),
     requests: community.listRequests({}).slice(0, 4),
     events: db.get().prepare(`SELECT date, name_en, name_bn, kind FROM holidays WHERE date >= ? ORDER BY date LIMIT 6`).all(today),
