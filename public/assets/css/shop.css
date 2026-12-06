@@ -276,3 +276,9 @@ body.shop-v2 .sx { position: relative; isolation: isolate; }
   .sx-sec { margin-top: 22px; }
 }
 body[data-page="shop"] #list { min-height: 0; }
+
+/* v8.19 arc carousel: the centre item's lift (translateY up to -40px) and scale(1.14), plus its glow, are never clipped
+   at the top. Only the sides are clipped (overflow-x: clip keeps overflow-y visible); the track has top room. */
+.sx-arc { overflow: visible; overflow-x: clip; overflow-y: visible; height: 300px; padding-top: 56px; }
+.sx-arc-it { top: 72px; }
+.sx-arc-host { padding-top: 8px; }

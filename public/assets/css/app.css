@@ -658,7 +658,7 @@ body:not(.admin):has(#main > .hero:first-child, #main > .page-hero.has-photo:fir
 body:not(.admin):has(#main > .hero:first-child, #main > .page-hero.has-photo:first-child) .site-head .mainnav a { color: rgba(244, 246, 242, .86); }
 body:not(.admin):has(#main > .hero:first-child, #main > .page-hero.has-photo:first-child) .site-head .mainnav a[aria-current="page"] { color: #101713; }
 body:not(.admin):has(#main > .hero:first-child, #main > .page-hero.has-photo:first-child) .site-head .icon-btn { background: rgba(244, 246, 242, .12); color: #F4F6F2; }
-#main > .page-hero.has-photo:first-child { padding-top: calc(clamp(36px, 6vw, 72px) + 74px); }
+#main > .page-hero.has-photo:first-child { padding-top: calc(clamp(36px, 6vw, 72px) + var(--navbar-height) + 10px); }
 .photo-tag { left: auto; right: 10px; }
 @media (max-width: 560px) { .testbar { font-size: var(--fs-xs); padding: 6px 0; } }
 body:not(.admin):has(#main > .hero:first-child, #main > .page-hero.has-photo:first-child) .site-head .navpill { background: rgba(244, 246, 242, .94); box-shadow: inset 0 1px 0 #fff, 0 4px 14px rgba(0, 0, 0, .25); }
@@ -1128,7 +1128,7 @@ body:not(.admin) .site-head { position: sticky; top: 0; width: 100%; margin: 0; 
 body:not(.admin) .site-head.scrolled { border-bottom-color: rgba(243, 237, 228, .08); box-shadow: 0 10px 30px rgba(0, 0, 0, .28); }
 [data-theme="light"] body:not(.admin) .site-head.scrolled { box-shadow: 0 10px 30px rgba(40, 24, 12, .08); }
 /* Over a photo hero: see-through at the top (a soft dark fade keeps it readable), solid when scrolled. */
-body:not(.admin):has(#main > .hero:first-child, #main > .page-hero.has-photo:first-child) .site-head { margin-bottom: -72px; background: linear-gradient(180deg, rgba(15, 12, 10, .72) 0%, rgba(15, 12, 10, 0) 100%); border-bottom-color: transparent; }
+body:not(.admin):has(#main > .hero:first-child, #main > .page-hero.has-photo:first-child) .site-head { margin-bottom: calc(-1 * var(--navbar-height)); background: linear-gradient(180deg, rgba(15, 12, 10, .72) 0%, rgba(15, 12, 10, 0) 100%); border-bottom-color: transparent; }
 body:not(.admin):has(#main > .hero:first-child, #main > .page-hero.has-photo:first-child) .site-head.scrolled { background: rgba(var(--brand-dark-rgb) / .97); border-bottom-color: rgba(243, 237, 228, .08); }
 body:not(.admin) .site-head .bar { height: 72px; padding: 0 var(--gutter); max-width: calc(var(--wrap) + 80px); gap: 18px; }
 body:not(.admin) .site-head .brand img[data-lockup] { height: 38px; width: auto; }
@@ -2377,7 +2377,7 @@ html[data-motion="reduced"] .switch.jelly .track, html[data-motion="reduced"] .s
 .pr-pass.warm { background: linear-gradient(135deg, #FFE7B8, #FFD08A); color: #3A2600; border-color: transparent; } .pr-pass.warm small, .pr-pass.warm span { color: #6B4A10; }
 .pr-copy { justify-self: start; margin-top: auto; display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 999px; border: 0; background: rgba(255, 255, 255, .14); color: #fff; font: 700 .78rem var(--font-body); cursor: pointer; }
 .pr-copy svg { width: 13px; height: 13px; }
-.pr-sec-anchor { scroll-margin-top: 90px; }
+.pr-sec-anchor { scroll-margin-top: calc(var(--navbar-height) + 16px); }
 /* edit sheet: a bottom sheet on phones, a small dialog on wider screens */
 @media (max-width: 640px) {
   .modal-back.sheet { align-items: flex-end; padding: 0; }
@@ -2747,3 +2747,26 @@ html[data-motion="reduced"] .lamp-cone { transition: none; }
 }
 /* Less dead space on wide monitors. */
 @media (min-width: 1100px) { .band { padding-block: clamp(48px, 4.6vw, 84px); } }
+
+/* ---------------------------------------------------------------- v8.19 header clearance & bleed (step 2)
+   One --navbar-height for the sticky header (64px desktop, 57.6px phones, from --header-h). The header is sticky, so it already takes its own space in the page flow: page wrappers get
+   padding-top: var(--navbar-height) only where the header floats over a photo hero (pulled up by the same amount),
+   and every anchor / section stops below the header when jumped to. */
+:root { --navbar-height: var(--header-h); }
+html { scroll-padding-top: calc(var(--navbar-height) + 16px); }
+main [id], main section, .band[id], .sec-head, :target { scroll-margin-top: calc(var(--navbar-height) + 16px); }
+body:not(.admin) #main > .hero:first-child { padding-top: var(--navbar-height); }
+/* Hover lift (magnetic cards: up to 9px) never clipped by a scroll row. */
+.sport-strip, .live-thumbs, .pr-passes { padding-top: 10px; margin-top: -10px; }
+/* Pull-cord lamp stays inside the header: shorter resting cord, spaced from the bell. */
+.site-head .lamp-btn { margin-inline: 2px 6px; }
+.lamp-cord { top: 12px; }
+.lamp-line { height: 7px; }
+.lamp-pull { top: 6px; }
+.site-head .bar { position: relative; }
+/* Phones: a full-width safe-area mask under the floating bottom bar, so page text never peeks out beside the pill. */
+@media (max-width: 899px) {
+  :root:has(body:not(.admin):not(.no-bnav):not(.on-messages) .bnav)::after { content: ""; position: fixed; left: 0; right: 0; bottom: 0; z-index: 55; pointer-events: none;
+    height: calc(var(--bottomnav-h) + max(10px, env(safe-area-inset-bottom)) + 18px);
+    background: linear-gradient(180deg, transparent 0, var(--bg) 42%, var(--bg) 100%); }
+}

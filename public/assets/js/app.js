@@ -1521,7 +1521,7 @@
     const sync = () => { const on = root.dataset.theme !== 'dark'; btn.classList.toggle('lit', on); btn.setAttribute('aria-pressed', String(!on)); };
     sync(); document.addEventListener('nx7:theme', sync);
     const cord = $('.lamp-cord', btn), line = $('.lamp-line', btn), pull = $('.lamp-pull', btn), swing = $('.lamp-swing', btn);
-    const MAX = 26, SNAP = 14;
+    const MAX = 20, SNAP = 12; // v8.19: a full pull stays within the header bar
     let y = 0, vy = 0, a = 0, va = 0, raf = 0, dragging = false, snapped = false;
     const paint = () => {
       line.style.transform = `scaleY(${(1 + y / 14).toFixed(3)})`;
