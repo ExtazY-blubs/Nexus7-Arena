@@ -253,6 +253,41 @@
     $$('[data-cl]', v).forEach((b) => b.addEventListener('click', async () => { if (await A.confirm('Remove the photo?', 'The page shows the built-in pitch-line illustration instead.')) A.act$(() => api.post(`/api/admin/media/${b.dataset.cl}/clear`), 'Using illustration'); }));
   } });
 
+  // ---- Live facility snapshots (home page, beside the Arena Gallery) — v8.18
+  A.page('live-photos', { title: 'Live snapshots', perm: 'settings.view', async render(v) {
+    const d = await api.get('/api/admin/live-photos');
+    const can = d.can_edit;
+    const tags = [['general', 'General / whole venue'], ...d.activities.map((a) => [a.code, `${a.name_en} · ${a.name_bn}`])];
+    const tagName = (c) => (tags.find((x) => x[0] === c) || [c, c])[1];
+    v.innerHTML = A.head('Live snapshots', `Real-time facility photos shown on the home page (newest first). ${d.photos.length} photo${d.photos.length === 1 ? '' : 's'}.`, '') +
+      (can ? `<form class="card stack" id="lpF" style="margin-bottom:16px" novalidate><h2 style="margin:0;font-size:var(--fs-h3)">${svg('upload')} Upload a snapshot</h2>
+        <p class="small muted" style="margin:0">JPG, JPEG, PNG or WEBP only (checked by file content). Saved as compressed WebP.</p>
+        <div class="grid g3"><div class="field"><label for="lpFile">Photo</label><input id="lpFile" class="input" type="file" accept="image/jpeg,image/png,image/webp" required></div>
+        <div class="field"><label for="lpTag">Facility</label><select id="lpTag" class="input">${tags.map(([c, l]) => `<option value="${h(c)}">${h(l)}</option>`).join('')}</select></div><div></div>
+        <div class="field"><label for="lpEn">Caption (English)</label><input id="lpEn" class="input" maxlength="200"></div>
+        <div class="field"><label for="lpBn">Caption (বাংলা)</label><input id="lpBn" class="input" maxlength="200" lang="bn"></div></div>
+        <div class="row"><button class="btn btn-primary" type="submit">${svg('upload')} Upload</button></div></form>` : '') +
+      (d.photos.length ? `<div class="grid g3">${d.photos.map((p, i) => `<div class="card stack-sm"><div class="media wide"><img src="${h(p.thumb_url)}" alt="${h(p.caption_en || tagName(p.facility_tag))}" loading="lazy"></div>
+        <div class="row between"><b>${h(tagName(p.facility_tag))}</b>${p.is_active ? A.badge('active', 'Shown') : A.badge('pending', 'Hidden')}</div>
+        <p class="small muted" style="margin:0">${h(p.caption_en || '—')} · <span lang="bn">${h(p.caption_bn || '—')}</span></p><p class="small muted num" style="margin:0">${h(p.date_label)}</p>
+        ${can ? `<div class="row"><button class="btn btn-sm btn-glass" type="button" data-mv="up" data-id="${p.id}" ${i === 0 ? 'disabled' : ''} aria-label="Move up">↑</button><button class="btn btn-sm btn-glass" type="button" data-mv="down" data-id="${p.id}" ${i === d.photos.length - 1 ? 'disabled' : ''} aria-label="Move down">↓</button>
+          <button class="btn btn-sm btn-glass" type="button" data-ed="${p.id}">${svg('edit')} Edit</button><button class="btn btn-sm btn-ghost" type="button" data-tg="${p.id}">${p.is_active ? 'Hide' : 'Show'}</button><button class="btn btn-sm btn-ghost" type="button" data-del="${p.id}">Delete</button></div>` : ''}</div>`).join('')}</div>`
+        : `<div class="card"><p class="muted" style="margin:0">No snapshots yet. The home page shows an empty state until you upload one.</p></div>`);
+    const f = $('#lpF', v);
+    if (f) f.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const file = $('#lpFile', v).files[0]; if (!file) { toast('Choose a photo', 'err'); return; }
+      const btn = f.querySelector('[type=submit]'); btn.disabled = true; btn.classList.add('is-loading');
+      try { await api.upload('/api/admin/live-photos', file, { 'X-Facility-Tag': encodeURIComponent($('#lpTag', v).value), 'X-Caption-En': encodeURIComponent($('#lpEn', v).value), 'X-Caption-Bn': encodeURIComponent($('#lpBn', v).value) }); toast('Snapshot uploaded — live on the home page'); A.reload(); }
+      catch (err) { toast(err.message, 'err'); btn.disabled = false; btn.classList.remove('is-loading'); }
+    });
+    const one = (id) => d.photos.find((x) => x.id === +id);
+    $$('[data-mv]', v).forEach((b) => b.addEventListener('click', () => A.act$(() => api.patch('/api/admin/live-photos/' + b.dataset.id, { move: b.dataset.mv }), 'Order saved')));
+    $$('[data-tg]', v).forEach((b) => b.addEventListener('click', () => A.act$(() => api.patch('/api/admin/live-photos/' + b.dataset.tg, { is_active: !one(b.dataset.tg).is_active }), 'Saved')));
+    $$('[data-ed]', v).forEach((b) => b.addEventListener('click', () => { const p = one(b.dataset.ed); A.form({ title: 'Edit snapshot', fields: [{ name: 'facility_tag', label: 'Facility', type: 'select', options: tags, value: p.facility_tag, full: true }, { name: 'caption_en', label: 'Caption (English)', value: p.caption_en, full: true }, { name: 'caption_bn', label: 'Caption (বাংলা)', value: p.caption_bn, full: true }], submit: async (x) => { await api.patch('/api/admin/live-photos/' + p.id, x); toast('Saved'); A.reload(); } }); }));
+    $$('[data-del]', v).forEach((b) => b.addEventListener('click', async () => { if (await A.confirm('Delete this snapshot?', 'The photo file is removed from the server for good.', 'Delete', 'btn-danger')) A.act$(() => api.del('/api/admin/live-photos/' + b.dataset.del), 'Snapshot deleted'); }));
+  } });
+
   // ---- Security
     // Hidden admin address (Security page): copy it, or generate a new one (Super Admin).
   // Staff e-mail confirmation: default Gmail for staff without one, and the "must confirm before signing in" rule.

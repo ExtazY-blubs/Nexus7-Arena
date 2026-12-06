@@ -73,6 +73,9 @@ router.get('/public/info', (req, res) => {
 });
 
 /** Home page blocks in one request: featured products, upcoming tournaments, open player requests, events. */
+// v8.18 Live Facility Snapshots (home page): active photos, newest first. Dates are dd/mm/yy (Asia/Dhaka).
+router.get('/live-photos', (req, res) => { res.set('Cache-Control', 'no-store'); res.json({ photos: require('../livePhotos').publicList() }); });
+
 router.get('/public/home', (req, res) => {
   const today = time.businessDate();
   res.json({

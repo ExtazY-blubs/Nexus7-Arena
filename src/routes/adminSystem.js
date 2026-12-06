@@ -625,4 +625,24 @@ router.post('/media/:slot/:action', P('media.manage'), (req, res, next) => {
   res.json({ ok: true });
 });
 
+// ---------------------------------------------------------------- live facility snapshots (home page, v8.18)
+const live = require('../livePhotos');
+router.get('/live-photos', P('settings.view'), (req, res) => res.json({ photos: live.adminList(), can_edit: auth.can(req, 'media.manage'), activities: db.get().prepare('SELECT code, name_en, name_bn FROM activities ORDER BY sort').all() }));
+router.post('/live-photos', P('media.manage'), raw, asyncH(async (req, res) => {
+  const dec = (v) => { try { return v ? decodeURIComponent(String(v)).slice(0, 200) : ''; } catch { return ''; } };
+  const photo = await live.create(req.body, { facility_tag: dec(req.headers['x-facility-tag']), caption_en: dec(req.headers['x-caption-en']), caption_bn: dec(req.headers['x-caption-bn']) }, req.staff.id);
+  audit.log(actor(req), 'live_photo.upload', 'live_facility_photo', String(photo.id), null, { tag: photo.facility_tag, path: photo.image_path }, null, req.ip);
+  res.status(201).json({ photo });
+}));
+router.patch('/live-photos/:id', P('media.manage'), (req, res) => {
+  const photo = live.update(int(req.params.id), req.body || {});
+  audit.log(actor(req), 'live_photo.edit', 'live_facility_photo', String(photo.id), null, req.body || {}, null, req.ip);
+  res.json({ photo });
+});
+router.delete('/live-photos/:id', P('media.manage'), (req, res) => {
+  const out = live.remove(int(req.params.id));
+  audit.log(actor(req), 'live_photo.delete', 'live_facility_photo', String(out.photo.id), { path: out.photo.image_path }, null, null, req.ip);
+  res.json({ ok: true, removed_files: out.files.length });
+});
+
 module.exports = router;

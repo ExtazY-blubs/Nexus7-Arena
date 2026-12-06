@@ -141,7 +141,7 @@
     ['staff', 'Staff & Roles', 'shield', null, [['#/staff', 'Staff', 'staff.view'], ['#/roles', 'Roles & permissions', 'staff.view'], ['#/staff/activity', 'Activity', 'staff.view']]],
     ['notifications', 'Notifications', 'bell', 'notifications', [['#/notifications', 'Inbox', 'notifications.view'], ['#/notifications/broadcast', 'Send to customers', 'notifications.manage'], ['#/messaging', 'Automated messages', 'notifications.view']]],
     ['reports', 'Reports & Analytics', 'chart', null, [['#/reports', 'All reports', 'reports.view']]],
-    ['settings', 'Security & Settings', 'settings', null, [['#/settings', 'General', 'settings.view'], ['#/brand', 'Brand', 'settings.view'], ['#/media', 'Media', 'settings.view'], ['#/sms', 'SMS inbox', 'sms.view'], ['#/sms/settings', 'SMS auto-match', 'sms.view'],
+    ['settings', 'Security & Settings', 'settings', null, [['#/settings', 'General', 'settings.view'], ['#/brand', 'Brand', 'settings.view'], ['#/media', 'Media', 'settings.view'], ['#/live-photos', 'Live snapshots', 'settings.view'], ['#/sms', 'SMS inbox', 'sms.view'], ['#/sms/settings', 'SMS auto-match', 'sms.view'],
       ['#/security', 'Security', 'security.manage'], ['#/audit', 'Audit log', 'audit.view'], ['#/backups', 'Backup & recovery', 'backup.manage'], ['#/me', 'My account', null]]],
   ];
   ADM.modules = MODULES;
