@@ -1024,6 +1024,7 @@
         : `<a class="navlink" href="/login.html">${svg('login')}${h(t('login'))}</a><a class="navlink" href="/login.html#register">${svg('user')}${h(t('register'))}</a><a class="navlink" href="/login.html#guest">${svg('phone')}${h(t('guest_mode'))}</a>`}
       <div class="group">${h(t('preferences'))}</div>
       <label class="switch" style="padding:0 14px"><input type="checkbox" id="motionSw" ${root.dataset.motion === 'reduced' ? 'checked' : ''}><span class="track"></span>${h(t('reduce_motion'))}</label>
+      <div class="ck-pref" style="padding:0 14px"><span class="small">${h(t('clock_color'))}</span>${clockSwatches()}</div>
       <button class="navlink btn-ghost" type="button" data-install hidden style="border:0;background:none;font:inherit;cursor:pointer;text-align:left">${svg('install')}${h(t('install_title'))}</button>`;
     document.body.append(back, dr);
     // Closed = removed from layout (no sideways page width on phones, not reachable by Tab); shown just before sliding in.
@@ -1379,6 +1380,7 @@
         <li><span class="muted small">${h(t('hours_line'))}</span></li></ul></div>
       <div class="stack-sm"><h2 class="foot-title">${h(t('preferences'))}</h2>
         <label class="switch"><input type="checkbox" id="footMotion" ${root.dataset.motion === 'reduced' ? 'checked' : ''}><span class="track"></span>${h(t('reduce_motion'))}</label>
+        <div class="ck-pref"><span class="small">${h(t('clock_color'))}</span>${clockSwatches()}</div>
         <button class="btn btn-glass btn-sm" type="button" data-install hidden>${svg('install')} ${h(t('install_title'))}</button>
         <button class="linkbtn" type="button" id="replayIntro">${h(t('replay_intro'))}</button></div>
     </div><div class="foot-base"><span>© ${digits(new Date().getFullYear())} ${h(s.business_name || 'Nexus7')} · ${h(t('rights'))}</span>${s.show_staff_login !== false ? `<a class="staff-link" href="/staff-login/" rel="nofollow">${svg('lock')} ${h(t('staff_login'))}</a>` : ''}</div></div>`;
@@ -1839,7 +1841,17 @@
   // "NIXIE TUBE TIME" card. Admin keeps the pill clock ('bar' / 'widget').
   const nxTube = (k) => `<span class="nx-tube" data-k="${k}"><b class="nx-dig">0</b></span>`;
   const nxCol = () => '<span class="nx-col"><i></i><i></i></span>';
-  const nxRow = (cls = '') => `<span class="nx-row ${cls}">${nxTube(0)}${nxTube(1)}${nxCol()}${nxTube(2)}${nxTube(3)}<span class="nx-sec">${nxCol()}${nxTube(4)}${nxTube(5)}</span></span>`;
+  const nxRow = (cls = '') => `<span class="nx-row ${cls}">${nxTube(0)}${nxTube(1)}${nxCol()}${nxTube(2)}${nxTube(3)}<span class="nx-sec">${nxCol()}${nxTube(4)}${nxTube(5)}</span><span class="nx-ap"></span></span>`;
+  // v8.19.3 clock colour (owner): green by default, changeable any time from the clock card, the menu or the footer.
+  // Saved on this device (nx7_clock) and applied before first paint by boot.js.
+  function clockColors() { return ['green', 'orange', 'red', 'blue', 'purple', 'white']; } // a function: hoisted, the menu is built earlier
+  function clockColor() { const c = root.dataset.clock; return clockColors().includes(c) ? c : 'green'; }
+  function setClockColor(c) {
+    if (!clockColors().includes(c)) return;
+    if (c === 'green') { delete root.dataset.clock; LS.del('nx7_clock'); } else { root.dataset.clock = c; LS.set('nx7_clock', c); }
+    $$('[data-ckc]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.ckc === c)));
+  }
+  function clockSwatches() { return `<span class="ck-sws" role="group" aria-label="${h(t('clock_color'))}">${clockColors().map((c) => `<button type="button" class="ck-sw" data-ckc="${c}" aria-pressed="${c === clockColor()}" aria-label="${h(t('clock_color'))}: ${h(t('color_' + c))}" title="${h(t('color_' + c))}"></button>`).join('')}</span>`; }
   function clockFace(size) {
     if (size === 'nixie') return `<span class="nx-face" aria-hidden="true">${nxRow()}</span>`;
     if (size === 'widget') {
@@ -1851,13 +1863,13 @@
   /** size: 'nixie' (public header + customer panel) | 'nav' (compact pill) | 'bar' (admin top bar) | 'widget' (Gate dashboard). */
   function clockHtml({ cls = '', size = 'nav' } = {}) {
     const tip = size === 'nixie'
-      ? `<span class="ck-tip nx-card" aria-hidden="true"><span class="nx-title">NIXIE TUBE TIME</span>${nxRow('nx-big')}<span class="nx-foot"></span></span>`
+      ? `<span class="ck-tip nx-card"><span class="nx-title" aria-hidden="true">NIXIE TUBE TIME</span><span aria-hidden="true">${nxRow('nx-big')}</span><span class="nx-foot" aria-hidden="true"></span>${clockSwatches()}</span>`
       : '<span class="ck-tip" aria-hidden="true"></span>';
     return `<span class="nx-clock ck-${size} ${cls}" role="timer" tabindex="0" aria-live="off" aria-label="${h(t('clock_label'))}">${clockFace(size)}${tip}<span class="sr-only ck-txt"></span></span>`;
   }
-  /** The six nixie digits, 24-hour 'HHMMSS' (tubes always show 0-9, as real nixie tubes do). */
+  /** The six nixie digits, 12-hour 'hhMMSS' with a leading zero (v8.19.3 owner: 12-hour; AM / PM sits beside the tubes). */
   function clockDigits(p) {
-    return `${p2(p.h)}${p2(p.m)}${p2(p.s)}`;
+    return `${p2(((p.h + 11) % 12) + 1)}${p2(p.m)}${p2(p.s)}`;
   }
   /** Dhaka wall-clock parts from a millisecond timestamp (device time zone ignored). */
   function dhakaNow(ms = Date.now()) {
@@ -1899,7 +1911,8 @@
           b.textContent = v;
           if (smooth) { tb.classList.remove('nx-flick'); void tb.offsetWidth; tb.classList.add('nx-flick'); } // the cathode lights up
         }
-        const ft = c.querySelector('.nx-foot'); if (ft) ft.textContent = `DHAKA · ${fmtDate(p.sec)} · 24-HOUR`;
+        c.querySelectorAll('.nx-ap').forEach((x) => { if (x.textContent !== hm.ap) x.textContent = hm.ap; });
+        const ft = c.querySelector('.nx-foot'); if (ft) ft.textContent = `DHAKA · ${fmtDate(p.sec)} · 12-HOUR`;
       }
       c.title = txt;
     }
@@ -1916,6 +1929,8 @@
   document.addEventListener('visibilitychange', () => { if (document.hidden) clockStop(); else clockStart(); });
   // tap shows the time tooltip on touch screens (hover / keyboard focus show it via CSS)
   document.addEventListener('click', (e) => {
+    const sw = e.target.closest && e.target.closest('[data-ckc]');
+    if (sw) { setClockColor(sw.dataset.ckc); return; } // colour swatch: keep the card open
     const c = e.target.closest && e.target.closest('.nx-clock');
     document.querySelectorAll('.nx-clock.tip-on').forEach((x) => { if (x !== c) x.classList.remove('tip-on'); });
     if (c) c.classList.toggle('tip-on');
@@ -1928,6 +1943,6 @@
     bus: NX7Bus, realtime, pushNotif, rulesHtml, showRules, attachPwToggles, productArt, facCard, facSizes, settingsNow: () => settings || {}, t, lang, h, $, $$, qs, api, info, me: () => me, whoami, money, num, digits, pick, fmtTime, fmtDate, fmtYmd, fmtDay, fmtMinute, fmtDateTime, ago, toEpoch,
     svg, actIcon, art, emptyArt, picture, hasPhoto, toast, modal, confirmBox, askReason, showErr, formData, bindForm, skeleton, emptyState, errorState, load,
     badge, facState, foodTile, pwPanel, timePicker, pickGame, tmScan, sampleTag, reveal, counters, swap, themeWipe, dodge, pwToggle, waLink, agentCard, sessionTicker, cameraCapture, mountChart, barsSvg, confetti, slideTo, tabs, barChart, donut, logoHtml, paintLogos, setTheme, toggleTheme, setLang, setMotion, reducedMotion,
-    notify, jelly, lamp, clockHtml, clockStart, clockStop, clockFrac, clockHM, clockText, clockDigits, dhakaNow, trxInput, trxCount, payStatus, contactInput, contactCheck, shotCheck, shotWire, paySubmit, pmText, plural, sparkSvg, areaSvg, barSvg, donutSvg, editSheet, install, shell, onboarding, humanCheck, captcha, otpInputs, applyI18n, LS, settings: () => settings, media: () => media, ICON: P,
+    notify, jelly, lamp, clockHtml, setClockColor, clockColor, clockColors, clockStart, clockStop, clockFrac, clockHM, clockText, clockDigits, dhakaNow, trxInput, trxCount, payStatus, contactInput, contactCheck, shotCheck, shotWire, paySubmit, pmText, plural, sparkSvg, areaSvg, barSvg, donutSvg, editSheet, install, shell, onboarding, humanCheck, captcha, otpInputs, applyI18n, LS, settings: () => settings, media: () => media, ICON: P,
   };
 })();

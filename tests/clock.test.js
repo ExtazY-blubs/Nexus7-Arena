@@ -57,15 +57,32 @@ test('the clock is the shared component everywhere, with aria label, tooltip, re
   for (const f of ['public/admin/admin-core.js', 'public/admin/admin-ops.js']) assert.match(fs.readFileSync(path.join(__dirname, '..', f), 'utf8'), /NX7\.clockHtml\(\{ cls: '[a-z-]+', size: '(bar|widget)' \}\)/, f);
 });
 
-test('v8.9 nixie tubes (header + customer panel): 24-hour HHMMSS in Dhaka time, Latin digits in Bangla too; admin keeps the pill', () => {
+test('v8.19.3 nixie tubes (header + customer panel): 12-hour hhMMSS in Dhaka time, Latin digits in Bangla too; admin keeps the pill', () => {
   for (const l of ['en', 'bn']) {
     const f = load(l);
-    assert.equal(f.clockDigits(f.dhakaNow(Date.UTC(2026, 11, 3, 7, 4, 43))), '130443', l);
-    assert.equal(f.clockDigits(f.dhakaNow(Date.UTC(2026, 11, 3, 18, 0, 5))), '000005', l + ' midnight');
+    assert.equal(f.clockDigits(f.dhakaNow(Date.UTC(2026, 11, 3, 7, 4, 43))), '010443', l);
+    assert.equal(f.clockDigits(f.dhakaNow(Date.UTC(2026, 11, 3, 18, 0, 5))), '120005', l + ' midnight');
+    assert.equal(f.clockDigits(f.dhakaNow(Date.UTC(2026, 11, 3, 6, 0, 0))), '120000', l + ' noon');
   }
   assert.match(src, /clockHtml\(\{ cls: 'head-clock', size: 'nixie' \}\)/, 'the shared site header (public + customer panel) uses the nixie face');
   assert.match(src, /NIXIE TUBE TIME/, 'tap / hover card');
   assert.doesNotMatch(css, /\.nx-face \.nx-sec \{ display: none; \}/, 'phones show the seconds too (owner)');
   assert.match(css, /@media \(max-width: 599px\) \{[^\n]*\.nx-face \.nx-tube \{ --tw: 12px; \}/, 'smaller tubes on phones');
   assert.match(css, /:root\[data-motion="reduced"\] \.nx-tube\.nx-flick \.nx-dig \{ animation: none; \}/, 'reduced motion: no flicker');
+});
+
+test('v8.19.3 clock colour: green by default, six colours, saved per device and applied before first paint', () => {
+  const boot = fs.readFileSync(path.join(__dirname, '../public/assets/js/boot.js'), 'utf8');
+  const i18n = fs.readFileSync(path.join(__dirname, '../public/assets/js/i18n.js'), 'utf8');
+  assert.match(css, /\.nx-clock\.ck-nixie, \.ck-sw \{ --nx-dig: #8CFFA8;/, 'green default');
+  for (const c of ['orange', 'red', 'blue', 'purple', 'white']) {
+    assert.match(css, new RegExp(`:root\\[data-clock="${c}"\\] \\.nx-clock\\.ck-nixie`), c);
+    assert.match(boot, new RegExp(c), 'boot ' + c);
+  }
+  for (const c of ['green', 'orange', 'red', 'blue', 'purple', 'white']) assert.match(i18n, new RegExp(`\\['color_${c}', '[A-Z][a-z]+', '[^']+'\\]`), 'bilingual ' + c);
+  assert.doesNotMatch(css.slice(css.indexOf('.nx-tube {'), css.indexOf('@keyframes nxFlick')), /#FF9A3C|#FFB866;\n|255, 140, 40/, 'no hardcoded orange glow');
+  assert.match(src, /LS\.set\('nx7_clock', c\)/);
+  assert.match(src, /if \(sw\) \{ setClockColor\(sw\.dataset\.ckc\); return; \}/, 'swatch click keeps the card open');
+  assert.equal((src.match(/\$\{clockSwatches\(\)\}/g) || []).length, 3, 'card + menu + footer');
+  assert.doesNotMatch(src, / on[a-z]+="/, 'no inline handlers');
 });

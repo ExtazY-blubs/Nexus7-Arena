@@ -2461,25 +2461,45 @@ html[data-motion="reduced"] .modal-back.sheet .modal { animation: none; }
 :root[data-motion="reduced"] .nx-clock .ck-tip, :root[data-motion="reduced"] .nx-clock .ck-prog { transition: none !important; }
 /* v8.9 NIXIE tube clock (public header + customer panel): glass tubes, glowing orange digit, mesh grid, two-dot colons.
    Small in the header (HH:MM:SS everywhere, smaller tubes on phones); tap / hover opens the big "NIXIE TUBE TIME" card. */
+/* v8.19.3 colour of the glow (owner: green by default; picked on the clock card / menu / footer, saved per device) */
+.nx-clock.ck-nixie, .ck-sw { --nx-dig: #8CFFA8; --nx-hi: #E2FFE9; --nx-rgb: 40, 255, 110; }
+:root[data-clock="orange"] .nx-clock.ck-nixie, .ck-sw[data-ckc="orange"] { --nx-dig: #FFB866; --nx-hi: #FFD9A8; --nx-rgb: 255, 120, 20; }
+:root[data-clock="red"] .nx-clock.ck-nixie, .ck-sw[data-ckc="red"] { --nx-dig: #FF8A80; --nx-hi: #FFD6D2; --nx-rgb: 255, 50, 40; }
+:root[data-clock="blue"] .nx-clock.ck-nixie, .ck-sw[data-ckc="blue"] { --nx-dig: #8CCBFF; --nx-hi: #DDF0FF; --nx-rgb: 40, 150, 255; }
+:root[data-clock="purple"] .nx-clock.ck-nixie, .ck-sw[data-ckc="purple"] { --nx-dig: #D3A6FF; --nx-hi: #F1E3FF; --nx-rgb: 170, 90, 255; }
+:root[data-clock="white"] .nx-clock.ck-nixie, .ck-sw[data-ckc="white"] { --nx-dig: #F2F4F8; --nx-hi: #FFFFFF; --nx-rgb: 200, 215, 255; }
 .nx-clock.ck-nixie { border-radius: 10px; cursor: pointer; }
 .nx-face { display: inline-flex; align-items: center; height: 34px; padding: 3px 6px; border-radius: 10px;
-  background: radial-gradient(130% 160% at 50% 0%, #1E1714 0%, #0C0A09 72%); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .07), 0 4px 14px rgba(0, 0, 0, .3); }
+  background: radial-gradient(130% 160% at 50% 0%, #181A1C 0%, #0A0B0C 72%); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .07), 0 4px 14px rgba(0, 0, 0, .3); }
 .nx-row { display: inline-flex; align-items: center; gap: 3px; }
 .nx-sec { display: inline-flex; align-items: center; gap: 3px; }
 .nx-tube { --tw: 15px; position: relative; display: grid; place-items: center; width: var(--tw); height: calc(var(--tw) * 1.8); overflow: hidden;
   border-radius: calc(var(--tw) * .42);
   background: linear-gradient(180deg, #2B3039 0%, #14171D 16%, #0B0C10 78%, #1C1F27 100%);
   box-shadow: inset 0 0 0 1px rgba(150, 162, 190, .30), inset 0 1px 0 rgba(255, 255, 255, .20), inset 0 -2px 5px rgba(0, 0, 0, .65), 0 1px 3px rgba(0, 0, 0, .55); }
-.nx-tube::before { content: ''; position: absolute; inset: 13% 15%; border-radius: calc(var(--tw) * .2); border: 1px solid rgba(255, 140, 40, .38);
-  background: radial-gradient(closest-side, rgba(255, 122, 24, .34), rgba(255, 100, 10, .08) 70%, transparent); }
+.nx-tube::before { content: ''; position: absolute; inset: 13% 15%; border-radius: calc(var(--tw) * .2); border: 1px solid rgba(var(--nx-rgb), .38);
+  background: radial-gradient(closest-side, rgba(var(--nx-rgb), .34), rgba(var(--nx-rgb), .08) 70%, transparent); }
 .nx-tube::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
   background: repeating-linear-gradient(0deg, rgba(0, 0, 0, .26) 0 1px, transparent 1px 3px), repeating-linear-gradient(90deg, rgba(0, 0, 0, .26) 0 1px, transparent 1px 3px),
     linear-gradient(100deg, rgba(255, 255, 255, .16) 0 14%, transparent 30%); }
-.nx-dig { position: relative; z-index: 1; font: 400 calc(var(--tw) * 1.08)/1 ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace; color: #FFB866;
-  text-shadow: 0 0 1px #FFD9A8, 0 0 4px #FF8A1F, 0 0 9px rgba(255, 110, 15, .85), 0 0 16px rgba(255, 80, 0, .5); }
-.nx-dig::before { content: '8'; position: absolute; inset: 0; color: rgba(255, 150, 70, .08); text-shadow: none; }
+.nx-dig { position: relative; z-index: 1; font: 400 calc(var(--tw) * 1.08)/1 ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace; color: var(--nx-dig);
+  text-shadow: 0 0 1px var(--nx-hi), 0 0 4px rgb(var(--nx-rgb)), 0 0 9px rgba(var(--nx-rgb), .85), 0 0 16px rgba(var(--nx-rgb), .5); }
+.nx-dig::before { content: '8'; position: absolute; inset: 0; color: rgba(var(--nx-rgb), .08); text-shadow: none; }
 .nx-col { display: inline-grid; gap: calc(var(--cg, 4px)); padding: 0 1px; }
-.nx-col i { display: block; width: 3px; height: 3px; border-radius: 50%; background: #FF9A3C; box-shadow: 0 0 3px #FF8A1F, 0 0 7px rgba(255, 110, 15, .7); }
+.nx-col i { display: block; width: 3px; height: 3px; border-radius: 50%; background: var(--nx-dig); box-shadow: 0 0 3px rgb(var(--nx-rgb)), 0 0 7px rgba(var(--nx-rgb), .7); }
+/* v8.19.3 12-hour: AM / PM beside the seconds */
+.nx-ap { align-self: flex-end; margin-left: 2px; font: 700 .5rem/1 var(--font-body); letter-spacing: .04em; color: var(--nx-dig); text-shadow: 0 0 4px rgba(var(--nx-rgb), .8); }
+.nx-big .nx-ap { font-size: .8rem; margin-left: 4px; }
+@media (max-width: 380px) { .nx-face .nx-ap { font-size: .42rem; margin-left: 1px; } }
+/* colour swatches (clock card, menu, footer) */
+.ck-sws { display: inline-flex; flex-wrap: wrap; gap: 8px; }
+.ck-sw { width: 24px; height: 24px; padding: 0; border-radius: 50%; cursor: pointer; border: 2px solid rgba(255, 255, 255, .25); background: var(--nx-dig);
+  box-shadow: 0 0 8px rgba(var(--nx-rgb), .6); }
+.ck-sw[aria-pressed="true"] { border-color: #fff; outline: 2px solid rgb(var(--nx-rgb)); outline-offset: 2px; }
+.ck-sw:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+[data-theme="light"] .ck-pref .ck-sw { border-color: rgba(0, 0, 0, .3); }
+.ck-pref { display: grid; gap: 6px; }
+.nx-clock.tip-on .ck-tip.nx-card { pointer-events: auto; }
 .nx-tube.nx-flick .nx-dig { animation: nxFlick .34s ease-out; }
 /* opacity only (v8.16): runs on the graphics chip, so the per-second flicker never repaints the page on a weak PC */
 @keyframes nxFlick { 0% { opacity: .2; } 35% { opacity: .95; } 55% { opacity: .55; } 100% { opacity: 1; } }
