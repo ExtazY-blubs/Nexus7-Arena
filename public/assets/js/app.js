@@ -1154,13 +1154,16 @@
   function shell(opts = {}) { return SH.built ? shellUpdate(opts) : shellBuild(opts); }
   async function shellBuild({ active = location.pathname, bnav = true } = {}) {
     active = cleanActive(active);
-    const [inf, whoR] = await Promise.all([info().catch(() => null), whoami()]);
+    const whoP = whoami();
+    const inf = await info().catch(() => null);
     const s = inf ? inf.settings : {};
+    // test-mode banner. v8.26.5 added as soon as the settings are known, not after the sign-in check: pages draw their
+    // content once the settings arrive, so on a slow phone a banner added later pushed what was already on screen down.
+    if (s && s.go_live === false) document.body.insertAdjacentHTML('afterbegin', `<div class="testbar" role="region" aria-label="${h(t('test_mode'))}"><div class="wrap">${svg('warn')}<span>${h(t('test_banner'))}</span></div></div>`);
+    const whoR = await whoP;
     const cur = (p) => (isCur(p, active) ? ' aria-current="page"' : '');
     const cust = whoR.customer;
     SH.active = active; SH.who = whoR.offline ? (LS.get('nx7_who') || 'guest') : who(whoR); if (!whoR.offline) LS.set('nx7_who', SH.who);
-    // test-mode banner
-    if (s && s.go_live === false) document.body.insertAdjacentHTML('afterbegin', `<div class="testbar" role="region" aria-label="${h(t('test_mode'))}"><div class="wrap">${svg('warn')}<span>${h(t('test_banner'))}</span></div></div>`);
     document.body.insertAdjacentHTML('afterbegin', `<a class="skip" href="#main">${h(t('skip'))}</a>`);
     const head = document.createElement('header'); head.className = 'site-head';
     // v8.26 the clock, Book now and the menu button are always built and only shown or hidden per page (pageBits), so
