@@ -33,6 +33,7 @@ function activityList(includeInactive = true) {
     features_en: a.features_en, features_bn: a.features_bn, rules_en: a.rules_en, rules_bn: a.rules_bn,
     units: R.unitsByKind(a.unit_kind).map((u) => ({ code: u.code, name_en: u.name_en, name_bn: u.name_bn, capacity: u.capacity })),
     rates: pricing.rateCard(a.code),
+    advance: pricing.advanceRule(a.code), // v8.20: same rule the quote charges
   }));
 }
 
@@ -146,7 +147,7 @@ router.get('/public/board', (req, res) => {
       // "held" = taken by a temporary hold / booking still pending payment or approval (it may become free again).
       if (s.state === 'booked' && pend.some((p) => p.start_at < s.end_at && p.end_at > s.start_at)) s.state = 'held';
     }
-    out.push({ code: a.code, name_en: a.name_en, name_bn: a.name_bn, active: true, unit_mode: a.unit_mode, price_set: av.price_set, rates: pricing.rateCard(a.code),
+    out.push({ code: a.code, name_en: a.name_en, name_bn: a.name_bn, active: true, unit_mode: a.unit_mode, min_minutes: a.min_minutes, max_minutes: a.max_minutes, price_set: av.price_set, rates: pricing.rateCard(a.code), advance: pricing.advanceRule(a.code),
       slots: av.slots.map((s) => ({ minute: s.minute, start_at: s.start_at, label: s.label, state: s.state, price: s.price, peak: s.peak, free_units: s.free_units, total_units: s.total_units, free_capacity: s.free_capacity, floodlit: s.floodlit })) });
   }
   res.json({ date, date_label: time.fmtDate(time.toEpoch(date, 720)), facilities: out,

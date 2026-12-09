@@ -22,9 +22,10 @@
     <section class="band"><div class="wrap split"><div class="stack-lg">
       <div class="gallery">${[1, 2].map((i) => `<div class="media wide reveal">${picture(`gallery-${a.code}-${i}`, { fallback: a.code })}</div>`).join('')}</div>
       <div class="card reveal"><h2>${h(t('pricing'))}</h2>${rt.price_set ? `<div class="grid g3" style="margin-top:12px">
-          <div class="kpi card solid"><span class="k-icon">${svg('cash')}</span><span class="k-val">${money(rt.normal ?? rt.from)}</span><span class="k-lbl">${h(t('normal_rate'))} / ${h(perPerson ? t('per_person_hour') : t('per_hour'))}</span></div>
-          ${rt.peak ? `<div class="kpi card solid"><span class="k-icon">${svg('bolt')}</span><span class="k-val">${money(rt.peak)}</span><span class="k-lbl">${h(t('peak_rate'))}</span><span class="k-sub">${(rt.peak_windows || []).map((w) => `${h(w.from)}–${h(w.to)}`).join(', ')}</span></div>` : ''}
-          <div class="kpi card solid"><span class="k-icon">${svg('wallet')}</span><span class="k-val">${s.advance_type === 'percent' ? digits(s.advance_value) + '%' : money(s.advance_value)}</span><span class="k-lbl">${h(t('advance_to_confirm'))}</span></div></div>
+          <div class="kpi card solid"><span class="k-icon">${svg('cash')}</span><span class="k-val">${h(NX7.rateText(a, rt.normal ?? rt.from, s))}</span><span class="k-lbl">${h(t('normal_rate'))}</span></div>
+          ${rt.peak && rt.peak !== rt.normal ? `<div class="kpi card solid"><span class="k-icon">${svg('bolt')}</span><span class="k-val">${h(NX7.rateText(a, rt.peak, s))}</span><span class="k-lbl">${h(t('peak_rate'))}</span><span class="k-sub">${(rt.peak_windows || []).map((w) => `${h(w.from)}–${h(w.to)}`).join(', ')}</span></div>` : ''}
+          <div class="kpi card solid"><span class="k-icon">${svg('wallet')}</span><span class="k-val">${h(NX7.advanceText(a, s))}</span><span class="k-lbl">${h(t('advance_to_confirm'))}</span><a class="k-sub" href="/rules.html#advance">${h(t('how_advance_works'))}</a></div></div>
+          <p class="small muted" style="margin-top:10px">${h(NX7.areaKind(a))}${perPerson ? ' · ' + h(t('per_person_note')) : ''}</p>
           ${rt.has_holiday_rules || rt.has_day_rules ? `<p class="note" style="margin-top:12px">${svg('info')} ${h(t('special_day_pricing'))}</p>` : ''}<p class="small muted" style="margin-top:12px">${h(pick(s, 'taxes_note'))}</p>`
         : `<p class="note warn">${svg('info')} ${h(t('price_not_set_long'))}</p>`}</div>
       <div class="card reveal"><h2>${h(t('available_time'))}</h2><p class="muted">${h(t('open_daily'))}: <b>${h(fmtMinute(a.open_minute))} – ${h(fmtMinute(a.close_minute))}</b> · ${h(t('slot_length', { n: digits(a.slot_minutes) }))}</p><div id="today"></div></div>

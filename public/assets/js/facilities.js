@@ -22,11 +22,11 @@
   };
   $('#filters').addEventListener('click', (e) => { const b = e.target.closest('[data-g]'); if (b) { g = b.dataset.g; paint(); } });
   paint();
-  $('#rates').innerHTML = `<thead><tr><th>${h(t('facility'))}</th><th>${h(t('normal_rate'))}</th><th>${h(t('peak_rate'))}</th><th>${h(t('peak_time'))}</th><th>${h(t('status'))}</th><th><span class="sr-only">${h(t('details'))}</span></th></tr></thead><tbody>${acts.map((a) => {
+  $('#rates').innerHTML = `<thead><tr><th>${h(t('facility'))}</th><th>${h(t('booked_as'))}</th><th>${h(t('normal_rate'))}</th><th>${h(t('peak_rate'))}</th><th>${h(t('peak_time'))}</th><th>${h(t('advance_short'))}</th><th>${h(t('status'))}</th><th><span class="sr-only">${h(t('details'))}</span></th></tr></thead><tbody>${acts.map((a) => {
     const rt = a.rates || {};
-    return `<tr><td data-label="${h(t('facility'))}"><span class="row nowrap">${actIcon(a.code)} <b>${h(pick(a, 'name'))}</b></span></td><td data-label="${h(t('normal_rate'))}" class="num">${rt.price_set && rt.normal != null ? money(rt.normal) : h(t('not_set'))}</td>
-      <td data-label="${h(t('peak_rate'))}" class="num">${rt.peak ? money(rt.peak) : '—'}</td><td data-label="${h(t('peak_time'))}">${(rt.peak_windows || []).map((w) => `${h(w.from)}–${h(w.to)}`).join(', ') || '—'}</td>
-      <td data-label="${h(t('status'))}">${badge(...NX7.facState(a))}</td><td class="actions">${a.active ? `<a class="btn btn-sm btn-primary" href="/book.html?activity=${a.code}">${h(t('book_now'))}</a>` : ''}</td></tr>`;
+    return `<tr><td data-label="${h(t('facility'))}"><span class="row nowrap">${actIcon(a.code)} <b>${h(pick(a, 'name'))}</b></span></td><td data-label="${h(t('booked_as'))}">${h(NX7.areaKind(a))}</td><td data-label="${h(t('normal_rate'))}" class="num">${rt.price_set && rt.normal != null ? h(NX7.rateText(a, rt.normal, s)) : h(t('not_set'))}</td>
+      <td data-label="${h(t('peak_rate'))}" class="num">${rt.peak && rt.peak !== rt.normal ? h(NX7.rateText(a, rt.peak, s)) : '—'}</td><td data-label="${h(t('peak_time'))}">${(rt.peak_windows || []).map((w) => `${h(w.from)}–${h(w.to)}`).join(', ') || '—'}</td>
+      <td data-label="${h(t('advance_short'))}" class="num">${h(NX7.advanceText(a, s))}</td><td data-label="${h(t('status'))}">${badge(...NX7.facState(a))}</td><td class="actions">${a.active ? `<a class="btn btn-sm btn-primary" href="/book.html?activity=${a.code}">${h(t('book_now'))}</a>` : ''}</td></tr>`;
   }).join('')}</tbody>`;
   $('#taxNote').textContent = pick(s, 'taxes_note');
 })();

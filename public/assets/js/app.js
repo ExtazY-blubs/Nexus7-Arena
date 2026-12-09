@@ -150,10 +150,46 @@
    * Facility card (home + facilities page): large photo with name and rates over it, description, hours/peak line,
    * and a footer with "View rules & details" + "Book Now". size: 'lg' (half width) | 'md' (third) | 'sm' (quarter).
    */
+  // ---------------------------------------------------------------- v8.20 ONE rate / advance formatter
+  // Used by the home page, facilities, facility details, availability, booking, rules and the game picker, so a price
+  // and its billing unit read the same everywhere. The server quote stays authoritative for the amount charged.
+  /** Billing unit: a fixed short game (8-Ball: 30 min) is sold per session; swimming per person when set so. */
+  function priceUnit(a, st) {
+    st = st || settings || {};
+    return { session: a && a.max_minutes && a.max_minutes < 60 ? a.max_minutes : null, perPerson: !!a && a.unit_mode === 'capacity' && st.swimming_mode === 'per_person' };
+  }
+  /** '৳1,500 / hour', '৳250 / person / hour' or '৳150 / 30 min' (the purchasable session leads). */
+  function rateText(a, perHour, st) {
+    if (perHour == null) return '';
+    const u = priceUnit(a, st);
+    if (u.session) return `${money(Math.ceil((perHour * u.session) / 60))} / ${t('n_min_short', { n: digits(u.session) })}${u.perPerson ? ' / ' + t('person') : ''}`;
+    return `${money(perHour)} / ${t(u.perPerson ? 'per_person_hour' : 'per_hour')}`;
+  }
+  /** The lowest purchasable price: 'from ৳1,500 / hour'. */
+  function fromText(a, st) { const r = (a && a.rates) || {}; return r.price_set ? `${t('from')} ${rateText(a, r.from, st)}` : t('price_not_set'); }
+  /** Advance shown to customers, from the server's rule for that sport (fixed ৳ or % of the total). */
+  function advanceText(a, st) {
+    st = st || settings || {};
+    const r = (a && a.advance) || (a && a.advance_amount != null ? { type: 'fixed', value: a.advance_amount } : { type: st.advance_type, value: st.advance_value });
+    return r.type === 'fixed' ? money(+r.value || 0) : t('adv_percent', { p: digits(+r.value || 0) });
+  }
+  /** How an area is booked: whole turf, independent zones / boards, one court, or a shared capacity session. */
+  function areaKind(a) {
+    const n = (a.units || []).length;
+    if (a.unit_mode === 'full_turf') return t('kind_whole_turf');
+    if (a.unit_mode === 'capacity') return t('kind_capacity', { n: digits((a.units || []).reduce((x, u) => x + (u.capacity || 0), 0)) });
+    return n > 1 ? t('kind_independent', { n: digits(n) }) : t('kind_exclusive');
+  }
+  /** v8.20 shop item price state (home + shop): sold out, price at the counter (no fixed price, ৳0 in Admin) or priced.
+   *  The data has no "free item" state: ৳0 always means the counter sets the price. */
+  function productPrice(p) {
+    if (p.availability === 'sold_out' || p.availability === 'unavailable') return { state: 'sold_out', text: t('s_sold_out') };
+    if (p.price_at_counter || !p.selling_price) return { state: 'counter', text: t('price_at_counter') };
+    return { state: 'priced', text: money(p.selling_price) };
+  }
   function facCard(a, { settings: st = {}, size = 'md', units = false } = {}) {
     const r = a.rates || {};
-    const per = a.unit_mode === 'capacity' && st.swimming_mode === 'per_person' ? t('per_person_hr') : t('hr');
-    const rate = (v) => `${money(v)}/${per}`;
+    const rate = (v) => rateText(a, v, st);
     const rates = !r.price_set ? h(t('price_not_set'))
       : [r.normal != null ? `<span>${h(t('fac_normal'))} ${h(rate(r.normal))}</span>` : `<span>${h(t('from'))} ${h(rate(r.from))}</span>`, r.peak != null && r.peak !== r.normal ? `<span><i aria-hidden="true">· </i>${h(t('peak'))} ${h(rate(r.peak))}</span>` : ''].filter(Boolean).join(' ');
     const pk = (r.peak_windows || [])[0];
@@ -679,7 +715,7 @@
     if (!acts.length) { location.href = '/book.html'; return; }
     const tile = (a) => {
       const [st, lbl] = facState(a);
-      const sub = a.active ? (a.rates && a.rates.price_set ? (a.max_minutes < 60 ? `${t('from')} ${money(Math.ceil(a.rates.from * a.max_minutes / 60))}/${t('n_min_short', { n: digits(a.max_minutes) })}` : `${t('from')} ${money(a.rates.from)}/${t('hr')}`) : t('price_not_set')) : lbl;
+      const sub = a.active ? fromText(a) : lbl;
       return `<a class="pick-tile${a.active ? '' : ' off'}" ${a.active ? `href="/book.html?activity=${encodeURIComponent(a.code)}"` : 'aria-disabled="true" tabindex="-1"'} data-tone="${h(a.code)}">
         <span class="pick-ph">${picture('activity-' + a.code, { fallback: a.code, sizes: '200px' })}</span><span class="pick-tx"><b>${h(pick(a, 'name'))}</b><small class="${st}">${h(sub)}</small></span></a>`;
     };
@@ -1229,16 +1265,17 @@
   // Built from the venue's own settings and facility rules (Admin → Settings / Facilities), so it is always current.
   async function rulesHtml() {
     const d = await info(); const s = d.settings || {};
-    const adv = (a) => (a.advance_amount != null ? money(a.advance_amount) : s.advance_type === 'fixed' ? money(s.advance_value) : `${digits(s.advance_value)}%`);
+    const adv = (a) => advanceText(a, s);
     const acts = (d.activities || []).filter((a) => a.status !== 'coming_soon');
     return `<div class="rules stack">
-      <section><h3>${h(t('rules_booking'))}</h3><ul>
+      <nav class="rules-toc row" aria-label="${h(t('on_this_page'))}"><a class="chip" href="#booking">${h(t('rules_booking'))}</a><a class="chip" href="#advance">${h(t('rules_advance'))}</a><a class="chip" href="#payment-approval">${h(t('rules_payment_approval'))}</a><a class="chip" href="#cancellation">${h(t('rules_cancel'))}</a>${acts.filter((a) => pick(a, 'rules')).map((a) => `<a class="chip" href="#sport-${h(a.code)}">${h(pick(a, 'name'))}</a>`).join('')}</nav>
+      <section id="booking"><h3>${h(t('rules_booking'))}</h3><ul>
         <li>${h(t('rules_hold', { n: digits(s.pending_hold_minutes || 15) }))}</li>
-        <li>${h(t('rules_multi', { n: digits(s.agent_slot_threshold || 3) }))}</li>
-        <li>${h(t('rules_trx'))}</li><li>${h(t('rules_approval'))}</li><li>${h(t('rules_voucher'))}</li></ul></section>
-      <section><h3>${h(t('rules_advance'))}</h3><ul>${acts.map((a) => `<li><b>${h(pick(a, 'name'))}</b>: ${h(adv(a))}</li>`).join('')}</ul><p class="small muted">${h(t('rules_hand_cash'))}</p></section>
-      <section><h3>${h(t('rules_cancel'))}</h3><p>${h(pick(s, 'cancellation_policy') || '')}</p></section>
-      ${acts.filter((a) => pick(a, 'rules')).map((a) => `<section><h3>${actIcon(a.code)} ${h(pick(a, 'name'))}</h3><p style="white-space:pre-line">${h(pick(a, 'rules'))}</p></section>`).join('')}
+        <li>${h(t('rules_multi', { n: digits(s.agent_slot_threshold || 3) }))}</li></ul></section>
+      <section id="payment-approval"><h3>${h(t('rules_payment_approval'))}</h3><ul><li>${h(t('rules_trx'))}</li><li>${h(t('rules_approval'))}</li><li>${h(t('rules_voucher'))}</li></ul></section>
+      <section id="advance"><h3>${h(t('rules_advance'))}</h3><ul>${acts.map((a) => `<li><b>${h(pick(a, 'name'))}</b>: ${h(adv(a))}${a.rates && a.rates.price_set ? ` · <span class="muted">${h(fromText(a, s))}</span>` : ''}</li>`).join('')}</ul><p class="small muted">${h(t('rules_hand_cash'))}</p></section>
+      <section id="cancellation"><h3>${h(t('rules_cancel'))}</h3><p>${h(pick(s, 'cancellation_policy') || '')}</p></section>
+      ${acts.filter((a) => pick(a, 'rules')).map((a) => `<section id="sport-${h(a.code)}"><h3>${actIcon(a.code)} ${h(pick(a, 'name'))}</h3><p style="white-space:pre-line">${h(pick(a, 'rules'))}</p></section>`).join('')}
       <section><h3>${h(t('rules_conduct'))}</h3><ul><li>${h(t('rules_conduct1'))}</li><li>${h(t('rules_conduct2'))}</li><li>${h(t('rules_conduct3'))}</li></ul></section></div>`;
   }
   async function showRules() { return modal({ title: t('rules_title'), wide: true, body: await rulesHtml() }); }
@@ -1941,6 +1978,7 @@
   window.NX7 = {
     venueAddress, mapButtons, mapEmbed,
     bus: NX7Bus, realtime, pushNotif, rulesHtml, showRules, attachPwToggles, productArt, facCard, facSizes, settingsNow: () => settings || {}, t, lang, h, $, $$, qs, api, info, me: () => me, whoami, money, num, digits, pick, fmtTime, fmtDate, fmtYmd, fmtDay, fmtMinute, fmtDateTime, ago, toEpoch,
+    priceUnit, rateText, fromText, advanceText, areaKind, productPrice,
     svg, actIcon, art, emptyArt, picture, hasPhoto, toast, modal, confirmBox, askReason, showErr, formData, bindForm, skeleton, emptyState, errorState, load,
     badge, facState, foodTile, pwPanel, timePicker, pickGame, tmScan, sampleTag, reveal, counters, swap, themeWipe, dodge, pwToggle, waLink, agentCard, sessionTicker, cameraCapture, mountChart, barsSvg, confetti, slideTo, tabs, barChart, donut, logoHtml, paintLogos, setTheme, toggleTheme, setLang, setMotion, reducedMotion,
     notify, jelly, lamp, clockHtml, setClockColor, clockColor, clockColors, clockStart, clockStop, clockFrac, clockHM, clockText, clockDigits, dhakaNow, trxInput, trxCount, payStatus, contactInput, contactCheck, shotCheck, shotWire, paySubmit, pmText, plural, sparkSvg, areaSvg, barSvg, donutSvg, editSheet, install, shell, onboarding, humanCheck, captcha, otpInputs, applyI18n, LS, settings: () => settings, media: () => media, ICON: P,

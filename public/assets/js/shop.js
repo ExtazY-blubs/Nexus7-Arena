@@ -38,7 +38,7 @@
   catch (e) { NX7.errorState($('#sxBody'), e, () => location.reload()); return; }
   const byId = (id) => all.find((p) => p.id === id);
   const sec = (p) => (p.section === 'gear' ? 'gear' : 'food');
-  const price = (p) => (p.selling_price ? money(p.selling_price) : t('price_at_counter'));
+  const price = (p) => NX7.productPrice(p).text; // v8.20 shared with the home page
   const img = (p, cls = '') => (p.image ? `<img class="${cls}" src="${h(p.image)}" alt="" loading="lazy" decoding="async">` : `<span class="sx-noimg ${cls}">${svg(sec(p) === 'gear' ? 'trophy' : 'coffee')}</span>`);
   const sold = (p) => p.availability === 'sold_out' || p.availability === 'unavailable'; // v8.19: admin "Sold out" switch
 

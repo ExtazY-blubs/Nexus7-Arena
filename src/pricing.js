@@ -30,16 +30,22 @@ function ruleAt(rules, epoch, holidays, unitIds) {
   return null;
 }
 
-/** Advance to pay now. A sport with its own fixed advance (e.g. Football ৳500) uses it; others use the general rule. */
-function advanceFor(total, s = settings.getAll(), activityCode = null) {
-  if (total <= 0) return 0;
+/** The advance rule that applies to a sport: its own fixed amount (e.g. Football ৳500) or the general rule.
+ *  v8.20: the ONE source for both the charge (advanceFor) and every public display (activity list → NX7.advanceText). */
+function advanceRule(activityCode = null, s = settings.getAll()) {
   if (activityCode) {
     const a = db.get().prepare('SELECT advance_amount FROM activities WHERE code = ?').get(String(activityCode));
-    if (a && a.advance_amount != null) return Math.min(total, Math.max(0, a.advance_amount));
+    if (a && a.advance_amount != null) return { type: 'fixed', value: Math.max(0, a.advance_amount), source: 'activity' };
   }
-  if (s.advance_type === 'fixed') return Math.min(total, Math.max(0, parseInt(s.advance_value, 10) || 0));
-  const pct = Math.min(100, Math.max(0, Number(s.advance_value) || 0));
-  return Math.min(total, Math.ceil((total * pct) / 100));
+  if (s.advance_type === 'fixed') return { type: 'fixed', value: Math.max(0, parseInt(s.advance_value, 10) || 0), source: 'general' };
+  return { type: 'percent', value: Math.min(100, Math.max(0, Number(s.advance_value) || 0)), source: 'general' };
+}
+
+/** Advance to pay now (never more than the total). */
+function advanceFor(total, s = settings.getAll(), activityCode = null) {
+  if (total <= 0) return 0;
+  const r = advanceRule(activityCode, s);
+  return r.type === 'fixed' ? Math.min(total, r.value) : Math.min(total, Math.ceil((total * r.value) / 100));
 }
 
 /**
@@ -85,7 +91,7 @@ function quote({ activity, startAt, endAt, unitIds = [], quantity = 1, chargePer
     total,
     advance,
     due_after_advance: total - advance,
-    advance_rule: { type: st.advance_type, value: st.advance_value, fixed_for_activity: db.get().prepare('SELECT advance_amount FROM activities WHERE code = ?').get(String(activity))?.advance_amount ?? null },
+    advance_rule: advanceRule(activity, st),
     computed_at: db.now(),
   };
 }
@@ -117,4 +123,4 @@ function isSpecialDay(activity, dateStr, rules, holidays) {
   return rules.some((r) => r.days_mask !== 127 && (r.days_mask & (1 << p.dow)) && !r.holiday_only);
 }
 
-module.exports = { loadRules, loadHolidays, quote, rateCard, advanceFor, isSpecialDay, ruleAt };
+module.exports = { loadRules, loadHolidays, quote, rateCard, advanceFor, advanceRule, isSpecialDay, ruleAt };

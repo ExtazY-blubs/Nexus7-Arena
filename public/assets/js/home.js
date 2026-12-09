@@ -92,7 +92,7 @@
   // ---------------------------------------------------------------- facility cards (+ next free slot)
   // Popular sports strip (tall photo tiles straight into booking).
   $('#sportStrip').innerHTML = acts.map((a) => `<a class="sport-tile" data-tone="${h(a.code)}" href="${a.active ? `/book.html?activity=${a.code}` : `/facility.html?code=${a.code}`}">${picture('activity-' + a.code, { fallback: a.code, sizes: '(max-width: 700px) 45vw, 16vw' })}
-    <span class="st-name">${h(pick(a, 'name'))}</span><span class="st-from">${a.rates && a.rates.price_set ? `${h(t('from'))} ${h(money(a.rates.from))}` : h(t('price_not_set'))}</span></a>`).join('') + NX7.foodTile();
+    <span class="st-name">${h(pick(a, 'name'))}</span><span class="st-from">${h(NX7.fromText(a))}</span></a>`).join('') + NX7.foodTile();
   // Colourful sports band (slow marquee; speeds up and leans with scroll when motion is on).
   const mqItems = acts.map((a, i) => `<span class="mq-item c${i % 6}">${h(pick(a, 'name'))}</span><span class="mq-dot">✦</span>`).join('');
   $('#mq').innerHTML = `<div class="mq-run">${mqItems}</div><div class="mq-run">${mqItems}</div>`;
@@ -129,7 +129,7 @@
   }).catch(() => { $('#tourList').innerHTML = ''; $('#prodList').innerHTML = ''; });
   function prodCard(p) {
     return `<div class="card pad-sm prod-card reveal"><div class="media ${p.availability === 'sold_out' ? 'sold' : ''}" data-label="${h(t('s_sold_out'))}">${p.image ? `<img src="${h(p.image)}" alt="${h(pick(p, 'name'))}" loading="lazy" width="480" height="480">${p.image.startsWith('/assets/menu/') && NX7.settingsNow().photos_are_stock === true ? `<span class="photo-tag">${h(t('stock_photo'))}</span>` : ''}` : NX7.productArt(p)}</div>
-      <div class="row between" style="margin-top:10px"><b>${h(pick(p, 'name'))}</b><span class="price-big">${h(money(p.selling_price))}</span></div><div class="row between"><span class="muted small">${h(pick(p, 'category'))}</span>${badge(p.availability)}</div></div>`;
+      <div class="row between" style="margin-top:10px"><b>${h(pick(p, 'name'))}</b>${((pp) => `<span class="price-big ${pp.state}">${h(pp.text)}</span>`)(NX7.productPrice(p))}</div><div class="row between"><span class="muted small">${h(pick(p, 'category'))}</span>${badge(p.availability)}</div></div>`;
   }
 
   // ---------------------------------------------------------------- reviews (real only; hidden below the minimum)
