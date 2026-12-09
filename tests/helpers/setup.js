@@ -136,8 +136,10 @@ async function newGuest(mobile, name = 'Sample Guest') {
   return c;
 }
 
-/** A date N days ahead (Asia/Dhaka). */
-const day = (n = 1) => time.addDays(time.today(), n);
+/** A date N days ahead of the venue's business day (Asia/Dhaka, the day runs 06:00–06:00), the same "today" the booking
+ *  window, the date list and the booking page use. v8.26.3: it used the calendar date, so between midnight and 06:00 a test
+ *  asking for the last bookable day was one day past the window and failed ("Bookings open 14 days ahead"). */
+const day = (n = 1) => time.addDays(time.businessDate(), n);
 const H = (h) => h * 60;
 
 module.exports = { ocr, testShot, dir, db, start, stop, Client, newCustomer, newStaff, newGuest, day, H, time };

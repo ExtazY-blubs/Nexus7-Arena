@@ -69,17 +69,21 @@ test('Hand Cash: customer chooses it (slot kept longer, staff alerted); staff re
 test('vouchers: admin list ties each voucher to its own booking + customer; gate scan checks everything; one check-in only', async () => {
   const a = await T.newCustomer(), b = await T.newCustomer(); cleanLimits();
   const staff = await T.newStaff('super_admin');
+  // v8.26.3 counted on the venue's business day (06:00–06:00), as the app does: after midnight the date is still the day
+  // before and minutes run past 24:00 (badminton is open until 03:00). It used the calendar date and failed after midnight.
+  const bday = T.time.businessDate();
   const mk = async (c, start) => {
-    const r = await c.post('/api/bookings', { activity: 'badminton', date: T.time.today(), start_minute: start, duration_minutes: 60 });
+    const r = await c.post('/api/bookings', { activity: 'badminton', date: bday, start_minute: start, duration_minutes: 60 });
     const bk = db.get().prepare('SELECT * FROM bookings WHERE reference = ?').get(r.data.booking.reference);
     await staff.post(`/api/admin/bookings/${bk.id}/payments`, { method: 'cash', amount: bk.total_amount });
     const ap = await staff.post(`/api/admin/bookings/${bk.id}/status`, { to: 'approved' });
     assert.ok([200, 201].includes(ap.status), JSON.stringify(ap.data));
     return bk;
   };
-  const nowMin = Math.floor(((db.now() + 6 * 3600) % 86400) / 60);
+  const nowMin = Math.floor((db.now() - T.time.toEpoch(bday, 0)) / 60); // minutes since 00:00 of the business day
   const start = Math.floor(nowMin / 60) * 60 + 60; // next hour on the grid (within 60 minutes): check-in is open
-  if (start + 60 > 24 * 60) return; // too close to midnight for this test
+  const hours = db.get().prepare(`SELECT open_minute, close_minute FROM activities WHERE code = 'badminton'`).get();
+  if (start < hours.open_minute || start + 60 > hours.close_minute) return; // badminton closed then (03:00–06:00) or closing
   const ba = await mk(a, start);
   const list = (await staff.get('/api/admin/vouchers?q=' + encodeURIComponent(ba.reference))).data.vouchers;
   assert.equal(list.length, 1); assert.equal(list[0].reference, ba.reference);

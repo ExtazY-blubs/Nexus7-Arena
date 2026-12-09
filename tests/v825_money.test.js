@@ -186,4 +186,6 @@ test('issue 3: paid cancellations follow the policy; requested / approved / refu
   assert.equal(count('SELECT COUNT(*) n FROM refunds WHERE booking_id = ?', tb), 0);
 });
 
-const time = () => ({ today: require('../src/time').today() });
+// v8.26.3 reports count by the venue's business day (06:00–06:00), so "today" here is that day too (the calendar date made
+// the refund check fail between midnight and 06:00).
+const time = () => ({ today: require('../src/time').businessDate() });
