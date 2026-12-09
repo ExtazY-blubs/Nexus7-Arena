@@ -2927,3 +2927,6 @@ main.nx-enter { animation: nx-enter .28s ease-out both; }
 .nx-ps-hero .skel { background: rgba(244, 246, 242, .14); }
 [data-motion="reduced"] main.nx-leave, [data-motion="reduced"] main.nx-enter { transition: none; animation: none; }
 @media (prefers-reduced-motion: reduce) { main.nx-leave, main.nx-enter { transition: none; animation: none; } }
+/* v8.26.1 (owner): the phone bottom bar is the same size on every page. Phones draw Home at 0.9 and the other pages at
+   0.84, so on Home the bar gets 0.84 / 0.9 to land at the other pages' size (and --pz follows, for the N7 orb). */
+@media (max-width: 760px) { body[data-page="home"] .bnav { zoom: .933333; --pz: .84; } }
