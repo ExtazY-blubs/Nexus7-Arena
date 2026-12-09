@@ -113,7 +113,7 @@ function availabilityFor(a, date) {
   const rules = pricing.loadRules(a.code);
   const holidays = pricing.loadHolidays(date, time.addDays(date, 1));
   const perPerson = bookings.chargePerPerson(a);
-  const out = R.availability(a, date, { quote: (s, e) => pricing.quote({ activity: a.code, startAt: s, endAt: e, rules, holidays, chargePerPerson: perPerson }) });
+  const out = R.availability(a, date, { quote: (s, e, unitIds) => pricing.quote({ activity: a.code, startAt: s, endAt: e, unitIds, rules, holidays, chargePerPerson: perPerson }) });
   out.price_set = rules.length > 0;
   out.swimming_mode = a.unit_mode === 'capacity' ? settings.get('swimming_mode') : undefined;
   const closed = db.get().prepare(`SELECT name_en FROM holidays WHERE date = ? AND kind = 'closed'`).get(date);
@@ -171,8 +171,9 @@ router.get('/public/next-free', (req, res) => {
 router.post('/public/quote', (req, res) => {
   const a = activeActivity(req.body.activity);
   const iv = bookings.resolveInterval(a, req.body, { isStaff: false });
+  const quantity = Math.max(1, int(req.body.quantity) || 1);
   const q = bookings.quoteFor(a, iv.startAt, iv.endAt, {
-    quantity: Math.max(1, int(req.body.quantity) || 1), customerId: req.customer?.id || null,
+    quantity, unitIds: bookings.quoteUnitIds(a, iv.startAt, iv.endAt, { unitCode: str(req.body.unit_code, 40) || null, quantity }), customerId: req.customer?.id || null,
     guestMobile: req.guestSession?.data?.verified_mobile || null, couponCode: str(req.body.coupon_code, 40) || null, points: req.customer ? int(req.body.points) || 0 : 0,
   });
   if (!q.price_set) return res.json({ price_set: false });
@@ -292,7 +293,7 @@ router.get('/bookings/:ref', (req, res) => {
     server_now: db.now(), // v8.20 the hold countdown runs on server time, not the phone's clock
     booking: bookings.publicView(b), is_owner: true, team_members: social.bookingTeam(b.id),
     payments: b.recurring_id ? [] : payments.forBooking(b.id).map(payments.customerView),
-    refunds: db.get().prepare('SELECT amount, status, reason, created_at, decided_at FROM refunds WHERE booking_id = ? ORDER BY id').all(b.id),
+    refunds: db.get().prepare('SELECT amount, status, reason, created_at, decided_at, paid_at FROM refunds WHERE booking_id = ? ORDER BY id').all(b.id),
     payment_methods: payments.publicMethods(),
     refund_request: payments.customerRefundState(b), // v8.1.1
     cancellation_policy: { hours: settings.get('refund_window_hours'), en: settings.get('cancellation_policy_en'), bn: settings.get('cancellation_policy_bn') },

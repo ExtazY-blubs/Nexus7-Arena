@@ -210,6 +210,7 @@
       sumRow(closed ? 'Original total (kept as history)' : 'Total', `<b class="num">${money(m.original_total ?? b.total)}</b>`, { cls: 'total' }),
       sumRow('Advance required', money(b.advance)),
       sumRow('Paid (verified, net of refunds)', money(m.net_paid ?? b.paid)),
+      m.overpaid ? sumRow('Paid over the total — refund owed to the customer', money(m.overpaid), { style: 'color:var(--warn)' }) : '',
       m.pending_verification ? sumRow('Waiting for verification (not counted)', money(m.pending_verification), { style: 'color:var(--warn)' }) : '',
       m.refund_to_confirm ? sumRow('Refund due once the cancellation is confirmed', money(m.refund_to_confirm)) : '',
       m.refund_requested ? sumRow('Refund requested (waiting for approval)', money(m.refund_requested)) : '',
@@ -258,7 +259,7 @@
       A.act$(() => api.post(`/api/admin/bookings/${id}/payments`, { method: 'cash', amount: b.due, note: 'Full due collected at the counter' }), 'Due collected — receipt issued');
     });
     $('#refund')?.addEventListener('click', () => A.form({ title: 'Refund', intro: `<p class="note">${svg('info')} Refunds never edit the original payment. Without "approve refunds" permission this creates a request for approval.</p>`,
-      fields: [{ name: 'amount', label: 'Amount (৳)', type: 'money', value: b.paid, required: true }, { name: 'method', label: 'Paid back by', type: 'select', options: A.meta.payment_methods.map((m) => [m.code, m.name_en]) }, { name: 'reason', label: 'Reason', type: 'textarea', required: true, full: true }],
+      fields: [{ name: 'amount', label: 'Amount (৳)', type: 'money', value: m.overpaid || b.paid, required: true }, { name: 'method', label: 'Paid back by', type: 'select', options: A.meta.payment_methods.map((m2) => [m2.code, m2.name_en]) }, { name: 'reason', label: 'Reason', type: 'textarea', required: true, full: true, value: m.overpaid ? 'Paid over the total after the booking was moved' : '' }],
       submit: async (f) => { await api.post(`/api/admin/bookings/${id}/refunds`, f); toast('Refund saved'); A.reload(); } }));
     $('#resch')?.addEventListener('click', () => reschedule(b));
     $$('[data-vact]', v).forEach((bt) => bt.addEventListener('click', async () => { const r = await A.reason('Re-issue voucher QR', { text: 'The old QR code stops working.' }); if (r) A.act$(() => api.post(`/api/admin/vouchers/${id}/reissue`, { reason: r }), 'Voucher re-issued'); }));
@@ -295,7 +296,11 @@
         { name: 'duration_minutes', label: 'Duration', type: 'select', options: [60, 120, 180, 240].filter((x) => x >= a.min_minutes && x <= a.max_minutes).map((x) => [x, `${x / 60} h`]), value: (b.end_at - b.start_at) / 60 },
         ...(a.unit_mode === 'one_unit' ? [{ name: 'unit_code', label: 'Resource', type: 'select', options: [['', 'Any free'], ...a.units.map((u) => [u.code, u.name_en])] }] : []),
         { name: 'reprice', label: 'Recalculate the price for the new time', type: 'checkbox', value: true }, { name: 'reason', label: 'Reason', type: 'textarea', required: true, full: true }],
-      submit: async (f) => { await api.post(`/api/admin/bookings/${b.id}/reschedule`, { ...f, start_minute: +f.start_minute, duration_minutes: +f.duration_minutes }); toast('Rescheduled'); A.reload(); } });
+      submit: async (f) => {
+        const r = await api.post(`/api/admin/bookings/${b.id}/reschedule`, { ...f, start_minute: +f.start_minute, duration_minutes: +f.duration_minutes });
+        const over = r.booking?.money?.overpaid || 0; // v8.26.2 moved to a cheaper time after paying more than the new total
+        toast(over ? `Rescheduled — ${money(over)} paid over the new total: refund it to the customer` : 'Rescheduled', over ? 'warn' : undefined); A.reload();
+      } });
   }
 
   // ---- New booking (walk-in / phone / admin), same engine and conflict check
@@ -339,11 +344,11 @@
       $('#go').disabled = st.minute == null;
       if (st.minute == null) { $('#quote').innerHTML = '<p class="muted">Pick a start time.</p>'; return; }
       try {
-        const q = await api.post('/api/admin/quote', { activity: act().code, date: $('#dt').value, start_minute: st.minute, duration_minutes: st.dur, quantity: +$('#qt').value || 1, customer_id: $('[name="customer_id"]').value || null, coupon_code: $('#cp').value || null });
+        const q = await api.post('/api/admin/quote', { activity: act().code, date: $('#dt').value, start_minute: st.minute, duration_minutes: st.dur, quantity: +$('#qt').value || 1, unit_code: (!$('#unitF').hidden && $('#un').value) || null, customer_id: $('[name="customer_id"]').value || null, coupon_code: $('#cp').value || null });
         $('#quote').innerHTML = q.price_set ? `${q.segments.map((s) => `<div class="sum-row"><span>${A.label(s.label)} ${h(s.from)}–${h(s.to)}</span><span class="num">${money(s.amount)}</span></div>`).join('')}${(q.discount_lines || []).map((l) => `<div class="sum-row" style="color:var(--ok)"><span>${h(l.name)}</span><span>−${money(l.amount)}</span></div>`).join('')}${q.coupon_error ? `<p class="small" style="color:var(--bad)">${h(q.coupon_error)}</p>` : ''}<div class="sum-row total"><span>Total</span><b>${money(q.total)}</b></div><div class="sum-row"><span>Advance</span><span>${money(q.advance)}</span></div>` : '<p class="note warn">Price not set for this facility.</p>';
       } catch (e) { $('#quote').innerHTML = `<p class="note bad">${h(e.message)}</p>`; }
     }
-    ['#ac', '#dt'].forEach((s) => $(s).addEventListener('change', slots)); ['#qt', '#cp'].forEach((s) => $(s).addEventListener('change', quote));
+    ['#ac', '#dt'].forEach((s) => $(s).addEventListener('change', slots)); ['#qt', '#cp', '#un'].forEach((s) => $(s).addEventListener('change', quote)); // v8.26.2 the court's own rate
     slots();
     NX7.bindForm($('#nb'), async (f) => {
       const body = { ...f, start_minute: st.minute, duration_minutes: st.dur, approve: !!f.approve, quantity: +f.quantity || 1 };
@@ -708,7 +713,7 @@
     const d = await api.get('/api/admin/refunds' + (st ? '?status=' + st : ''));
     v.innerHTML = A.head('Refund management', '72-hour rule: customer cancellations at least 72 hours before start create a refund request; staff approve and then mark it paid. One live refund per booking (database rule).', A.csv('refunds')) +
       `<div class="tabs">${[['', 'All'], ['requested', 'Requested'], ['approved', 'Approved (to pay)'], ['paid', 'Paid'], ['rejected', 'Rejected']].map(([k, l]) => `<a href="#/refunds${k ? '?status=' + k : ''}" ${k === st ? 'aria-selected="true" class="on"' : ''}>${l}</a>`).join('')}</div>
-      <div class="card pad-sm">${A.table([['For', (r) => (r.booking_id ? `<a href="#/bookings/${r.booking_id}" class="num">${h(r.reference)}</a>` : `Team ${h(r.team_name)}`)], ['Customer', (r) => h(r.customer_name || '')], ['Amount', (r) => `<b>${money(r.amount)}</b>`], ['Method', (r) => h(r.method)], ['Origin', (r) => `${A.label(r.origin)}${r.hours_before != null ? ` (${r.hours_before} h before)` : ''}`], ['Reason', (r) => h(r.reason)], ['Status', (r) => `${A.badge(r.status)}<div class="small muted">${h(r.approved_by_name || r.requested_by_name || '')}</div>`],
+      <div class="card pad-sm">${A.table([['For', (r) => (r.booking_id ? `<a href="#/bookings/${r.booking_id}" class="num">${h(r.reference)}</a>` : `Team ${h(r.team_name)}`)], ['Customer', (r) => h(r.customer_name || '')], ['Amount', (r) => `<b>${money(r.amount)}</b>`], ['Method', (r) => h(r.method)], ['Origin', (r) => `${A.label(r.origin)}${r.hours_before != null ? ` (${r.hours_before} h before)` : ''}`], ['Reason', (r) => h(r.reason)], ['Status', (r) => `${A.badge(r.status)}<div class="small muted">${h(r.approved_by_name || r.requested_by_name || '')}</div><div class="small muted">${r.decided_at ? `${r.status === 'rejected' ? 'Rejected' : 'Approved'} ${A.dt(r.decided_at)}` : `Asked ${A.dt(r.created_at)}`}${r.paid_at ? ` · Paid ${A.dt(r.paid_at)}` : ''}</div>`],
         ['', (r) => d.can_approve ? (r.status === 'requested' ? `<button class="btn btn-sm btn-ok" type="button" data-r="${r.id}" data-a="approve">Approve</button> <button class="btn btn-sm btn-danger" type="button" data-r="${r.id}" data-a="reject">Reject</button>` : r.status === 'approved' ? `<button class="btn btn-sm btn-primary" type="button" data-r="${r.id}" data-a="paid">Mark paid</button>` : '') : '', { cls: 'actions' }]], d.refunds, { empty: A.empty('refresh', 'No refunds') })}</div>`;
     $$('[data-r]', v).forEach((b) => b.addEventListener('click', async () => { const a = b.dataset.a; const note = await A.reason(`${A.label(a)} refund`, { optional: a !== 'reject', cls: a === 'reject' ? 'btn-danger' : 'btn-primary' }); if (note == null) return; A.act$(() => api.post(`/api/admin/refunds/${b.dataset.r}/${a}`, { note }), 'Refund updated'); }));
   } });

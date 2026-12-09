@@ -451,7 +451,7 @@ function customerRefundRequest(b, input, { actor, ip }) {
     const id = insertRefund({ bookingId: fresh.id, amount: st.amount, methodCode: m.code, reason, status: 'requested', origin: 'customer_request' });
     audit.log(actor, 'refund.request', 'refund', id, null, { booking: fresh.reference, amount: st.amount, method: m.code }, reason, ip);
     notify.staff('refund_request', fresh);
-    return db.get().prepare('SELECT amount, status, reason, created_at, decided_at FROM refunds WHERE id = ?').get(id);
+    return db.get().prepare('SELECT amount, status, reason, created_at, decided_at, paid_at FROM refunds WHERE id = ?').get(id);
   });
 }
 
@@ -502,8 +502,11 @@ function decideRefund(refundId, action, { staff, note, ip, silent = false }) {
     if (r.status !== next[0]) fail(409, 'bad_state', `Only a ${next[0]} refund can be ${next[1]}.`);
     if (action === 'reject' && !note) fail(400, 'reason_required', 'Please give a reason.');
     const t = db.now();
-    db.get().prepare('UPDATE refunds SET status = ?, approved_by = CASE WHEN ? = \'approve\' THEN ? ELSE approved_by END, decision_note = COALESCE(?, decision_note), decided_at = ? WHERE id = ?')
-      .run(next[1], action, staff.id, note || null, t, r.id);
+    // v8.26.2 approve / reject is the decision (the reports count an approved refund on that business day); the payout
+    // keeps that day and only records when the money went back (paid_at), so a closed day's figures never change.
+    db.get().prepare(`UPDATE refunds SET status = ?, approved_by = CASE WHEN ? = 'approve' THEN ? ELSE approved_by END, decision_note = COALESCE(?, decision_note),
+        decided_at = CASE WHEN ? = 'paid' THEN COALESCE(decided_at, ?) ELSE ? END, paid_at = CASE WHEN ? = 'paid' THEN ? ELSE paid_at END WHERE id = ?`)
+      .run(next[1], action, staff.id, note || null, action, t, t, action, t, r.id);
     if (r.booking_id) { bookings.recalcPayment(r.booking_id); if (!silent) notify.customer('refund_update', bookings.byId(r.booking_id)); }
     if (r.team_id) require('./tournaments').recalcTeam(r.team_id);
     audit.log({ type: 'staff', id: staff.id }, `refund.${action}`, 'refund', r.id, { status: r.status }, { status: next[1] }, note, ip);

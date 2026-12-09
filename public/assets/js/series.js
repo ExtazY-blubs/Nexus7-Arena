@@ -9,6 +9,8 @@
   await NX7.shell({ active: '/account/' });
   NX7.load($('#box'), async () => {
     let d;
+    // v8.26.2 no request without a series code (it used to ask for /api/me/recurring//voucher)
+    if (!code) { $('#box').innerHTML = NX7.emptyState({ icon: 'ticket', level: 1, title: t('no_voucher'), action: `<a class="btn btn-primary" href="/account/#/recurring">${h(t('nav_recurring'))}</a>` }); return; }
     try { d = await api.get('/api/me/recurring/' + encodeURIComponent(code) + '/voucher'); }
     catch (e) { if (e.status === 404 || e.status === 401) { $('#box').innerHTML = NX7.emptyState({ icon: 'ticket', level: 1, title: t('no_voucher'), text: e.message, action: `<a class="btn btn-primary" href="/account/#/recurring">${h(t('nav_recurring'))}</a>` }); return; } throw e; }
     const st = (x) => x.cancellation === 'requested' ? badge('pending', t('cx_requested')) : x.cancellation === 'refund_pending' ? badge('cancelled', t('cx_refund_pending')) : x.cancellation === 'refunded' ? badge('ok', t('cx_refunded')) : badge(x.status);

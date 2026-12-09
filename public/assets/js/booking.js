@@ -14,14 +14,18 @@
   // without a manual reload; what the visitor was typing (TrxID, amount) stays.
   const sigOf = (d) => JSON.stringify(d, (k, v) => (k === 'server_now' ? undefined : v)); // anything the server changed
   NX7.page.bus('resume', async () => {
+    if (!ref) return;
     let d; try { d = await api.get('/api/bookings/' + encodeURIComponent(ref)); } catch { return; }
     if (sigOf(d) !== sig) await NX7.keepInputs($('#box'), () => paint(d));
   });
+  // v8.26.2 the page's own heading (h1) also when the booking is not found, and no request without a booking ID
+  const notFound = () => NX7.emptyState({ icon: 'search', level: 1, title: t('booking_not_found'), text: t('booking_not_found_d'), action: `<div class="row" style="justify-content:center"><a class="btn btn-primary" href="/track.html${ref ? '?ref=' + encodeURIComponent(ref) : ''}">${h(t('track_guest'))}</a><a class="btn btn-glass" href="/login.html?next=${encodeURIComponent(location.pathname + location.search)}">${h(t('login'))}</a></div>` });
   async function load() {
+    if (!ref) { $('#box').innerHTML = notFound(); return; }
     let d;
     try { d = await api.get('/api/bookings/' + encodeURIComponent(ref)); }
     catch (e) {
-      $('#box').innerHTML = e.status === 404 ? NX7.emptyState({ icon: 'search', title: t('booking_not_found'), text: t('booking_not_found_d'), action: `<div class="row" style="justify-content:center"><a class="btn btn-primary" href="/track.html?ref=${encodeURIComponent(ref)}">${h(t('track_guest'))}</a><a class="btn btn-glass" href="/login.html?next=${encodeURIComponent(location.pathname + location.search)}">${h(t('login'))}</a></div>` }) : '';
+      $('#box').innerHTML = e.status === 404 ? notFound() : '';
       if (e.status !== 404) NX7.errorState($('#box'), e, load);
       return;
     }
@@ -54,7 +58,7 @@
         : k === 'voucher_ready' ? `<a class="btn btn-primary" href="/voucher.html?ref=${encodeURIComponent(bk.reference)}">${svg('ticket')} ${h(t('view_voucher'))}</a>`
         : k === 'expired' ? `<a class="btn btn-primary" href="/book.html?activity=${encodeURIComponent(bk.activity)}">${svg('plus')} ${h(t('book_again'))}</a>` : '';
       return `<div class="card stack-sm next-card ${tone}" role="status"><div class="row between"><b>${h(t('nx_' + k))}</b><span class="small muted num">${h(t('booking_id'))}: <b class="ref">${h(bk.reference)}</b></span></div>
-        <p class="small" style="margin:0">${h(t('nx_' + k + '_d', { a: money(due || bk.advance), n: digits(r.info?.settings?.pending_hold_minutes || 15) }))}</p>${act ? `<div class="row">${act}</div>` : ''}
+        <p class="small" style="margin:0">${h(t('nx_' + k + (['voucher_ready', 'approved'].includes(k) && !(bk.due > 0) ? '_paid_d' : '_d'), { a: money(due || bk.advance), n: digits(r.info?.settings?.pending_hold_minutes || 15) }))}</p>${act ? `<div class="row">${act}</div>` : ''}
         ${r.me.customer ? '' : `<p class="small muted" style="margin:0">${svg('search')} ${h(t('track_later'))} <a href="/track.html">${h(t('nav_track'))}</a></p>`}</div>`;
     };
     const isNew = qs('new') === '1';
@@ -77,10 +81,11 @@
       const mo = x.money || {};
       const closing = !!mo.closed || !!(x.cancellation && x.cancellation.status === 'requested');
       const kpi = (l, v) => `<div class="kpi card solid"><span class="k-lbl">${h(t(l))}</span><span class="k-val">${money(v)}</span></div>`;
-      if (!closing) return `<div class="sum-row total"><span>${h(t('total'))}</span><b class="num">${money(x.total)}</b></div>
-        <div class="grid g3">${kpi('advance_required', x.advance)}${kpi('paid_verified', x.paid)}${kpi('due', x.due)}</div>`;
-      const refund = (mo.refund_to_confirm || 0) + (mo.refund_requested || 0) + (mo.refund_approved || 0) + (mo.refunded || 0);
       const line = (l, v) => (v ? `<div class="sum-row"><span>${h(t(l))}</span><span class="num">${money(v)}</span></div>` : '');
+      if (!closing) return `<div class="sum-row total"><span>${h(t('total'))}</span><b class="num">${money(x.total)}</b></div>
+        <div class="grid g3">${kpi('advance_required', x.advance)}${kpi('paid_verified', x.paid)}${kpi('due', x.due)}</div>
+        ${line('overpaid_amt', mo.overpaid)}${line('refund_requested_amt', mo.refund_requested)}${line('refund_approved_amt', mo.refund_approved)}${line('refunded_amt', mo.refunded)}`;
+      const refund = (mo.refund_to_confirm || 0) + (mo.refund_requested || 0) + (mo.refund_approved || 0) + (mo.refunded || 0);
       return `<div class="sum-row total"><span>${h(t('original_total'))}</span><b class="num">${money(mo.original_total ?? x.total)}</b></div>
         <div class="grid g3">${kpi('paid_verified', mo.verified_paid ?? x.paid)}${kpi('refund_total', refund)}${kpi('due_now', x.due)}</div>
         ${line('refund_to_confirm', mo.refund_to_confirm)}${line('refund_requested_amt', mo.refund_requested)}${line('refund_approved_amt', mo.refund_approved)}${line('refunded_amt', mo.refunded)}${line('kept_policy', mo.kept_under_policy)}
@@ -199,7 +204,7 @@
   function refundCard(d, owner) {
     const rq = d.refund_request || {};
     const list = d.refunds.map((x) => `<div class="rf-item"><div class="row between nowrap"><span>${badge(x.status === 'paid' ? 'refunded' : x.status)}</span><b class="num">${money(x.amount)}</b></div>
-      <p class="small" style="margin:6px 0 0">${h(t(RF_STEP[x.status] || 'rf_requested'))}</p><p class="small muted" style="margin:2px 0 0">${h(NX7.fmtDateTime(x.decided_at || x.created_at))}</p></div>`).join('');
+      <p class="small" style="margin:6px 0 0">${h(t(RF_STEP[x.status] || 'rf_requested'))}</p><p class="small muted" style="margin:2px 0 0">${h(NX7.fmtDateTime(x.paid_at || x.decided_at || x.created_at))}</p></div>`).join('');
     const ask = owner && rq.can ? `<div class="rf-ask"><p style="margin:0">${h(t('rf_ask_d', { a: money(rq.amount) }))}</p><button class="btn btn-primary" type="button" id="rfAsk">${svg('wallet')} ${h(t('rf_ask'))}</button></div>` : '';
     const late = owner && rq.why === 'late_cancel' && !d.refunds.length ? `<p class="note warn" style="margin:0">${svg('info')} ${h(t('rf_late', { h: digits(d.cancellation_policy?.hours || 72) }))}</p>` : '';
     if (!list && !ask && !late) return '';

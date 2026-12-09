@@ -484,7 +484,7 @@ CREATE TABLE "refunds" (
     approved_by  INTEGER REFERENCES staff(id),
     decision_note TEXT,
     created_at   INTEGER NOT NULL,
-    decided_at   INTEGER,
+    decided_at   INTEGER, paid_at INTEGER,
     CHECK ((booking_id IS NOT NULL) + (team_id IS NOT NULL) = 1)
   );
 CREATE TABLE player_profiles (

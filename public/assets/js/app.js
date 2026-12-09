@@ -1406,9 +1406,12 @@
     }
     function parse(html) {
       const d = new DOMParser().parseFromString(html, 'text/html');
-      const abs = (x) => { const u = new URL(x, location.href); return u.pathname + u.search; };
-      const scripts = [...d.querySelectorAll('body script[src]')].map((x) => abs(x.getAttribute('src')));
-      const css = [...d.querySelectorAll('head link[rel="stylesheet"]')].map((x) => abs(x.getAttribute('href'))).filter((x) => !BASE_CSS.test(x.split('?')[0]));
+      // v8.26.2 only the site's own files are replayed. A script the CDN adds to every page (e.g. Cloudflare's analytics
+      // beacon from static.cloudflareinsights.com) used to lose its origin here and was fetched and run from our own
+      // domain: a 404, a "MIME type text/html" console error on every in-place move and a prefetch that never settled.
+      const abs = (x) => { try { const u = new URL(x, location.href); return u.origin === location.origin ? u.pathname + u.search : null; } catch { return null; } };
+      const scripts = [...d.querySelectorAll('body script[src]')].map((x) => abs(x.getAttribute('src'))).filter(Boolean);
+      const css = [...d.querySelectorAll('head link[rel="stylesheet"]')].map((x) => abs(x.getAttribute('href'))).filter((x) => x && !BASE_CSS.test(x.split('?')[0]));
       const desc = d.querySelector('meta[name="description"]');
       return { ok: !!d.getElementById('main') && scripts.some((x) => /\/assets\/js\/app\.js$/.test(x.split('?')[0])), title: d.title, desc: desc ? desc.getAttribute('content') : null,
         page: d.body.dataset.page || '', cls: d.body.className || '', scripts, css };

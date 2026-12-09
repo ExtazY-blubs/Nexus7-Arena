@@ -166,7 +166,11 @@ function availability(activity, dateStr, { nowSec = db.now(), quote } = {}) {
       free_units: freeUnits, total_units: units.length, free_capacity: freeCap,
     };
     if (quote) {
-      const q = quote(s, e);
+      // v8.26.2 priced for the court(s) a booking of this slot would get (as bookings.quoteUnitIds): one court of its
+      // own rate shows that rate; "any free" = the first free court; full turf = both halves; swimming = the pool.
+      const free1 = perUnit.findIndex((u) => u.free >= 1);
+      const ids = activity.unit_mode === 'one_unit' ? (free1 >= 0 ? [units[free1].id] : []) : activity.unit_mode === 'capacity' ? units.slice(0, 1).map((u) => u.id) : units.map((u) => u.id);
+      const q = quote(s, e, ids);
       slot.price = q.price_set ? q.total : null;
       slot.peak = q.price_set ? q.segments.some((x) => x.label === 'peak' || x.label === 'holiday') : false;
     }

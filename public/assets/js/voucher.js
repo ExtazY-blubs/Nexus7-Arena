@@ -8,6 +8,8 @@
   await NX7.shell({ active: '/account/' });
   NX7.load($('#box'), async () => {
     let d;
+    // v8.26.2 no request without a booking ID (it used to ask for /api/vouchers/ and get a 404)
+    if (!ref) { $('#box').innerHTML = NX7.emptyState({ icon: 'ticket', level: 1, title: t('no_voucher'), action: `<a class="btn btn-primary" href="/account/#/bookings">${h(t('nav_my_bookings'))}</a>` }); return; }
     try { d = await api.get('/api/vouchers/' + encodeURIComponent(ref)); }
     catch (e) { if (e.status === 404) { $('#box').innerHTML = NX7.emptyState({ icon: 'ticket', level: 1, title: t('no_voucher'), text: e.message, action: `<a class="btn btn-primary" href="/booking.html?ref=${encodeURIComponent(ref)}">${h(t('view_booking'))}</a>` }); return; } throw e; }
     const b = d.booking;

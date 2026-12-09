@@ -77,6 +77,17 @@ function quoteFor(activity, startAt, endAt, { quantity = 1, unitIds = [], custom
   return q;
 }
 
+/**
+ * v8.26.2 The court(s) a price shown BEFORE booking is for: exactly the ones create() would take for these choices right
+ * now — the named court, the first free one for "any free", both halves for full turf, the pool for swimming. Staff can
+ * give one court its own rate (Pricing → Resource); the checkout quote and the slot prices used to ignore it, so the
+ * customer was shown the general price and charged the court's. Nothing free / unknown court: the general price.
+ */
+function quoteUnitIds(activity, startAt, endAt, { unitCode = null, quantity = 1 } = {}) {
+  const code = activity.unit_mode === 'one_unit' && unitCode ? String(unitCode) : null;
+  try { return R.chooseUnits(activity, startAt, endAt, { unitCode: code, quantity: activity.unit_mode === 'capacity' ? Math.max(1, quantity) : 1 }).map((u) => u.unit_id); } catch { return []; }
+}
+
 const unitLabelOf = (activity, units) => (activity.unit_mode === 'full_turf' ? 'Full turf' : units.map((u) => u.unit.name_en).join(', '));
 
 /**
@@ -351,6 +362,9 @@ function ledger(b) {
     refund_requested: r.requested, refund_approved: r.approved, refunded: r.paid, refund_to_confirm: awaiting,
     net_paid: net, collectible_due: collectibleDue(b, net),
     kept_under_policy: closed ? Math.max(0, net - r.requested) : 0,
+    // v8.26.2 a live booking moved to a cheaper time can hold more verified money than its new total: the difference is
+    // owed back to the customer (shown to both sides until a refund for it is requested)
+    overpaid: closed || awaiting ? 0 : Math.max(0, net - r.requested - b.total_amount),
     closed,
   };
 }
@@ -500,6 +514,6 @@ function publicView(b, { lang, noGroup = false } = {}) {
 }
 
 module.exports = {
-  maybeAutoApprove, getActivity, byId, byRef, TRANSITIONS, staffTransitions, CLOSED, approvalCheck, ledger, collectibleDue, resolveInterval, quoteFor, create, transition, reschedule, recalcPayment,
+  maybeAutoApprove, getActivity, byId, byRef, TRANSITIONS, staffTransitions, CLOSED, approvalCheck, ledger, collectibleDue, resolveInterval, quoteFor, quoteUnitIds, create, transition, reschedule, recalcPayment,
   expireStale, autoComplete, cancelByCustomer, cancellationOf, CANCEL_POLICY, displayStatus, publicView, chargePerPerson, HttpError,
 };

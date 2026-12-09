@@ -311,7 +311,7 @@ router.get('/availability', P('calendar.view'), (req, res) => {
   if (!time.isValidDate(date)) fail(400, 'bad_date', 'Invalid date.');
   const rules = pricing.loadRules(a.code);
   const holidays = pricing.loadHolidays(date, time.addDays(date, 1));
-  res.json(R.availability(a, date, { quote: (s, e) => pricing.quote({ activity: a.code, startAt: s, endAt: e, rules, holidays, chargePerPerson: bookings.chargePerPerson(a) }) }));
+  res.json(R.availability(a, date, { quote: (s, e, unitIds) => pricing.quote({ activity: a.code, startAt: s, endAt: e, unitIds, rules, holidays, chargePerPerson: bookings.chargePerPerson(a) }) }));
 });
 
 router.post('/quote', P('bookings.create'), (req, res) => {
@@ -319,7 +319,9 @@ router.post('/quote', P('bookings.create'), (req, res) => {
   if (!a) fail(404, 'bad_activity', 'Unknown activity.');
   const iv = bookings.resolveInterval(a, req.body, { isStaff: true });
   const cust = req.body.customer_id ? int(req.body.customer_id) : null;
-  res.json(bookings.quoteFor(a, iv.startAt, iv.endAt, { quantity: Math.max(1, int(req.body.quantity) || 1), customerId: cust, couponCode: str(req.body.coupon_code, 40) || null }));
+  const quantity = Math.max(1, int(req.body.quantity) || 1);
+  const unitIds = bookings.quoteUnitIds(a, iv.startAt, iv.endAt, { unitCode: req.body.unit_code ? str(req.body.unit_code, 40) : null, quantity }); // v8.26.2 the chosen court's own rate
+  res.json(bookings.quoteFor(a, iv.startAt, iv.endAt, { quantity, unitIds, customerId: cust, couponCode: str(req.body.coupon_code, 40) || null }));
 });
 
 // ---------------------------------------------------------------- payments
