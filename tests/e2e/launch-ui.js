@@ -5,6 +5,7 @@
 //     for a guest and for a signed-in customer.
 //  D7 / D8 (v8.26.3) on a slow phone the Community filter chips and the Shop's loaded products no longer push what is
 //     already on screen down (layout jump measured the way Chrome does, limit 0.05 as in test:perf).
+//  D9 (v8.26.5) in test mode the banner above the header no longer pushes Home's photo (already drawn) down.
 const fs = require('fs'), os = require('os'), path = require('path');
 const R = path.resolve(__dirname, '../..') + '/';
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nx7-launch-ui-'));
@@ -145,6 +146,26 @@ const BEACON = 'https://static.cloudflareinsights.com/beacon.min.js';
       await p.context().close();
     }
     settings.set('go_live', false);
+  }
+
+  // ---------------------------------------------------------------- D9: the test-mode banner does not push the page down
+  // In test mode (go live off) a banner sits above the header. It was added only after the sign-in check, so on a slow phone
+  // Home's photo, drawn as soon as the settings arrive, moved down by the banner's height (0.058 > 0.05 in the older-phone
+  // check). The sign-in check is held for 1.2 s here to force that order.
+  for (const u of ['/', '/community.html']) {
+    const p = await open({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 }, 'guest');
+    await p.addInitScript(() => {
+      window.__sh = [];
+      new PerformanceObserver((l) => l.getEntries().forEach((e) => { if (!e.hadRecentInput && e.value > 0.0005) window.__sh.push({ v: e.value,
+        n: (e.sources || []).map((s) => s.node && (s.node.id || s.node.className || s.node.nodeName)).join('|').slice(0, 60) }); })).observe({ type: 'layout-shift', buffered: true });
+    });
+    await p.route((url) => /^\/api\/auth\/me$/.test(url.pathname), async (route) => { await wait(1200); return route.continue(); });
+    await p.goto(base + u, { waitUntil: 'load' });
+    await p.waitForLoadState('networkidle'); await wait(800);
+    const m = await p.evaluate(() => ({ bar: !!document.querySelector('body > .testbar'), cls: +window.__sh.reduce((a, x) => a + x.v, 0).toFixed(3),
+      sh: window.__sh.filter((x) => x.v > 0.005).slice(0, 3).map((x) => x.v.toFixed(3) + ' ' + x.n) }));
+    ok(m.bar && m.cls <= 0.05, `${u} in test mode on a slow phone: the test banner is shown and nothing already drawn moves (banner ${m.bar ? 'shown' : 'missing'}, layout shift ${m.cls}, limit 0.05${m.sh.length ? ' — ' + m.sh.join(', ') : ''})`);
+    await p.context().close();
   }
 
   await b.close(); srv.close();
