@@ -17,7 +17,8 @@ const { chromium, devices } = require('playwright');
 const SHOTS = process.env.SHOT_DIR || '';
 const DEVICES = (process.env.DEVICES || 'mobile,pc').split(',');
 let fails = 0;
-const ok = (c, m, extra) => { console.log((c ? 'ok - ' : 'FAIL - ') + m + (!c && extra ? `\n      ${typeof extra === 'string' ? extra : JSON.stringify(extra)}` : '')); if (!c) fails++; return !!c; };
+let onCheck = null; // per-role tally of the running cycle (see cycle())
+const ok = (c, m, extra) => { console.log((c ? 'ok - ' : 'FAIL - ') + m + (!c && extra ? `\n      ${typeof extra === 'string' ? extra : JSON.stringify(extra)}` : '')); if (!c) fails++; if (onCheck) onCheck(!!c); return !!c; };
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const money = (n) => '৳' + Math.round(n).toLocaleString('en-US');
 
@@ -108,7 +109,13 @@ const money = (n) => '৳' + Math.round(n).toLocaleString('en-US');
     const result = { device: tag, booking: 'FAIL', cancellation: 'FAIL', refund: 'FAIL', calculation: 'FAIL', evidence: {} };
     let mark = fails, calcFails = 0;
     const section = () => { const clean = fails === mark; mark = fails; return clean ? 'PASS' : 'FAIL'; };
-    const okm = (cnd, m, extra) => { if (!cnd) calcFails++; return ok(cnd, m, extra); }; // amount checks (the calculation column)
+    // Per role (Customer / Admin on this device): each check counts for the session it is seen in and the stage it belongs
+    // to (booking, cancellation, refund); amount checks and the report reconciliation also count for "calculation".
+    let who = 'customer', col = 'booking', calcNext = false;
+    const roles = { customer: {}, admin: {} };
+    onCheck = (pass) => { for (const k of new Set(calcNext ? [col, 'calculation'] : [col])) { const r = roles[who][k] || (roles[who][k] = { checks: 0, failed: 0 }); r.checks++; if (!pass) r.failed++; } calcNext = false; };
+    const at = (w, c2) => { who = w; if (c2) col = c2; };
+    const okm = (cnd, m, extra) => { if (!cnd) calcFails++; calcNext = true; return ok(cnd, m, extra); }; // amount checks (the calculation column)
     const cust = custs[custIdx], other = custs[otherIdx];
     const c = await session(P.opt, `${tag} customer`), a = await session(P.opt, `${tag} admin`), o = await session(P.opt, `${tag} customer B`);
     await customerLogin(c, cust.mobile);
@@ -198,6 +205,7 @@ const money = (n) => '৳' + Math.round(n).toLocaleString('en-US');
     await shot(c, `launch-${key}-2-paid`);
 
     // -- 3. staff (Admin role) verify the payment, then approve the booking
+    at('admin');
     await staffLogin(a, 'sample.admin');
     ok(true, `${tag}: staff signs in through the staff sign-in (Admin role)`);
     await adminGo(a, '#/payments/verify');
@@ -228,6 +236,7 @@ const money = (n) => '৳' + Math.round(n).toLocaleString('en-US');
     result.booking = section();
 
     // -- 4. the customer's open page follows (no reload), numbers agree with the admin
+    at('customer');
     await c.evaluate(() => { window.__kept = 1; });
     await resume(c); await settle(c);
     const view2 = await api(c, `/api/bookings/${ref}`);
@@ -252,6 +261,7 @@ const money = (n) => '৳' + Math.round(n).toLocaleString('en-US');
     const finBefore = await api(a, `/api/admin/finance/summary?from=${today}&to=${today}`);
 
     // -- 5. the customer cancels (≥ 72 h before: eligible, a request for staff)
+    at('customer', 'cancellation');
     const hoursBefore = (bk3.start_at - db.now()) / 3600;
     await c.waitForSelector('#cancelBtn', { timeout: 8000 });
     await (await visible(c, '#cancelBtn')).click(); await wait(600);
@@ -270,6 +280,7 @@ const money = (n) => '৳' + Math.round(n).toLocaleString('en-US');
     await shot(c, `launch-${key}-5-cancel-requested`);
 
     // -- 6. staff confirm the cancellation (slot freed, refund approved), then mark the refund completed
+    at('admin');
     await adminGo(a, '#/cancellations?status=requested');
     await a.waitForSelector(`[data-cx="confirm"][data-id="${cx.id}"]`, { timeout: 10000 });
     const row = await text(a, '#view');
@@ -282,10 +293,12 @@ const money = (n) => '৳' + Math.round(n).toLocaleString('en-US');
     okm(cx2.status === 'refund_pending' && rf && rf.status === 'approved' && rf.amount === exp.advance && bk5.booking_status === 'cancelled' && bk5.payment_status === 'refunded' && bk5.paid_amount === 0 && bk5.due_amount === 0,
       `${tag}: Confirm Cancellation → booking cancelled, refund ${rf && money(rf.amount)} approved (${bk5.payment_status}, paid ${bk5.paid_amount}, due ${bk5.due_amount})`);
     result.cancellation = section();
+    at('customer'); // what other customers see once staff confirm
     const freed = await api(o, `/api/public/availability?activity=${act}&date=${picked.date}`);
     ok(slotState(freed) && slotState(freed).state === 'open' && courtFree(freed) === true, `${tag}: ${unitRow.code} is bookable again for others right after the confirmation (${avSay(freed)})`);
     ok(heldUnits().every((x) => x.status === 'released' || x.active === 0), `${tag}: the booking's court hold is released in the database`, heldUnits());
     if (act === 'mini_bar_football') { const f = await footAt(); ok(f === 'open', `${tag}: full-turf Football at ${time.fmtMinute(picked.minute)} reopens with the half (${f})`); }
+    at('admin', 'refund');
     await adminGo(a, '#/cancellations?status=refund_pending');
     await a.waitForSelector(`[data-cx="refunded"][data-id="${cx.id}"]:not([disabled])`, { timeout: 10000 });
     await (await visible(a, `[data-cx="refunded"][data-id="${cx.id}"]`)).click(); await wait(500);
@@ -302,6 +315,7 @@ const money = (n) => '৳' + Math.round(n).toLocaleString('en-US');
     await shot(a, `launch-${key}-6-admin-refunded`);
 
     // -- 7. customer side after the refund
+    at('customer', 'refund');
     await resume(c); await settle(c);
     const view4 = await api(c, `/api/bookings/${ref}`);
     const page4 = await text(c);
@@ -320,6 +334,7 @@ const money = (n) => '৳' + Math.round(n).toLocaleString('en-US');
     result.refund = section();
 
     // -- 8. reports, CSV export and dashboard reconcile
+    at('admin', 'calculation');
     const rep = async (type) => api(a, `/api/admin/reports/${type}?from=${today}&to=${today}`);
     const payRep = await rep('payments'), rfRep = await rep('refunds'), bkRep = await api(a, `/api/admin/reports/bookings?from=${picked.date}&to=${picked.date}`);
     const pr = payRep.rows.filter((x) => x.for === ref), rr = rfRep.rows.filter((x) => x.for === ref), br = bkRep.rows.filter((x) => x.reference === ref);
@@ -341,11 +356,15 @@ const money = (n) => '৳' + Math.round(n).toLocaleString('en-US');
     section();
 
     // -- 9. another customer books the released slot
+    at('customer', 'refund');
     await o.evaluate(() => NX7.go('/book.html')); await settle(o); await wait(800);
     const made = await o.evaluate(async (x) => { try { return (await NX7.api('POST', '/api/bookings', { activity: x.act, date: x.date, start_minute: x.minute, duration_minutes: x.dur, unit_code: x.unit })).booking; } catch (e) { return { error: e.status + ' ' + e.message }; } }, { act, date: picked.date, minute: picked.minute, unit: unitRow.code, dur: DUR });
     okm(made && made.reference && made.total === exp.total, `${tag}: customer B books the released ${unitRow.code} slot (${made.reference || made.error}, total ${money(made.total || 0)})`);
     result.rebook = section();
     result.calculation = calcFails === 0 ? 'PASS' : 'FAIL';
+    const verdict = (r) => (!r ? 'N/A' : r.failed ? `FAIL (${r.failed}/${r.checks})` : `PASS (${r.checks})`);
+    result.roles = Object.fromEntries(Object.entries(roles).map(([w, v]) => [w, Object.fromEntries(['booking', 'cancellation', 'refund', 'calculation'].map((k) => [k, verdict(v[k])]))]));
+    onCheck = null;
     result.evidence.ref = ref; result.evidence.receipt = payV.receipt_no; result.evidence.method = method; result.evidence.rebooked = made && made.reference;
     await c.ctx.close(); await a.ctx.close(); await o.ctx.close();
     return result;
@@ -359,6 +378,7 @@ const money = (n) => '৳' + Math.round(n).toLocaleString('en-US');
   await b.close(); srv.close();
   if (errs.length) { console.log('\npage errors:\n  ' + [...new Set(errs)].join('\n  ')); fails++; }
   console.log('\nRESULTS ' + JSON.stringify(results));
+  for (const r of results) for (const w of ['customer', 'admin']) if (r.roles) console.log(`${w === 'customer' ? 'Customer' : 'Admin'} ${r.device}: ${['booking', 'cancellation', 'refund', 'calculation'].map((k) => `${k} ${r.roles[w][k]}`).join(' · ')}`);
   console.log(fails ? `\n${fails} check(s) failed` : '\nlaunch cycle: every check passed');
   process.exit(fails ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });
