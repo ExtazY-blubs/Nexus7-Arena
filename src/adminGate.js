@@ -6,9 +6,10 @@
 // The real protection is still the staff login (+ optional 2FA, rate limits, permissions); this hides the door.
 //   - ADMIN_PATH in .env overrides the stored address. Otherwise it is generated once and stored in settings (admin_path).
 //   - Super Admin can generate a new address in Admin > Security; the old link and every gate cookie stop working at once.
-// v8.12: two separate entrances. The Super Admin signs in only through the admin address (ADMIN_PATH); every other role
-// (admins, managers, staff) only through the staff address (STAFF_PATH, or a generated one stored as staff_path). The public
-// footer "Staff login" (/staff-login) is the staff address unless STAFF_PATH is set (v8.15); the Super Admin can never sign in there.
+// v8.22: ONE entrance for everyone. The Super Admin, admins, managers and staff all sign in at the staff address: the
+// public footer "Staff login" link (/staff-login), or STAFF_PATH / a generated private address when that link is switched
+// off. The old Super Admin address (ADMIN_PATH or the stored admin_path, v8.12–v8.21) is retired: it only forwards to the
+// staff address, so old bookmarks keep working. Password, 2FA, rate limits and permissions are unchanged.
 const crypto = require('crypto');
 const path = require('path');
 const config = require('./config');
@@ -32,47 +33,44 @@ const envPath = (name) => {
   return v && VALID.test(v) && !RESERVED.test(v) && v !== '/staff-login' ? v : '';
 };
 
-/** Super Admin's secret address ("/manage-xxxx"). */
-function adminPath() {
+/** The retired Super Admin address (v8.12–v8.21), if this install ever had one. It only forwards to the staff address. */
+function oldAdminPath() {
   const env = envPath('ADMIN_PATH');
   if (env) return env;
-  let p = settings.get('admin_path');
-  if (!p || !VALID.test(p)) { p = randomPath(); settings.set('admin_path', p); }
-  return p;
+  const p = settings.get('admin_path');
+  return p && VALID.test(p) ? p : '';
 }
-const fromEnv = () => !!envPath('ADMIN_PATH');
 
-/** Address for every other role (admins, managers, staff). Never the same as the Super Admin's.
- *  v8.15: STAFF_PATH if set; otherwise the public footer link /staff-login; if that link is switched off, a generated one. */
+/** The sign-in address for every role, the Super Admin included.
+ *  STAFF_PATH if set; otherwise the public footer link /staff-login; if that link is switched off, a generated one. */
 const PUBLIC_STAFF = '/staff-login';
 const publicStaffOn = () => settings.get('show_staff_login') !== false;
 function staffPath() {
   const env = envPath('STAFF_PATH');
-  if (env && env !== adminPath()) return env;
+  if (env) return env;
   if (publicStaffOn()) return PUBLIC_STAFF;
   let p = settings.get('staff_path');
-  if (!p || !VALID.test(p) || p === adminPath()) { p = randomPath(); settings.set('staff_path', p); }
+  if (!p || !VALID.test(p) || p === oldAdminPath()) { p = randomPath(); settings.set('staff_path', p); }
   return p;
 }
-const staffFromEnv = () => { const e = envPath('STAFF_PATH'); return !!e && e !== adminPath(); };
+const staffFromEnv = () => !!envPath('STAFF_PATH');
+/** Kept for older callers (scripts, tests): there is only one entrance now. */
+const adminPath = () => staffPath();
 
 const sig = (p) => crypto.createHmac('sha256', config.sessionSecret).update('admin-gate:' + p).digest('base64url').slice(0, 32);
 const same = (v, w) => { const a = Buffer.from(String(v)), b = Buffer.from(w); return a.length === b.length && crypto.timingSafeEqual(a, b); };
-/** Which entrance this browser came through: 'super', 'staff' or null. */
+/** Did this browser come through the sign-in address? 'staff' or null. */
 function gateKind(req) {
   const v = req.cookies && req.cookies[COOKIE];
-  if (!v) return null;
-  if (same(v, sig(adminPath()))) return 'super';
-  if (same(v, sig(staffPath()))) return 'staff';
-  return null;
+  return v && same(v, sig(staffPath())) ? 'staff' : null;
 }
 const hasGate = (req) => !!gateKind(req);
 const allowed = (req) => !!req.staff || hasGate(req);
-/** May this role sign in through the entrance this browser used? Super Admin: admin address only; others: staff address only. */
-const entranceFits = (req, role) => gateKind(req) === (role === 'super_admin' ? 'super' : 'staff');
+/** Every role signs in through the one sign-in address (the browser must have opened it). */
+const entranceFits = (req) => gateKind(req) === 'staff';
 
-function setGate(res, kind = 'super') {
-  const parts = [`${COOKIE}=${sig(kind === 'staff' ? staffPath() : adminPath())}`, 'Path=/', 'HttpOnly', 'SameSite=Lax', `Max-Age=${MAX_AGE}`];
+function setGate(res) {
+  const parts = [`${COOKIE}=${sig(staffPath())}`, 'Path=/', 'HttpOnly', 'SameSite=Lax', `Max-Age=${MAX_AGE}`];
   const https = res.req && (res.req.secure || String(res.req.headers['x-forwarded-proto'] || '').split(',')[0].trim() === 'https');
   if (config.cookieSecure && https) parts.push('Secure');
   const prev = res.getHeader('Set-Cookie');
@@ -90,13 +88,21 @@ function middleware(pub) {
     const url = req.path;
     // v8.13: the panel lives AT the secret address (/manage-xxxx/, /manage-xxxx/login.html, its css/js). There is no
     // public /admin page: the request is handed on internally as /admin/... and the browser never sees that name.
-    const doors = [['super', adminPath()], ['staff', staffPath()]];
-    if (publicStaffOn() && staffPath() !== PUBLIC_STAFF) doors.push(['staff', PUBLIC_STAFF]); // footer link stays a staff door too
-    const door = doors.find(([, x]) => url === x || url.startsWith(x + '/'));
+    const at = (x) => !!x && (url === x || url.startsWith(x + '/'));
+    const sp = staffPath(), old = oldAdminPath();
+    if (old && old !== sp && old !== PUBLIC_STAFF && at(old)) {
+      // v8.22: the retired Super Admin address forwards to the one sign-in address (old bookmarks keep working)
+      res.setHeader('Cache-Control', 'no-store');
+      res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+      return res.redirect(302, sp + '/' + req.originalUrl.slice(old.length).replace(/^\/?/, ''));
+    }
+    const doors = [['staff', sp]];
+    if (publicStaffOn() && sp !== PUBLIC_STAFF) doors.push(['staff', PUBLIC_STAFF]); // footer link stays a door too
+    const door = doors.find(([, x]) => at(x));
     if (door) {
       res.setHeader('Cache-Control', 'no-store');
       res.setHeader('X-Robots-Tag', 'noindex, nofollow');
-      if (gateKind(req) !== door[0]) setGate(res, door[0]);
+      if (!gateKind(req)) setGate(res);
       const q = req.originalUrl.indexOf('?');
       if (url === door[1]) return res.redirect(302, door[1] + '/' + (q < 0 ? '' : req.originalUrl.slice(q)));
       req.url = '/admin' + req.url.slice(door[1].length);
@@ -111,7 +117,7 @@ function middleware(pub) {
       // address. Everyone else gets the ordinary "page not found" — typing /admin shows nothing, not even a login page.
       if (req.staff && (req.method === 'GET' || req.method === 'HEAD')) {
         res.setHeader('Cache-Control', 'no-store');
-        return res.redirect(302, pathFor(req.staff.role) + (req.originalUrl.slice('/admin'.length).replace(/^\/?/, '/')));
+        return res.redirect(302, staffPath() + (req.originalUrl.slice('/admin'.length).replace(/^\/?/, '/')));
       }
       return res.status(404).sendFile(path.join(pub, '404.html'));
     }
@@ -120,25 +126,11 @@ function middleware(pub) {
   };
 }
 
-/** Super Admin: new secret address. Old links and gate cookies stop working; signed-in staff keep their session. */
-function rotate(staff, ip) {
-  if (fromEnv()) {
-    const { fail } = require('./util');
-    fail(409, 'admin_path_env', 'The admin address is fixed by ADMIN_PATH in the .env file. Change it there and restart.');
-  }
-  const p = randomPath();
-  settings.set('admin_path', p, staff.id);
-  audit.log({ type: 'staff', id: staff.id }, 'security.admin_path_rotate', 'setting', 'admin_path', null, null, 'New hidden admin address generated', ip);
-  return p;
-}
-
-/** Absolute URL of the hidden admin entrance (for console output, invites and reset links). */
-const entranceUrl = (suffix = '') => `${config.publicBaseUrl}${adminPath()}${suffix ? '/' + suffix.replace(/^\/+/, '') : '/'}`;
-/** Entrance of the other roles (for their invites and reset links). */
+/** Absolute URL of the sign-in address (console output, invites and reset links), for every role. */
 const staffEntranceUrl = (suffix = '') => `${config.publicBaseUrl}${staffPath()}${suffix ? '/' + suffix.replace(/^\/+/, '') : '/'}`;
-/** Path (no host) of the entrance for a role. */
-const pathFor = (role) => (role === 'super_admin' ? adminPath() : staffPath());
-const urlFor = (role, suffix) => (role === 'super_admin' ? entranceUrl(suffix) : staffEntranceUrl(suffix));
+const entranceUrl = staffEntranceUrl;
+const pathFor = () => staffPath();
+const urlFor = (role, suffix) => staffEntranceUrl(suffix);
 
-module.exports = { COOKIE, adminPath, staffPath, fromEnv, staffFromEnv, gateKind, hasGate, allowed, entranceFits, setGate, middleware, rotate,
+module.exports = { COOKIE, adminPath, oldAdminPath, staffPath, staffFromEnv, gateKind, hasGate, allowed, entranceFits, setGate, middleware,
   entranceUrl, staffEntranceUrl, pathFor, urlFor };

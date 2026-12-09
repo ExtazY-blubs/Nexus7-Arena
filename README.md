@@ -48,17 +48,18 @@ npm run migrate                 # creates data/nexus7.db
 npm start
 ```
 
-Open **http://localhost:3000** (public site). The **admin panel is hidden** — its secret address is printed in the terminal when the
-server starts (`Admin (keep secret): http://localhost:3000/manage-…/`) and by `npm run create-admin`. Stop with `Ctrl+C`.
+Open **http://localhost:3000** (public site). Staff — **the Super Admin included** — sign in with the footer **"Staff login"**
+link (`/staff-login`); the address is also printed when the server starts and by `npm run create-admin`. Stop with `Ctrl+C`.
 
-### Hidden admin panel
-- `/admin` and the whole admin API answer **"page not found"** to everyone, unless they opened the secret admin link in that browser
-  or are already signed in as staff. Nothing on the public site links to it, and search engines are told not to index it.
-- **Bookmark the secret link** on each staff device. Opening it once unlocks the staff login in that browser (for 180 days).
-- Find it again any time: terminal output when the server starts, `npm run create-admin`, or Admin → P. Security & Settings → Security
-  → **Hidden admin address** (copy button). Super Admin can **Generate a new secret address** there; the old link stops working at once
-  (signed-in staff stay signed in). Staff invitation and password-reset links already contain the secret address.
-- To choose the address yourself, set `ADMIN_PATH=/your-secret-words` in `.env` (8+ letters/numbers/dashes) and restart.
+### Hidden admin panel (v8.22: one sign-in for every role)
+- `/admin` and the whole admin API answer **"page not found"** to everyone, unless they opened the staff sign-in address in that
+  browser or are already signed in as staff. Search engines are told not to index it.
+- **Everyone uses the same sign-in**: the Super Admin, admins, managers and staff. There is no separate Super Admin address any
+  more; an old `/manage-…` Super Admin bookmark simply forwards to the staff sign-in.
+- Admin → P. Security & Settings → Security → **Staff sign-in address** shows it (copy button). Staff invitation and
+  password-reset links already contain it.
+- Want it private instead? Switch the footer link off in Admin → Settings (a private `/manage-…` address is generated and shown
+  there), or set `STAFF_PATH=/your-secret-words` in `.env` / the Cloudflare Worker variables (8+ letters/numbers/dashes).
 - This hides the door; the lock is still the staff password (plus optional 2-step sign-in, rate limits and permissions).
 
 ### Nightly self-check (every night at 02:05, Dhaka time)
@@ -359,8 +360,9 @@ monospace labels. Colours are still yours to change in Admin → Brand (primary,
 app and the blurred page backgrounds follow them.
 
 **Staff login link (v4.4).** Every public page has a small "Staff login" link at the bottom. It opens the admin login
-(username + password, and 2-step code if switched on). Turn the link off in Admin → Settings if you want the admin hidden again;
-the secret admin address keeps working either way.
+(username + password, and 2-step code if switched on). Since v8.22 it is the sign-in for every role, the Super Admin
+included. Turn the link off in Admin → Settings if you want the admin hidden again; everyone then uses the private address shown
+in Security.
 
 ## 22. Motion & admin studio look (v5)
 

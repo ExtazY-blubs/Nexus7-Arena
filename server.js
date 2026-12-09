@@ -220,7 +220,7 @@ if (require.main === module) {
       } else console.log('  No Wi-Fi/network address found — connect this PC to the same Wi-Fi as the phone.');
     } else console.log(`  Only reachable from this PC (HOST=${config.host}). Set HOST=0.0.0.0 in .env to allow phones on the Wi-Fi.`);
     // The admin address is secret: printed here (on the PC running the server) and shown in Admin > Security only.
-    console.log(`  Admin (keep secret): http://localhost:${config.port}${require('./src/adminGate').adminPath()}/`);
+    console.log(`  Staff sign-in (every role): http://localhost:${config.port}${require('./src/adminGate').staffPath()}/`);
     const tok = require('./src/sms/token').status();
     console.log(`  SMS webhook:        ${tok.configured ? 'token set' : 'no token set (webhook refuses calls)'}`);
   });

@@ -24,7 +24,7 @@ async function confirm() {
 
 (async () => {
   if (!(await confirm())) { console.log('Cancelled. Nothing changed.'); process.exit(1); }
-  // Keep the hidden admin address across resets so bookmarks keep working.
+  // Keep the old (retired) admin address across resets so old bookmarks keep forwarding to the staff sign-in.
   let keepAdminPath = null;
   if (fs.existsSync(config.dbPath)) {
     try {
@@ -48,12 +48,12 @@ async function confirm() {
     const r = await require('./sample-data').run();
     console.log('\nSAMPLE data loaded (every record is tagged "Sample").');
     console.log('Sample password for all sample sign-ins:', r.password);
-    console.log('Hidden admin address (keep private):', require('../src/adminGate').entranceUrl());
+    console.log('Staff sign-in (every role, the Super Admin too):', require('../src/adminGate').entranceUrl());
     console.log('Staff usernames:', r.staff.map((s) => `${s.username} = ${s.role}`).join(', '));
     console.log('Customer mobiles (/login.html):', r.customers.join(', '));
   } else {
     console.log('The database is empty. Create your Super Admin next:  npm run create-admin');
-    console.log(keepAdminPath ? 'Your hidden admin address is unchanged; create-admin prints it again.' : 'A hidden admin address was generated; create-admin prints it.');
+    console.log('create-admin prints the staff sign-in address (the footer "Staff login" link).');
   }
   require('../src/db').close();
 })().catch((e) => { console.error(e.message); process.exit(1); });

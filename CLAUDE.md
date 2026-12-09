@@ -16,8 +16,9 @@
   `npm run test:a11y`, `npm run test:pwa` (or `npm run test:all`). Owner's rule (saves session limits): run only the tests for the parts that changed (e.g. `node --test tests/clock.test.js`); the full suite only when asked.
 
 ## Product rules (do not break)
-- The admin stays protected: `/admin` and `/api/admin` answer 404 without the secret address or the footer "Staff login" link;
-  staff still sign in with password (+2FA if on).
+- The admin stays protected: `/admin` and `/api/admin` answer 404 until the browser has opened the staff sign-in (the footer
+  "Staff login" link, or the private STAFF_PATH address). Since v8.22 that one sign-in is for every role, the Super Admin included
+  (owner's decision; no separate Super Admin address). Staff still sign in with password (+2FA if on).
 - Payments: a TrxID alone never verifies a payment; payment verification and booking approval are separate steps.
 - Sample data is always labelled SAMPLE. Never claim SMS / WhatsApp / e-mail / payment gateways work until configured and tested.
 - Never use photos of real athletes or celebrities. Customers only see their own records; staff follow least privilege.

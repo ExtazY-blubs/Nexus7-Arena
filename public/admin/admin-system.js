@@ -289,7 +289,7 @@
   } });
 
   // ---- Security
-    // Hidden admin address (Security page): copy it, or generate a new one (Super Admin).
+    // Staff sign-in address (Security page): one address for every role, the Super Admin included.
   // Staff e-mail confirmation: default Gmail for staff without one, and the "must confirm before signing in" rule.
   const staffVerifyCard = (d) => { const sv = d.staff_verification || {}; const ep = (d.login_alert || {}).email_provider || {};
     return `<form class="card stack" style="margin-bottom:16px" id="svF" novalidate><div class="row between"><h2 style="margin:0;font-size:var(--fs-h3)">${svg('shield')} Staff e-mail confirmation</h2>${sv.required ? A.badge('active', 'Required') : A.badge('pending', 'Optional')}</div>
@@ -309,21 +309,13 @@
       ${(la.recent || []).length ? `<p class="small muted" style="margin:0">Last alerts: ${la.recent.map((x) => `${h(A.dt(x.created_at))} · ${h(String(x.status).replace(/_/g, ' '))}`).join(' — ')}</p>` : ''}
       <div class="row"><button class="btn btn-primary btn-sm" type="submit">Save</button></div><p class="form-err" hidden></p></form>`;
   };
-  const adminAddressCard = (d) => `<div class="card stack" style="margin-bottom:16px" id="admAddr"><div class="row between"><h2 style="margin:0;font-size:var(--fs-h3)">${svg('lock')} Hidden sign-in addresses</h2>${A.badge('active', 'Hidden')}</div>
-    <p class="small muted" style="margin:0">The admin panel is invisible to the public: <code class="k">/admin</code> and the admin API answer "page not found" unless someone opens a secret link (or is already signed in). The Super Admin can sign in only at the Super Admin address.</p>
-    ${d.admin_url ? `<label class="small" for="admUrl" style="margin:0"><b>Super Admin address</b> — only the Super Admin signs in here. Never share it.</label>
-    <div class="row nowrap"><input class="input" id="admUrl" readonly value="${h(d.admin_url)}" aria-label="Super Admin address"><button class="btn btn-glass" type="button" id="admCopy" data-copy="admUrl">${svg('copy')} Copy</button></div>
-    ${d.admin_path_from_env ? `<p class="small muted" style="margin:0">Fixed by <code class="k">ADMIN_PATH</code> (.env / Cloudflare variable).</p>` : `<div><button class="btn btn-danger btn-sm" type="button" id="admRotate">${svg('refresh')} Generate a new secret address</button> <span class="small muted">The old link stops working at once for everyone not signed in.</span></div>`}` : ''}
-    <label class="small" for="stfUrl" style="margin:0"><b>Staff address</b> — admins, managers and staff sign in here (the Super Admin cannot).</label>
-    <div class="row nowrap"><input class="input" id="stfUrl" readonly value="${h(d.staff_url || '')}" aria-label="Staff address"><button class="btn btn-glass" type="button" id="stfCopy" data-copy="stfUrl">${svg('copy')} Copy</button></div>
+  const adminAddressCard = (d) => `<div class="card stack" style="margin-bottom:16px" id="admAddr"><div class="row between"><h2 style="margin:0;font-size:var(--fs-h3)">${svg('lock')} Staff sign-in address</h2>${A.badge('active', 'Hidden panel')}</div>
+    <p class="small muted" style="margin:0">Everyone signs in here — the Super Admin, admins, managers and staff. The admin panel stays invisible to the public: <code class="k">/admin</code> and the admin API answer "page not found" unless the browser has opened this address (or is already signed in). Password, two-step sign-in and permissions still apply to every account.</p>
+    <div class="row nowrap"><input class="input" id="stfUrl" readonly value="${h(d.staff_url || '')}" aria-label="Staff sign-in address"><button class="btn btn-glass" type="button" id="stfCopy" data-copy="stfUrl">${svg('copy')} Copy</button></div>
     <p class="small muted" style="margin:0">${d.staff_path_from_env ? 'Fixed by <code class="k">STAFF_PATH</code> (.env / Cloudflare variable).' : 'This is the footer "Staff login" link. To use a private address instead, set <code class="k">STAFF_PATH</code> (e.g. /manage-…) in the .env file or the Cloudflare Worker variables.'}</p></div>`;
   document.addEventListener('click', async (e) => {
-    const cp = e.target.closest('#admCopy, #stfCopy');
+    const cp = e.target.closest('#stfCopy');
     if (cp) { const i = document.getElementById(cp.dataset.copy); i.select(); try { await navigator.clipboard.writeText(i.value); } catch { document.execCommand('copy'); } NX7.toast('Address copied'); }
-    if (e.target.closest('#admRotate')) {
-      if (!(await A.confirm('Generate a new admin address?', 'The current secret link stops working immediately. Staff who are signed in stay signed in; everyone else needs the new link.', 'Generate', 'btn-danger'))) return;
-      try { const r = await api.post('/api/admin/security/admin-path/rotate'); document.getElementById('admUrl').value = r.admin_url; NX7.toast('New admin address ready — copy and bookmark it'); setTimeout(() => { location.href = r.admin_url + '#/security'; }, 1500); } catch (err) { NX7.toast(err.message, 'err'); }
-    }
   });
   A.page('security', { title: 'Security', perm: 'security.manage', async render(v) {
     const d = await api.get('/api/admin/security');

@@ -71,16 +71,12 @@ export async function newCustomer(): Promise<Client> {
   return c;
 }
 
-export async function adminPath(): Promise<string> {
-  await SELF.fetch(`${BASE}/api/admin/auth/me`); // the API creates the secret address on first use
-  const r = await one<{ value: string }>(`SELECT value FROM settings WHERE key = 'admin_path'`);
-  return JSON.parse(r!.value);
-}
-
-/** Address for every role except the Super Admin: the footer "Staff login" link (v8.15; STAFF_PATH is not set in tests). */
+/** Sign-in address for every role, the Super Admin included (v8.22): the footer "Staff login" link (STAFF_PATH is not set in tests). */
 export async function staffPath(): Promise<string> {
   return '/staff-login';
 }
+/** Kept for older tests: there is only one entrance now. */
+export const adminPath = staffPath;
 
 /** Password hash the Cloudflare build makes (PBKDF2) — computed in the Worker test runtime. */
 export async function pbkdf2Hash(pw: string): Promise<string> {

@@ -112,7 +112,7 @@ async function newStaff(role, username = `${role}_${Math.random().toString(36).s
   const hash = await auth.hashPassword('staff-password-123');
   db.get().prepare(`INSERT INTO staff(full_name, username, password_hash, role, status, created_at) VALUES (?, ?, ?, ?, 'active', ?)`).run(`Sample ${role}`, username, hash, role, db.now());
   const c = new Client();
-  await c.get(require('../../src/adminGate').pathFor(role) + '/'); // the role's hidden entrance sets the gate cookie (v8.12: Super Admin and staff have separate doors)
+  await c.get(require('../../src/adminGate').pathFor(role) + '/'); // the sign-in address sets the gate cookie (v8.22: one door for every role)
   const r = await c.post('/api/admin/auth/login', { username, password: 'staff-password-123' });
   if (r.status !== 200) throw new Error('staff login failed ' + JSON.stringify(r.data));
   return c;

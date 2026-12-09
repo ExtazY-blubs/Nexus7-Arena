@@ -36,7 +36,7 @@ Legend: **Working** = built, wired to the server and checked by the automated cr
 | Dashboard · My Bookings (upcoming / pending / history / all) · Recurring (list, new, change request, cancel, pay) · My Payments · My Vouchers · Notifications · Player Profile · Community · My Tournaments · Loyalty · Settings (profile, photo, password, language, theme, reduce animations, verify mobile/email, link guest bookings) · Log out | Working |
 | Mobile bottom nav with central Book Now | Working |
 
-## Admin panel — hidden behind a secret address (`/admin` and the admin API answer 404 without it); permissions enforced on the server for every call
+## Admin panel — hidden: `/admin` and the admin API answer 404 until the browser has opened the staff sign-in (footer "Staff login", the one door for every role including the Super Admin, v8.22); permissions enforced on the server for every call
 
 | Section | Menu items | Status |
 |---|---|---|

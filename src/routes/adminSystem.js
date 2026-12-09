@@ -348,14 +348,6 @@ router.post('/messaging/test', P('notifications.manage'), asyncH(async (req, res
 }));
 
 // ---------------------------------------------------------------- security (§20 P)
-// Hidden admin address: Super Admin can generate a new one (old links and gate cookies stop working immediately).
-router.post('/security/admin-path/rotate', P('security.manage'), (req, res) => {
-  if (req.staff.role !== 'super_admin') fail(403, 'forbidden', 'Only the Super Admin can change the admin address.');
-  const gate = require('../adminGate');
-  gate.rotate(req.staff, req.ip);
-  gate.setGate(res); // keep this browser in
-  res.json({ admin_url: gate.entranceUrl() });
-});
 router.get('/security', P('security.manage'), (req, res) => {
   const s = settings.getAll();
   res.json({
@@ -366,8 +358,7 @@ router.get('/security', P('security.manage'), (req, res) => {
     login_alert: { email: settings.get('staff_login_alert_email') || '', from_env: !settings.get('staff_login_alert_email') && !!process.env.STAFF_LOGIN_ALERT_EMAIL,
       email_provider: messaging.providerStatus().email,
       recent: db.get().prepare(`SELECT status, created_at, sent_at, error FROM outbox_messages WHERE purpose = 'staff_login_alert' ORDER BY id DESC LIMIT 5`).all() },
-    // the Super Admin's own door is shown only to the Super Admin (least privilege)
-    admin_url: req.staff.role === 'super_admin' ? require('../adminGate').entranceUrl() : null, admin_path_from_env: require('../adminGate').fromEnv(),
+    // v8.22: one sign-in address for every role (the Super Admin too)
     staff_url: require('../adminGate').staffEntranceUrl(), staff_path_from_env: require('../adminGate').staffFromEnv(),
     sessions: db.get().prepare(`SELECT s.id_hash, s.subject_type, s.subject_id, s.created_at, s.last_seen_at, s.expires_at, s.ip, s.user_agent, COALESCE(st.full_name, c.full_name) AS name
       FROM sessions s LEFT JOIN staff st ON s.subject_type = 'staff' AND st.id = s.subject_id LEFT JOIN customers c ON s.subject_type = 'customer' AND c.id = s.subject_id

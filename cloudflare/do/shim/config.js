@@ -9,8 +9,8 @@ const config = {
 config.load = function load(env) {
   config.env = env.ENVIRONMENT === 'test' ? 'test' : 'production';
   config.sessionSecret = env.SESSION_SECRET || '';
-  if (env.STAFF_PATH) process.env.STAFF_PATH = String(env.STAFF_PATH); // address of the other roles (admins, staff)
-  if (env.ADMIN_PATH) process.env.ADMIN_PATH = String(env.ADMIN_PATH); // secret staff address (src/adminGate.js), set in the Worker variables
+  if (env.STAFF_PATH) process.env.STAFF_PATH = String(env.STAFF_PATH); // sign-in address for every role (src/adminGate.js)
+  if (env.ADMIN_PATH) process.env.ADMIN_PATH = String(env.ADMIN_PATH); // retired Super Admin address (v8.22: only forwards to the staff sign-in)
   config.publicBaseUrl = String(env.PUBLIC_BASE_URL || '').replace(/\/$/, '');
   config.cookieSecure = env.COOKIE_SECURE !== 'false';
   config.smsWebhookToken = env.SMS_WEBHOOK_TOKEN || '';
