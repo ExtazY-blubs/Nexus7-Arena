@@ -14,6 +14,7 @@ point, so you can download or go back to it at any time.
 
 | Version | What changed | Get it |
 |---|---|---|
+| **v8.22** | One sign-in for every role: the Super Admin signs in at the footer Staff login too; the separate Super Admin address is retired (old bookmarks forward to it) | [Download zip](https://github.com/ExtazY-blubs/Nexus7-Arena/archive/f282d50438fb117ed8a2d062bcf96092b0d89e7f.zip) · [View code](https://github.com/ExtazY-blubs/Nexus7-Arena/tree/f282d50438fb117ed8a2d062bcf96092b0d89e7f) |
 | **v8.21** | Book by sport cards glide continuously like the sports band (pause button, holds on touch/hover/focus, off with Reduce animations) | [Download zip](https://github.com/ExtazY-blubs/Nexus7-Arena/archive/4d5e15300dc37924cfb2f595888f7ed4296c165b.zip) · [View code](https://github.com/ExtazY-blubs/Nexus7-Arena/tree/4d5e15300dc37924cfb2f595888f7ed4296c165b) |
 | **v8.20.3** | Cricket Turf rename: stored photo captions updated too | [Download zip](https://github.com/ExtazY-blubs/Nexus7-Arena/archive/86215df2642109d6b8cb6c0736444069c8897237.zip) · [View code](https://github.com/ExtazY-blubs/Nexus7-Arena/tree/86215df2642109d6b8cb6c0736444069c8897237) |
 | **v8.20.2** | Box Cricket Turf is now Cricket Turf everywhere (English and Bangla) | [Download zip](https://github.com/ExtazY-blubs/Nexus7-Arena/archive/e314bb4d54f371a325a5956bada61d6b6c171e68.zip) · [View code](https://github.com/ExtazY-blubs/Nexus7-Arena/tree/e314bb4d54f371a325a5956bada61d6b6c171e68) |
