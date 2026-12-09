@@ -14,15 +14,20 @@ let owner, gateStaff;
 async function liveBooking({ activity = 'football', pay = 'part', mobile } = {}) {
   owner = owner || await T.newStaff('super_admin');
   const r = await owner.post('/api/admin/bookings', { activity, date: day(3), start_minute: 10 * 60, duration_minutes: activity === 'badminton' ? 60 : 120,
-    customer_name: 'Gate Tester (SAMPLE)', customer_mobile: mobile || '0181' + String(Math.floor(Math.random() * 1e7)).padStart(7, '0'), approve: true });
+    customer_name: 'Gate Tester (SAMPLE)', customer_mobile: mobile || '0181' + String(Math.floor(Math.random() * 1e7)).padStart(7, '0') });
   assert.equal(r.status, 201, JSON.stringify(r.data));
-  const b = db.get().prepare('SELECT * FROM bookings WHERE id = ?').get(r.data.booking.id);
+  let b = db.get().prepare('SELECT * FROM bookings WHERE id = ?').get(r.data.booking.id);
+  // v8.25 approval needs the verified advance: record it (part = just the advance, full = everything), then approve.
+  const amount = pay === 'full' ? b.total_amount : b.advance_amount;
+  assert.ok(pay === 'full' || amount < b.total_amount, 'part payment must leave a balance');
+  assert.equal((await owner.post(`/api/admin/bookings/${b.id}/payments`, { method: 'cash', amount })).status, 201);
+  const ap = await owner.post(`/api/admin/bookings/${b.id}/status`, { to: 'approved' });
+  assert.equal(ap.status, 200, JSON.stringify(ap.data));
+  b = db.get().prepare('SELECT * FROM bookings WHERE id = ?').get(b.id);
   const now = db.now(), start = now - 600, end = start + (b.end_at - b.start_at);
   db.get().prepare('UPDATE bookings SET start_at = ?, end_at = ? WHERE id = ?').run(start, end, b.id);
   db.get().prepare(`UPDATE reservations SET start_at = ?, end_at = ? WHERE booking_id = ?`).run(start, end, b.id);
   db.get().prepare(`UPDATE reservation_units SET start_at = ?, end_at = ? WHERE reservation_id IN (SELECT id FROM reservations WHERE booking_id = ?)`).run(start, end, b.id);
-  const amount = pay === 'full' ? b.total_amount : Math.floor(b.total_amount / 3);
-  if (pay) assert.equal((await owner.post(`/api/admin/bookings/${b.id}/payments`, { method: 'cash', amount })).status, 201);
   const v = db.get().prepare('SELECT * FROM vouchers WHERE booking_id = ?').get(b.id);
   return { b: db.get().prepare('SELECT * FROM bookings WHERE id = ?').get(b.id), token: v.qr_token, v };
 }

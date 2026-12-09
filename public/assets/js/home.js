@@ -200,7 +200,7 @@
   // ---------------------------------------------------------------- blocks from /public/home
   api.get('/api/public/home').then((d) => {
     paintOffers(d);
-    $('#tourList').innerHTML = d.tournaments.length ? d.tournaments.map((x) => `<a class="card card-hover card-link reveal" data-tone="${h(x.sport)}" href="/tournament.html?code=${h(x.code)}"><div class="row between"><span class="ico-circle">${actIcon(x.sport)}</span>${badge(x.status)}</div>
+    $('#tourList').innerHTML = d.tournaments.length ? d.tournaments.map((x) => `<a class="card card-hover card-link reveal" data-tone="${h(x.sport)}" href="/tournament.html?code=${h(x.code)}"><div class="row between"><span class="ico-circle">${actIcon(x.sport)}</span>${badge(x.event_state || x.status)}</div>
       <h3 style="margin-top:12px">${h(pick(x, 'name'))} ${sampleTag(x.is_sample)}</h3><p class="muted small">${h(fmtDay(x.start_date, { noDow: true }))} – ${h(fmtDay(x.end_date, { noDow: true, year: true }))}</p>
       <div class="row"><span class="chip">${svg('users')} ${h(digits(x.teams))}${x.max_teams == null ? '' : '/' + h(digits(x.max_teams))} ${h(t('teams'))}</span><span class="chip">${svg('ticket')} ${h(x.registration_fee ? money(x.registration_fee) : t('free'))}</span>${x.prize_money ? `<span class="chip accent">${svg('trophy')} ${h(money(x.prize_money))}</span>` : ''}</div></a>`).join('')
       : emptyState({ icon: 'trophy', title: t('no_tournaments'), text: t('no_tournaments_d') });

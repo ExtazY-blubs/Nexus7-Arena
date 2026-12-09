@@ -184,12 +184,12 @@ function recalc(seriesId) {
   else if (sums.r > 0) status = 'rejected';
   d.prepare('UPDATE recurring_bookings SET paid_amount = ?, payment_status = ?, updated_at = ? WHERE id = ?').run(paid, status, db.now(), seriesId);
   let left = sums.v;
-  for (const occ of d.prepare('SELECT id, total_amount FROM bookings WHERE recurring_id = ? ORDER BY start_at').all(seriesId)) {
+  for (const occ of d.prepare('SELECT id, total_amount, booking_status FROM bookings WHERE recurring_id = ? ORDER BY start_at').all(seriesId)) {
     const share = Math.min(left, occ.total_amount); left -= share;
     const ref = d.prepare(`SELECT COALESCE(SUM(amount),0) s FROM refunds WHERE booking_id = ? AND status IN ('approved','paid')`).get(occ.id).s;
     const net = share - ref;
     d.prepare('UPDATE bookings SET paid_amount = ?, due_amount = ?, payment_status = ?, updated_at = ? WHERE id = ?')
-      .run(net, Math.max(0, occ.total_amount - share), ref > 0 ? (net <= 0 ? 'refunded' : 'partially_refunded') : 'covered_by_series', db.now(), occ.id);
+      .run(net, ['cancelled', 'rejected', 'expired'].includes(occ.booking_status) ? 0 : Math.max(0, occ.total_amount - share), ref > 0 ? (net <= 0 ? 'refunded' : 'partially_refunded') : 'covered_by_series', db.now(), occ.id);
   }
   return byId(seriesId);
 }

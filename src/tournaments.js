@@ -111,6 +111,11 @@ function setStatus(id, to, { staff, reason, ip }) {
   if (!t0) fail(404, 'not_found', 'Tournament not found.');
   if (!(STATUS_FLOW[isOpenStatus(t0.status) ? 'registration' : t0.status] || []).includes(to)) fail(409, 'bad_transition', `A ${t0.status} tournament cannot become ${to}.`);
   if (to === 'cancelled' && !reason) fail(400, 'reason_required', 'Please give a reason.');
+  // v8.25 "Start tournament" before the first day made a 16–24 Dec event show Ongoing on 9 Dec. Closing registration
+  // is a separate switch (registration_closed) and never changes the event's state.
+  if (to === 'ongoing' && t0.start_date && time.today() < t0.start_date) {
+    fail(409, 'not_started', `It starts on ${t0.start_date.split('-').reverse().join('/')} — it can be started from that day. To stop new teams now, use Close registration.`);
+  }
   if (t0.status === 'ongoing' && to === 'registration'
     && db.get().prepare('SELECT 1 FROM tournament_matches WHERE tournament_id = ? AND (home_score IS NOT NULL OR away_score IS NOT NULL) LIMIT 1').get(id)) {
     fail(409, 'results_recorded', 'Match results are already recorded, so registration cannot be reopened.');
@@ -142,8 +147,11 @@ function findCustomer(userId) {
 function registerTeam(tid, b, { customer = null, staff = null, ip }) {
   const t0 = byId(tid);
   if (!t0) fail(404, 'not_found', 'Tournament not found.');
-  if ((!isOpenStatus(t0.status) || t0.registration_closed || t0.hide_public) && !staff) fail(409, 'closed', 'Registration is not open.');
-  if (deadlinePassed(t0.registration_deadline) && !staff) fail(409, 'closed', 'The registration deadline has passed.');
+  if (!staff) { // v8.25 the same rule the homepage, list, detail and Register tab show (regState)
+    if (t0.hide_public) fail(409, 'closed', 'Registration is not open.');
+    const rs = regState(t0);
+    if (rs.reg === 'closed') fail(409, 'closed', REG_REASON_TEXT[rs.reg_reason] || 'Registration is not open.', { reg_reason: rs.reg_reason });
+  }
   // v8.4 the captain may be given by User ID (N7-CUS-… code or numeric id, any case / spaces). A customer can only use their own.
   if (b.user_id != null && String(b.user_id).trim()) {
     const who = findCustomer(b.user_id);
@@ -428,41 +436,61 @@ function publicView(t0, { staff = false } = {}) {
 }
 
 /**
- * v8.2 Registration state shown on cards and the detail page — the same rules registerTeam() enforces:
- * open = an open status (OPEN_STATUSES), deadline day not over (23:59:59 Asia/Dhaka) and spots left (no limit = never full).
+ * v8.25 Registration availability — ONE rule for the homepage, list, detail, Register tab and registerTeam(); it never
+ * changes the event's state (eventState). Checked in this order, each with its own reason:
+ *   cancelled / completed / not_open (draft) — from the event state
+ *   closed_by_venue — staff switched registration off, or started the tournament early (stored 'ongoing' before day 1)
+ *   started — the event's first day has come (venue time)
+ *   deadline_passed — the deadline day is over (23:59:59 Asia/Dhaka)
+ *   full — no spots left (no limit = never full)
  */
-function regState(t0, customerId = null) {
+const REG_REASON_TEXT = {
+  cancelled: 'The tournament was cancelled.', completed: 'The tournament is over.', not_open: 'Registration has not opened yet.',
+  closed_by_venue: 'The venue has closed registration.', started: 'The tournament has started.', deadline_passed: 'The registration deadline has passed.', full: 'This tournament is full.',
+};
+function regState(t0, customerId = null, nowSec = Math.floor(Date.now() / 1000)) {
   const d = db.get();
   const live = d.prepare(`SELECT COUNT(*) n FROM tournament_teams WHERE tournament_id = ? AND status IN ('pending','approved')`).get(t0.id).n;
   const registered = !!(customerId && d.prepare(`SELECT 1 FROM tournament_teams WHERE tournament_id = ? AND captain_customer_id = ? AND status IN ('pending','approved')`).get(t0.id, customerId));
   const cap = limit(t0.max_teams);
-  let reg = 'open';
-  if (!isOpenStatus(t0.status) || t0.registration_closed) reg = 'closed'; // v8.20 staff can close registration by hand
-  else if (deadlinePassed(t0.registration_deadline)) reg = 'closed';
-  else if (cap && live >= cap) reg = 'full';
-  return { reg, registered, spots_left: cap ? Math.max(0, cap - live) : null };
+  const ev = eventState(t0, nowSec);
+  let reason = null;
+  if (ev === 'cancelled' || ev === 'completed') reason = ev;
+  else if (ev === 'draft') reason = 'not_open';
+  else if (t0.registration_closed || !isOpenStatus(t0.status)) reason = 'closed_by_venue'; // stored 'ongoing' = staff closed it
+  else if (ev === 'ongoing') reason = 'started';
+  else if (deadlinePassed(t0.registration_deadline, nowSec)) reason = 'deadline_passed';
+  else if (cap && live >= cap) reason = 'full';
+  return { reg: !reason ? 'open' : reason === 'full' ? 'full' : 'closed', reg_reason: reason, deadline: isoDate(t0.registration_deadline), registered, spots_left: cap ? Math.max(0, cap - live) : null };
 }
 
 /**
- * v8.20 The event's own state, kept apart from registration (regState): a tournament can be upcoming with registration
- * closed, or under way while staff have not yet marked it ongoing. Dates are venue (Asia/Dhaka) calendar days.
+ * v8.25 The event's own state, from its dates in venue time (Asia/Dhaka calendar days), kept apart from registration:
+ *   cancelled, draft — as set by staff (cancelled always wins; a draft is never public)
+ *   completed — marked completed by staff, or the last day is over
+ *   upcoming — before the first day, even if staff closed registration or pressed "Start tournament" early
+ *   ongoing — from the first day to the last day
+ * Owner's live case: Test Tournament 01 (16–24 Dec) showed Ongoing on 9 Dec because "Start tournament" had stored
+ * 'ongoing' and the old rule returned the stored status as the event state.
  */
 function eventState(t0, nowSec = Math.floor(Date.now() / 1000)) {
   const s = isOpenStatus(t0.status) ? 'registration' : t0.status;
-  if (s !== 'registration') return s; // draft, ongoing, completed, cancelled — set by staff
+  if (s === 'cancelled' || s === 'draft' || s === 'completed') return s;
   const today = time.today(nowSec);
   if (!t0.start_date || today < t0.start_date) return 'upcoming';
-  return today <= (t0.end_date || t0.start_date) ? 'ongoing' : 'awaiting_results';
+  return today <= (t0.end_date || t0.start_date) ? 'ongoing' : 'completed';
 }
+const EVENT_ORDER = { ongoing: 0, upcoming: 1, draft: 2, completed: 3, cancelled: 4 };
 
-function list({ includeDraft = false, customerId = null } = {}) {
-  return db.get().prepare(`SELECT * FROM tournaments ${includeDraft ? '' : "WHERE status <> 'draft' AND hide_public = 0"} ORDER BY CASE WHEN status = 'ongoing' THEN 0 WHEN status IN ('registration','open','published','upcoming','active') THEN 1 WHEN status = 'draft' THEN 2 WHEN status = 'completed' THEN 3 ELSE 4 END, start_date`).all()
+function list({ includeDraft = false, customerId = null, nowSec } = {}) {
+  return db.get().prepare(`SELECT * FROM tournaments ${includeDraft ? '' : "WHERE status <> 'draft' AND hide_public = 0"} ORDER BY start_date`).all()
+    .sort((a, b) => (EVENT_ORDER[eventState(a, nowSec)] ?? 5) - (EVENT_ORDER[eventState(b, nowSec)] ?? 5)) // stable: by start date inside each state
     .map((t0) => ({ id: t0.id, code: t0.code, name_en: t0.name_en, name_bn: t0.name_bn, sport: t0.sport, format: t0.format, start_date: t0.start_date, end_date: t0.end_date,
       registration_fee: t0.registration_fee, prize_money: t0.prize_money, status: isOpenStatus(t0.status) ? 'registration' : t0.status, image: t0.image, max_teams: limit(t0.max_teams), is_sample: !!t0.is_sample,
       teams: db.get().prepare(`SELECT COUNT(*) n FROM tournament_teams WHERE tournament_id = ? AND status IN ('pending','approved')`).get(t0.id).n,
-      winner: t0.winner_team_id ? teamById(t0.winner_team_id)?.name : null, event_state: eventState(t0), registration_closed: !!t0.registration_closed, hide_public: !!t0.hide_public, ...regState(t0, customerId) }));
+      winner: t0.winner_team_id ? teamById(t0.winner_team_id)?.name : null, event_state: eventState(t0, nowSec), registration_closed: !!t0.registration_closed, hide_public: !!t0.hide_public, ...regState(t0, customerId, nowSec) }));
 }
 
 module.exports = { byId, byCode, teamById, create, update, setStatus, teams, players, matches, registerTeam, decideTeam, recalcTeam, setPlayerGoals,
-  generateFixtures, scheduleMatch, recordResult, standings, leaderboard, announceWinner, publicView, list, regState, eventState, STAGES,
+  generateFixtures, scheduleMatch, recordResult, standings, leaderboard, announceWinner, publicView, list, regState, eventState, REG_REASON_TEXT, STAGES,
   OPEN_STATUSES, isOpenStatus, isoDate, deadlinePassed, findCustomer };

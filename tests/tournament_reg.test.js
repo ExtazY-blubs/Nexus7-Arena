@@ -120,12 +120,17 @@ test('User ID: someone else\'s ID is refused; staff can register a team for a cu
 
 test('v8.4.1 a tournament started by mistake can reopen registration until a result is recorded', async () => {
   const t0 = mk();
-  tournaments.setStatus(t0.id, 'ongoing', { staff: st });
-  assert.equal((await detail(cust, t0)).reg, 'closed', 'started: closed');
+  // v8.25 it can no longer be started before its first day ...
+  assert.throws(() => tournaments.setStatus(t0.id, 'ongoing', { staff: st }), (e) => e.code === 'not_started');
+  // ... but one saved that way by an older version (the owner's live case) still shows Upcoming, closed by the venue
+  db.get().prepare(`UPDATE tournaments SET status = 'ongoing' WHERE id = ?`).run(t0.id);
+  const early = await detail(cust, t0);
+  assert.equal(early.reg, 'closed', 'started: closed'); assert.equal(early.reg_reason, 'closed_by_venue'); assert.equal(early.event_state, 'upcoming');
   tournaments.setStatus(t0.id, 'registration', { staff: st });
   assert.equal((await detail(cust, t0)).reg, 'open', 'reopened: players can register again');
   clearLimit();
   assert.equal((await reg(cust, t0)).status, 201);
+  db.get().prepare('UPDATE tournaments SET start_date = ? WHERE id = ?').run(time.today(), t0.id); // its first day has come
   tournaments.setStatus(t0.id, 'ongoing', { staff: st });
   db.get().prepare(`INSERT INTO tournament_matches(tournament_id, stage, round, match_no, status, home_score, away_score, updated_at) VALUES (?, 'final', 1, 1, 'completed', 2, 1, ?)`).run(t0.id, db.now());
   assert.throws(() => tournaments.setStatus(t0.id, 'registration', { staff: st }), /results are already recorded/);

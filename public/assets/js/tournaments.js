@@ -15,10 +15,11 @@
   const regCta = (x) => x.registered ? `<span class="tr-reg is-done">${svg('check')} ${h(t('tr_registered'))}</span>`
     : x.reg === 'open' ? `<span class="btn btn-primary tr-cta">${svg('trophy')} ${h(t('tr_register_now'))}</span>`
     : x.reg === 'full' ? `<span class="tr-reg is-full">${svg('users')} ${h(t('tr_full'))}</span>`
-    : x.status === 'registration' || x.status === 'ongoing' ? `<span class="tr-reg is-closed">${svg('lock')} ${h(t('registration_closed'))}</span>` : '';
+    : ['upcoming', 'ongoing'].includes(x.event_state) ? `<span class="tr-reg is-closed">${svg('lock')} ${h(t('registration_closed'))}</span>${x.reg_reason ? `<small class="muted tr-why">${h(NX7.regReason(x))}</small>` : ''}` : '';
   const cardHref = (x) => `/tournament.html?code=${encodeURIComponent(x.code)}${x.reg === 'open' || x.registered ? '&tab=register' : ''}`;
   function paint() {
-    const list = all.filter((x) => (tab === 'live' ? ['registration', 'ongoing'].includes(x.status) : ['completed', 'cancelled'].includes(x.status)));
+    // v8.25 tabs follow the event state (dates, Asia/Dhaka), never the stored status
+    const list = all.filter((x) => (tab === 'live' ? ['upcoming', 'ongoing'].includes(x.event_state) : ['completed', 'cancelled'].includes(x.event_state)));
     $('#list').innerHTML = list.length ? list.map((x) => `<a class="card fac-card card-hover card-link reveal" href="${h(cardHref(x))}"><div class="media wide">${x.image ? `<img src="${h(x.image)}" alt="" loading="lazy">` : picture('section-tournaments', { fallback: x.sport })}<div class="fac-badges">${badge(x.event_state || x.status)}${sampleTag(x.is_sample)}</div><span class="fac-icon">${actIcon(x.sport)}</span></div>
       <div class="body"><h3>${h(pick(x, 'name'))}</h3><p class="muted small" style="margin:0">${svg('cal')} ${h(fmtDay(x.start_date, { noDow: true }))} – ${h(fmtDay(x.end_date, { noDow: true, year: true }))} · ${h(t('fmt_' + x.format))}</p>
       <div class="row"><span class="chip">${svg('users')} ${h(digits(x.teams))}${x.max_teams == null ? '' : '/' + h(digits(x.max_teams))}</span><span class="chip">${svg('ticket')} ${h(x.registration_fee ? money(x.registration_fee) : t('free'))}</span>${x.prize_money ? `<span class="chip accent">${svg('trophy')} ${h(money(x.prize_money))}</span>` : ''}${x.winner ? `<span class="chip accent">${svg('crown')} ${h(x.winner)}</span>` : ''}</div>${regCta(x)}</div></a>`).join('')

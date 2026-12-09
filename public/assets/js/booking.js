@@ -61,6 +61,21 @@
     const pend = d.payments.filter((p) => p.status === 'pending_verification').reduce((a, p) => a + p.amount, 0);
     const open = b.total - b.paid - pend;
     const owner = d.is_owner !== false; // friends in the match team see the booking, never payments or cancelling
+    // v8.25 a closed (or cancel-requested) booking keeps its original total as history; what is still owed is the
+    // collectible due (৳0 once closed) and refunds are shown in their own states (requested / approved / refunded).
+    function moneyBlock(x) {
+      const mo = x.money || {};
+      const closing = !!mo.closed || !!(x.cancellation && x.cancellation.status === 'requested');
+      const kpi = (l, v) => `<div class="kpi card solid"><span class="k-lbl">${h(t(l))}</span><span class="k-val">${money(v)}</span></div>`;
+      if (!closing) return `<div class="sum-row total"><span>${h(t('total'))}</span><b class="num">${money(x.total)}</b></div>
+        <div class="grid g3">${kpi('advance_required', x.advance)}${kpi('paid_verified', x.paid)}${kpi('due', x.due)}</div>`;
+      const refund = (mo.refund_to_confirm || 0) + (mo.refund_requested || 0) + (mo.refund_approved || 0) + (mo.refunded || 0);
+      const line = (l, v) => (v ? `<div class="sum-row"><span>${h(t(l))}</span><span class="num">${money(v)}</span></div>` : '');
+      return `<div class="sum-row total"><span>${h(t('original_total'))}</span><b class="num">${money(mo.original_total ?? x.total)}</b></div>
+        <div class="grid g3">${kpi('paid_verified', mo.verified_paid ?? x.paid)}${kpi('refund_total', refund)}${kpi('due_now', x.due)}</div>
+        ${line('refund_to_confirm', mo.refund_to_confirm)}${line('refund_requested_amt', mo.refund_requested)}${line('refund_approved_amt', mo.refund_approved)}${line('refunded_amt', mo.refunded)}${line('kept_policy', mo.kept_under_policy)}
+        ${x.due === 0 ? `<p class="small muted" style="margin:0">${h(t('nothing_to_collect'))}</p>` : ''}`;
+    }
     const canPay = owner && ['pending', 'on_hold', 'approved'].includes(b.booking_status) && !b.recurring_code && open > 0;
     $('#box').innerHTML = `${isNew ? `<div class="success"><svg class="check-anim" viewBox="0 0 96 96" aria-hidden="true"><circle cx="48" cy="48" r="40"/><path d="M30 50l12 12 24-26"/></svg><h1 style="font-size:var(--fs-h2)">${h(t('booking_created'))}</h1><p class="lead">${h(t('booking_created_d', { n: digits(r.info?.settings?.pending_hold_minutes || 15) }))}</p></div>` : ''}
       ${b.session && b.session.status ? `<div class="card acc-live sess-card ${b.session.status}"><span class="acc-live-dot" aria-hidden="true"></span><div><small>${h(t(b.session.status === 'running' ? 'session_live' : b.session.status === 'completed' ? 'session_completed' : 'session_ended'))}</small><b>${h(t('checked_in_at', { t: NX7.fmtTime(b.session.checked_in_at || b.session.started_at) }))}</b><small>${h(t('ends_at', { t: NX7.fmtTime(b.session.status === 'running' ? b.session.ends_at : b.session.ended_at) }))}</small></div>${b.session.status === 'running' ? `<b class="num acc-live-t" data-left-until="${b.session.ends_at}"></b>` : ''}</div>` : ''}
@@ -77,8 +92,7 @@
         <div class="divider"></div>
         ${b.segments.map((g) => `<div class="sum-row"><span>${h(t('seg_' + g.label))} ${h(g.from)}–${h(g.to)}</span><span class="num">${money(g.amount)}</span></div>`).join('')}
         ${(b.discount_lines || []).map((l) => `<div class="sum-row" style="color:var(--ok)"><span>${h(l.name)}</span><span class="num">−${money(l.amount)}</span></div>`).join('')}
-        <div class="sum-row total"><span>${h(t('total'))}</span><b class="num">${money(b.total)}</b></div>
-        <div class="grid g3"><div class="kpi card solid"><span class="k-lbl">${h(t('advance_required'))}</span><span class="k-val">${money(b.advance)}</span></div><div class="kpi card solid"><span class="k-lbl">${h(t('paid_verified'))}</span><span class="k-val">${money(b.paid)}</span></div><div class="kpi card solid"><span class="k-lbl">${h(t('due'))}</span><span class="k-val">${money(b.due)}</span></div></div>
+        ${moneyBlock(b)}
         <div class="stack-sm venue-line"><p class="small" style="margin:0"><b>${h(t('address'))}:</b> ${NX7.venueAddress(NX7.settingsNow())}</p><div class="row">${NX7.mapButtons()}</div></div>
         <div class="row">${owner && b.voucher && b.voucher.status === 'approved' ? `<a class="btn btn-primary" href="/voucher.html?ref=${encodeURIComponent(b.reference)}">${svg('ticket')} ${h(t('view_voucher'))}</a>` : ''}
           ${owner && b.can_cancel ? `<button class="btn btn-danger" type="button" id="cancelBtn">${svg('ban')} ${h(t('cancel_booking'))}</button>` : ''}<a class="btn btn-glass" href="${r.me.customer ? (owner ? '/account/#/bookings' : '/account/') : '/track.html'}">${h(t('back'))}</a></div></div>

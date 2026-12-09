@@ -754,6 +754,8 @@
     e.preventDefault(); pickGame();
   });
   const sampleTag = (on) => (on ? `<span class="sample-tag" title="${h(t('sample_hint'))}">${h(t('sample'))}</span>` : '');
+  // v8.25 why tournament registration is closed (server reason code from the shared rule), in the current language
+  const regReason = (x) => (x && x.reg_reason ? t('reg_why_' + x.reg_reason, { d: x.deadline ? fmtYmd(x.deadline) : '' }) : '');
 
   // ---------------------------------------------------------------- motion helpers
   // Reveal-on-scroll. IntersectionObserver alone misses elements that a fast flick moves past within one frame (they would
@@ -2095,7 +2097,7 @@
 
   window.NX7 = {
     venueAddress, mapButtons, mapEmbed, venue: V,
-    bus: NX7Bus, realtime, pushNotif, rulesHtml, showRules, attachPwToggles, productArt, facCard, facSizes, settingsNow: () => settings || {}, t, lang, h, $, $$, qs, api, info, me: () => me, whoami, money, num, digits, pick, fmtTime, fmtDate, fmtYmd, fmtDay, dayParts, dayLabel, fmtMinute, fmtDateTime, ago, toEpoch,
+    bus: NX7Bus, realtime, pushNotif, rulesHtml, showRules, attachPwToggles, productArt, facCard, facSizes, settingsNow: () => settings || {}, regReason, t, lang, h, $, $$, qs, api, info, me: () => me, whoami, money, num, digits, pick, fmtTime, fmtDate, fmtYmd, fmtDay, dayParts, dayLabel, fmtMinute, fmtDateTime, ago, toEpoch,
     priceUnit, rateText, fromText, advanceText, areaKind, productPrice, safeNext, loginHref, photoInfo,
     svg, actIcon, art, emptyArt, picture, hasPhoto, toast, modal, confirmBox, askReason, showErr, formData, bindForm, skeleton, emptyState, errorState, load,
     badge, facState, foodTile, pwPanel, timePicker, pickGame, tmScan, sampleTag, reveal, counters, swap, themeWipe, dodge, pwToggle, waLink, agentCard, sessionTicker, cameraCapture, mountChart, barsSvg, confetti, slideTo, tabs, barChart, donut, logoHtml, paintLogos, setTheme, toggleTheme, setLang, setMotion, reducedMotion,

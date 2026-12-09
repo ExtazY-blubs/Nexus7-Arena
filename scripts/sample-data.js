@@ -96,7 +96,9 @@ async function run({ quiet = false } = {}) {
   // ---------------------------------------------------------------- bookings
   const mk = (input, ctx) => bookings.create(input, { source: 'admin', isStaff: true, staffId: desk.id, actor: staffActor(desk), isSample: true, ...ctx });
   const pay = (b, method, amount, trx) => payments.recordFor('booking', b.id, { method, amount, trx_id: trx, note: 'SAMPLE payment' }, { staff: desk });
+  // v8.25 approval needs the verified advance, so every SAMPLE booking is paid first and approved after.
   const approve = (b) => bookings.transition(b.id, 'approved', { actor: staffActor(S), staffId: S.id, silent: true });
+  const paidThenApproved = (b, method, amount, trxId) => { pay(b, method, amount, trxId); return approve(bookings.byId(b.id)); };
   let trxN = 0;
   const trx = () => `SMPL${String(100000 + ++trxN)}`;
 
@@ -121,7 +123,8 @@ async function run({ quiet = false } = {}) {
   }
   // A no-show and a rejected one.
   clock = at(day(-6), 1200) - 86400;
-  const ns = approve(mk({ activity: 'badminton', date: day(-6), start_minute: 1200, duration_minutes: 60, unit_code: 'badminton_court_1' }, { customerId: cust[5].id }));
+  const nsB = mk({ activity: 'badminton', date: day(-6), start_minute: 1200, duration_minutes: 60, unit_code: 'badminton_court_1' }, { customerId: cust[5].id });
+  const ns = paidThenApproved(nsB, 'bkash', nsB.advance_amount, trx());
   clock = at(day(-6), 1300);
   bookings.transition(ns.id, 'no_show', { actor: staffActor(desk), staffId: desk.id, reason: 'SAMPLE: customer did not arrive', silent: true });
   clock = at(day(-8), 700);
@@ -145,8 +148,8 @@ async function run({ quiet = false } = {}) {
   const futureSlot = (n, sm) => (at(day(n), sm) > now + 3600 ? n : n + 1);
   const up = {};
   let n1 = futureSlot(0, 1200);
-  up.approved = approve(mk({ activity: 'football', date: day(n1), start_minute: 1200, duration_minutes: 120 }, { customerId: cust[0].id, source: 'online' }));
-  pay(up.approved, 'bkash', up.approved.advance_amount, trx());
+  up.approved = mk({ activity: 'football', date: day(n1), start_minute: 1200, duration_minutes: 120 }, { customerId: cust[0].id, source: 'online' });
+  up.approved = paidThenApproved(up.approved, 'bkash', up.approved.advance_amount, trx());
   up.paidFull = mk({ activity: 'mini_bar_football', date: day(1), start_minute: 1080, duration_minutes: 60, unit_code: 'turf_half_a' }, { customerId: cust[1].id, source: 'online' });
   pay(up.paidFull, 'nagad', up.paidFull.total_amount, trx());
   up.paidFull = approve(bookings.byId(up.paidFull.id));
@@ -163,11 +166,11 @@ async function run({ quiet = false } = {}) {
   up.guestHold = mk({ activity: 'pool_8ball', date: day(1), start_minute: 1260, duration_minutes: 30, unit_code: 'pool_table_2', players: 2, guest_name: 'Guest Player (SAMPLE)', guest_mobile: '01900000099' },
     { isStaff: false, source: 'guest', guestVerified: true, staffId: null });
   // Swimming (capacity) and an approved walk-in later this week.
-  up.swim = approve(mk({ activity: 'swimming', date: day(3), start_minute: 600, duration_minutes: 60, quantity: 4 }, { customerId: cust[3].id, source: 'walk_in' }));
-  pay(up.swim, 'cash', up.swim.total_amount, null);
+  up.swim = mk({ activity: 'swimming', date: day(3), start_minute: 600, duration_minutes: 60, quantity: 4 }, { customerId: cust[3].id, source: 'walk_in' });
+  up.swim = paidThenApproved(up.swim, 'cash', up.swim.total_amount, null);
   // Cancelled booking with a refund request (within the 72-hour rule).
-  up.cancel = approve(mk({ activity: 'football', date: day(5), start_minute: 1080, duration_minutes: 60 }, { customerId: cust[1].id, source: 'online' }));
-  pay(up.cancel, 'bkash', up.cancel.advance_amount, trx());
+  up.cancel = mk({ activity: 'football', date: day(5), start_minute: 1080, duration_minutes: 60 }, { customerId: cust[1].id, source: 'online' });
+  up.cancel = paidThenApproved(up.cancel, 'bkash', up.cancel.advance_amount, trx());
   bookings.cancelByCustomer(up.cancel.id, { actor: { type: 'customer', id: cust[1].id }, reason: 'SAMPLE: team could not make it', ip: null });
   log('  bookings: %d', d.prepare('SELECT COUNT(*) n FROM bookings').get().n);
 

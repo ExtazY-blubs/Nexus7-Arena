@@ -167,6 +167,8 @@ router.get('/tournaments/:id', P('tournaments.view'), (req, res) => {
   const t = tournaments.byId(int(req.params.id));
   if (!t) fail(404, 'not_found', 'Tournament not found.');
   const v = tournaments.publicView(t, { staff: true });
+  v.event_state = tournaments.eventState(t); // v8.25 what players see (dates), apart from the stored status
+  Object.assign(v, tournaments.regState(t));
   if (auth.can(req, 'payments.view')) for (const tm of v.teams) tm.payments = payments.forPayable('team', tm.id);
   res.json({ tournament: v });
 });

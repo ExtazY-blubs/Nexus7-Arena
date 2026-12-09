@@ -30,6 +30,10 @@ test('three slots on one day across games: booked together, no agent needed, eac
   // a slot of a basket can be approved on its own as usual
   const owner = await T.newStaff('super_admin');
   const id = db.get().prepare('SELECT id FROM bookings WHERE reference = ?').get(r.data.group.bookings[0].reference).id;
+  // v8.25 same approval rule as any booking: refused until its own advance is verified, then approved
+  assert.equal((await owner.post(`/api/admin/bookings/${id}/status`, { to: 'approved' })).status, 409);
+  const adv = db.get().prepare('SELECT advance_amount FROM bookings WHERE id = ?').get(id).advance_amount;
+  assert.equal((await owner.post(`/api/admin/bookings/${id}/payments`, { method: 'cash', amount: adv })).status, 201);
   assert.equal((await owner.post(`/api/admin/bookings/${id}/status`, { to: 'approved' })).status, 200);
   // the customer can view the request; a stranger cannot
   assert.equal((await c.get('/api/booking-groups/' + r.data.group.code)).status, 200);

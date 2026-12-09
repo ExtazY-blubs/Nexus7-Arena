@@ -38,7 +38,9 @@ function staffBookingView(b, req) {
     ...v, id: b.id, customer, internal_note: b.internal_note, customer_note: b.customer_note, source: b.source,
     created_by: b.created_by_staff ? db.get().prepare('SELECT full_name FROM staff WHERE id = ?').get(b.created_by_staff)?.full_name : null,
     approved_by: b.approved_by ? db.get().prepare('SELECT full_name FROM staff WHERE id = ?').get(b.approved_by)?.full_name : null,
-    approved_at: b.approved_at, updated_at: b.updated_at, allowed_transitions: bookings.TRANSITIONS[b.booking_status], recurring_id: b.recurring_id, group_id: b.group_id || null,
+    approved_at: b.approved_at, updated_at: b.updated_at, allowed_transitions: bookings.staffTransitions(b.booking_status), recurring_id: b.recurring_id, group_id: b.group_id || null,
+    // v8.25 why Approve is (not) possible: verified vs required advance, from the same check the server enforces
+    approval: ['pending', 'on_hold'].includes(b.booking_status) ? bookings.approvalCheck(b) : null,
   };
 }
 
@@ -207,18 +209,24 @@ router.post('/bookings', P('bookings.create'), (req, res) => {
   const source = ['admin', 'phone', 'walk_in'].includes(b.source) ? b.source : 'admin';
   const approve = b.approve === true;
   if (approve && !auth.can(req, 'bookings.approve')) fail(403, 'forbidden', 'You cannot approve bookings.');
-  const c = findOrCreateCustomer(b, req);
-  const booking = bookings.create({
-    activity: str(b.activity, 40), date: str(b.date, 10), start_minute: b.start_minute, duration_minutes: b.duration_minutes,
-    unit_code: b.unit_code ? str(b.unit_code, 40) : null, players: b.players, quantity: b.quantity, coupon_code: str(b.coupon_code, 40) || null,
-    internal_note: str(b.internal_note, 1000) || null,
-  }, { customerId: c.id, priceOverride: b.price_override != null && b.price_override !== '' && auth.can(req, 'pricing.edit') ? int(b.price_override) : null, source, isStaff: true, staffId: req.staff.id, actor: actor(req), ip: req.ip, initialStatus: approve ? 'approved' : 'pending' });
-  let out = booking;
-  if (b.payment && int(b.payment.amount) > 0) {
-    if (!auth.can(req, 'payments.record')) fail(403, 'forbidden', 'Booking saved, but you cannot record payments.');
-    payments.record(booking, b.payment, { staff: req.staff, ip: req.ip });
-    out = bookings.byId(booking.id);
-  }
+  const withPay = b.payment && int(b.payment.amount) > 0;
+  if (withPay && !auth.can(req, 'payments.record')) fail(403, 'forbidden', 'You cannot record payments.');
+  // v8.25 "Approve immediately" uses the same approval rule as everywhere else: the booking is created pending, the
+  // payment (if any) is recorded, then it is approved — all in ONE transaction. If the verified advance is short, the
+  // whole request is refused and nothing is saved (no booking, no payment, no voucher, no notification).
+  const out = db.immediate(() => {
+    const c = findOrCreateCustomer(b, req); // inside: a refused approval leaves no new customer record either
+    const booking = bookings.create({
+      activity: str(b.activity, 40), date: str(b.date, 10), start_minute: b.start_minute, duration_minutes: b.duration_minutes,
+      unit_code: b.unit_code ? str(b.unit_code, 40) : null, players: b.players, quantity: b.quantity, coupon_code: str(b.coupon_code, 40) || null,
+      internal_note: str(b.internal_note, 1000) || null,
+    }, { customerId: c.id, priceOverride: b.price_override != null && b.price_override !== '' && auth.can(req, 'pricing.edit') ? int(b.price_override) : null, source, isStaff: true, staffId: req.staff.id, actor: actor(req), ip: req.ip, quiet: approve });
+    if (withPay) payments.record(booking, b.payment, { staff: req.staff, ip: req.ip, quiet: approve });
+    if (!approve) return bookings.byId(booking.id);
+    const chk = bookings.approvalCheck(bookings.byId(booking.id));
+    if (!chk.ok) fail(409, 'advance_not_verified', `Not saved: approving now needs the advance. ${chk.reason.replace(' Record or verify the payment first.', '')} Record at least ৳${chk.short} under "Record a payment now", or switch off "Approve immediately" to save it as pending.`, { approval: chk });
+    return bookings.transition(booking.id, 'approved', { actor: actor(req), ip: req.ip, staffId: req.staff.id, reason: 'Approved when created' });
+  });
   res.status(201).json({ booking: staffBookingView(out, req) });
 });
 
@@ -269,7 +277,7 @@ router.get('/approvals', P('bookings.view'), (req, res) => {
         conflict_free: !conflict,
         customer_ok: v.customer.type === 'guest' || v.customer.status === 'active',
         payment: b.payment_status,
-        advance_covered: b.paid_amount >= b.advance_amount,
+        advance_covered: !!v.approval?.ok, // v8.25 same check the server enforces (verified only)
         in_future: b.end_at > db.now(),
       };
       return v;

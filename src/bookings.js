@@ -22,6 +22,12 @@ const TRANSITIONS = {
   rejected: [], cancelled: [], completed: [], expired: [], no_show: [],
 };
 const RELEASING = new Set(['rejected', 'cancelled', 'expired']);
+/** v8.25 Moves staff can make by hand. 'expired' is only ever done by the system (hold timer), so it is never offered
+ *  as a button (it had no button definition and crashed the admin booking page: "reading '0'"). */
+const SYSTEM_ONLY = new Set(['expired']);
+const staffTransitions = (status) => (TRANSITIONS[status] || []).filter((t) => !SYSTEM_ONLY.has(t));
+/** Booking states in which nothing more can be collected from the customer. */
+const CLOSED = new Set(['rejected', 'cancelled', 'expired']);
 
 /**
  * Validate the requested interval and return epochs. start_minute counts from local midnight of the business
@@ -103,7 +109,9 @@ function create(input, ctx) {
     if (!q.price_set) fail(409, 'price_not_set', 'The price for this facility has not been set yet.');
     if (ctx.priceOverride != null) { q.total = Math.max(0, ctx.priceOverride); q.advance = pricing.advanceFor(q.total, undefined, activity.code); q.override = true; }
     const t = db.now();
-    const status = ctx.initialStatus === 'approved' ? 'approved' : 'pending';
+    // v8.25 a booking is always created pending; approving it is a separate step through transition(), so the
+    // advance check below applies to every entry point (the admin "Approve immediately" calls it in the same transaction).
+    const status = 'pending';
     const ref = makeId('BKG', iv.date);
     const holdMin = settings.get('pending_hold_minutes');
     const unitLabels = unitLabelOf(activity, units);
@@ -147,7 +155,7 @@ function create(input, ctx) {
 }
 
 /** Change booking status through the transition table. Releases or re-checks reservations as needed. */
-function transition(bookingId, to, { actor, reason = null, ip = null, staffId = null, silent = false } = {}) {
+function transition(bookingId, to, { actor, reason = null, ip = null, staffId = null, silent = false, viaGroup = false } = {}) {
   return db.immediate(() => {
     const b = byId(bookingId);
     if (!b) fail(404, 'not_found', 'Booking not found.');
@@ -156,10 +164,14 @@ function transition(bookingId, to, { actor, reason = null, ip = null, staffId = 
     if (['rejected', 'on_hold', 'cancelled', 'no_show'].includes(to) && actor.type === 'staff' && !reason) fail(400, 'reason_required', 'Please give a reason.');
     if (['completed', 'no_show'].includes(to) && b.start_at > db.now()) fail(409, 'not_started', 'Only possible after the booking has started.');
 
-    if (to === 'approved' && b.group_id && require('./groups').blocksApproval(b)) {
+    if (to === 'approved' && b.group_id && !viaGroup && require('./groups').blocksApproval(b)) {
       fail(409, 'agent_approval_needed', 'This slot is part of a multi-slot request: record the advance and approve it under Agent requests.');
     }
     if (to === 'approved') {
+      // v8.25 the advance must be VERIFIED before approval (checked here, inside the same IMMEDIATE transaction as the
+      // status update, so a payment, cancellation or second approval arriving at the same moment cannot interleave).
+      const chk = approvalCheck(b, { viaGroup });
+      if (!chk.ok) fail(409, chk.code, chk.reason, { approval: chk });
       // Recheck at approval: the slot must still be held (or be re-acquired) without conflicts.
       if (b.end_at <= db.now()) fail(409, 'in_past', 'This slot has already passed.');
       const activity = getActivity(b.activity);
@@ -187,7 +199,7 @@ function transition(bookingId, to, { actor, reason = null, ip = null, staffId = 
     let nb = byId(b.id);
     audit.log(actor, `booking.${to}`, 'booking', b.id, { booking_status: b.booking_status }, { booking_status: to }, reason, ip);
     if (to === 'approved') vouchers.issueForBooking(nb, actor);
-    if (RELEASING.has(to)) vouchers.cancelForBooking(b.id, actor);
+    if (RELEASING.has(to)) { vouchers.cancelForBooking(b.id, actor); nb = recalcPayment(b.id); } // v8.25 closed: collectible due 0
     if (to === 'completed') { vouchers.markUsedIfApproved(b.id); discounts.earnForBooking(nb); nb = byId(b.id); }
     const ev = { approved: 'booking_approved', rejected: 'booking_rejected', on_hold: 'booking_on_hold', cancelled: 'booking_cancelled', expired: 'booking_expired', no_show: 'booking_no_show' }[to];
     if (ev && !silent) notify.customer(ev, nb);
@@ -254,9 +266,93 @@ function recalcPayment(bookingId) {
   else if (sums.rejected > 0) status = 'rejected';
   else status = 'unpaid';
   d.prepare('UPDATE bookings SET paid_amount = ?, due_amount = ?, payment_status = ?, updated_at = ? WHERE id = ?')
-    .run(paid, Math.max(0, b.total_amount - paid), status, db.now(), bookingId);
+    .run(paid, collectibleDue(b, paid), status, db.now(), bookingId);
   if (b.group_id) require('./groups').refresh(b.group_id);
   return byId(bookingId);
+}
+
+/**
+ * v8.25 What can still be collected from the customer: nothing once the booking is closed (cancelled / rejected /
+ * expired) or its cancellation has been requested — the original total stays on the booking as history. Otherwise
+ * total minus verified money kept (verified payments net of approved / paid refunds).
+ */
+function collectibleDue(b, netPaid) {
+  if (CLOSED.has(b.booking_status)) return 0;
+  const c = db.get().prepare('SELECT status FROM booking_cancellations WHERE booking_id = ?').get(b.id);
+  if (c && c.status === 'requested') return 0; // the customer asked to cancel; staff only confirm it
+  return Math.max(0, b.total_amount - netPaid);
+}
+
+const moneySums = (bookingId) => db.get().prepare(`SELECT
+    COALESCE(SUM(CASE WHEN status = 'verified' THEN amount END), 0) AS verified,
+    COALESCE(SUM(CASE WHEN status = 'pending_verification' THEN amount END), 0) AS pending
+  FROM payments WHERE booking_id = ?`).get(bookingId);
+const refundSums = (bookingId) => db.get().prepare(`SELECT
+    COALESCE(SUM(CASE WHEN status = 'requested' THEN amount END), 0) AS requested,
+    COALESCE(SUM(CASE WHEN status = 'approved' THEN amount END), 0) AS approved,
+    COALESCE(SUM(CASE WHEN status = 'paid' THEN amount END), 0) AS paid
+  FROM refunds WHERE booking_id = ?`).get(bookingId);
+
+/**
+ * v8.25 ONE approval rule for every entry point (Approvals, booking page, admin "Approve immediately", auto-approve,
+ * multi-slot requests, recurring series). Owner's live case N7-BKG-20261209-0002 was approved with ৳0 of ৳270 verified.
+ * Server-authoritative: the total and the required advance come from the booking row, and only VERIFIED payments
+ * count, net of approved / paid refunds. Pending, rejected or unverified submissions never count.
+ * Rules that already existed and stay: a zero advance needs nothing; a recurring date is covered by its series'
+ * verified advance (scope 'series'); an agent multi-slot request by the advance recorded on the request (scope 'group').
+ * Cash at the counter is not an exception: staff record the cash (a verified payment) and then approve.
+ */
+function approvalCheck(b, { viaGroup = false } = {}) {
+  const d = db.get();
+  const out = { ok: false, code: 'advance_not_verified', scope: 'booking', required: 0, verified: 0, pending: 0, short: 0, reason: null };
+  if (!['pending', 'on_hold'].includes(b.booking_status)) {
+    return { ...out, code: 'bad_transition', reason: `A ${String(b.booking_status).replace('_', ' ')} booking cannot be approved.` };
+  }
+  if (b.recurring_id) {
+    const s = d.prepare('SELECT code, advance_amount, paid_amount FROM recurring_bookings WHERE id = ?').get(b.recurring_id);
+    const pend = d.prepare(`SELECT COALESCE(SUM(amount),0) s FROM payments WHERE recurring_id = ? AND status = 'pending_verification'`).get(b.recurring_id).s;
+    Object.assign(out, { scope: 'series', ref: s.code, required: Math.max(0, s.advance_amount || 0), verified: Math.max(0, s.paid_amount || 0), pending: pend });
+  } else if (viaGroup && b.group_id) {
+    const g = require('./groups');
+    const grp = g.byId(b.group_id);
+    Object.assign(out, { scope: 'group', ref: grp.code, required: Math.max(0, grp.advance_amount || 0), verified: Math.max(0, g.paidOf(b.group_id)) });
+  } else {
+    const m = moneySums(b.id), r = refundSums(b.id);
+    Object.assign(out, { required: Math.max(0, Math.min(b.advance_amount || 0, b.total_amount || 0)), verified: Math.max(0, m.verified - r.approved - r.paid), pending: m.pending });
+  }
+  out.short = Math.max(0, out.required - out.verified);
+  out.ok = out.short === 0;
+  if (!out.ok) {
+    const where = out.scope === 'series' ? ` on series ${out.ref}` : out.scope === 'group' ? ` on request ${out.ref}` : '';
+    out.reason = `Advance not verified${where}: ৳${out.verified} of ৳${out.required} verified, ৳${out.short} still needed.`
+      + (out.pending ? ` ৳${out.pending} is waiting for verification and does not count until it is approved.` : ' Record or verify the payment first.');
+  }
+  return out;
+}
+
+/**
+ * v8.25 The booking's money, kept apart (customer page, admin page, My Payments all read this):
+ * original_total (history, never changes on cancel) · verified_paid · pending_verification (not counted) ·
+ * refund_requested / refund_approved (to be paid out) / refunded (money actually returned) · net_paid · collectible_due ·
+ * kept_under_policy (money the venue keeps on a closed booking under the cancellation policy; there is no separate fee).
+ */
+function ledger(b) {
+  const r = refundSums(b.id);
+  let verified, pending;
+  if (b.recurring_id) { verified = Math.max(0, (b.paid_amount || 0) + r.approved + r.paid); pending = 0; } // the series' share for this date
+  else { const m = moneySums(b.id); verified = m.verified; pending = m.pending; }
+  const net = verified - r.approved - r.paid;
+  const closed = CLOSED.has(b.booking_status);
+  const c = cancellationOf(b.id);
+  const awaiting = c && c.status === 'requested' ? require('./payments').refundableFor(b) : 0; // refund owed once staff confirm
+  return {
+    original_total: b.total_amount, discount: b.discount_amount || 0, advance_required: b.advance_amount,
+    verified_paid: verified, pending_verification: pending,
+    refund_requested: r.requested, refund_approved: r.approved, refunded: r.paid, refund_to_confirm: awaiting,
+    net_paid: net, collectible_due: collectibleDue(b, net),
+    kept_under_policy: closed ? Math.max(0, net - r.requested) : 0,
+    closed,
+  };
 }
 
 /** Optional setting: approve a pending booking once verified payments cover the advance. OFF by default. */
@@ -327,6 +423,7 @@ function cancelByCustomer(bookingId, { actor, reason, ip, batch = null, quiet = 
       VALUES (?, ?, ?, ?, ?, ?, NULL, ?, ?, ?)`);
     if (eligible && refundable > 0) {
       ins.run(b.id, actor.type, actor.id, reason || null, Math.round(hours * 10) / 10, 1, 'requested', batch, db.now());
+      recalcPayment(b.id); // v8.25 nothing more is collected once the customer asked to cancel
       audit.log(actor, 'booking.cancel_request', 'booking', b.id, { booking_status: b.booking_status }, { cancellation: 'requested', refundable }, reason || null, ip);
       if (!quiet) {
         notify.staff('cancellation_request', b);
@@ -383,7 +480,8 @@ function publicView(b, { lang, noGroup = false } = {}) {
     segments: (snap.segments || []).map((s) => ({ label: s.label, from: s.from, to: s.to, minutes: s.minutes, rate_per_hour: s.rate_per_hour, amount: s.amount })),
     subtotal: snap.subtotal, discount: b.discount_amount, discount_lines: snap.discount_lines || [], coupon_code: b.coupon_code,
     points_used: b.loyalty_points_used, points_earned: b.loyalty_points_earned,
-    total: b.total_amount, advance: b.advance_amount, paid: b.paid_amount, due: b.due_amount,
+    total: b.total_amount, advance: b.advance_amount, paid: b.paid_amount, due: collectibleDue(b, b.paid_amount),
+    money: ledger(b), // v8.25 original total, verified, refunds (requested / approved / refunded) and what is still collectible
     booking_status: b.booking_status, payment_status: b.payment_status, display_status: displayStatus(b), status_reason: b.status_reason,
     voucher: v ? { voucher_no: v.voucher_no, status: vouchers.effectiveStatus(v, b) } : null,
     hold_expires_at: b.booking_status === 'pending' ? b.hold_expires_at : null,
@@ -402,6 +500,6 @@ function publicView(b, { lang, noGroup = false } = {}) {
 }
 
 module.exports = {
-  maybeAutoApprove, getActivity, byId, byRef, TRANSITIONS, resolveInterval, quoteFor, create, transition, reschedule, recalcPayment,
+  maybeAutoApprove, getActivity, byId, byRef, TRANSITIONS, staffTransitions, CLOSED, approvalCheck, ledger, collectibleDue, resolveInterval, quoteFor, create, transition, reschedule, recalcPayment,
   expireStale, autoComplete, cancelByCustomer, cancellationOf, CANCEL_POLICY, displayStatus, publicView, chargePerPerson, HttpError,
 };

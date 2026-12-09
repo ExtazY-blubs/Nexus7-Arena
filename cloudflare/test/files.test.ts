@@ -93,6 +93,9 @@ describe('vouchers', () => {
     expect(b.status).toBe(201);
     const ref = b.data.booking.reference;
     const id = (await one<{ id: number }>('SELECT id FROM bookings WHERE reference = ?', ref))!.id;
+    // v8.25 approval needs the verified advance: refused at ৳0, then the advance is recorded (SAMPLE cash) and approved
+    expect((await admin.post(`/api/admin/bookings/${id}/status`, { to: 'approved' })).status).toBe(409);
+    expect((await admin.post(`/api/admin/bookings/${id}/payments`, { method: 'cash', amount: b.data.booking.advance })).status).toBe(201);
     expect((await admin.post(`/api/admin/bookings/${id}/status`, { to: 'approved' })).status).toBe(200);
     const pdf = await bytes(`/api/vouchers/${ref}/pdf`, c);
     expect(pdf.status).toBe(200);

@@ -82,7 +82,7 @@ router.get('/public/home', (req, res) => {
   const today = time.businessDate();
   res.json({
     products: shop.homeFeatured(),
-    tournaments: tournaments.list().filter((t) => ['registration', 'ongoing'].includes(t.status)).slice(0, 4),
+    tournaments: tournaments.list().filter((t) => ['upcoming', 'ongoing'].includes(t.event_state)).slice(0, 4), // v8.25 by event state (dates), not the stored status
     requests: community.listRequests({}).slice(0, 4),
     events: db.get().prepare(`SELECT date, name_en, name_bn, kind FROM holidays WHERE date >= ? ORDER BY date LIMIT 6`).all(today),
     // Active promo codes the owner chose to show publicly (Offers section) and the loyalty tiers.
@@ -284,7 +284,7 @@ router.get('/bookings/:ref', (req, res) => {
   // Friends added to the match team may view the booking (read-only: no payments, refunds or cancelling).
   const tb = req.customer ? bookings.byRef(req.params.ref) : null;
   if (tb && tb.customer_id !== req.customer.id && social.isBookingTeamMember(tb.id, req.customer.id)) {
-    return res.json({ booking: bookings.publicView(tb), is_owner: false, owner: social.card(social.playerRow(tb.customer_id))?.name || null, team_members: social.bookingTeam(tb.id),
+    return res.json({ booking: { ...bookings.publicView(tb), money: undefined }, is_owner: false, owner: social.card(social.playerRow(tb.customer_id))?.name || null, team_members: social.bookingTeam(tb.id),
       payments: [], refunds: [], payment_methods: [], cancellation_policy: null });
   }
   const b = loadOwnedBooking(req);

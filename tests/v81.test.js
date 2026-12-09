@@ -32,7 +32,7 @@ async function renderPdf(b, v) {
 test('voucher PDF: 20-character voucher / booking IDs and very long names stay on ONE page, no overlapping rows', async () => {
   const o = await getOwner();
   const long = 'Muhammad Abdur Rahman Chowdhury Talukder Siddiqui Bhuiyan Mozumder (SAMPLE long-name test)';
-  const r = await o.post('/api/admin/bookings', { activity: 'football', date: day(4), start_minute: 10 * 60, duration_minutes: 120, customer_name: long, customer_mobile: '01812345670', approve: true });
+  const r = await o.post('/api/admin/bookings', { activity: 'football', date: day(4), start_minute: 10 * 60, duration_minutes: 120, customer_name: long, customer_mobile: '01812345670', approve: true, payment: { method: 'cash', amount: 2000 } });
   assert.equal(r.status, 201, JSON.stringify(r.data));
   const id = r.data.booking.id;
   db.get().prepare('UPDATE vouchers SET voucher_no = ? WHERE booking_id = ?').run('N7-VCH-20261203-0001', id);

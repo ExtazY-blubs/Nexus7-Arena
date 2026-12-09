@@ -9,6 +9,8 @@ const payments = require('../payments');
 const vouchers = require('../vouchers');
 const recurring = require('../recurring');
 const tournaments = require('../tournaments');
+// v8.25 the event state players see (from the dates, Asia/Dhaka), the same as the homepage, list and detail
+const withEventState = (x) => ({ ...x, event_state: tournaments.eventState({ status: x.tournament_status, start_date: x.start_date, end_date: x.end_date }) });
 const community = require('../community');
 const discounts = require('../discounts');
 const media = require('../media');
@@ -41,8 +43,8 @@ router.get('/overview', (req, res) => {
       .map((b) => ({ voucher_no: b.voucher_no, status: vouchers.effectiveStatus(vouchers.byBooking(b.id), b), booking: v(b) })),
     due_total: d.prepare(`SELECT COALESCE(SUM(due_amount),0) s FROM bookings WHERE customer_id = ? AND booking_status IN ('pending','on_hold','approved') AND recurring_id IS NULL`).get(id).s,
     loyalty: { enabled: !!settings.get('loyalty_enabled'), balance: discounts.balance(id), tier: discounts.tierOf(discounts.balance(id)) },
-    tournaments: d.prepare(`SELECT tt.id, tt.name AS team, tt.status, tt.payment_status, t.name_en, t.code, t.start_date, t.status AS tournament_status FROM tournament_teams tt JOIN tournaments t ON t.id = tt.tournament_id
-      WHERE tt.captain_customer_id = ? ORDER BY t.start_date DESC LIMIT 3`).all(id),
+    tournaments: d.prepare(`SELECT tt.id, tt.name AS team, tt.status, tt.payment_status, t.name_en, t.code, t.start_date, t.end_date, t.status AS tournament_status FROM tournament_teams tt JOIN tournaments t ON t.id = tt.tournament_id
+      WHERE tt.captain_customer_id = ? ORDER BY t.start_date DESC LIMIT 3`).all(id).map(withEventState),
     unread: d.prepare(`SELECT COUNT(*) c FROM notifications WHERE recipient_type = 'customer' AND recipient_id = ? AND read_at IS NULL`).get(id).c,
     notifications: d.prepare(`SELECT id, title_en, title_bn, body_en, body_bn, link, read_at, created_at FROM notifications WHERE recipient_type = 'customer' AND recipient_id = ? ORDER BY id DESC LIMIT 4`).all(id),
     stats: d.prepare(`SELECT COUNT(*) total, SUM(booking_status = 'completed') completed, COALESCE(SUM(paid_amount),0) spent FROM bookings WHERE customer_id = ?`).get(id),
@@ -277,8 +279,8 @@ router.post('/community/rate', (req, res) => res.json({ rating: community.rate(r
 // ---------------------------------------------------------------- tournaments (§16)
 router.get('/tournaments', (req, res) => res.json({
   teams: db.get().prepare(`SELECT tt.*, t.name_en, t.code, t.start_date, t.end_date, t.status AS tournament_status, t.sport, (SELECT COUNT(*) FROM tournament_players p WHERE p.team_id = tt.id) AS players
-    FROM tournament_teams tt JOIN tournaments t ON t.id = tt.tournament_id WHERE tt.captain_customer_id = ? ORDER BY t.start_date DESC`).all(req.customer.id),
-  open: tournaments.list().filter((t) => t.status === 'registration'),
+    FROM tournament_teams tt JOIN tournaments t ON t.id = tt.tournament_id WHERE tt.captain_customer_id = ? ORDER BY t.start_date DESC`).all(req.customer.id).map(withEventState),
+  open: tournaments.list({ customerId: req.customer.id }).filter((t) => t.reg === 'open'), // v8.25 the shared registration rule
   payment_methods: payments.publicMethods(),
 }));
 router.post('/tournaments/:code/register', require('../ratelimit').perIp('team_register', 10, 3600), (req, res) => {

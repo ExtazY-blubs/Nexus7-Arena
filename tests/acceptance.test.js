@@ -199,9 +199,11 @@ test('booking approval and payment verification are independent', async () => {
   const c = await newCustomer();
   const r1 = await book(c, fb(day(8), 6));
   const id1 = db.get().prepare('SELECT id FROM bookings WHERE reference = ?').get(r1.data.booking.reference).id;
+  // v8.25 approval needs the verified advance: an unpaid booking cannot be approved (owner's live case was approved at ৳0).
   const a = await admin.post(`/api/admin/bookings/${id1}/status`, { to: 'approved' });
-  assert.equal(a.data.booking.booking_status, 'approved');
-  assert.equal(a.data.booking.payment_status, 'unpaid');
+  assert.equal(a.status, 409);
+  assert.equal(a.data.error, 'advance_not_verified');
+  assert.equal(db.get().prepare('SELECT booking_status FROM bookings WHERE id = ?').get(id1).booking_status, 'pending');
   const r2 = await book(c, fb(day(8), 8));
   await c.pay(`/api/bookings/${r2.data.booking.reference}/payments`, { method: 'bkash', amount: 750, trx_id: 'INDEP00001', sender_number: '01712345678' });
   const pid = db.get().prepare('SELECT id FROM payments WHERE trx_id = ?').get('INDEP00001').id;
@@ -253,12 +255,13 @@ test('role restrictions work through direct API calls', async () => {
 
 // ------------------------------------------------------------------ 8.10 voucher QR
 test('voucher QR exposes no private data', async () => {
-  const r = await admin.post('/api/admin/bookings', { ...fb(day(11), 6), customer_name: 'Sample Private Person', customer_mobile: '01955555555', approve: true, payment: { method: 'cash', amount: 700 } });
+  const r = await admin.post('/api/admin/bookings', { ...fb(day(11), 6), customer_name: 'Sample Private Person', customer_mobile: '01955555555', approve: true, payment: { method: 'cash', amount: 777 } });
+  assert.equal(r.status, 201, JSON.stringify(r.data));
   const v = db.get().prepare('SELECT * FROM vouchers WHERE booking_id = ?').get(r.data.booking.id);
   const page = await new Client().get(`/v/${v.qr_token}`);
   assert.equal(page.status, 200);
   assert.match(page.data, /Valid voucher/);
-  for (const secret of ['Sample Private Person', '01955555555', '700', '1500', r.data.booking.reference, v.voucher_no]) assert.ok(!page.data.includes(secret), `leaked ${secret}`);
+  for (const secret of ['Sample Private Person', '01955555555', '777', '1500', r.data.booking.reference, v.voucher_no]) assert.ok(!page.data.includes(secret), `leaked ${secret}`);
   assert.match((await new Client().get('/v/not-a-real-token')).data, /Not a valid voucher/);
 });
 

@@ -22,7 +22,9 @@ async function completedBooking(c) {
   const r = await c.post('/api/bookings', { activity: 'football', date: day(1 + (k % 12)), start_minute: H(6 + Math.floor(k / 12)), duration_minutes: 60 });
   assert.equal(r.status, 201, JSON.stringify(r.data));
   const b = db.get().prepare('SELECT id FROM bookings WHERE reference = ?').get(r.data.booking.reference);
-  await admin.post(`/api/admin/bookings/${b.id}/status`, { to: 'approved' });
+  const adv = db.get().prepare('SELECT advance_amount FROM bookings WHERE id = ?').get(b.id).advance_amount;
+  assert.equal((await admin.post(`/api/admin/bookings/${b.id}/payments`, { method: 'cash', amount: adv })).status, 201); // v8.25 advance before approval
+  assert.equal((await admin.post(`/api/admin/bookings/${b.id}/status`, { to: 'approved' })).status, 200);
   const past = Math.floor(Date.now() / 1000) - 7200;
   db.get().prepare('UPDATE bookings SET start_at = ?, end_at = ? WHERE id = ?').run(past, past + 3600, b.id); // SAMPLE: pretend it was played
   assert.equal((await admin.post(`/api/admin/bookings/${b.id}/status`, { to: 'completed' })).status, 200);

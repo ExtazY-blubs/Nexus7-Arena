@@ -207,7 +207,8 @@ function approve(gid, { staff, ip, reason = null }) {
     const actor = { type: 'staff', id: staff.id };
     db.get().prepare(`UPDATE booking_groups SET status = 'approved', decided_by = ?, decided_at = ?, decision_reason = ?, updated_at = ? WHERE id = ?`).run(staff.id, db.now(), reason, db.now(), gid);
     for (const b of bookingsOf(gid)) {
-      if (['pending', 'on_hold'].includes(b.booking_status)) bookings.transition(b.id, 'approved', { actor, ip, staffId: staff.id, reason: `Request ${g.code} approved` });
+      // v8.25 an agent request's advance is recorded on the request (checked above and again in transition, scope 'group')
+      if (['pending', 'on_hold'].includes(b.booking_status)) bookings.transition(b.id, 'approved', { actor, ip, staffId: staff.id, reason: `Request ${g.code} approved`, viaGroup: !!g.needs_agent });
     }
     audit.log(actor, 'group.approve', 'booking_group', gid, { status: g.status }, { status: 'approved', paid: paidOf(gid), advance: g.advance_amount }, reason, ip);
     return byId(gid);
@@ -304,5 +305,5 @@ function sweep() {
   for (const { id } of rows) refresh(id);
 }
 
-module.exports = { check, threshold, holdMinutes, contact, agentRows, setAgent, create, refresh, blocksApproval, recordAdvance, approve, reject, extend,
+module.exports = { paidOf, check, threshold, holdMinutes, contact, agentRows, setAgent, create, refresh, blocksApproval, recordAdvance, approve, reject, extend,
   publicView, staffView, list, history, sweep, byId, byCode, bookingsOf, STATUS_LABEL };
