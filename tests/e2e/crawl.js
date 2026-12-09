@@ -140,7 +140,9 @@ try { ({ chromium } = require('playwright')); } catch { console.error('Playwrigh
       }
       // Drawer / menu button toggles at mobile width.
       if (width < 900) {
-        await page.goto(base + '/');
+        // the last menu link can be "Staff login", whose script redirect may land after the next goto: settle, then confirm Home
+        await page.waitForLoadState('networkidle').catch(() => {});
+        for (let i = 0; i < 3; i++) { await page.goto(base + '/'); await page.waitForLoadState('networkidle').catch(() => {}); if (new URL(page.url()).pathname === '/') break; }
         await page.waitForSelector('#menuBtn', { timeout: 15000 }).catch(() => {}); // header is built after two API calls; allow for a busy machine
         const btn = page.locator('[data-drawer-open], #menuBtn, .menu-btn, button[aria-controls="drawer"]').first();
         if (await btn.count()) { await btn.click(); await page.waitForTimeout(300); const vis = await page.locator('#drawer, .drawer').first().isVisible().catch(() => false); if (!vis) problems.push(`[menu] drawer did not open @${width}`); }
