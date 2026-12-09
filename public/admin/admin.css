@@ -910,3 +910,7 @@ button.badge { cursor: pointer; border: 0; }
 @media (max-width: 760px) { .pv-detail { grid-template-columns: 1fr; } .pv-stage { max-height: 52vh; } }
 @media (prefers-reduced-motion: reduce) { .pv-stage img { transition: none; } }
 html[data-motion="reduced"] .pv-stage img { transition: none; }
+
+/* v8.20 approved logo in the admin rail (width-based; the counter rail keeps just the N7 frame) */
+.adm-brand img.brand-art { width: 150px; height: auto; }
+body.adm-counter .adm-brand img.brand-art { width: auto; height: 30px !important; max-width: none; object-fit: cover; object-position: left center; aspect-ratio: 1; }

@@ -960,12 +960,55 @@
     const v = (brand && brand.version) || (settings && settings.brand_version) || 1;
     const name = (settings && settings.business_name) || 'Nexus7';
     if (mark) return `<img class="mark" src="/brand/logo-mark.svg?v=${v}" width="36" height="36" alt="${h(name)}">`;
+    // v8.20 approved artwork: the PNG pixels as supplied; which version (ivory / charcoal) is decided by paintLogos from the
+    // real surface behind it, before any image is requested (src is set there, so only one file is ever fetched).
+    if (brand && brand.header) return `<img class="brand-art" data-art width="${brand.header.w}" height="${brand.header.h}" alt="${h(name)}" decoding="async">`;
     const theme = onDark || root.dataset.theme !== 'light' ? 'dark' : 'light';
     return `<img src="/brand/logo-lockup-${theme}.svg?v=${v}" data-lockup height="38" width="178" alt="${h(name)}">`;
   }
   // The header floats over photo heroes, where the light-on-dark logo is used in both themes.
   const overPhoto = () => !!document.querySelector('#main > .hero:first-child, #main > .page-hero.has-photo:first-child');
-  function paintLogos() { $$('[data-logo]').forEach((el) => { el.innerHTML = logoHtml({ mark: el.dataset.logo === 'mark', onDark: (!!el.closest('body:not(.admin) .site-head') && overPhoto()) || (!!el.closest('.acc-menu') && root.dataset.theme !== 'light') || el.hasAttribute('data-on-dark') }); if (!el.getAttribute('href') && el.tagName === 'A') el.href = '/'; }); }
+  // v8.20 colour of what is actually painted behind an element: its own and its ancestors' background colours composited
+  // over the page colour (translucent glass headers included). Returns true for dark surfaces (ivory logo).
+  function surfaceDark(el) {
+    const paused = [];
+    for (let e = el; e && e.nodeType === 1; e = e.parentElement) { paused.push([e, e.style.transition]); e.style.transition = 'none'; }
+    try { return surfaceDarkNow(el); } finally { for (const [e, tr] of paused) e.style.transition = tr; }
+  }
+  function surfaceDarkNow(el) {
+    const layers = [];
+    for (let e = el; e && e.nodeType === 1; e = e.parentElement) {
+      const m = (getComputedStyle(e).backgroundColor.match(/[\d.]+/g) || []).map(Number);
+      const a = m.length < 3 ? 0 : m[3] == null ? 1 : m[3];
+      if (a > 0.01) { layers.push([m[0], m[1], m[2], a]); if (a >= 0.98) break; }
+    }
+    let c = root.dataset.theme === 'light' ? [244, 239, 231] : [15, 12, 10];
+    for (let i = layers.length - 1; i >= 0; i--) { const [r, g, b, a] = layers[i]; c = [r * a + c[0] * (1 - a), g * a + c[1] * (1 - a), b * a + c[2] * (1 - a)]; }
+    const lin = (x) => { x /= 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; };
+    return 0.2126 * lin(c[0]) + 0.7152 * lin(c[1]) + 0.0722 * lin(c[2]) < 0.4;
+  }
+  const ART_SIZES = { head: '(max-width: 340px) 140px, (max-width: 560px) 165px, 200px', small: '160px' };
+  function paintArt(el, forceDark) {
+    const img = el.querySelector('img[data-art]'); if (!img || !brand || !brand.header) return;
+    const k = forceDark || surfaceDark(el) ? 'dark' : 'light';
+    if (img.dataset.k === k) return;
+    const v = brand.version || 1, base = brand.header.base + k + '-';
+    img.dataset.k = k;
+    img.sizes = el.closest('.site-head') ? ART_SIZES.head : ART_SIZES.small;
+    img.srcset = brand.header.widths.map((w) => `${base}${w}.png?v=${v} ${w}w`).join(', ');
+    img.src = `${base}360.png?v=${v}`;
+  }
+  function paintLogos() { $$('[data-logo]').forEach((el) => { if (el.dataset.logo !== 'mark' && brand && brand.header && el.querySelector('img[data-art]')) { paintArt(el, el.hasAttribute('data-on-dark')); return; } /* v8.20 keep the same image: only its file follows the surface */ el.innerHTML = logoHtml({ mark: el.dataset.logo === 'mark', onDark: (!!el.closest('body:not(.admin) .site-head') && overPhoto()) || (!!el.closest('.acc-menu') && root.dataset.theme !== 'light') || el.hasAttribute('data-on-dark') }); paintArt(el, el.hasAttribute('data-on-dark')); if (!el.getAttribute('href') && el.tagName === 'A') el.href = '/'; }); }
+  // Header surface can change when the page scrolls: re-check the header logo against the final (not mid-fade) colour.
+  function repaintHeadLogo(head) {
+    const el = head && head.querySelector('[data-logo]'); if (!el || !el.querySelector('img[data-art]')) return;
+    paintArt(el);
+  }
+  // Page content that arrives after the header (a photo hero) can change the header surface: check once it lands.
+  function watchHeadSurface(head) {
+    const main = document.getElementById('main'); if (!main || !window.MutationObserver) return;
+    let q = 0; new MutationObserver(() => { if (q) return; q = requestAnimationFrame(() => { q = 0; repaintHeadLogo(head); }); }).observe(main, { childList: true });
+  }
 
   // ---------------------------------------------------------------- theme / language / motion
   function setTheme(th) { root.dataset.theme = th; LS.set('nx7_theme', th); paintLogos(); $$('[data-theme-ico]').forEach((b) => { b.innerHTML = svg(th === 'dark' ? 'sun' : 'moon'); }); document.dispatchEvent(new CustomEvent('nx7:theme')); }
@@ -1107,7 +1150,8 @@
     $$('[data-logout]').forEach((a) => a.addEventListener('click', async (e) => { e.preventDefault(); await api.post('/api/auth/logout'); location.href = '/'; }));
     // Header turns solid once the page scrolls (transparent over photo heroes at the top).
     let ticking = false;
-    const onScroll = () => { if (ticking) return; ticking = true; requestAnimationFrame(() => { head.classList.toggle('scrolled', window.scrollY > 8); ticking = false; }); };
+    watchHeadSurface(head);
+    const onScroll = () => { if (ticking) return; ticking = true; requestAnimationFrame(() => { const was = head.classList.contains('scrolled'); head.classList.toggle('scrolled', window.scrollY > 8); if (was !== head.classList.contains('scrolled')) repaintHeadLogo(head); ticking = false; }); };
     window.addEventListener('scroll', onScroll, { passive: true }); onScroll();
     // nav pill follows hover/current (desktop)
     const mn = $('.mainnav'), pill = $('.navpill', mn);

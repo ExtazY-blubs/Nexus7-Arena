@@ -36,7 +36,7 @@
           <div class="slots" style="margin-top:12px">${f.slots.map((s) => {
             const lbl = s.state === 'open' ? (f.unit_mode === 'one_unit' && s.total_units > 1 ? t('n_of_m_free', { n: digits(s.free_units), m: digits(s.total_units) }) : f.unit_mode === 'capacity' && s.free_capacity != null ? t('spots_left', { n: digits(s.free_capacity) }) : (s.price != null ? money(s.price) : t('slot_open'))) : t('slot_' + s.state);
             const nm = [`${fmtTime(s.start_at)} ${lbl}${s.peak ? ' ' + t('peak') : ''}`, dl].filter(Boolean).join(', ');
-            return s.state === 'open' ? `<a class="slot" style="text-decoration:none" aria-label="${h(nm)}" href="/book.html?activity=${f.code}&date=${date}&minute=${s.minute}"><b>${h(fmtTime(s.start_at))}</b><small>${h(lbl)}</small>${s.peak ? `<span class="pk" aria-hidden="true">${h(t('peak'))}</span>` : ''}</a>`
+            return s.state === 'open' ? `<a class="slot" style="text-decoration:none" href="/book.html?activity=${f.code}&date=${date}&minute=${s.minute}"><b>${h(fmtTime(s.start_at))}</b> <small>${h(lbl)}</small>${s.peak ? ` <span class="pk">${h(t('peak'))}</span>` : ''}<span class="sr-only">, ${h(dl)}</span></a>`
               : `<span class="slot ${s.state}" role="img" aria-label="${h(nm)}"><b>${h(fmtTime(s.start_at))}</b><small>${h(lbl)}</small></span>`;
           }).join('')}</div></details></div>`;
       }).join('');

@@ -110,6 +110,6 @@ const expect = (c, m) => { if (!c) throw new Error(m); };
     expect(!errors.length, 'page errors: ' + errors.join(' | '));
   } catch (e) { process.exitCode = 1; } finally { await browser.close(); server.close(); }
   const fail = results.filter((r) => r[0] === 'FAIL').length;
-  console.log(`\nguest journey (${ENGINE}, ${device ? 'emulated phone' : ''}): ${results.length - fail} passed, ${fail} failed${errors.length ? ' · page errors: ' + errors.length : ''}`);
+  console.log(`\nguest journey (${ENGINE}, ${device ? 'emulated phone' : ''}): ${results.length - fail} passed, ${fail} failed${errors.length ? ' · page errors: ' + errors.length + ' (' + errors.join(' | ').slice(0, 300) + ')' : ''}`);
   process.exit(fail || errors.length ? 1 : 0);
 })();

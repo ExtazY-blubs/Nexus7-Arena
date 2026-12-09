@@ -20,7 +20,7 @@ const DEFAULTS = {
   brand_dark: '#0F0C0A',           // warm black
   brand_light: '#F3EDE4',          // cream
   brand_logo_tint: 'accent',       // logo colours: 'accent' = follow the brand accent (lime parts recoloured) | 'original'
-  brand_logo_variant: 'shield',    // owner's logo style: shield | circle | hex | frame (Admin > Brand)
+  brand_logo_variant: 'approved',  // owner's logo style: approved (v8.20 static N7 artwork) | shield | circle | hex | frame (Admin > Brand)
   brand_version: 1,                // bumped when logo/favicon/colours change (cache-busting)
   go_live: false,                  // false = test-mode banner, no real money
   // ---- booking & payment

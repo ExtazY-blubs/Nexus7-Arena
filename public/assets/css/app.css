@@ -2139,9 +2139,9 @@ html.nx7-app[data-motion="reduced"] *, html.nx7-app[data-motion="reduced"] *::be
 
 /* v7.7 welcome screen (installed app, once per launch): centred logo, fades out after ~1 s; never blocks taps */
 html.nx7-splash body::after { content: ""; position: fixed; inset: 0; z-index: 10000; pointer-events: none;
-  background: url(/brand/logo-mark.svg) center / 96px no-repeat, radial-gradient(80% 60% at 50% 40%, rgba(var(--brand-accent-rgb) / .22), transparent 70%), rgb(var(--brand-dark-rgb));
+  background: url(/brand/logo-mark.svg) center / 96px no-repeat, rgb(var(--brand-dark-rgb)); /* v8.20 no glow behind the logo */
   animation: nx7-splash-out .45s cubic-bezier(.2, 0, 0, 1) .9s forwards; }
-@keyframes nx7-splash-out { to { opacity: 0; transform: scale(1.04); visibility: hidden; } }
+@keyframes nx7-splash-out { to { opacity: 0; visibility: hidden; } } /* v8.20 the logo stays still: fade only */
 html[data-motion="reduced"].nx7-splash body::after { animation-delay: .4s; animation-duration: .01s; }
 
 /* v7.7 sign-up progress (onboarding): a slim bar that fills as the required fields are done */
@@ -2850,3 +2850,22 @@ details.av-slots[open] > summary::before { transform: rotate(90deg); }
 .sport-tile .st-next:empty { display: none; }
 .live-cap .photo-date { display: block; font-weight: 500; opacity: .85; }
 .day small.dd { font-size: 10px; font-weight: 600; text-transform: none; letter-spacing: 0; } /* v8.20 full dd/mm/yy under the day number */
+
+/* v8.20 approved static logo: the supplied PNG, no glow / shadow / filter / animation in any state or theme.
+   Width-based sizing (aspect ratio from the width/height attributes), stationary on hover, focus and scroll. */
+img.brand-art { display: block; height: auto !important; max-width: 100%; filter: none !important; box-shadow: none !important; animation: none !important; transition: none !important; transform: none !important; }
+.brand:has(img.brand-art), [data-logo]:has(img.brand-art) { filter: none !important; animation: none !important; transform: none !important; }
+/* Phones draw pages zoomed (Home 0.9, other pages 0.84): --pz undoes it so the logo lands at the intended visible width. */
+html:has(body[data-page="home"]) { --pz: .9; } html:has(body:not([data-page="home"]):not(.admin)) { --pz: .84; }
+@media (min-width: 761px) { html { --pz: 1 !important; } }
+body:not(.admin) .site-head .brand img.brand-art { width: 200px; }
+@media (max-width: 560px) { body:not(.admin) .site-head .brand img.brand-art { width: calc(165px / var(--pz, 1)); } }
+@media (max-width: 340px) { body:not(.admin) .site-head .brand img.brand-art { width: calc(140px / var(--pz, 1)); } }
+/* Header over a changing photo hero: a stable dark backing so the ivory logo always reads (initial and scrolled). */
+body:not(.admin):has(#main > .hero:first-child, #main > .page-hero.has-photo:first-child) .site-head:not(.scrolled) { background-color: rgba(var(--brand-dark-rgb) / .72); }
+.drawer [data-logo] img.brand-art, .auth-top .brand img.brand-art, .acc-brand img.brand-art { width: 150px; }
+.site-foot [data-logo] img.brand-art, footer [data-logo] img.brand-art { width: 180px; }
+.t-head [data-logo] img.brand-art { width: 140px; }
+.adm-brand img.brand-art { width: 150px; }
+body:not(.admin) .site-head .brand:has(img.brand-art) { min-height: 44px; padding: 2px 0; }
+.brand:focus-visible, [data-logo]:focus-visible { outline: 2px solid rgb(var(--brand-accent-rgb)); outline-offset: 4px; border-radius: 6px; }

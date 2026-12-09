@@ -302,7 +302,7 @@ test('logo style switch: Super Admin only; changes the brand files and bumps the
   assert.equal((await desk.post('/api/admin/brand/variant/hex')).status, 403);
   assert.equal((await owner.post('/api/admin/brand/variant/nope')).status, 400);
   const before = (await owner.get('/api/admin/brand')).data.brand;
-  assert.ok(before.variants.length === 4);
+  assert.ok(before.variants.length === 5); // v8.20 + 'approved' (the owner's approved static N7 artwork)
   try {
     const r = await owner.post('/api/admin/brand/variant/hex');
     assert.equal(r.status, 200); assert.equal(r.data.brand.variant, 'hex');
