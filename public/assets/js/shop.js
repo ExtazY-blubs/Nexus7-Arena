@@ -15,7 +15,7 @@
   main.innerHTML = `<div class="sx"><div class="sx-wrap">
     <header class="sx-top"><h1 class="sx-title">${h(t('nav_shop'))}</h1>
       <button type="button" class="sx-cart" id="sxCart" aria-label="${h(t('counter_list'))}">${svg('cart')}<b id="sxCartN" hidden>0</b></button>
-      <a class="sx-me" id="sxMe" href="/login.html" aria-label="${h(t('nav_account'))}">${svg('user')}</a></header>
+      <a class="sx-me" id="sxMe" href="${h(NX7.loginHref())}" aria-label="${h(t('nav_account'))}">${svg('user')}</a></header>
     <nav class="sx-tabs" role="tablist" aria-label="${h(t('nav_shop'))}">${[['you', 'shop_for_you'], ['new', 'shop_new'], ['food', 'shop_food'], ['gear', 'shop_gear2']].map(([k, l]) => `<button type="button" role="tab" data-tab="${k}" aria-selected="false">${h(t(l))}</button>`).join('')}</nav>
     <div id="sxBody" class="sx-body" aria-live="polite">${NX7.skeleton(3)}</div>
     <p class="sx-note">${svg('store')} ${h(t('shop_counter_note'))}</p></div></div>`;

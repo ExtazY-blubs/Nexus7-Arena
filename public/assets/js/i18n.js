@@ -37,6 +37,7 @@
     ['after_midnight_sum', 'After midnight: you play on {d} (part of the {b} schedule).', 'মধ্যরাতের পর: আপনি খেলবেন {d} তারিখে ({b}-এর সূচির অংশ)।'],
     ['show_times', 'Show times', 'সময় দেখুন'], ['next_free_at', 'next free {t}', 'পরের ফাঁকা {t}'], ['show_all_times', 'Show / hide all times', 'সব সময় দেখান / লুকান'], ['peak_price', 'peak price', 'পিক মূল্য'],
     ['fact_pool', 'Two tables · 30-minute games', 'দুটি টেবিল · ৩০ মিনিটের গেম'], ['fact_indoor', 'Indoor court', 'ইনডোর কোর্ট'], ['fact_swim', 'Per person · group sessions', 'জনপ্রতি · দলীয় সেশন'], ['fact_minibar', 'Two zones, booked separately', 'দুটি জোন, আলাদা বুকিং'], ['how_booking_works', 'How booking works', 'বুকিং কীভাবে হয়'],
+    ['call', 'Call', 'কল করুন'], ['free_today_at', 'Free {t}', '{t} থেকে ফাঁকা'], ['free_day_at', 'Free {d} {t}', '{d} {t} থেকে ফাঁকা'], ['latest_photo', 'Latest photo · {d}', 'সর্বশেষ ছবি · {d}'],
     ['under_a_minute', 'less than a minute', 'এক মিনিটের কম'],
     ['booking_id', 'Booking ID', 'বুকিং আইডি'], ['pay_advance_amt', 'Pay {a} advance', '{a} অগ্রিম দিন'], ['book_again', 'Book again', 'আবার বুক করুন'],
     ['nx_temporary_hold', 'Slot held — not confirmed yet', 'স্লট রাখা হয়েছে — এখনো নিশ্চিত নয়'], ['nx_temporary_hold_d', 'The {n}-minute hold started when you pressed Hold. Send the {a} advance and submit it before the timer ends, or the slot is released.', 'হোল্ড চাপার সময় থেকে {n} মিনিট শুরু হয়েছে। টাইমার শেষ হওয়ার আগে {a} অগ্রিম পাঠিয়ে জমা দিন, নইলে স্লট ছেড়ে দেওয়া হবে।'],
@@ -79,7 +80,7 @@
     ['msg_hi', 'Hi there,', 'হ্যালো,'], ['msg_hi2', 'message your team', 'দলকে মেসেজ করুন'], ['msg_card_find_d', 'Add friends to chat with them.', 'চ্যাট করতে বন্ধু যোগ করুন।'],
     ['msg_card_req', 'Friend requests', 'বন্ধু অনুরোধ'], ['msg_card_team', 'Need players?', 'খেলোয়াড় দরকার?'], ['msg_card_team_d', 'Post a player request.', 'খেলোয়াড়ের অনুরোধ দিন।'],
     ['msg_private', 'End-to-end encrypted — only you and your friend can read them.', 'এন্ড-টু-এন্ড এনক্রিপ্টেড — শুধু আপনি ও আপনার বন্ধু পড়তে পারবেন।'],
-    ['reg_step', 'Step {n} of {m}', 'ধাপ {n} / {m}'], ['lets_start', "Let's get started", 'চলুন শুরু করি'],
+    ['reg_step', '{n} of {m} fields done', '{m}টির মধ্যে {n}টি পূরণ হয়েছে'], ['lets_start', "Let's get started", 'চলুন শুরু করি'],
     // v7.5 account + chat
     ['nav_profile_privacy', 'Profile & Privacy', 'প্রোফাইল ও গোপনীয়তা'], ['nav_security_pw', 'Security & Password', 'নিরাপত্তা ও পাসওয়ার্ড'],
     ['msg_sending', 'Sending…', 'পাঠানো হচ্ছে…'], ['msg_not_sent', 'Not sent', 'পাঠানো যায়নি'],
@@ -359,7 +360,7 @@
     ['cancelled_refund_requested', 'Cancelled — refund requested', 'বাতিল — রিফান্ড অনুরোধ করা হয়েছে'], ['cancelled', 'Cancelled', 'বাতিল হয়েছে'],
     // ---- track
     ['track_title', 'Track a guest booking', 'গেস্ট বুকিং ট্র্যাক করুন'], ['track_lead', 'Verify the mobile number you booked with. We never show a booking for a number alone.', 'যে মোবাইল নম্বরে বুক করেছেন তা যাচাই করুন। শুধু নম্বর দিয়ে কোনো বুকিং দেখানো হয় না।'],
-    ['track_how', 'We send a one-time code to your mobile. After that you see all guest bookings for that number.', 'আপনার মোবাইলে একটি কোড পাঠানো হবে। এরপর সেই নম্বরের সব গেস্ট বুকিং দেখবেন।'], ['mobile_used', 'Mobile number used for booking', 'বুকিংয়ে ব্যবহৃত মোবাইল নম্বর'],
+    ['track_how', 'Two steps: 1) enter the mobile number you booked with and answer the short security question; 2) type the one-time code we send to that number. The code is only for tracking — it is not the picture or question you answered while booking.', 'দুই ধাপ: ১) বুকিংয়ে দেওয়া মোবাইল নম্বর লিখুন ও ছোট নিরাপত্তা প্রশ্নের উত্তর দিন; ২) সেই নম্বরে পাঠানো এককালীন কোড লিখুন। এই কোড শুধু ট্র্যাকিংয়ের জন্য — বুকিংয়ের সময়ের ছবি বা প্রশ্ন নয়।'], ['mobile_used', 'Mobile number used for booking', 'বুকিংয়ে ব্যবহৃত মোবাইল নম্বর'],
     ['change_number', 'Use another number', 'অন্য নম্বর'], ['end_guest', 'End guest session', 'গেস্ট সেশন শেষ'], ['booking_id', 'Booking ID', 'বুকিং আইডি'], ['no_guest_bookings', 'No guest bookings for this number', 'এই নম্বরে কোনো গেস্ট বুকিং নেই'], ['no_guest_bookings_d', 'Bookings made while logged in are in your account.', 'লগইন করে করা বুকিং আপনার অ্যাকাউন্টে আছে।'],
     ['claim_title', 'Keep everything in one place', 'সব এক জায়গায় রাখুন'], ['claim_text', 'Register with the same mobile number and link these guest bookings to your account.', 'একই মোবাইল নম্বরে নিবন্ধন করে এই গেস্ট বুকিংগুলো অ্যাকাউন্টে যুক্ত করুন।'],
     // ---- voucher
@@ -437,7 +438,7 @@
     ['s_on_hold', 'On hold', 'হোল্ডে'], ['s_approved', 'Approved', 'অনুমোদিত'], ['s_verified', 'Verified', 'যাচাইকৃত'], ['s_paid', 'Paid', 'পরিশোধিত'], ['s_partially_paid', 'Partial', 'আংশিক'], ['s_covered_by_series', 'Paid via series', 'সিরিজে পরিশোধিত'],
     ['s_rejected', 'Rejected', 'প্রত্যাখ্যাত'], ['s_cancelled', 'Cancelled', 'বাতিল'], ['s_expired', 'Expired', 'মেয়াদোত্তীর্ণ'], ['s_no_show', 'No show', 'অনুপস্থিত'], ['s_completed', 'Completed', 'সম্পন্ন'], ['s_used', 'Used', 'ব্যবহৃত'], ['s_unpaid', 'Unpaid', 'অপরিশোধিত'],
     ['s_refunded', 'Refunded', 'রিফান্ড হয়েছে'], ['s_partially_refunded', 'Partially refunded', 'আংশিক রিফান্ড'], ['s_requested', 'Requested', 'অনুরোধকৃত'], ['s_open', 'Open', 'খোলা'], ['s_full', 'Full', 'পূর্ণ'], ['s_closed', 'Closed', 'বন্ধ'], ['s_hidden', 'Hidden', 'লুকানো'],
-    ['s_draft', 'Draft', 'খসড়া'], ['s_registration', 'Registration open', 'নিবন্ধন চলছে'], ['s_ongoing', 'Ongoing', 'চলমান'], ['s_withdrawn', 'Withdrawn', 'প্রত্যাহার'], ['s_available', 'Available', 'পাওয়া যাচ্ছে'], ['s_low_stock', 'Low stock', 'স্টক কম'],
+    ['s_draft', 'Draft', 'খসড়া'], ['s_registration', 'Registration open', 'নিবন্ধন চলছে'], ['s_ongoing', 'Ongoing', 'চলমান'], ['s_upcoming', 'Upcoming', 'আসন্ন'], ['s_awaiting_results', 'Results coming', 'ফলাফল আসছে'], ['s_withdrawn', 'Withdrawn', 'প্রত্যাহার'], ['s_available', 'Available', 'পাওয়া যাচ্ছে'], ['s_low_stock', 'Low stock', 'স্টক কম'],
     ['s_sold_out', 'Sold out', 'শেষ'], ['s_unavailable', 'Unavailable', 'অনুপলব্ধ'], ['s_active', 'Active', 'সক্রিয়'], ['s_blocked', 'Blocked', 'ব্লকড'], ['s_generated', 'Generated', 'তৈরি'],
   ];
   const en = {}, bn = {};

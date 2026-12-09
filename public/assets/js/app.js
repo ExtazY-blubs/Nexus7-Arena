@@ -244,6 +244,7 @@
     return `<img class="${cls}" data-slot="${slot}" src="${m.src}?v=${m.v}" srcset="${m.srcset.split(', ').map((x) => x.replace(' ', `?v=${m.v} `)).join(', ')}" sizes="${sizes}" width="${m.width}" height="${m.height}" alt="${h(a)}" ${eager ? 'fetchpriority="high"' : 'loading="lazy"'} decoding="async">${m.placeholder && settings.photos_are_stock === true ? `<span class="photo-tag">${h(t(m.ai ? 'ai_image' : 'stock_photo'))}</span>` : ''}`;
   }
   const hasPhoto = (slot) => !!media[slot];
+  const photoInfo = (slot) => media[slot] || null; // v8.20 lets a page say when a real venue photo was taken/updated
 
   // ---------------------------------------------------------------- liquid-glass pointer light
   // Interactive glass catches a soft light where the cursor is (CSS reads --mx / --my). Hover devices only; one rAF per frame.
@@ -371,6 +372,12 @@
     const first = $('.field.invalid input, .field.invalid select, .field.invalid textarea', scope); if (first) first.focus({ preventScroll: false });
   }
   /** v8.20 one validated return path for every login link: same-site path only (no //host, no backslash, no scheme). */
+  // v8.20 every login / register link brings the visitor back to the page they were on
+  function loginHref(tab = '') {
+    const here = location.pathname + location.search + location.hash;
+    const skip = /^\/(login\.html|account\/?|admin)/.test(location.pathname) || location.pathname === '/';
+    return '/login.html' + (skip ? '' : '?next=' + encodeURIComponent(here)) + (tab ? '#' + tab : '');
+  }
   function safeNext(v, fallback = '/account/') {
     if (typeof v !== 'string' || !/^\/(?![/\\])/.test(v) || /[\\\u0000-\u001f]/.test(v)) return fallback;
     try { const u = new URL(v, location.origin); return u.origin === location.origin ? u.pathname + u.search + u.hash : fallback; } catch { return fallback; }
@@ -646,7 +653,7 @@
     approved: ['b-ok', 'check'], verified: ['b-ok', 'check'], paid: ['b-ok', 'check'], partially_paid: ['b-info', 'wallet'], covered_by_series: ['b-ok', 'repeat'],
     rejected: ['b-bad', 'ban'], cancelled: ['b-bad', 'ban'], expired: ['', 'ban'], no_show: ['b-bad', 'ban'], void: ['b-bad', 'ban'],
     completed: ['b-accent', 'flag'], used: ['b-accent', 'flag'], unpaid: ['b-warn', 'wallet'], refunded: ['b-info', 'refresh'], partially_refunded: ['b-info', 'refresh'],
-    requested: ['b-warn', 'clock'], open: ['b-ok', 'check'], full: ['b-info', 'users'], closed: ['', 'ban'], hidden: ['b-bad', 'eye'], draft: ['', 'edit'], registration: ['b-ok', 'users'], ongoing: ['b-accent', 'bolt'],
+    requested: ['b-warn', 'clock'], open: ['b-ok', 'check'], full: ['b-info', 'users'], closed: ['', 'ban'], hidden: ['b-bad', 'eye'], draft: ['', 'edit'], registration: ['b-ok', 'users'], upcoming: ['b-info', 'cal'], awaiting_results: ['b-info', 'clock'], ongoing: ['b-accent', 'bolt'],
     withdrawn: ['', 'ban'], available: ['b-ok', 'check'], low_stock: ['b-warn', 'warn'], sold_out: ['b-bad', 'ban'], unavailable: ['', 'ban'], active: ['b-ok', 'check'], blocked: ['b-bad', 'ban'], disabled: ['b-bad', 'ban'],
     generated: ['b-info', 'check'], queued: ['b-info', 'clock'], sent: ['b-ok', 'check'], failed: ['b-bad', 'warn'], not_configured: ['b-warn', 'info'], matched: ['b-ok', 'check'], unmatched: ['b-warn', 'clock'], needs_review: ['b-warn', 'warn'], ignored: ['', 'ban'],
   };
@@ -831,8 +838,8 @@
     const btns = $$('button[role="tab"], a[role="tab"]', el);
     const set = (b, fire = true) => { btns.forEach((x) => x.setAttribute('aria-selected', x === b ? 'true' : 'false')); slideTo(el, b, ind); if (fire) onChange && onChange(b.dataset.tab, b); };
     btns.forEach((b) => b.addEventListener('click', () => set(b)));
-    const cur = btns.find((b) => b.getAttribute('aria-selected') === 'true') || btns[0];
-    requestAnimationFrame(() => set(cur, false));
+    // v8.20 read the selection when the frame runs: a page that picks a tab straight away (#register) must keep it
+    requestAnimationFrame(() => set(btns.find((b) => b.getAttribute('aria-selected') === 'true') || btns[0], false));
     const resync = () => slideTo(el, btns.find((b) => b.getAttribute('aria-selected') === 'true'), ind);
     addEventListener('resize', resync);
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(resync); // widths change when the web font arrives
@@ -1065,7 +1072,7 @@
         ${cust ? `<a class="icon-btn" href="/account/#/notifications" aria-label="${h(t('nav_notifications'))}" id="bellBtn">${svg('bell')}</a>` : ''}
         ${location.pathname === '/book.html' ? '' : `<a class="btn btn-primary btn-sm btn-book" href="/book.html">${svg('plus')}<span>${h(t('book_now'))}</span></a>`}
         ${cust ? `<button class="icon-btn head-user" type="button" id="userBtn" aria-haspopup="menu" aria-expanded="false" aria-controls="userMenu" aria-label="${h(t('nav_account'))}">${cust.photo ? `<img class="avatar" src="${h(cust.photo)}" alt="">` : svg('user')}</button>`
-          : `<a class="icon-btn head-user" href="/login.html" aria-label="${h(t('login'))}">${svg('user')}</a>`}
+          : `<a class="icon-btn head-user" href="${h(loginHref())}" aria-label="${h(t('login'))}">${svg('user')}</a>`}
         ${onAcc ? '' : `<button class="icon-btn" type="button" id="menuBtn" aria-label="${h(t('menu'))}" aria-expanded="false" aria-controls="drawer">${svg('menu')}</button>`}
       </div></div>`;
     document.body.insertBefore(head, $('main'));
@@ -1080,7 +1087,7 @@
       <a class="navlink" href="/track.html">${svg('search')}${h(t('nav_track'))}</a>
       <div class="group">${h(t('your_account'))}</div>
       ${cust ? `<a class="navlink" href="/account/">${svg('user')}${h(t('nav_dashboard'))}</a><a class="navlink" href="/account/#/bookings">${svg('cal')}${h(t('nav_my_bookings'))}</a><a class="navlink" href="/account/#/vouchers">${svg('ticket')}${h(t('nav_vouchers'))}</a><a class="navlink" href="#" data-logout>${svg('logout')}${h(t('logout'))}</a>`
-        : `<a class="navlink" href="/login.html">${svg('login')}${h(t('login'))}</a><a class="navlink" href="/login.html#register">${svg('user')}${h(t('register'))}</a><a class="navlink" href="/login.html#guest">${svg('phone')}${h(t('guest_mode'))}</a>`}
+        : `<a class="navlink" href="${h(loginHref())}">${svg('login')}${h(t('login'))}</a><a class="navlink" href="${h(loginHref('register'))}">${svg('user')}${h(t('register'))}</a><a class="navlink" href="${h(loginHref('guest'))}">${svg('phone')}${h(t('guest_mode'))}</a>`}
       <div class="group">${h(t('preferences'))}</div>
       <label class="switch" style="padding:0 14px"><input type="checkbox" id="motionSw" ${root.dataset.motion === 'reduced' ? 'checked' : ''}><span class="track"></span>${h(t('reduce_motion'))}</label>
       <div class="ck-pref" style="padding:0 14px"><span class="small">${h(t('clock_color'))}</span>${clockSwatches()}</div>
@@ -2012,7 +2019,7 @@
   window.NX7 = {
     venueAddress, mapButtons, mapEmbed, venue: V,
     bus: NX7Bus, realtime, pushNotif, rulesHtml, showRules, attachPwToggles, productArt, facCard, facSizes, settingsNow: () => settings || {}, t, lang, h, $, $$, qs, api, info, me: () => me, whoami, money, num, digits, pick, fmtTime, fmtDate, fmtYmd, fmtDay, dayParts, dayLabel, fmtMinute, fmtDateTime, ago, toEpoch,
-    priceUnit, rateText, fromText, advanceText, areaKind, productPrice, safeNext,
+    priceUnit, rateText, fromText, advanceText, areaKind, productPrice, safeNext, loginHref, photoInfo,
     svg, actIcon, art, emptyArt, picture, hasPhoto, toast, modal, confirmBox, askReason, showErr, formData, bindForm, skeleton, emptyState, errorState, load,
     badge, facState, foodTile, pwPanel, timePicker, pickGame, tmScan, sampleTag, reveal, counters, swap, themeWipe, dodge, pwToggle, waLink, agentCard, sessionTicker, cameraCapture, mountChart, barsSvg, confetti, slideTo, tabs, barChart, donut, logoHtml, paintLogos, setTheme, toggleTheme, setLang, setMotion, reducedMotion,
     notify, jelly, lamp, clockHtml, setClockColor, clockColor, clockColors, clockStart, clockStop, clockFrac, clockHM, clockText, clockDigits, dhakaNow, trxInput, trxCount, payStatus, contactInput, contactCheck, shotCheck, shotWire, paySubmit, pmText, plural, sparkSvg, areaSvg, barSvg, donutSvg, editSheet, install, shell, onboarding, humanCheck, captcha, otpInputs, applyI18n, LS, settings: () => settings, media: () => media, ICON: P,

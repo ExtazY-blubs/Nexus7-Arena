@@ -20,7 +20,7 @@
   }
   async function verifyForm() {
     $('#box').innerHTML = `<form class="card stack" id="vf" novalidate><div class="row"><span class="ico-circle">${svg('lock')}</span><p style="margin:0">${h(t('track_how'))}</p></div>
-      <div class="field"><label for="m">${h(t('mobile_used'))}</label><input id="m" name="mobile" class="input" inputmode="tel" autocomplete="tel" placeholder="01XXXXXXXXX" required></div><div id="hc"></div>
+      <div class="field"><label for="m">${h(t('mobile_used'))}</label><input id="m" name="mobile" class="input" type="tel" inputmode="tel" autocomplete="tel" placeholder="01712 345678" aria-describedby="mHint" required><small class="hint" id="mHint">${h(t('mobile_hint_bd'))}</small></div><div id="hc"></div>
       <button class="btn btn-primary btn-lg" type="submit">${svg('phone')} ${h(t('send_code'))}</button><p class="form-err" hidden></p></form>`;
     const human = await NX7.humanCheck($('#hc'));
     NX7.bindForm($('#vf'), async (f) => {

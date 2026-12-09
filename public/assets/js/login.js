@@ -56,7 +56,7 @@
       NX7.pwToggle($('#p1')); NX7.pwToggle($('#p2'));
       // v7.7 progress (onboarding): name, mobile, password, confirm, rules — the bar fills as each one is done
       const steps = () => { const f = $('#f'); if (!f) return; const ok = [f.full_name.value.trim().length > 1, /^01\d{9}$/.test(f.mobile.value.replace(/\D/g, '').replace(/^8801/, '01')), f.password.value.length >= 8, f.confirm_password.value && f.confirm_password.value === f.password.value, f.terms.checked];
-        const n = ok.filter(Boolean).length; $('.reg-prog .bar i').style.setProperty('--p', Math.max(.05, n / ok.length)); $('#regStep').textContent = t('reg_step', { n: NX7.digits(Math.min(n + 1, ok.length)), m: NX7.digits(ok.length) }); };
+        const n = ok.filter(Boolean).length; $('.reg-prog .bar i').style.setProperty('--p', Math.max(.05, n / ok.length)); $('#regStep').textContent = t('reg_step', { n: NX7.digits(n), m: NX7.digits(ok.length) }); }; // v8.20 one form, so count finished fields, not "steps"
       $('#f').addEventListener('input', steps); $('#f').addEventListener('change', steps); steps();
       let file = null;
       $('#photo').addEventListener('change', (e) => { file = e.target.files[0] || null; if (file) $('#ph').innerHTML = `<img src="${URL.createObjectURL(file)}" alt="" style="width:100%;height:100%;object-fit:cover">`; });
@@ -171,4 +171,6 @@
   else if (h0 === 'register' || (h0 === 'guest' && NX7.settingsNow().guest_booking_enabled !== false)) tb.set(h0);
   else if (h0 === 'forgot') show('forgot');
   else show('login');
+  // v8.20 a link to #register / #guest / #forgot while already on this page switches the tab too
+  window.addEventListener('hashchange', () => { const k = location.hash.slice(1); if (k === 'register' || k === 'login' || (k === 'guest' && NX7.settingsNow().guest_booking_enabled !== false)) tb.set(k); else if (k === 'forgot') show('forgot'); });
 })();

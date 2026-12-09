@@ -2841,3 +2841,11 @@ details.av-slots[open] > summary::before { transform: rotate(90deg); }
 .pk-key { color: var(--warn); font-size: .7rem; text-transform: uppercase; }
 @media (prefers-reduced-motion: reduce) { details.av-slots > summary::before { transition: none; } }
 :root[data-motion="reduced"] details.av-slots > summary::before { transition: none; }
+/* v8.20 contact page: Directions / Call / WhatsApp first, wrapping on phones */
+.page-hero .contact-actions { margin-top: 16px; gap: 10px; flex-wrap: wrap; }
+.page-hero .contact-actions .btn { min-height: 44px; }
+#contact:focus { outline: none; }
+/* v8.20 one "Book by sport" strip: next free time on each tile; dated venue photos */
+.sport-tile .st-next { position: absolute; z-index: 2; top: 10px; left: 10px; right: 10px; width: fit-content; max-width: calc(100% - 20px); padding: 4px 8px; border-radius: 999px; background: rgba(10,12,10,.72); color: #F3EDE4; font: 600 .72rem/1.2 var(--font-body); }
+.sport-tile .st-next:empty { display: none; }
+.live-cap .photo-date { display: block; font-weight: 500; opacity: .85; }

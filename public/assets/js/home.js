@@ -14,10 +14,9 @@
       <div class="hero-meta" id="heroMeta"></div>
       <a class="scroll-cue" href="#quick">${h(t('scroll_explore'))}</a>
       <div class="hero-ctrl"><button class="icon-btn" type="button" id="heroPause" aria-label="${h(t('pause_slides'))}">${svg('pause')}</button><div class="hero-dots" id="heroDots" role="tablist" aria-label="${h(t('slides'))}"></div></div></div></section>
-    <section class="band tight" id="quick"><div class="wrap"><div class="sec-head"><div><p class="eyebrow">${h(t('popular_sports'))}</p><h2>${h(t('book_by_sport'))}</h2></div></div><div class="sport-strip" id="sportStrip"></div></div></section>
+    <section class="band tight" id="quick"><div class="wrap"><div class="sec-head"><div><p class="eyebrow">${h(t('popular_sports'))}</p><h2>${h(t('book_by_sport'))}</h2></div><a class="btn btn-glass" href="/facilities.html">${h(t('all_facilities'))} ${svg('arrow')}</a></div><div class="sport-strip" id="sportStrip"></div></div></section>
     <div class="marquee" aria-hidden="true"><div class="mq-track" id="mq"></div></div>
     <section class="band tight"><div class="wrap"><div class="card" id="overview"></div></div></section>
-    <section class="band" id="sports"><div class="wrap"><div class="sec-head sec-head-lg"><div><p class="eyebrow">${h(t('available_sports'))}</p><h2>${h(t('home_sports_title'))}</h2></div><div class="sec-side"><p class="sec-lead">${h(t('fac_home_lead'))}</p><a class="btn btn-glass" href="/facilities.html">${h(t('all_facilities'))} ${svg('arrow')}</a></div></div><div class="fac-grid" id="facCards">${NX7.skeleton(6)}</div></div></section>
     <section class="cine-expand" id="arena" aria-label="${h(t('ce_label'))}"><div class="ce-sticky"><div class="ce-frame">${picture('section-community', { sizes: '100vw', fallback: 'football' })}</div>
       <div class="ce-copy wrap"><p class="eyebrow">${h(t('ce_eyebrow'))}</p><h2>${h(t('ce_title'))}</h2><p class="lead">${h(t('ce_text'))}</p><a class="btn btn-primary btn-lg" href="/book.html">${h(t('book_now'))}</a></div></div></section>
     <section class="band" id="services"><div class="wrap"><div class="sec-head"><div><p class="eyebrow">${h(t('featured_services'))}</p><h2>${h(t('services_title'))}</h2></div></div><div class="grid g3" id="svc"></div></div></section>
@@ -103,23 +102,20 @@
 
   // ---------------------------------------------------------------- facility cards (+ next free slot)
   // Popular sports strip (tall photo tiles straight into booking).
-  $('#sportStrip').innerHTML = acts.map((a) => `<a class="sport-tile" data-tone="${h(a.code)}" href="${a.active ? `/book.html?activity=${a.code}` : `/facility.html?code=${a.code}`}">${picture('activity-' + a.code, { fallback: a.code, sizes: '(max-width: 700px) 45vw, 16vw' })}
-    <span class="st-name">${h(pick(a, 'name'))}</span><span class="st-from">${h(NX7.fromText(a))}</span></a>`).join('') + NX7.foodTile();
+  const homeActs = acts.filter((a) => a.show_home !== false); // v8.19 admin "Show on home page"
+  $('#sportStrip').innerHTML = homeActs.map((a) => `<a class="sport-tile" data-tone="${h(a.code)}" href="${a.active ? `/book.html?activity=${a.code}` : `/facility.html?code=${a.code}`}">${picture('activity-' + a.code, { fallback: a.code, sizes: '(max-width: 700px) 45vw, 16vw' })}
+    <span class="st-name">${h(pick(a, 'name'))}</span><span class="st-from">${h(NX7.fromText(a))}</span>${a.active ? `<span class="st-next" data-next="${h(a.code)}"></span>` : `<span class="st-next">${h(NX7.facState(a)[1])}</span>`}</a>`).join('') + NX7.foodTile();
   // Colourful sports band (slow marquee; speeds up and leans with scroll when motion is on).
   const mqItems = acts.map((a, i) => `<span class="mq-item c${i % 6}">${h(pick(a, 'name'))}</span><span class="mq-dot">✦</span>`).join('');
   $('#mq').innerHTML = `<div class="mq-run">${mqItems}</div><div class="mq-run">${mqItems}</div>`;
-  const homeActs = acts.filter((a) => a.show_home !== false); // v8.19: admin "Show on home page"
-  const sizes = NX7.facSizes(homeActs.length);
-  $('#facCards').innerHTML = homeActs.map((a, i) => NX7.facCard(a, { settings: s, size: sizes[i] })).join('');
   reveal();
-  for (const a of acts.filter((x) => x.active)) {
+  for (const a of homeActs.filter((x) => x.active)) {
     api.get('/api/public/next-free?activity=' + a.code).then((n) => {
       const el = $(`[data-next="${a.code}"]`); if (!el) return;
-      el.innerHTML = n ? `${svg('bolt')} ${h(t('next_free'))}: ${h(n.date === inf.today ? t('today') : fmtDay(n.date, { noDow: true }))} ${h(NX7.fmtTime(n.start_at))}` : `${svg('ban')} ${h(t('fully_booked_week'))}`;
+      el.textContent = n ? (n.date === inf.today ? t('free_today_at', { t: NX7.fmtTime(n.start_at) }) : t('free_day_at', { d: NX7.dayParts(n.date, inf.today).top, t: NX7.fmtTime(n.start_at) })) : t('fully_booked_week');
       if (n) el.classList.add('accent');
     }).catch(() => { const el = $(`[data-next="${a.code}"]`); if (el) el.remove(); });
   }
-  for (const a of acts.filter((x) => !x.active)) { const el = $(`[data-next="${a.code}"]`); if (el) el.remove(); }
 
   // ---------------------------------------------------------------- featured services
   const SV = [['bolt', 'svc_floodlit', 'svc_floodlit_d', '/facilities.html'], ['cal', 'svc_online', 'svc_online_d', '/book.html'], ['repeat', 'svc_recurring', 'svc_recurring_d', '/account/#/recurring'],
@@ -166,10 +162,11 @@
     const acts = (inf && inf.activities ? inf.activities : []).filter((a) => a.active !== false);
     const slots = acts.map((a) => ({ slot: `gallery-${a.code}-1`, code: a.code, name: pick(a, 'name') }));
     const gal = $('#galBody');
+    const photoDate = (slot) => { const m = NX7.photoInfo(slot); return m && !m.placeholder && m.v ? ` <small class="photo-date">${h(t('latest_photo', { d: NX7.fmtDate(m.v) }))}</small>` : ''; };
     const paintGal = (i) => {
       if (!slots.length) { gal.innerHTML = ''; return; }
       const f = slots[i];
-      gal.innerHTML = `<a class="gal-feature" href="/facility.html?code=${encodeURIComponent(f.code)}">${picture(f.slot, { fallback: f.code, sizes: '(max-width: 900px) 100vw, 46vw', alt: f.name })}<span class="live-cap"><b>${h(f.name)}</b></span></a>
+      gal.innerHTML = `<a class="gal-feature" href="/facility.html?code=${encodeURIComponent(f.code)}">${picture(f.slot, { fallback: f.code, sizes: '(max-width: 900px) 100vw, 46vw', alt: f.name })}<span class="live-cap"><b>${h(f.name)}</b>${photoDate(f.slot)}</span></a>
         <div class="live-thumbs">${slots.map((x, j) => `<button class="live-thumb${j === i ? ' on' : ''}" type="button" data-gal="${j}" aria-label="${h(x.name)}" aria-pressed="${j === i}">${picture(x.slot, { fallback: x.code, sizes: '96px', alt: '' })}</button>`).join('')}</div>`;
     };
     paintGal(0);

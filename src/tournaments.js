@@ -39,6 +39,7 @@ function deadlinePassed(deadline, nowSec = Math.floor(Date.now() / 1000)) {
   return nowSec > time.toEpoch(iso, 24 * 60) - 1;
 }
 /** null / '' / 0 = unlimited. */
+const flag = (x) => (x === true || x === 1 || x === '1' || x === 'true' || x === 'on' ? 1 : 0);
 const limit = (n) => { const v = int(n); return v && v > 0 ? v : null; };
 const STAGES = { r16: 'Round of 16', qf: 'Quarter-final', sf: 'Semi-final', final: 'Final', third: 'Third place', group: 'Group', league: 'League' };
 
@@ -55,6 +56,7 @@ function validate(b, existing = {}) {
     match_minutes: int(b.match_minutes ?? existing.match_minutes) ?? 60,
     description_en: str(b.description_en ?? existing.description_en, 2000) || null, description_bn: str(b.description_bn ?? existing.description_bn, 2000) || null,
     rules_en: str(b.rules_en ?? existing.rules_en, 3000) || null, image: str(b.image ?? existing.image, 300) || null,
+    registration_closed: flag(b.registration_closed ?? existing.registration_closed), hide_public: flag(b.hide_public ?? existing.hide_public),
   };
   const errors = {};
   if (v.name_en.length < 3) errors.name_en = 'Enter a tournament name.';
@@ -95,7 +97,7 @@ function update(id, b, { staff, ip }) {
   db.get().prepare(`UPDATE tournaments SET name_en=@name_en, name_bn=@name_bn, sport=@sport, format=@format, start_date=@start_date, end_date=@end_date,
     registration_deadline=@registration_deadline, registration_fee=@registration_fee, prize_money=@prize_money, prize_note=@prize_note, max_teams=@max_teams,
     team_size_min=@team_size_min, team_size_max=@team_size_max, groups_count=@groups_count, match_minutes=@match_minutes, description_en=@description_en,
-    description_bn=@description_bn, rules_en=@rules_en, image=@image, updated_at=@t WHERE id=@id`).run({ ...v, t: db.now(), id });
+    description_bn=@description_bn, rules_en=@rules_en, image=@image, registration_closed=@registration_closed, hide_public=@hide_public, updated_at=@t WHERE id=@id`).run({ ...v, t: db.now(), id });
   audit.log({ type: 'staff', id: staff.id }, 'tournament.update', 'tournament', id, null, v, null, ip);
   return byId(id);
 }
@@ -140,7 +142,7 @@ function findCustomer(userId) {
 function registerTeam(tid, b, { customer = null, staff = null, ip }) {
   const t0 = byId(tid);
   if (!t0) fail(404, 'not_found', 'Tournament not found.');
-  if (!isOpenStatus(t0.status) && !staff) fail(409, 'closed', 'Registration is not open.');
+  if ((!isOpenStatus(t0.status) || t0.registration_closed || t0.hide_public) && !staff) fail(409, 'closed', 'Registration is not open.');
   if (deadlinePassed(t0.registration_deadline) && !staff) fail(409, 'closed', 'The registration deadline has passed.');
   // v8.4 the captain may be given by User ID (N7-CUS-… code or numeric id, any case / spaces). A customer can only use their own.
   if (b.user_id != null && String(b.user_id).trim()) {
@@ -435,20 +437,32 @@ function regState(t0, customerId = null) {
   const registered = !!(customerId && d.prepare(`SELECT 1 FROM tournament_teams WHERE tournament_id = ? AND captain_customer_id = ? AND status IN ('pending','approved')`).get(t0.id, customerId));
   const cap = limit(t0.max_teams);
   let reg = 'open';
-  if (!isOpenStatus(t0.status)) reg = 'closed';
+  if (!isOpenStatus(t0.status) || t0.registration_closed) reg = 'closed'; // v8.20 staff can close registration by hand
   else if (deadlinePassed(t0.registration_deadline)) reg = 'closed';
   else if (cap && live >= cap) reg = 'full';
   return { reg, registered, spots_left: cap ? Math.max(0, cap - live) : null };
 }
 
+/**
+ * v8.20 The event's own state, kept apart from registration (regState): a tournament can be upcoming with registration
+ * closed, or under way while staff have not yet marked it ongoing. Dates are venue (Asia/Dhaka) calendar days.
+ */
+function eventState(t0, nowSec = Math.floor(Date.now() / 1000)) {
+  const s = isOpenStatus(t0.status) ? 'registration' : t0.status;
+  if (s !== 'registration') return s; // draft, ongoing, completed, cancelled — set by staff
+  const today = time.today(nowSec);
+  if (!t0.start_date || today < t0.start_date) return 'upcoming';
+  return today <= (t0.end_date || t0.start_date) ? 'ongoing' : 'awaiting_results';
+}
+
 function list({ includeDraft = false, customerId = null } = {}) {
-  return db.get().prepare(`SELECT * FROM tournaments ${includeDraft ? '' : "WHERE status <> 'draft'"} ORDER BY CASE WHEN status = 'ongoing' THEN 0 WHEN status IN ('registration','open','published','upcoming','active') THEN 1 WHEN status = 'draft' THEN 2 WHEN 'completed' THEN 3 ELSE 4 END, start_date`).all()
+  return db.get().prepare(`SELECT * FROM tournaments ${includeDraft ? '' : "WHERE status <> 'draft' AND hide_public = 0"} ORDER BY CASE WHEN status = 'ongoing' THEN 0 WHEN status IN ('registration','open','published','upcoming','active') THEN 1 WHEN status = 'draft' THEN 2 WHEN status = 'completed' THEN 3 ELSE 4 END, start_date`).all()
     .map((t0) => ({ id: t0.id, code: t0.code, name_en: t0.name_en, name_bn: t0.name_bn, sport: t0.sport, format: t0.format, start_date: t0.start_date, end_date: t0.end_date,
       registration_fee: t0.registration_fee, prize_money: t0.prize_money, status: isOpenStatus(t0.status) ? 'registration' : t0.status, image: t0.image, max_teams: limit(t0.max_teams), is_sample: !!t0.is_sample,
       teams: db.get().prepare(`SELECT COUNT(*) n FROM tournament_teams WHERE tournament_id = ? AND status IN ('pending','approved')`).get(t0.id).n,
-      winner: t0.winner_team_id ? teamById(t0.winner_team_id)?.name : null, ...regState(t0, customerId) }));
+      winner: t0.winner_team_id ? teamById(t0.winner_team_id)?.name : null, event_state: eventState(t0), registration_closed: !!t0.registration_closed, hide_public: !!t0.hide_public, ...regState(t0, customerId) }));
 }
 
 module.exports = { byId, byCode, teamById, create, update, setStatus, teams, players, matches, registerTeam, decideTeam, recalcTeam, setPlayerGoals,
-  generateFixtures, scheduleMatch, recordResult, standings, leaderboard, announceWinner, publicView, list, regState, STAGES,
+  generateFixtures, scheduleMatch, recordResult, standings, leaderboard, announceWinner, publicView, list, regState, eventState, STAGES,
   OPEN_STATUSES, isOpenStatus, isoDate, deadlinePassed, findCustomer };
