@@ -453,7 +453,7 @@
       const human = await NX7.humanCheck($('#hc'));
       $('#snd').addEventListener('click', async () => {
         try {
-          const out = await api.post('/api/auth/verify/start', { what, ...human() });
+          const out = (await (async () => { try { return await api.post('/api/auth/verify/start', { what, ...human() }); } catch (e) { human.reload().catch(() => {}); e.message = `${e.message} ${t('new_question_shown')}`; throw e; } })());
           $('#vbox').innerHTML = `<div class="card solid pad-sm stack-sm">${out.test_code ? `<div class="testcode">${h(t('test_code_label'))} <b>${h(out.test_code)}</b><br><small>${h(t('test_code_note'))}</small></div>` : ''}<div id="otp"></div><p class="form-err" hidden></p></div>`;
           const otp = NX7.otpInputs($('#otp'), async (code) => { try { await api.post('/api/auth/verify/confirm', { what, code }); toast(t('verified_ok')); route(); } catch (e) { NX7.showErr($('#vbox'), e); otp.clear(); } });
           otp.focus();

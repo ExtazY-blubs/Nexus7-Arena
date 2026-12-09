@@ -353,10 +353,18 @@
     if (err.inline) return; // the field errors were already placed inline (v8.3 payment form)
     $$('.field.invalid', scope).forEach((f) => { f.classList.remove('invalid'); const e = $('.err', f); if (e) e.hidden = true; });
     const fields = err.data && err.data.fields;
+    $$('[aria-invalid]', scope).forEach((x) => x.removeAttribute('aria-invalid'));
     if (fields) for (const [k, msg] of Object.entries(fields)) {
       const inp = scope.querySelector(`[name="${k}"]`); const f = inp && inp.closest('.field');
-      if (f) { f.classList.add('invalid'); let e = $('.err', f); if (!e) { e = document.createElement('p'); e.className = 'err'; f.appendChild(e); } e.textContent = msg; e.hidden = false; }
+      if (f) { f.classList.add('invalid'); let e = $('.err', f); if (!e) { e = document.createElement('p'); e.className = 'err'; e.id = `err-${k}-${Math.random().toString(36).slice(2, 7)}`; f.appendChild(e); } e.textContent = msg; e.hidden = false; inp.setAttribute('aria-invalid', 'true'); if (e.id) inp.setAttribute('aria-describedby', e.id); }
     }
+    // v8.20: the error sits beside its field and focus moves to the first field to fix (values are kept).
+    const first = $('.field.invalid input, .field.invalid select, .field.invalid textarea', scope); if (first) first.focus({ preventScroll: false });
+  }
+  /** v8.20 one validated return path for every login link: same-site path only (no //host, no backslash, no scheme). */
+  function safeNext(v, fallback = '/account/') {
+    if (typeof v !== 'string' || !/^\/(?![/\\])/.test(v) || /[\\\u0000-\u001f]/.test(v)) return fallback;
+    try { const u = new URL(v, location.origin); return u.origin === location.origin ? u.pathname + u.search + u.hash : fallback; } catch { return fallback; }
   }
   function formData(form) {
     const o = {};
@@ -1451,17 +1459,28 @@
   }
 
   // ---------------------------------------------------------------- human check widget (built-in or Turnstile)
+  /** Security question / Turnstile. Returns () => fields; .reload() fetches a new question (v8.20: after a failed try the
+   *  server has spent the old one, so every form calls reload() on error instead of leaving a dead question on screen). */
   async function humanCheck(container) {
-    const d = await api.get('/api/auth/human-check');
-    if (d.mode === 'off') { container.innerHTML = ''; return () => ({}); }
-    if (d.mode === 'turnstile' && d.site_key) {
-      container.innerHTML = `<div class="cf-turnstile" data-sitekey="${h(d.site_key)}"></div>`;
-      if (!window.turnstile) { const sc = document.createElement('script'); sc.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js'; sc.async = true; document.head.appendChild(sc); }
-      return () => ({ turnstile: (container.querySelector('[name="cf-turnstile-response"]') || {}).value || '' });
-    }
-    container.innerHTML = `<div class="field"><label for="hcAns">${h(t('human_q', { q: digits(d.question) }))}</label><input id="hcAns" class="input" inputmode="numeric" autocomplete="off" required style="max-width:140px"><span class="hint">${h(t('human_hint'))}</span></div>`;
-    const token = d.token;
-    return () => ({ human_token: token, human_answer: $('#hcAns', container).value.trim().replace(/[০-৯]/g, (c) => String(c.charCodeAt(0) - 0x09e6)) });
+    let token = '', mode = 'off';
+    const load = async () => {
+      const d = await api.get('/api/auth/human-check'); mode = d.mode;
+      if (d.mode === 'off') { container.innerHTML = ''; return; }
+      if (d.mode === 'turnstile' && d.site_key) {
+        container.innerHTML = `<div class="cf-turnstile" data-sitekey="${h(d.site_key)}"></div>`;
+        if (!window.turnstile) { const sc = document.createElement('script'); sc.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js'; sc.async = true; document.head.appendChild(sc); }
+        return;
+      }
+      const keep = $('#hcAns', container) ? 'new' : '';
+      container.innerHTML = `<div class="field"><label for="hcAns">${h(t('human_q', { q: digits(d.question) }))}</label><input id="hcAns" class="input" inputmode="numeric" autocomplete="off" required style="max-width:140px"><span class="hint">${h(t('human_hint'))}</span></div>`;
+      token = d.token;
+      if (keep) { const i = $('#hcAns', container); if (i) i.value = ''; }
+    };
+    await load();
+    const get = () => (mode === 'off' ? {} : mode === 'turnstile' ? { turnstile: (container.querySelector('[name="cf-turnstile-response"]') || {}).value || '' }
+      : { human_token: token, human_answer: ($('#hcAns', container)?.value || '').trim().replace(/[০-৯]/g, (c) => String(c.charCodeAt(0) - 0x09e6)) });
+    get.reload = () => (mode === 'turnstile' ? (window.turnstile && window.turnstile.reset ? Promise.resolve(window.turnstile.reset()) : Promise.resolve()) : mode === 'off' ? Promise.resolve() : load());
+    return get;
   }
   /** Picture code for new accounts. Returns () => ({ captcha_token, captcha_answer }) and refreshes itself after a wrong try. */
   async function captcha(container) {
@@ -1978,7 +1997,7 @@
   window.NX7 = {
     venueAddress, mapButtons, mapEmbed,
     bus: NX7Bus, realtime, pushNotif, rulesHtml, showRules, attachPwToggles, productArt, facCard, facSizes, settingsNow: () => settings || {}, t, lang, h, $, $$, qs, api, info, me: () => me, whoami, money, num, digits, pick, fmtTime, fmtDate, fmtYmd, fmtDay, fmtMinute, fmtDateTime, ago, toEpoch,
-    priceUnit, rateText, fromText, advanceText, areaKind, productPrice,
+    priceUnit, rateText, fromText, advanceText, areaKind, productPrice, safeNext,
     svg, actIcon, art, emptyArt, picture, hasPhoto, toast, modal, confirmBox, askReason, showErr, formData, bindForm, skeleton, emptyState, errorState, load,
     badge, facState, foodTile, pwPanel, timePicker, pickGame, tmScan, sampleTag, reveal, counters, swap, themeWipe, dodge, pwToggle, waLink, agentCard, sessionTicker, cameraCapture, mountChart, barsSvg, confetti, slideTo, tabs, barChart, donut, logoHtml, paintLogos, setTheme, toggleTheme, setLang, setMotion, reducedMotion,
     notify, jelly, lamp, clockHtml, setClockColor, clockColor, clockColors, clockStart, clockStop, clockFrac, clockHM, clockText, clockDigits, dhakaNow, trxInput, trxCount, payStatus, contactInput, contactCheck, shotCheck, shotWire, paySubmit, pmText, plural, sparkSvg, areaSvg, barSvg, donutSvg, editSheet, install, shell, onboarding, humanCheck, captcha, otpInputs, applyI18n, LS, settings: () => settings, media: () => media, ICON: P,

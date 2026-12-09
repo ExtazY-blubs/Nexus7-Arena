@@ -23,7 +23,7 @@
       <button role="tab" data-tab="login" aria-selected="true">${h(t('login'))}</button><button role="tab" data-tab="register">${h(t('register'))}</button>${NX7.settingsNow().guest_booking_enabled === false ? '' : `<button role="tab" data-tab="guest">${h(t('guest_mode'))}</button>`}</div>
       <div id="pane"></div></div></div></section>`;
   const r = await NX7.shell({ active: '/login.html' });
-  const next = qs('next') && qs('next').startsWith('/') && !qs('next').startsWith('//') ? qs('next') : '/account/';
+  const next = NX7.safeNext(qs('next'), '/account/'); // v8.20 shared validation
   if (r.me.customer && !location.hash.startsWith('#reset')) { location.replace(next); return; }
   const tb = NX7.tabs($('#tabs'), (k) => { history.replaceState(null, '', '#' + k); show(k); });
 
@@ -74,7 +74,7 @@
     async guest() {
       if (NX7.settingsNow().guest_booking_enabled === false) return this.login(); // no code can be sent yet: account sign-in instead
       const g = r.me.guest_verified_mobile || r.me.guest_quick_mobile;
-      if (g) { $('#pane').innerHTML = `<div class="stack"><div class="note ok">${svg('check')} ${h(t(r.me.guest_verified_mobile ? 'guest_verified_as' : 'guest_as', { m: g }))}</div><a class="btn btn-primary btn-lg" href="${h(qs('next') && qs('next').startsWith('/book') ? qs('next') : '/book.html')}">${h(t('book_now'))}</a><a class="btn btn-glass" href="/track.html">${h(t('nav_track'))}</a></div>`; return; }
+      if (g) { $('#pane').innerHTML = `<div class="stack"><div class="note ok">${svg('check')} ${h(t(r.me.guest_verified_mobile ? 'guest_verified_as' : 'guest_as', { m: g }))}</div><a class="btn btn-primary btn-lg" href="${h(NX7.safeNext(qs('next'), '/book.html').startsWith('/book') ? NX7.safeNext(qs('next'), '/book.html') : '/book.html')}">${h(t('book_now'))}</a><a class="btn btn-glass" href="/track.html">${h(t('nav_track'))}</a></div>`; return; }
       // No code can be sent yet (Gmail / SMS not connected): continue with name, mobile and the picture code.
       if (!NX7.settingsNow().guest_needs_code) {
         $('#pane').innerHTML = `<form id="f" class="stack" novalidate><h1 style="font-size:var(--fs-h2)">${h(t('guest_mode'))}</h1><p class="muted">${h(t('guest_quick_intro'))}</p>
@@ -84,7 +84,7 @@
         const cap = await NX7.captcha($('#gcap'));
         NX7.bindForm($('#f'), async (d) => {
           try { await api.post('/api/auth/guest/quick', { ...d, ...cap() }); } catch (e) { cap.reload().catch(() => {}); throw e; }
-          toast(t('guest_ready')); location.href = qs('next') && qs('next').startsWith('/') && !qs('next').startsWith('//') && !qs('next').startsWith('/account') ? qs('next') : '/book.html';
+          toast(t('guest_ready')); location.href = ((n) => (n.startsWith('/account') ? '/book.html' : n))(NX7.safeNext(qs('next'), '/book.html'));
         });
         return;
       }
@@ -95,7 +95,7 @@
         <button class="btn btn-primary btn-lg btn-block" type="submit">${svg('mail')} ${h(t('send_code'))}</button><p class="form-err" hidden></p></form>`;
       const human = await NX7.humanCheck($('#hc'));
       NX7.bindForm($('#f'), async (d) => {
-        const out = await api.post('/api/auth/guest/start', { ...d, ...human() });
+        const out = (await (async () => { try { return await api.post('/api/auth/guest/start', { ...d, ...human() }); } catch (e) { human.reload().catch(() => {}); e.message = `${e.message} ${t('new_question_shown')}`; throw e; } })());
         codeStep(out.via === 'email' ? t('enter_code_emailed', { e: d.email }) : t('enter_code_sent', { m: d.mobile }), out, async (code) => { await api.post('/api/auth/guest/verify', { mobile: d.mobile, name: d.name, code }); toast(t('mobile_verified')); location.href = qs('next') || '/book.html'; });
       });
     },
@@ -115,7 +115,7 @@
         <button class="btn btn-primary btn-lg btn-block" type="submit">${h(t('send_code'))}</button><p class="form-err" hidden></p><button class="linkbtn" type="button" data-go="login">${h(t('back_to_login'))}</button></form>`;
       const human = await NX7.humanCheck($('#hc'));
       NX7.bindForm($('#f'), async (d) => {
-        const out = await api.post('/api/auth/forgot', { ...d, ...human() });
+        const out = (await (async () => { try { return await api.post('/api/auth/forgot', { ...d, ...human() }); } catch (e) { human.reload().catch(() => {}); e.message = `${e.message} ${t('new_question_shown')}`; throw e; } })());
         resetStep({ identifier: d.identifier }, out);
       });
     },

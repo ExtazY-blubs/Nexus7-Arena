@@ -21,6 +21,7 @@ const media = require('../media');
 const brand = require('../brand');
 const { fail, str, int, normMobile, normEmail, asyncH } = require('../util');
 
+const idem = require('../idempotency');
 const router = express.Router();
 
 function activityList(includeInactive = true) {
@@ -219,7 +220,7 @@ function rememberGuestBookings(req, ids) {
   auth.saveSessionData(g);
 }
 
-router.post('/bookings', rl.perIp('booking_create', 20, 3600), (req, res) => {
+router.post('/bookings', rl.perIp('booking_create', 20, 3600), idem.wrap('booking', (req, res) => {
   const body = req.body || {};
   const input = {
     activity: str(body.activity, 40), date: str(body.date, 10), start_minute: body.start_minute, duration_minutes: body.duration_minutes,
@@ -243,7 +244,7 @@ router.post('/bookings', rl.perIp('booking_create', 20, 3600), (req, res) => {
   const teamMembers = team.length ? social.addBookingTeam(req.customer, booking.id, team) : [];
   rememberGuestBookings(req, [booking.id]);
   res.status(201).json({ booking: bookings.publicView(booking), team_members: teamMembers });
-});
+}));
 
 // ---------------------------------------------------------------- v7.0 several slots in one request (any game, any day)
 router.post('/booking-groups/check', rl.perIp('group_check', 120, 3600), (req, res) => {
@@ -253,7 +254,7 @@ router.post('/booking-groups/check', rl.perIp('group_check', 120, 3600), (req, r
   const out = who.customerId || who.guestMobile ? require('../groups').check(items, who) : require('../groups').check(items, { guestMobile: '-' });
   res.json(out);
 });
-router.post('/booking-groups', rl.perIp('booking_create', 20, 3600), (req, res) => {
+router.post('/booking-groups', rl.perIp('booking_create', 20, 3600), idem.wrap('booking_group', (req, res) => {
   const body = req.body || {};
   const base = { customer_note: str(body.note, 500) || null };
   const ctx = bookerCtx(req, body, base);
@@ -262,7 +263,7 @@ router.post('/booking-groups', rl.perIp('booking_create', 20, 3600), (req, res) 
   const out = groups.create(items, base, ctx);
   rememberGuestBookings(req, out.bookings.map((b) => b.id));
   res.status(201).json({ group: groups.publicView(out.group), booking: bookings.publicView(out.bookings[0]) });
-});
+}));
 router.get('/booking-groups/:code', (req, res) => {
   bookings.expireStale();
   const groups = require('../groups');

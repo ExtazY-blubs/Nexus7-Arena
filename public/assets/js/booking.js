@@ -44,7 +44,8 @@
         : k === 'voucher_ready' ? `<a class="btn btn-primary" href="/voucher.html?ref=${encodeURIComponent(bk.reference)}">${svg('ticket')} ${h(t('view_voucher'))}</a>`
         : k === 'expired' ? `<a class="btn btn-primary" href="/book.html?activity=${encodeURIComponent(bk.activity)}">${svg('plus')} ${h(t('book_again'))}</a>` : '';
       return `<div class="card stack-sm next-card ${tone}" role="status"><div class="row between"><b>${h(t('nx_' + k))}</b><span class="small muted num">${h(t('booking_id'))}: <b class="ref">${h(bk.reference)}</b></span></div>
-        <p class="small" style="margin:0">${h(t('nx_' + k + '_d', { a: money(due || bk.advance), n: digits(r.info?.settings?.pending_hold_minutes || 15) }))}</p>${act ? `<div class="row">${act}</div>` : ''}</div>`;
+        <p class="small" style="margin:0">${h(t('nx_' + k + '_d', { a: money(due || bk.advance), n: digits(r.info?.settings?.pending_hold_minutes || 15) }))}</p>${act ? `<div class="row">${act}</div>` : ''}
+        ${r.me.customer ? '' : `<p class="small muted" style="margin:0">${svg('search')} ${h(t('track_later'))} <a href="/track.html">${h(t('nav_track'))}</a></p>`}</div>`;
     };
     const isNew = qs('new') === '1';
     const stages = [['created', true], ['payment', ['pending_verification', 'pending_approval', 'approved', 'completed'].includes(ds) || b.paid > 0], ['verified', b.paid > 0 || b.payment_status === 'covered_by_series'], ['approved', ['approved', 'completed'].includes(b.booking_status)], ['voucher', !!b.voucher]];

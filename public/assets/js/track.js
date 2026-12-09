@@ -24,7 +24,7 @@
       <button class="btn btn-primary btn-lg" type="submit">${svg('phone')} ${h(t('send_code'))}</button><p class="form-err" hidden></p></form>`;
     const human = await NX7.humanCheck($('#hc'));
     NX7.bindForm($('#vf'), async (f) => {
-      const out = await api.post('/api/auth/guest/start', { mobile: f.mobile, purpose: 'track', ...human() });
+      const out = (await (async () => { try { return await api.post('/api/auth/guest/start', { mobile: f.mobile, purpose: 'track', ...human() }); } catch (e) { human.reload().catch(() => {}); e.message = `${e.message} ${t('new_question_shown')}`; throw e; } })());
       $('#box').innerHTML = `<div class="card stack"><p>${h(t('enter_code_sent', { m: f.mobile }))}</p>${out.test_code ? `<div class="testcode">${h(t('test_code_label'))} <b>${h(out.test_code)}</b><br><small>${h(t('test_code_note'))}</small></div>` : ''}<div id="otp"></div><p class="form-err" hidden></p><div class="row"><button class="btn btn-primary" type="button" id="vb">${h(t('verify'))}</button><button class="btn btn-ghost" type="button" id="again">${h(t('change_number'))}</button></div></div>`;
       const otp = NX7.otpInputs($('#otp'), () => go());
       async function go() { try { await api.post('/api/auth/guest/verify', { mobile: f.mobile, code: otp.value() }); toast(t('mobile_verified')); render(); } catch (e) { NX7.showErr($('#box'), e); otp.clear(); } }

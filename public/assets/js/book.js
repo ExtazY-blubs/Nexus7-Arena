@@ -157,39 +157,48 @@
     const g = r.me.guest_verified_mobile || r.me.guest_quick_mobile;
     if (me) { $('#who').innerHTML = `<div class="row"><span class="avatar">${me.photo ? `<img src="${h(me.photo)}" alt="">` : h(me.full_name[0])}</span><div><b>${h(me.full_name)}</b><div class="muted small">${h(me.mobile)} · ${h(me.customer_code)}</div></div></div><div id="teamBox"></div>`; $('#pointsField').hidden = !s.loyalty_enabled; paintTeam(); return; }
     if (g) { $('#who').innerHTML = `<div class="note ok">${svg('check')} ${h(t(r.me.guest_verified_mobile ? 'guest_verified_as' : 'guest_as', { m: g }))}</div><div class="form-grid" style="margin-top:12px"><div class="field"><label for="gname">${h(t('full_name'))}</label><input id="gname" class="input" autocomplete="name" required></div><div class="field"><label for="gemail">${h(t('email_optional'))}</label><input id="gemail" class="input" type="email" autocomplete="email"></div></div>`; return; }
-    $('#who').innerHTML = `<div class="grid g2"><a class="card pad-sm card-hover card-link" href="${loginUrl()}" id="loginCard"><span class="ico-circle">${svg('login')}</span><b style="display:block;margin-top:8px">${h(t('login_or_register'))}</b><span class="small muted">${h(t('login_benefits'))}</span></a>
-      ${s.guest_booking_enabled ? `<button class="card pad-sm card-hover" type="button" id="guestBtn" style="text-align:left;color:inherit;font:inherit;cursor:pointer;border:0"><span class="ico-circle">${svg('phone')}</span><b style="display:block;margin-top:8px">${h(t('continue_as_guest'))}</b><span class="small muted">${h(t('guest_benefits'))}</span></button>` : ''}</div><div id="guestBox"></div>`;
+    // v8.20 one primary action: "Continue as guest" (no account) with a secondary "Already a member? Log in".
+    $('#who').innerHTML = s.guest_booking_enabled
+      ? `<div class="who-choice stack-sm" id="whoChoice"><button class="btn btn-primary btn-lg btn-block" type="button" id="guestBtn">${svg('user')} ${h(t('continue_as_guest'))}</button>
+        <p class="small muted" style="margin:0">${h(t(s.guest_needs_code ? 'guest_benefits_code' : 'guest_benefits_picture'))}</p></div>
+        <p class="small member-line" style="margin:10px 0 0">${h(t('already_member'))} <a data-login href="${h(loginUrl())}">${h(t('login'))}</a></p><div id="guestBox"></div>`
+      : `<a class="btn btn-primary btn-lg btn-block" data-login href="${h(loginUrl())}">${svg('login')} ${h(t('login_to_book'))}</a><p class="small muted" style="margin:8px 0 0">${h(t('login_benefits'))}</p>`;
     $('#guestBtn')?.addEventListener('click', guestFlow);
   }
   const bookQuery = () => (st.act ? `?${new URLSearchParams({ activity: st.act.code, date: st.date || '', minute: st.minute ?? '', dur: st.dur || '', unit: st.unit || '', qty: st.qty || '', players: $('#players') ? $('#players').value || '' : '' })}` : '');
   const loginUrl = () => '/login.html?next=' + encodeURIComponent('/book.html' + bookQuery());
   const guestOK = () => !!(me || r.me.guest_verified_mobile || r.me.guest_quick_mobile);
+  /** Name + Bangladesh mobile with permanent labels (Bangla or English names; +880 / 880 / spaces / Bangla digits accepted). */
+  const guestFields = () => `<div class="field"><label for="gn">${h(t('full_name'))}</label><input id="gn" name="name" class="input" autocomplete="name" autocapitalize="words" enterkeyhint="next" maxlength="80" required></div>
+    <div class="field"><label for="gm">${h(t('mobile'))}</label><input id="gm" name="mobile" class="input" type="tel" inputmode="tel" autocomplete="tel" enterkeyhint="next" placeholder="01712 345678" aria-describedby="gmHint" maxlength="20" required><span class="hint" id="gmHint">${h(t('mobile_hint_bd'))}</span></div>`;
+  /** Guest mode chosen: the guest form's button is now the one primary action (summary + book bar step back). */
+  function openGuest() { st.guestOpen = true; const c = $('#whoChoice'); if (c) c.hidden = true; summary(); const f = $('#gn'); if (f) { f.scrollIntoView({ block: 'center', behavior: NX7.reducedMotion() ? 'auto' : 'smooth' }); f.focus({ preventScroll: true }); } }
   async function guestFlow() {
     const box = $('#guestBox');
     // No code can be sent yet (Gmail / SMS not connected): continue as a guest with the picture code.
     if (!s.guest_needs_code) {
-      box.innerHTML = `<form class="card solid pad-sm stack" id="gForm" novalidate style="margin-top:12px"><div class="form-grid"><div class="field"><label for="gn">${h(t('full_name'))}</label><input id="gn" name="name" class="input" autocomplete="name" required></div>
-        <div class="field"><label for="gm">${h(t('mobile'))}</label><input id="gm" name="mobile" class="input" inputmode="tel" autocomplete="tel" placeholder="01XXXXXXXXX" required></div></div><div id="gcap"></div>
-        <p class="small muted" style="margin:0">${h(t('guest_quick_note'))}</p><button class="btn btn-primary" type="submit">${svg('check')} ${h(t('continue_as_guest'))}</button><p class="form-err" hidden></p></form>`;
+      box.innerHTML = `<form class="card solid pad-sm stack" id="gForm" novalidate style="margin-top:12px"><div class="form-grid">${guestFields()}</div><div id="gcap"></div>
+        <p class="small muted" style="margin:0">${h(t('guest_quick_note'))} <a href="/about.html#contact">${h(t('cant_read_picture'))}</a></p><button class="btn btn-primary btn-lg" type="submit">${svg('arrow')} ${h(t('review_booking'))}</button><p class="form-err" role="alert" hidden></p></form>`;
+      openGuest();
       const cap = await NX7.captcha($('#gcap', box));
       NX7.bindForm($('#gForm'), async (d) => {
         try { await api.post('/api/auth/guest/quick', { ...d, ...cap() }); } catch (e) { cap.reload().catch(() => {}); throw e; }
-        r.me.guest_quick_mobile = NX7.digits ? d.mobile : d.mobile; r.me.guest_name = d.name;
+        r.me.guest_quick_mobile = d.mobile; r.me.guest_name = d.name; st.guestOpen = false;
         await paintWho(); if ($('#gname')) $('#gname').value = d.name; toast(t('guest_ready')); summary();
       });
       return;
     }
-    box.innerHTML = `<form class="card solid pad-sm stack" id="gForm" novalidate style="margin-top:12px"><div class="form-grid"><div class="field"><label for="gn">${h(t('full_name'))}</label><input id="gn" name="name" class="input" autocomplete="name" required></div>
-      <div class="field"><label for="gm">${h(t('mobile'))}</label><input id="gm" name="mobile" class="input" inputmode="tel" autocomplete="tel" placeholder="01XXXXXXXXX" required></div>
+    box.innerHTML = `<form class="card solid pad-sm stack" id="gForm" novalidate style="margin-top:12px"><p class="small muted" style="margin:0">${h(t('guest_code_flow'))}</p><div class="form-grid">${guestFields()}
       <div class="field full"><label for="ge">${h(t('gmail_for_code'))}</label><input id="ge" name="email" type="email" class="input" inputmode="email" autocomplete="email" placeholder="name@gmail.com" ${NX7.settingsNow().sms_ready ? '' : 'required'}><span class="hint">${h(t('gmail_code_hint'))}</span></div></div><div id="hc"></div>
-      <button class="btn btn-primary" type="submit">${svg('mail')} ${h(t('send_code'))}</button><p class="form-err" hidden></p></form>`;
+      <button class="btn btn-primary btn-lg" type="submit">${svg('mail')} ${h(t('send_code'))}</button><p class="form-err" role="alert" hidden></p></form>`;
+    openGuest();
     const human = await NX7.humanCheck($('#hc', box));
     NX7.bindForm($('#gForm'), async (d) => {
-      const out = await api.post('/api/auth/guest/start', { ...d, ...human() });
+      let out; try { out = await api.post('/api/auth/guest/start', { ...d, ...human() }); } catch (e) { human.reload().catch(() => {}); e.message = `${e.message} ${t('new_question_shown')}`; throw e; }
       box.innerHTML = `<div class="card solid pad-sm stack" style="margin-top:12px"><p>${h(out.via === 'email' ? t('enter_code_emailed', { e: d.email }) : t('enter_code_sent', { m: d.mobile }))}</p>${out.test_code ? `<div class="testcode">${h(t('test_code_label'))} <b>${h(out.test_code)}</b><br><small>${h(t('test_code_note'))}</small></div>` : ''}<div id="otp"></div><p class="form-err" hidden></p><button class="btn btn-primary" type="button" id="vBtn">${h(t('verify'))}</button></div>`;
       const otp = NX7.otpInputs($('#otp', box), () => verify());
       async function verify() {
-        try { await api.post('/api/auth/guest/verify', { mobile: d.mobile, name: d.name, code: otp.value() }); r.me.guest_verified_mobile = d.mobile; await paintWho(); if ($('#gname')) $('#gname').value = d.name; if ($('#gemail') && d.email) $('#gemail').value = d.email; toast(t('mobile_verified')); summary(); }
+        try { await api.post('/api/auth/guest/verify', { mobile: d.mobile, name: d.name, code: otp.value() }); r.me.guest_verified_mobile = d.mobile; st.guestOpen = false; await paintWho(); if ($('#gname')) $('#gname').value = d.name; if ($('#gemail') && d.email) $('#gemail').value = d.email; toast(t('mobile_verified')); summary(); }
         catch (e) { NX7.showErr(box, e); otp.clear(); }
       }
       $('#vBtn', box).addEventListener('click', verify); otp.focus();
@@ -203,10 +212,11 @@
   // ------------------------------------------------ quote & summary
   let qTimer = null;
   function requote() {
-    clearTimeout(qTimer);
+    clearTimeout(qTimer); st.idem = null; // a changed choice is a new request
     if (st.minute == null) { st.quote = null; summary(); return; }
     qTimer = setTimeout(async () => {
       try {
+        try { history.replaceState(history.state, '', '/book.html' + bookQuery()); } catch { /* sandboxed */ }
         st.quote = await api.post('/api/public/quote', { activity: st.act.code, date: st.date, start_minute: st.minute, duration_minutes: st.dur, quantity: st.qty, unit_code: st.unit, coupon_code: st.coupon || undefined, points: +$('#points').value || 0 });
         $('#couponMsg').textContent = st.coupon ? (st.quote.coupon_error || (st.quote.coupon ? t('coupon_applied') : '')) : '';
         $('#couponMsg').style.color = st.quote.coupon_error ? 'var(--bad)' : 'var(--ok)';
@@ -266,37 +276,53 @@
   function paintAgent() {
     const need = !!(chk && chk.needs_agent && allItems().length);
     $('#agentBox').innerHTML = need ? NX7.agentCard(agentCt, { threshold: LIMIT }) : '';
-    if (allItems().length && guestOK()) $('#confirm').innerHTML = need ? `${svg('phone')} ${h(t('send_to_agent'))}` : `${svg('check')} ${h(allItems().length > 1 ? t('confirm_n_slots', { n: digits(allItems().length) }) : t('confirm_booking'))}`;
+    actions();
     $('#holdNote').textContent = need ? t('agent_hold_note', { n: digits(+s.agent_hold_minutes || 120) }) : t('hold_note', { n: digits(s.pending_hold_minutes) });
   }
   function summary() {
     const q = st.quote;
     paintCart();
     const ok = !!(((q && q.price_set) || cart.length) && guestOK());
-    const needLogin = !!(((q && q.price_set) || cart.length) && !guestOK());
     $('#addSlot').disabled = !(q && q.price_set && st.minute != null);
-    $('#confirm').disabled = !ok && !needLogin;
-    $('#confirm').innerHTML = needLogin ? `${svg('login')} ${h(t('login_to_book'))}` : `${svg('check')} ${h(t('confirm_booking'))}`;
+    actions();
     if (!q || !q.price_set) {
       $('#sumBody').innerHTML = cart.length ? basketTotals() : `<p class="muted">${h(st.minute == null ? t('summary_empty') : t('price_not_set'))}</p>`;
-      if (cart.length) { $('#bbTotal').textContent = money(cart.reduce((n, i) => n + i.total, 0)); $('#bbSub').textContent = t('n_slots', { n: digits(cart.length) }); $('#bookbar').classList.add('on'); $('#bbGo').disabled = !ok && !needLogin; }
+      if (cart.length) { $('#bbTotal').textContent = t('bb_total', { t: t('n_slots', { n: digits(cart.length) }), a: money(cart.reduce((n, i) => n + i.total, 0)) }); $('#bbSub').textContent = t('bb_split', { a: money(cart.reduce((n, i) => n + i.advance, 0)), d: money(cart.reduce((n, i) => n + i.total - i.advance, 0)) }); $('#bookbar').classList.add('on'); }
       else $('#bookbar').classList.remove('on');
       agentCheck(); return;
     }
     $('#sumBody').innerHTML = `<div class="row nowrap" style="margin-bottom:10px"><span class="ico-circle">${actIcon(st.act.code)}</span><div><b>${h(pick(st.act, 'name'))}</b><div class="small muted">${h(q.date_label)} · ${h(q.time_label)}</div></div></div>
       ${(q.segments || []).map((g) => `<div class="sum-row"><span>${h(t('seg_' + g.label))} ${h(g.from)}–${h(g.to)}</span><span class="num">${money(g.amount)}</span></div>`).join('')}
       ${(q.discount_lines || []).map((l) => `<div class="sum-row" style="color:var(--ok)"><span>${h(l.name)}</span><span class="num">−${money(l.amount)}</span></div>`).join('')}
+      ${q.charge_per_person && q.quantity > 1 ? `<div class="sum-row"><span>${h(t('n_people', { n: digits(q.quantity) }))}</span><span class="num small muted">${h(t('price_per_person'))}</span></div>` : ''}
       <div class="sum-row total"><span>${h(t('total'))}</span><b class="num">${money(q.total)}</b></div>
       <div class="sum-row"><span>${h(t('advance_now'))}</span><span class="num"><b>${money(q.advance)}</b></span></div><div class="sum-row"><span>${h(t('pay_at_venue'))}</span><span class="num">${money(q.due_after_advance)}</span></div>
       ${st.act.players_min ? `<div class="sum-row"><span>${h(t('players'))}</span><span class="num">${h(digits($('#players').value || st.act.players_min))}</span></div>` : ''}
       ${cart.length ? basketTotals() : ''}
-      ${!guestOK() ? `<div class="sum-login"><a class="btn btn-primary btn-block" href="${loginUrl()}">${svg('login')} ${h(t('login'))}</a>${s.guest_booking_enabled ? `<button class="btn btn-glass btn-block" type="button" data-guest>${svg('user')} ${h(t('continue_as_guest'))}</button>` : ''}<p class="small muted" style="margin:0">${h(t('login_keeps_choice'))}</p></div>` : ''}`;
-    $('[data-guest]', $('#sumBody'))?.addEventListener('click', () => { const b = $('#guestBtn'); if (b) { b.scrollIntoView({ block: 'center', behavior: 'smooth' }); b.click(); } });
-    const items = allItems();
-    $('#bbTotal').textContent = money(items.reduce((n, i) => n + i.total, 0)); $('#bbSub').textContent = items.length > 1 ? t('n_slots', { n: digits(items.length) }) : `${q.date_label} · ${q.time_label}`;
-    $('#bookbar').classList.toggle('on', true); $('#bbGo').disabled = !ok && !needLogin;
+      <p class="small muted" style="margin:8px 0 0"><a href="/rules.html#advance">${h(t('how_advance_works'))}</a> · <a href="/rules.html#cancellation">${h(t('rules_cancel'))}</a></p>`;
+    // v8.20 phone summary next to the action: "7:00–8:00 PM · ৳1,800 total" / "৳500 advance · ৳1,300 at venue".
+    const items = allItems(), tot = items.reduce((n, i) => n + i.total, 0), adv = items.reduce((n, i) => n + i.advance, 0);
+    $('#bbTotal').textContent = items.length > 1 ? t('bb_total', { t: t('n_slots', { n: digits(items.length) }), a: money(tot) }) : t('bb_total', { t: q.time_label, a: money(q.total) });
+    $('#bbSub').textContent = t('bb_split', { a: money(items.length > 1 ? adv : q.advance), d: money(items.length > 1 ? tot - adv : q.due_after_advance) });
+    $('#bookbar').classList.toggle('on', true);
     if (ok) steps(5);
-    agentCheck();
+    actions(); agentCheck();
+  }
+  /** v8.20 one primary action per state (summary button + phone book bar):
+   *  no time yet → disabled "Choose a time"; not identified → "Continue as guest" (or "Log in to book" when guest booking is off);
+   *  guest form open → the form's own button is primary, the bar just points to it; ready → "Hold slot for 15 minutes". */
+  function actions() {
+    const has = !!((st.quote && st.quote.price_set) || cart.length), c = $('#confirm'), bb = $('#bbGo');
+    $$('[data-login]').forEach((a) => { a.href = loginUrl(); });
+    st.mode = !has ? 'none' : guestOK() ? 'hold' : st.guestOpen ? 'form' : s.guest_booking_enabled ? 'guest' : 'login';
+    const need = !!(chk && chk.needs_agent && allItems().length);
+    const holdLbl = need ? t('send_to_agent') : allItems().length > 1 ? t('hold_n_slots', { n: digits(allItems().length), m: digits(s.pending_hold_minutes) }) : t('hold_slot', { n: digits(s.pending_hold_minutes) });
+    const lbl = { none: [svg('clock'), t('choose_time_first')], hold: [svg(need ? 'phone' : 'lock'), holdLbl], form: [svg('arrow'), t('enter_details')], guest: [svg('user'), t('continue_as_guest')], login: [svg('login'), t('login_to_book')] }[st.mode];
+    // Only the step's own button is primary: before "hold", the summary button is hidden and the phone bar points to the step.
+    c.innerHTML = `${lbl[0]} ${h(lbl[1])}`; c.disabled = st.mode === 'none'; c.hidden = ['form', 'guest'].includes(st.mode);
+    bb.innerHTML = `${h(st.mode === 'hold' ? t('hold_short') : lbl[1])} ${svg('arrow')}`; bb.disabled = st.mode === 'none';
+    bb.classList.toggle('btn-primary', st.mode === 'hold' || st.mode === 'login'); bb.classList.toggle('btn-glass', !(st.mode === 'hold' || st.mode === 'login'));
+    $('#holdNote').hidden = st.mode !== 'hold' && st.mode !== 'none';
   }
   function basketTotals() {
     const items = allItems();
@@ -306,36 +332,54 @@
   function steps(n) { $$('#steps li').forEach((li, i) => { li.classList.toggle('done', i < n - 1); li.classList.toggle('on', i === n - 1); }); }
 
   async function confirm() {
+    if (st.mode === 'none') return;
+    if (st.mode === 'form') { const f = $('#gForm'); if (f) { f.scrollIntoView({ block: 'center', behavior: NX7.reducedMotion() ? 'auto' : 'smooth' }); ($('.field.invalid input', f) || $('input:not([type=hidden])', f))?.focus({ preventScroll: true }); } return; }
+    if (st.mode === 'guest') { guestFlow(); return; }
     if (!guestOK()) { location.href = loginUrl(); return; }
-    const btn = $('#confirm'); btn.classList.add('is-loading'); btn.disabled = true;
+    if (busy) return; busy = true; // repeated taps: one request; retries reuse the same Idempotency-Key (server returns the first hold)
+    st.idem = st.idem || `bk_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 12)}`;
+    const btn = $('#confirm'); btn.classList.add('is-loading'); btn.disabled = true; $('#bbGo').disabled = true;
     if (cart.length) {
       try {
         const body = { items: allItems().map(({ activity, date, start_minute, duration_minutes, unit_code, quantity, players }) => ({ activity, date, start_minute, duration_minutes, unit_code, quantity, players })), note: $('#note').value };
         if (!me) { body.name = $('#gname')?.value; body.email = $('#gemail')?.value; }
-        const out = await api.post('/api/booking-groups', body);
+        const out = await postIdem('/api/booking-groups', body);
         cart = []; saveCart();
         NX7.confetti();
         location.href = `/booking.html?ref=${encodeURIComponent(out.booking.reference)}&new=1`;
       } catch (e) {
         toast(e.message, 'err');
-        if (e.code === 'slot_taken') { await loadSlots(); }
+        if (e.code === 'slot_taken') { st.idem = null; await loadSlots(); }
         if (e.data && e.data.fields) NX7.showErr($('#detailCard'), e);
-        btn.classList.remove('is-loading'); btn.disabled = false;
+        btn.classList.remove('is-loading'); busy = false; actions();
       }
       return;
     }
     try {
       const body = { activity: st.act.code, date: st.date, start_minute: st.minute, duration_minutes: st.dur, unit_code: st.unit, quantity: st.qty, players: $('#players').value || null, note: $('#note').value, coupon_code: st.coupon || undefined, points: +$('#points').value || 0 };
       if (!me) { body.name = $('#gname')?.value; body.email = $('#gemail')?.value; } else if (team.size) body.team_member_ids = [...team];
-      const out = await api.post('/api/bookings', body);
+      const out = await postIdem('/api/bookings', body);
       NX7.confetti();
       location.href = `/booking.html?ref=${encodeURIComponent(out.booking.reference)}&new=1`;
     } catch (e) {
       toast(e.message, 'err');
-      if (e.code === 'slot_taken') { st.minute = null; await loadSlots(); }
+      if (e.code === 'slot_taken') { const was = st.minute; st.idem = null; st.minute = null; st.quote = null; await loadSlots(); nearby(was); }
       if (e.data && e.data.fields) NX7.showErr($('#detailCard'), e);
-      btn.classList.remove('is-loading'); btn.disabled = false;
+      btn.classList.remove('is-loading'); busy = false; actions();
     }
+  }
+  let busy = false;
+  // Network drop / retry: the same key is sent again, so the server returns the hold it already made (never a second one).
+  const postIdem = (url, body) => NX7.api('POST', url, body, { headers: { 'Idempotency-Key': st.idem } });
+  /** The chosen time was just taken: your details stay; the nearest free times are offered and re-priced when picked. */
+  function nearby(was) {
+    if (was == null || !st.av || !st.av.slots) return;
+    const near = st.av.slots.filter((x) => x.state === 'open' && rangeOpen(x.minute, st.dur)).sort((a, b) => Math.abs(a.minute - was) - Math.abs(b.minute - was)).slice(0, 3).sort((a, b) => a.minute - b.minute);
+    const box = document.createElement('div'); box.className = 'note warn nearby'; box.setAttribute('role', 'alert');
+    box.innerHTML = `${svg('info')}<div><b>${h(t('slot_just_taken'))}</b><div>${near.length ? h(t('nearby_times')) : h(t('no_nearby_times'))}</div>${near.length ? `<div class="row" style="margin-top:8px">${near.map((x) => `<button type="button" class="btn btn-sm btn-glass" data-near="${x.minute}">${h(fmtTime(x.start_at))}</button>`).join('')}</div>` : ''}</div>`;
+    $('#slots').prepend(box);
+    box.addEventListener('click', (e) => { const b = e.target.closest('[data-near]'); if (!b) return; const s2 = $(`#slots [data-m="${b.dataset.near}"]`); if (s2) { s2.click(); s2.scrollIntoView({ block: 'center' }); } });
+    $('#timeCard').scrollIntoView({ block: 'start', behavior: NX7.reducedMotion() ? 'auto' : 'smooth' });
   }
   $('#confirm').addEventListener('click', confirm); $('#bbGo').addEventListener('click', confirm);
 
@@ -345,8 +389,13 @@
     await pickAct(pre, { date: qs('date'), minute: qs('minute') != null && qs('minute') !== '' ? +qs('minute') : null });
     if (qs('players') && $('#players')) $('#players').value = qs('players');
     if (qs('dur') && +qs('dur') >= st.act.min_minutes && +qs('dur') <= st.act.max_minutes) st.dur = +qs('dur');
-    if (qs('unit')) st.unit = qs('unit');
     if (qs('qty')) st.qty = Math.max(1, +qs('qty') || 1);
-    if (st.minute != null) { const m = st.minute; st.minute = null; const b = $(`[data-m="${m}"]`); if (b && !b.disabled) b.click(); }
+    if (st.minute != null) {
+      const m = st.minute, d0 = st.dur; st.minute = null; const b = $(`[data-m="${m}"]`);
+      if (b && !b.disabled) { b.click(); if (d0 > st.dur && rangeOpen(m, d0)) st.dur = d0; }
+      else if (b || m != null) { const n = document.createElement('p'); n.className = 'note warn'; n.setAttribute('role', 'status'); n.innerHTML = `${svg('info')} ${h(t('linked_slot_gone'))}`; $('#slots').prepend(n); }
+      if (qs('unit') && st.act.units.some((u) => u.code === qs('unit'))) st.unit = qs('unit');
+      paintSlots(); requote();
+    }
   }
 })();
