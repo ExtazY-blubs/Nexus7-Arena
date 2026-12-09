@@ -63,6 +63,16 @@ class Pipeline {
   }
   _source() {
     if (this._src) return this._src;
+    // sharp({ create: { width, height, channels, background } }): a plain canvas (e.g. the maskable icon's black tile)
+    const cr = this.input && !Buffer.isBuffer(this.input) && typeof this.input === 'object' && !(this.input instanceof Uint8Array) ? this.input.create : null;
+    if (cr) {
+      const [r, g, b, a] = parseColor(cr.background, [0, 0, 0, 255]);
+      const px = new Uint8Array(cr.width * cr.height * 4);
+      for (let i = 0; i < px.length; i += 4) { px[i] = r; px[i + 1] = g; px[i + 2] = b; px[i + 3] = cr.channels === 3 ? 255 : a; }
+      const img = new photon.PhotonImage(px, cr.width, cr.height);
+      this._src = { buf: Buffer.alloc(0), format: 'raw', img, width: cr.width, height: cr.height, orientation: 1 }; // fresh key: never shares a cache entry
+      return this._src;
+    }
     let buf = this.input;
     if (typeof buf === 'string') buf = require('./fs.js').readFileSync(buf);
     if (!Buffer.isBuffer(buf)) buf = Buffer.from(buf);

@@ -34,6 +34,9 @@ export class NexusDB extends DurableObject {
         http.createServer(createApp()).listen(PORT);
         handler = httpServerHandler({ port: PORT });
       }
+      // same start-up step as the PC server, on every start: brand files follow the chosen logo style (v8.20: the approved
+      // N7 artwork replaces an older traced style once; uploaded logos are never touched; nothing to do = a few reads)
+      try { await require('../../src/brand').ensure(); } catch (e) { console.error('brand files:', e.message); }
       if (!(await ctx.storage.getAlarm())) await ctx.storage.setAlarm(Date.now() + 60_000);
     });
   }

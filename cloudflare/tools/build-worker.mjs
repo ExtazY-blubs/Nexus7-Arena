@@ -48,6 +48,8 @@ addDir(path.join(root, 'public', 'brand'), '/public/brand', /./); // logos, icon
 addDir(path.join(root, 'public', 'images', 'stock'), '/public/images/stock', /-480\.webp$/);
 addDir(path.join(root, 'public', 'images', 'stock', 'v5'), '/public/images/stock/v5', /-480\.webp$/);
 addDir(path.join(root, 'public', 'brand', 'variants'), '/public/brand/variants', /\.svg$/);
+// v8.20 approved N7 artwork: the files src/brand.js reads to build icons, favicon, lockups and share image
+for (const f of ['monogram-1024.png', 'header-on-dark-360.png', 'header-on-light-360.png', 'header-on-dark-720.png']) addFile(path.join(root, 'public', 'brand', 'approved', f), `/public/brand/approved/${f}`);
 addFile(path.join(root, 'config', 'sms-parsers.json'), '/config/sms-parsers.json');
 addFile(path.join(root, 'node_modules', '@fontsource', 'hind-siliguri', 'files', 'hind-siliguri-bengali-600-normal.woff'), '/node_modules/@fontsource/hind-siliguri/files/hind-siliguri-bengali-600-normal.woff');
 for (const w of ['500', '800']) addFile(path.join(root, 'node_modules', '@fontsource', 'plus-jakarta-sans', 'files', `plus-jakarta-sans-latin-${w}-normal.woff`), `/node_modules/@fontsource/plus-jakarta-sans/files/plus-jakarta-sans-latin-${w}-normal.woff`);
