@@ -14,6 +14,7 @@ point, so you can download or go back to it at any time.
 
 | Version | What changed | Get it |
 |---|---|---|
+| **v8.21** | Book by sport cards glide continuously like the sports band (pause button, holds on touch/hover/focus, off with Reduce animations) | [Download zip](https://github.com/ExtazY-blubs/Nexus7-Arena/archive/4d5e15300dc37924cfb2f595888f7ed4296c165b.zip) · [View code](https://github.com/ExtazY-blubs/Nexus7-Arena/tree/4d5e15300dc37924cfb2f595888f7ed4296c165b) |
 | **v8.20.3** | Cricket Turf rename: stored photo captions updated too | [Download zip](https://github.com/ExtazY-blubs/Nexus7-Arena/archive/86215df2642109d6b8cb6c0736444069c8897237.zip) · [View code](https://github.com/ExtazY-blubs/Nexus7-Arena/tree/86215df2642109d6b8cb6c0736444069c8897237) |
 | **v8.20.2** | Box Cricket Turf is now Cricket Turf everywhere (English and Bangla) | [Download zip](https://github.com/ExtazY-blubs/Nexus7-Arena/archive/e314bb4d54f371a325a5956bada61d6b6c171e68.zip) · [View code](https://github.com/ExtazY-blubs/Nexus7-Arena/tree/e314bb4d54f371a325a5956bada61d6b6c171e68) |
 | **v8.20.1** | Cloudflare: approved N7 logo now replaces older stored logo files on the Cloudflare site (brand start-up step in the Durable Object) | [Download zip](https://github.com/ExtazY-blubs/Nexus7-Arena/archive/2977bee2da0c5dd63ff26400c37776d3b1543bde.zip) · [View code](https://github.com/ExtazY-blubs/Nexus7-Arena/tree/2977bee2da0c5dd63ff26400c37776d3b1543bde) |
