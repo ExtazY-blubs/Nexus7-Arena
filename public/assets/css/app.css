@@ -1801,10 +1801,15 @@ html.tm body:not(.admin) .site-head { transition: none; }
 .bnav3 .bn-book:focus-visible .bn-orb { outline: 2px solid rgb(var(--brand-accent-rgb)); outline-offset: 3px; }
 .bnav3 .bn-book:active .bn-orb { transform: scale(.9) rotate(-8deg); }
 /* Tabs + gliding hump */
-.bnav3 .bn-tabs { position: relative; flex: 1; display: grid; grid-template-columns: repeat(var(--n, 5), 1fr); }
+.bnav3 .bn-tabs { position: static; flex: 1; display: grid; grid-template-columns: repeat(var(--n, 5), 1fr); }
+/* v8.24: the Court Tab layer spans the whole bar (N7 launcher included), like the kit's rail, so the first tab's arch
+   keeps its full shoulders instead of being clipped at the tabs' edge. The launcher stays above it. */
+.bnav3 .bn-book { position: relative; z-index: 1; }
 /* v8.23 Court Tab: flat bar; the active tab is a fine burnt-orange outline (the 7 in the logo) with a soft exterior glow,
    painted by court-motion.js into this pointer-transparent layer beneath the icons and labels. */
-.bnav3 .bn-court { position: absolute; z-index: 0; top: -4px; height: 54px; left: 0; right: 0; bottom: auto; pointer-events: none; color: #CA3C03; }
+/* v8.24 fix (owner: "bar mismatch"): the layer is exactly the bar's height, as in the kit (its rail = the whole bar), so the
+   arch's top runs just inside the bar's top edge and its feet reach the bottom: no part above the bar, no short legs. */
+.bnav3 .bn-court { position: absolute; z-index: 0; inset: 0; height: auto; pointer-events: none; color: #CA3C03; }
 [data-theme="light"] .bnav3 .bn-court { color: #CF420A; }
 .bnav3 .bn-court[hidden] { display: none; }
 .bnav3 a.bn-tab { position: relative; z-index: 1; display: grid; justify-items: center; align-content: center; gap: 3px; padding: 6px 0 4px; min-height: 0; color: var(--bn-muted); font: 700 10.5px/1 var(--font-body); letter-spacing: .01em; text-decoration: none !important; transition: color .2s; }
@@ -2465,6 +2470,9 @@ html[data-motion="reduced"] .modal-back.sheet .modal { animation: none; }
 .ck-card .ck-sub { font: 600 .78rem/1.2 var(--font-body); color: rgba(245, 245, 244, .62); font-variant-numeric: tabular-nums; }
 .ck-widget .ck-tip { display: none; }
 .head-clock { margin-right: 2px; }
+/* v8.24 Arena Chrono: the kit's face is 152 x 34 on desktop and 100 x 32 at 700 px or less. Phone pages are zoomed
+   (--pz), so the compact face is given 100 px / zoom to keep its real 100 px on screen. */
+@media (max-width: 700px) { n7-arena-clock.head-clock { --n7-clock-width: calc(100px / var(--pz, 1)); } }
 @media (max-width: 899px) { .ck-nav .ck-pill { height: 28px; padding: 0 10px 0 6px; gap: 6px; } .ck-nav .ck-ring { width: 16px; height: 16px; } .ck-nav .ck-hm { font-size: .8rem; } }
 @media (max-width: 380px) { .ck-nav .ck-hm { display: none; } .ck-nav .ck-pill { padding: 0 6px; } }
 @media (prefers-reduced-motion: reduce) { .nx-clock .ck-tip, .nx-clock .ck-prog { transition: none !important; } }

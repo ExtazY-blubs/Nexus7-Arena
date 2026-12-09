@@ -64,21 +64,33 @@ test('v8.19.3 nixie tubes (header + customer panel): 12-hour hhMMSS in Dhaka tim
     assert.equal(f.clockDigits(f.dhakaNow(Date.UTC(2026, 11, 3, 18, 0, 5))), '120005', l + ' midnight');
     assert.equal(f.clockDigits(f.dhakaNow(Date.UTC(2026, 11, 3, 6, 0, 0))), '120000', l + ' noon');
   }
-  assert.match(src, /clockHtml\(\{ cls: 'head-clock', size: 'nixie' \}\)/, 'the shared site header (public + customer panel) uses the nixie face');
-  assert.match(src, /NIXIE TUBE TIME/, 'tap / hover card');
+  // v8.24: the shared site header uses the owner's Arena Chrono kit instead of the nixie face (nixie code kept for reference).
+  assert.match(src, /NIXIE TUBE TIME/, 'nixie card still available');
   assert.doesNotMatch(css, /\.nx-face \.nx-sec \{ display: none; \}/, 'phones show the seconds too (owner)');
   assert.match(css, /@media \(max-width: 599px\) \{[^\n]*\.nx-face \.nx-tube \{ --tw: 12px; \}/, 'smaller tubes on phones');
   assert.match(css, /:root\[data-motion="reduced"\] \.nx-tube\.nx-flick \.nx-dig \{ animation: none; \}/, 'reduced motion: no flicker');
 });
 
-test('v8.19.3 clock colour: green by default, six colours, saved per device and applied before first paint', () => {
+test('v8.24 Arena Chrono in the shared header: kit file, one element, saved colour + reduced motion wired', () => {
+  const kit = fs.readFileSync(path.join(__dirname, '../public/assets/js/n7-arena-clock.js'), 'utf8');
+  const boot = fs.readFileSync(path.join(__dirname, '../public/assets/js/boot.js'), 'utf8');
+  assert.match(kit, /customElements\.define\('n7-arena-clock'/);
+  assert.match(kit, /timeZone:zone/); assert.match(kit, /'Asia\/Dhaka'/); assert.match(kit, /hourCycle:'h12'/);
+  assert.match(src, /chronoHtml\(\)\}/, 'header renders the Arena Chrono');
+  assert.match(src, /<n7-arena-clock class="head-clock" accent="\$\{clockColor\(\)\}"/);
+  assert.match(src, /addEventListener\('n7-clock-accent'/, 'colour chosen on the clock is saved');
+  assert.match(src, /toggleAttribute\('reduced-motion'/, 'Reduce animations switch reaches the clock');
+  assert.match(src, /return clockColors\(\)\.includes\(c\) \? c : 'orange'/, 'kit default: orange');
+  assert.match(boot, /\^\(green\|red\|blue\|purple\|white\)\$/, 'saved non-default colours applied before paint');
+  assert.match(css, /n7-arena-clock\.head-clock \{ --n7-clock-width: calc\(100px \/ var\(--pz, 1\)\); \}/, 'compact face keeps 100 px on zoomed phone pages');
+});
+
+test('v8.19.3 clock colour: six colours, six colours, saved per device and applied before first paint', () => {
   const boot = fs.readFileSync(path.join(__dirname, '../public/assets/js/boot.js'), 'utf8');
   const i18n = fs.readFileSync(path.join(__dirname, '../public/assets/js/i18n.js'), 'utf8');
   assert.match(css, /\.nx-clock\.ck-nixie, \.ck-sw \{ --nx-dig: #8CFFA8;/, 'green default');
-  for (const c of ['orange', 'red', 'blue', 'purple', 'white']) {
-    assert.match(css, new RegExp(`:root\\[data-clock="${c}"\\] \\.nx-clock\\.ck-nixie`), c);
-    assert.match(boot, new RegExp(c), 'boot ' + c);
-  }
+  for (const c of ['orange', 'red', 'blue', 'purple', 'white']) assert.match(css, new RegExp(`:root\\[data-clock="${c}"\\] \\.nx-clock\\.ck-nixie`), c);
+  for (const c of ['green', 'red', 'blue', 'purple', 'white']) assert.match(boot, new RegExp(c), 'boot ' + c);
   for (const c of ['green', 'orange', 'red', 'blue', 'purple', 'white']) assert.match(i18n, new RegExp(`\\['color_${c}', '[A-Z][a-z]+', '[^']+'\\]`), 'bilingual ' + c);
   assert.doesNotMatch(css.slice(css.indexOf('.nx-tube {'), css.indexOf('@keyframes nxFlick')), /#FF9A3C|#FFB866;\n|255, 140, 40/, 'no hardcoded orange glow');
   assert.match(src, /LS\.set\('nx7_clock', c\)/);

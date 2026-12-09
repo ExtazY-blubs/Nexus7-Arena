@@ -1109,7 +1109,7 @@
       <nav class="mainnav" aria-label="${h(t('nav_main'))}"><span class="navpill" aria-hidden="true"></span>${NAV.map(([href, k]) => `<a href="${href}"${cur(href)}>${h(t(k))}</a>`).join('')}</nav>
       <div class="head-actions">
         <button class="icon-btn" type="button" data-install hidden aria-label="${h(t('install_title'))}">${svg('install')}</button>
-        ${/^\/(book|booking)\.html/.test(location.pathname) ? '' : clockHtml({ cls: 'head-clock', size: 'nixie' })}
+        ${/^\/(book|booking)\.html/.test(location.pathname) ? '' : chronoHtml()}
         <button class="icon-btn lang-btn" type="button" id="langBtn" aria-label="${lang === 'bn' ? 'EN' : 'বাং'} – ${h(t('switch_lang'))}">${lang === 'bn' ? 'EN' : 'বাং'}</button>
         <button class="icon-btn" type="button" data-theme-ico id="themeBtn" aria-label="${h(t('switch_theme'))}">${svg(root.dataset.theme === 'dark' ? 'sun' : 'moon')}</button>
         ${cust ? `<a class="icon-btn" href="/account/#/notifications" aria-label="${h(t('nav_notifications'))}" id="bellBtn">${svg('bell')}</a>` : ''}
@@ -1119,7 +1119,7 @@
         ${onAcc ? '' : `<button class="icon-btn" type="button" id="menuBtn" aria-label="${h(t('menu'))}" aria-expanded="false" aria-controls="drawer">${svg('menu')}</button>`}
       </div></div>`;
     document.body.insertBefore(head, $('main'));
-    clockStart();
+    chronoLoad();
     if (cust) userMenu($('#userBtn'), cust);
     // drawer (the site menu) — not on the account pages: they have their own account menu and the bottom bar (owner, v7.6)
     if (!onAcc) {
@@ -1984,13 +1984,25 @@
   const nxRow = (cls = '') => `<span class="nx-row ${cls}">${nxTube(0)}${nxTube(1)}${nxCol()}${nxTube(2)}${nxTube(3)}<span class="nx-sec">${nxCol()}${nxTube(4)}${nxTube(5)}</span><span class="nx-ap"></span></span>`;
   // v8.19.3 clock colour (owner): green by default, changeable any time from the clock card, the menu or the footer.
   // Saved on this device (nx7_clock) and applied before first paint by boot.js.
-  function clockColors() { return ['green', 'orange', 'red', 'blue', 'purple', 'white']; } // a function: hoisted, the menu is built earlier
-  function clockColor() { const c = root.dataset.clock; return clockColors().includes(c) ? c : 'green'; }
+  // v8.24 Arena Chrono (owner's kit): the default is the kit's orange; every other colour is saved (nx7_clock).
+  function clockColors() { return ['orange', 'green', 'red', 'blue', 'purple', 'white']; } // a function: hoisted, the menu is built earlier
+  function clockColor() { const c = root.dataset.clock; return clockColors().includes(c) ? c : 'orange'; }
   function setClockColor(c) {
     if (!clockColors().includes(c)) return;
-    if (c === 'green') { delete root.dataset.clock; LS.del('nx7_clock'); } else { root.dataset.clock = c; LS.set('nx7_clock', c); }
+    if (c === 'orange') { delete root.dataset.clock; LS.del('nx7_clock'); } else { root.dataset.clock = c; LS.set('nx7_clock', c); }
     $$('[data-ckc]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.ckc === c)));
+    $$('n7-arena-clock').forEach((x) => { if (x.getAttribute('accent') !== c) x.setAttribute('accent', c); });
   }
+  // v8.24 Arena Chrono header clock (n7-arena-clock.js, the owner's kit): one custom element with its own single timer,
+  // Dhaka time, 12-hour AM / PM, date + colour card on tap (Escape closes). Theme and language follow <html> by
+  // themselves; the colour and the Reduce-animations switch are wired here. Admin keeps the pill clock.
+  function chronoHtml() { return `<n7-arena-clock class="head-clock" accent="${clockColor()}"${root.dataset.motion === 'reduced' ? ' reduced-motion' : ''}></n7-arena-clock>`; }
+  function chronoLoad() {
+    if (window.customElements && customElements.get('n7-arena-clock')) return;
+    if (document.querySelector('script[data-chrono]')) return;
+    const sc = document.createElement('script'); sc.src = '/assets/js/n7-arena-clock.js'; sc.dataset.chrono = ''; document.head.appendChild(sc);
+  }
+  document.addEventListener('n7-clock-accent', (e) => { if (e.detail) setClockColor(e.detail.accent); });
   function clockSwatches() { return `<span class="ck-sws" role="group" aria-label="${h(t('clock_color'))}">${clockColors().map((c) => `<button type="button" class="ck-sw" data-ckc="${c}" aria-pressed="${c === clockColor()}" aria-label="${h(t('clock_color'))}: ${h(t('color_' + c))}" title="${h(t('color_' + c))}"></button>`).join('')}</span>`; }
   function clockFace(size) {
     if (size === 'nixie') return `<span class="nx-face" aria-hidden="true">${nxRow()}</span>`;
@@ -2076,7 +2088,10 @@
     if (c) c.classList.toggle('tip-on');
   });
   // the "Reduce animations" switch changes data-motion on <html>: restart in the right mode
-  new MutationObserver(() => clockStart()).observe(root, { attributes: true, attributeFilter: ['data-motion'] });
+  new MutationObserver(() => {
+    clockStart();
+    $$('n7-arena-clock').forEach((x) => x.toggleAttribute('reduced-motion', root.dataset.motion === 'reduced'));
+  }).observe(root, { attributes: true, attributeFilter: ['data-motion'] });
 
   window.NX7 = {
     venueAddress, mapButtons, mapEmbed, venue: V,

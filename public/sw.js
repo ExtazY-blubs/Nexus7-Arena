@@ -5,9 +5,9 @@
      personal data) is fetched in the background after the first visit and then opens instantly from this phone,
      while a fresh copy is fetched behind the scenes for next time. Offline: the cached page or /offline.html. */
 'use strict';
-const VERSION = 'nx7-shell-v76';
+const VERSION = 'nx7-shell-v77';
 const SHELL = [
-  '/offline.html', '/assets/css/tokens.css', '/assets/css/app.css', '/assets/css/account.css', '/assets/css/chat.css', '/assets/css/messages.css', '/assets/js/boot.js', '/assets/js/i18n.js', '/assets/js/venue.js', '/assets/js/app.js', '/assets/js/live-photos.js', '/assets/js/offline.js',
+  '/offline.html', '/assets/css/tokens.css', '/assets/css/app.css', '/assets/css/account.css', '/assets/css/chat.css', '/assets/css/messages.css', '/assets/js/boot.js', '/assets/js/i18n.js', '/assets/js/venue.js', '/assets/js/app.js', '/assets/js/n7-arena-clock.js', '/assets/js/court-motion.js', '/assets/js/live-photos.js', '/assets/js/offline.js',
   '/brand/logo-mark.svg', '/brand/icon-192.png', '/brand/favicon.svg', '/brand/logo-lockup-dark.svg', '/brand/logo-lockup-light.svg',
 ];
 // Page shells kept ready on the device (no personal data in them — that always comes live from /api).

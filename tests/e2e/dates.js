@@ -74,7 +74,8 @@ const check = (where, text) => {
       // the live clock shows h:mm:ss with AM/PM
       if (kind !== 'admin') {
         await page.goto(base + (kind === 'public' ? '/' : '/account/')); await page.waitForTimeout(1300);
-        const clk = await page.evaluate(() => { const c = document.querySelector('.nx-clock'); return c ? c.textContent : ''; });
+        // v8.24: the header clock is the Arena Chrono custom element; its face carries the full accessible time label
+        const clk = await page.evaluate(() => { const c = document.querySelector('n7-arena-clock'); const f = c && c.shadowRoot && c.shadowRoot.querySelector('.face'); return f ? f.getAttribute('aria-label') || '' : ''; });
         if (!/[0-9০-৯]{1,2}:[0-9০-৯]{2}:[0-9০-৯]{2}/.test(clk)) fails.push(`${lang} ${kind}: live clock with seconds missing ("${clk}")`);
       } else {
         await page.goto(base + '/admin/#/'); await page.waitForTimeout(1300);
