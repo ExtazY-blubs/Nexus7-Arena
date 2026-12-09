@@ -25,7 +25,7 @@ const shot = async (p, name, full = false) => { if (SHOTS) await p.screenshot({ 
   const staffActor = { type: 'staff', id: owner.id };
   const custs = d.prepare(`SELECT id, mobile FROM customers WHERE is_sample = 1 ORDER BY id`).all();
   // a weekday 9+ days ahead (weekend Fri/Sat has its own rate; the live booking was the ৳600 weekday rate)
-  let date = time.addDays(time.today(), 9);
+  let date = time.addDays(time.businessDate(), 9);
   while ([5, 6].includes(time.parts(time.toEpoch(date, 720)).dow)) date = time.addDays(date, 1);
   const mk = (c, h) => bookings.create({ activity: 'badminton', date, start_minute: h * 60, duration_minutes: 60, unit_code: 'badminton_court_1', coupon_code: 'NEXUS10' },
     { customerId: c.id, source: 'online', actor: { type: 'customer', id: c.id }, isSample: true });
@@ -37,9 +37,9 @@ const shot = async (p, name, full = false) => { if (SHOTS) await p.screenshot({ 
   bookings.transition(paid.id, 'approved', { actor: staffActor, staffId: owner.id });
   bookings.cancelByCustomer(gone.id, { actor: { type: 'customer', id: custs[3].id }, reason: 'SAMPLE: plans changed' });
   // Tournament like the owner's: 16–24 Dec style (starts in 7 days), deadline the day before, "started" early by an older version
-  const t0 = tournaments.create({ name_en: 'Sample Test Tournament 01', sport: 'football', format: 'knockout', start_date: time.addDays(time.today(), 7), end_date: time.addDays(time.today(), 15), registration_deadline: time.addDays(time.today(), 6), max_teams: 8, team_size_min: 5, team_size_max: 8, groups_count: 1, match_minutes: 60, status: 'registration' }, { staff: owner, isSample: true });
+  const t0 = tournaments.create({ name_en: 'Sample Test Tournament 01', sport: 'football', format: 'knockout', start_date: time.addDays(time.businessDate(), 7), end_date: time.addDays(time.businessDate(), 15), registration_deadline: time.addDays(time.businessDate(), 6), max_teams: 8, team_size_min: 5, team_size_max: 8, groups_count: 1, match_minutes: 60, status: 'registration' }, { staff: owner, isSample: true });
   d.prepare(`UPDATE tournaments SET status = 'ongoing' WHERE id = ?`).run(t0.id);
-  const t1 = tournaments.create({ name_en: 'Sample Cup Open', sport: 'football', format: 'knockout', start_date: time.addDays(time.today(), 20), end_date: time.addDays(time.today(), 22), registration_deadline: time.addDays(time.today(), 18), max_teams: 8, team_size_min: 5, team_size_max: 8, groups_count: 1, match_minutes: 60, status: 'registration' }, { staff: owner, isSample: true });
+  const t1 = tournaments.create({ name_en: 'Sample Cup Open', sport: 'football', format: 'knockout', start_date: time.addDays(time.businessDate(), 20), end_date: time.addDays(time.businessDate(), 22), registration_deadline: time.addDays(time.businessDate(), 18), max_teams: 8, team_size_min: 5, team_size_max: 8, groups_count: 1, match_minutes: 60, status: 'registration' }, { staff: owner, isSample: true });
 
   const srv = require(R + 'server').createApp().listen(0, '127.0.0.1'); await new Promise((r) => srv.once('listening', r));
   const base = `http://localhost:${srv.address().port}`;

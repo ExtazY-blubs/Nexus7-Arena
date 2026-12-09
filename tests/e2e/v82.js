@@ -15,7 +15,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   const db = require(R + 'src/db'), time = require(R + 'src/time'), recurring = require(R + 'src/recurring'), payments = require(R + 'src/payments'), auth = require(R + 'src/auth');
   const cust = db.get().prepare(`SELECT id FROM customers WHERE mobile = '01900000001'`).get().id;
   const owner = db.get().prepare(`SELECT * FROM staff WHERE username = 'sample.owner'`).get();
-  const start = time.addDays(time.today(), 1);
+  const start = time.addDays(time.businessDate(), 1);
   const dow = (d) => time.parts(time.toEpoch(d, 720)).dow;
   const s = recurring.create({ activity: 'badminton', months: 2, weekdays_mask: (1 << dow(start)) | (1 << dow(time.addDays(start, 3))), start_date: start, start_minute: 19 * 60, duration_minutes: 60 }, { customerId: cust, actor: { type: 'customer', id: cust }, isSample: true });
   payments.recordFor('recurring', s.id, { method: 'cash', amount: recurring.byId(s.id).total_amount }, { staff: owner });

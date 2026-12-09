@@ -27,7 +27,7 @@ const shot = async (p, name, full = false) => { if (SHOTS) await p.screenshot({ 
   { const time = require(R + 'src/time'), bookings = require(R + 'src/bookings'); let i = 0;
     for (let dd = 1; dd < 9; dd++) for (const hr of [6, 7, 11, 12, 13]) {
       const c = custs[i++ % custs.length];
-      try { bookings.create({ activity: 'badminton', date: time.addDays(time.today(), dd), start_minute: hr * 60, duration_minutes: 60, unit_code: 'badminton_court_1' }, { customerId: c.id, source: 'online', actor: { type: 'customer', id: c.id }, isSample: true }); } catch { /* slot rule: skip */ }
+      try { bookings.create({ activity: 'badminton', date: time.addDays(time.businessDate(), dd), start_minute: hr * 60, duration_minutes: 60, unit_code: 'badminton_court_1' }, { customerId: c.id, source: 'online', actor: { type: 'customer', id: c.id }, isSample: true }); } catch { /* slot rule: skip */ }
     } }
   const srv = require(R + 'server').createApp().listen(0, '127.0.0.1'); await new Promise((r) => srv.once('listening', r));
   const base = `http://localhost:${srv.address().port}`;

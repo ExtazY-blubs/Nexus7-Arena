@@ -32,7 +32,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   const time = require(R + 'src/time');
   const cp = await mk({ viewport: { width: 800, height: 600 } }, 'cust');
   const cc = decodeURIComponent((await cp.context().cookies()).find((x) => x.name === 'nx7_csrf').value);
-  const nb = await cp.context().request.post(base + '/api/bookings', { data: { activity: 'football', date: time.addDays(time.today(), 9), start_minute: 7 * 60, duration_minutes: 60 }, headers: { 'x-csrf-token': cc } });
+  const nb = await cp.context().request.post(base + '/api/bookings', { data: { activity: 'football', date: time.addDays(time.businessDate(), 9), start_minute: 7 * 60, duration_minutes: 60 }, headers: { 'x-csrf-token': cc } });
   const ref = (await nb.json()).booking?.reference; await cp.context().close();
   ok(!!ref, 'pending booking for the sample customer: ' + ref);
   for (const [dev, lang, theme] of [['lap', 'en', 'light'], ['phone', 'bn', 'dark']]) {
