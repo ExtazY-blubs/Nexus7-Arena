@@ -5,7 +5,7 @@
   'use strict';
   if (NX7.stale(document.currentScript)) return; // v8.26 a newer page was opened before this one arrived
   const { t, h, $, $$, api, svg, picture, pick, badge, actIcon, fmtDay, digits, emptyState, toast, reveal, sampleTag, ago } = NX7;
-  await NX7.info().catch(() => {}); // media slots + brand before the first picture()
+  const info0 = await NX7.info().catch(() => null); // media slots + brand before the first picture()
   const main = $('#main');
   const TABS = [['feed', 'tab_feed'], ['find', 'tab_find'], ['friends', 'tab_friends'], ['requests', 'player_requests']];
   const start = TABS.some(([k]) => k === location.hash.slice(1)) ? location.hash.slice(1) : 'feed';
@@ -13,11 +13,14 @@
     <p class="eyebrow">${h(t('player_community'))}</p><h1>${h(t('community_title'))}</h1><p class="lead">${h(t('community_text'))}</p><div class="hero-ctas"><button class="btn btn-primary btn-lg" type="button" id="newPost">${svg('plus')} ${h(t('new_post'))}</button><button class="btn btn-glass btn-lg" type="button" id="newReq">${svg('users')} ${h(t('new_request'))}</button></div></div></header>
     <section class="band tight"><div class="wrap"><div class="tabs cm-tabs" role="tablist" id="tabs">${TABS.map(([k, l]) => `<button role="tab" data-tab="${k}" aria-selected="${k === start}">${h(t(l))}<span class="count" data-tc="${k}" hidden></span></button>`).join('')}</div>
     <div class="row" id="filters" style="margin-bottom:12px"></div><h2 class="sr-only" id="paneTitle">${h(t('nav_community'))}</h2><div id="pane">${NX7.skeleton(4)}</div></div></section>`;
+  // v8.26.3 the filter chips only need the facility list, which is already here, so they are drawn with the page instead
+  // of after the sign-in check: on a slow phone they used to appear later and push the list already on screen down.
+  const acts = (info0 && info0.activities) || [];
+  let tab = start, sport = '', category = '';
+  paintFilters();
   const r = await NX7.shell();
   const me = r.me.customer;
-  const acts = r.info ? r.info.activities : [];
   const actName = (c) => pick(acts.find((a) => a.code === c) || { name_en: c }, 'name');
-  let tab = start, sport = '', category = '';
   const needLogin = (next = '/community.html#' + tab) => { location.href = '/login.html?next=' + encodeURIComponent(next); };
   const loginNote = () => `<p class="note" style="margin-bottom:14px">${svg('info')} ${h(t('login_to_join'))} <a href="/login.html?next=${encodeURIComponent('/community.html#' + tab)}">${h(t('login'))}</a></p>`;
   const av = (p, cls = '') => `<span class="avatar ${cls}">${p.photo ? `<img src="${h(p.photo)}" alt="" loading="lazy">` : h((p.name || '?')[0])}</span>`;

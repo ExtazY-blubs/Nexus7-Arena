@@ -24,6 +24,9 @@ body.shop-v2::before { display: none; }
 .sx-tabs button[aria-selected="true"] { color: var(--sx-black); font-weight: 800; }
 .sx-tabs button[aria-selected="true"]::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; border-radius: 2px; background: var(--sx-black); }
 .sx-body { padding-top: 10px; }
+/* v8.26.3 while the products load, the placeholder keeps a screen's height: the note and footer below it stay off screen, so
+   they are not pushed down when the products arrive (it was a visible jump on slow phones). */
+.sx-body:has(> [aria-busy="true"]) { min-height: 100vh; min-height: 100svh; }
 .sx-note { display: flex; gap: 8px; align-items: center; margin: 22px 0 0; color: var(--sx-mute); font-size: .86rem; }
 .sx-note svg { width: 16px; height: 16px; flex: none; }
 

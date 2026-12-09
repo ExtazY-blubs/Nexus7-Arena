@@ -3,6 +3,8 @@
 //     app moves between pages in place: no 404, no "MIME type" console error, the page settles (network idle) after each move.
 //  D2 the booking, voucher and series pages opened without an id ask the server for nothing and show a titled empty state,
 //     for a guest and for a signed-in customer.
+//  D7 / D8 (v8.26.3) on a slow phone the Community filter chips and the Shop's loaded products no longer push what is
+//     already on screen down (layout jump measured the way Chrome does, limit 0.05 as in test:perf).
 const fs = require('fs'), os = require('os'), path = require('path');
 const R = path.resolve(__dirname, '../..') + '/';
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nx7-launch-ui-'));
@@ -115,6 +117,34 @@ const BEACON = 'https://static.cloudflareinsights.com/beacon.min.js';
     ok(over > 0 && /paid over the total/i.test(c3.box) && line.replace(/[^0-9]/g, '').includes(String(over)), `the customer sees "${line.trim()}" (total ৳${after.total_amount}, paid ৳${after.paid_amount})`);
     ok(!p.errs.length, `no script errors on the booking page${p.errs.length ? ' — ' + p.errs[0] : ''}`);
     await p.context().close(); await staff.close();
+  }
+
+  // ---------------------------------------------------------------- D7 / D8: nothing already drawn moves while a page loads
+  // A slow phone draws the page before the server answers. That order is forced here by holding one answer for 1.2 s:
+  // Community: the sign-in check (the filter chips used to wait for it, then push the drawn list down).
+  // Shop: the product list (the loaded products used to push the note and footer, already on screen, down); only what moves
+  // after the header is up is counted there (the header arriving late on a slow line is a separate, known item).
+  // Live settings (no test banner), as on nexus7arena.com.
+  {
+    const settings = require(R + 'src/settings');
+    settings.set('go_live', true);
+    for (const [u, hold, afterHeader] of [['/community.html', /^\/api\/auth\/me$/, false], ['/shop.html', /^\/api\/public\/products$/, true]]) {
+      const p = await open({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 }, 'guest');
+      await p.addInitScript(() => {
+        window.__sh = []; window.__hdrAt = null;
+        new MutationObserver(() => { if (window.__hdrAt == null && document.querySelector('.site-head')) window.__hdrAt = performance.now(); }).observe(document, { childList: true, subtree: true });
+        new PerformanceObserver((l) => l.getEntries().forEach((e) => { if (!e.hadRecentInput && e.value > 0.0005) window.__sh.push({ v: e.value, t: e.startTime,
+          n: (e.sources || []).map((s) => s.node && (s.node.id || s.node.className || s.node.nodeName)).join('|').slice(0, 60) }); })).observe({ type: 'layout-shift', buffered: true });
+      });
+      await p.route((url) => hold.test(url.pathname), async (route) => { await wait(1200); return route.continue(); });
+      await p.goto(base + u, { waitUntil: 'load' });
+      await p.waitForLoadState('networkidle'); await wait(800);
+      const m = await p.evaluate((after) => { const sh = window.__sh.filter((x) => !after || (window.__hdrAt != null && x.t > window.__hdrAt + 100));
+        return { cls: +sh.reduce((a, x) => a + x.v, 0).toFixed(3), sh: sh.filter((x) => x.v > 0.005).slice(0, 3).map((x) => x.v.toFixed(3) + ' ' + x.n) }; }, afterHeader);
+      ok(m.cls <= 0.05, `${u} on a slow phone: nothing already drawn moves while it loads (layout shift ${m.cls}${afterHeader ? ' once the header is up' : ''}, limit 0.05${m.sh.length ? ' — ' + m.sh.join(', ') : ''})`);
+      await p.context().close();
+    }
+    settings.set('go_live', false);
   }
 
   await b.close(); srv.close();
