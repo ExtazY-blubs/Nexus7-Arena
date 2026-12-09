@@ -271,7 +271,7 @@ async function run({ quiet = false } = {}) {
   msg.run(cust[1].id, cust[0].id, 'SAMPLE: Great, see you at the arena.', t0 - 1200, null);
   const post = d.prepare(`INSERT INTO community_posts(customer_id, category, sport, rating, body, created_at) VALUES (?, ?, ?, ?, ?, ?)`);
   post.run(cust[0].id, 'match', 'football', null, 'SAMPLE post: 7-a-side under the floodlights last night — we won 5–3! Thanks to everyone who joined.', t0 - 86400);
-  post.run(cust[1].id, 'service', 'cricket', 5, 'SAMPLE post: Booking was quick and the box cricket net was in great shape. Staff were helpful.', t0 - 43200);
+  post.run(cust[1].id, 'service', 'cricket', 5, 'SAMPLE post: Booking was quick and the cricket net was in great shape. Staff were helpful.', t0 - 43200);
   post.run(cust[2].id, 'experience', 'badminton', 4, 'SAMPLE post: First time playing indoor badminton here — good lighting, clean court.', t0 - 7200);
   const firstPost = d.prepare('SELECT id FROM community_posts ORDER BY id LIMIT 1').get().id;
   d.prepare('INSERT OR IGNORE INTO community_post_likes(post_id, customer_id, created_at) VALUES (?, ?, ?)').run(firstPost, cust[1].id, t0 - 80000);

@@ -422,7 +422,7 @@ test('AI Studio merge: venue rates incl. Fri/Sat weekend pricing, swimming capac
     for (const id of sampleIds) db.get().prepare('UPDATE pricing_rules SET active = 1 WHERE id = ?').run(id);
   }
   assert.equal(db.get().prepare(`SELECT capacity FROM resources WHERE code = 'swimming_pool'`).get().capacity, 20); // v6.3: owner set 20 swimmers per hour
-  assert.equal(db.get().prepare(`SELECT name_en FROM activities WHERE code = 'cricket'`).get().name_en, 'Box Cricket Turf');
+  assert.equal(db.get().prepare(`SELECT name_en FROM activities WHERE code = 'cricket'`).get().name_en, 'Cricket Turf');
   assert.ok(db.get().prepare(`SELECT COUNT(*) n FROM products WHERE source = 'ai_studio'`).get().n >= 8);
   const home = (await new Client().get('/api/public/home')).data;
   assert.deepEqual(home.offers.map((o) => o.code).sort(), ['NEXUS10', 'NIGHT200', 'TOURNEY15']);

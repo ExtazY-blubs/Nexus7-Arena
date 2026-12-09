@@ -285,7 +285,7 @@ function manifest() {
     id: '/',
     name: `${s.business_name || 'Nexus7'} – ${s.tagline_en || 'Book. Play.'}`.slice(0, 60),
     short_name: s.business_name || 'Nexus7',
-    description: 'Book football, box cricket, mini bar, badminton, 8-ball pool and swimming. Live availability, instant QR vouchers, tournaments and loyalty points.',
+    description: 'Book football, cricket, mini bar, badminton, 8-ball pool and swimming. Live availability, instant QR vouchers, tournaments and loyalty points.',
     start_url: '/?source=pwa', scope: '/', display: 'standalone', display_override: ['standalone', 'minimal-ui'], orientation: 'portrait',
     background_color: s.brand_dark, theme_color: s.brand_dark, lang: 'en', dir: 'ltr', categories: ['sports', 'lifestyle', 'entertainment'],
     launch_handler: { client_mode: ['navigate-existing', 'auto'] }, prefer_related_applications: false,
