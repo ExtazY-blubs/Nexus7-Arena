@@ -1127,6 +1127,7 @@
         <div class="bn-tabs"><span class="bn-hump" aria-hidden="true" style="--i:${Math.max(0, idx)};${idx < 0 ? 'opacity:0' : ''}"><svg viewBox="0 0 120 64" preserveAspectRatio="none"><defs><linearGradient id="bnEdge" x1="0" x2="1"><stop offset="0" stop-color="rgb(var(--brand-accent-rgb))" stop-opacity="0"/><stop offset=".22" stop-color="rgb(var(--brand-accent-rgb))"/><stop offset=".78" stop-color="rgb(var(--brand-accent-rgb))"/><stop offset="1" stop-color="rgb(var(--brand-accent-rgb))" stop-opacity="0"/></linearGradient></defs>
           <path class="bn-hump-fill" d="M0 64 C14 64 16 6 32 4 L88 4 C104 6 106 64 120 64 Z"/><path class="bn-hump-edge" d="M0 63 C14 63 16 6 32 4 L88 4 C104 6 106 63 120 63" fill="none" stroke="url(#bnEdge)" stroke-width="2.2" vector-effect="non-scaling-stroke"/></svg></span>
         ${items.map(([href, k, ic], i) => `<a href="${href}" class="bn-tab"${i === idx ? ' aria-current="page"' : ''}>${svg(ic)}<i class="bn-dot" aria-hidden="true"></i><span>${h(t(k))}</span></a>`).join('')}</div>`;
+      { const ln = bn.querySelector('a[href="/login.html"]'); if (ln) ln.setAttribute('href', loginHref()); } // v8.20 come back here after login
       document.body.appendChild(bn);
       bn.classList.add('dock');
       let lastY = scrollY, ticking = false;

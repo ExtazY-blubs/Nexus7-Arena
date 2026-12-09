@@ -2791,7 +2791,7 @@ body:not(.admin) #main > .hero:first-child { padding-top: var(--navbar-height); 
 .site-head .bar { position: relative; }
 /* Phones: a full-width safe-area mask under the floating bottom bar, so page text never peeks out beside the pill. */
 @media (max-width: 899px) {
-  :root:has(body:not(.admin):not(.no-bnav):not(.on-messages) .bnav)::after { content: ""; position: fixed; left: 0; right: 0; bottom: 0; z-index: 55; pointer-events: none;
+  :root:has(body:not(.admin):not(.no-bnav):not(.on-messages):not(.booking-bar-on) .bnav)::after { content: ""; position: fixed; left: 0; right: 0; bottom: 0; z-index: 55; pointer-events: none;
     height: calc(var(--bottomnav-h) + max(10px, env(safe-area-inset-bottom)) + 18px);
     background: linear-gradient(180deg, transparent 0, var(--bg) 42%, var(--bg) 100%); }
 }
