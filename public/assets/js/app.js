@@ -987,7 +987,7 @@
     const lin = (x) => { x /= 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; };
     return 0.2126 * lin(c[0]) + 0.7152 * lin(c[1]) + 0.0722 * lin(c[2]) < 0.4;
   }
-  const ART_SIZES = { head: '(max-width: 340px) 140px, (max-width: 560px) 165px, 200px', small: '160px' };
+  const ART_SIZES = { head: '(max-width: 560px) 165px, 200px', small: '160px' };
   function paintArt(el, forceDark) {
     const img = el.querySelector('img[data-art]'); if (!img || !brand || !brand.header) return;
     const k = forceDark || surfaceDark(el) ? 'dark' : 'light';

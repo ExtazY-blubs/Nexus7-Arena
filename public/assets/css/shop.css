@@ -20,7 +20,7 @@ body.shop-v2::before { display: none; }
 .sx-cart b[hidden] { display: none; }
 .sx-tabs { display: flex; gap: 22px; margin: 14px 0 6px; overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid var(--sx-line); }
 .sx-tabs::-webkit-scrollbar { display: none; }
-.sx-tabs button { flex: none; border: 0; background: none; padding: 10px 0 12px; font: 700 .98rem var(--font-body); color: var(--sx-mute); cursor: pointer; position: relative; -webkit-tap-highlight-color: transparent; }
+.sx-tabs button { flex: none; border: 0; background: none; padding: 10px 0 12px; min-width: 44px; text-align: center; font: 700 .98rem var(--font-body); color: var(--sx-mute); cursor: pointer; position: relative; -webkit-tap-highlight-color: transparent; }
 .sx-tabs button[aria-selected="true"] { color: var(--sx-black); font-weight: 800; }
 .sx-tabs button[aria-selected="true"]::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; border-radius: 2px; background: var(--sx-black); }
 .sx-body { padding-top: 10px; }

@@ -14,7 +14,7 @@
     "sample:reset": "node scripts/reset.js --sample",
     "sample:load": "node scripts/sample-data.js",
     "reset:clean": "node scripts/reset.js",
-    "test:ui": "node tests/e2e/crawl.js",
+    "test:ui": "node tests/e2e/crawl.js && node tests/e2e/header-fit.js",
     "autostart:on": "node scripts/autostart.js on",
     "autostart:off": "node scripts/autostart.js off",
     "autostart:status": "node scripts/autostart.js status",

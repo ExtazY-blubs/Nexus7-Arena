@@ -2869,3 +2869,20 @@ body:not(.admin):has(#main > .hero:first-child, #main > .page-hero.has-photo:fir
 .adm-brand img.brand-art { width: 150px; }
 body:not(.admin) .site-head .brand:has(img.brand-art) { min-height: 44px; padding: 2px 0; }
 .brand:focus-visible, [data-logo]:focus-visible { outline: 2px solid rgb(var(--brand-accent-rgb)); outline-offset: 4px; border-radius: 6px; }
+/* v8.20 phone header fit: the approved logo, clock, language, lamp and menu must all stay on screen (320–412 px, EN/BN).
+   Narrow phones get tighter spacing and a 155 px logo; below that the logo may give up a few px down to its compact floor. */
+@media (max-width: 400px) {
+  body:not(.admin) .site-head .brand img.brand-art { width: calc(155px / var(--pz, 1)); }
+  body:not(.admin) .site-head .bar { gap: 4px; padding: 0 8px; }
+  body:not(.admin) .site-head .head-actions { gap: 2px; }
+  body:not(.admin) .site-head .lang-btn { min-width: 36px; padding: 0 4px; }
+  body:not(.admin) .site-head .lamp-btn { margin-inline: 0 2px; }
+}
+/* 320-class phones: compact treatment = the N7 emblem of the same approved image (CSS crop, nothing redrawn,
+   the link keeps the full "Nexus7 Arena" name). The emblem is the left 37.6% of the artwork (aspect 1.55). */
+@media (max-width: 340px) {
+  body:not(.admin) .site-head .brand img.brand-art { width: calc(62px / var(--pz, 1)) !important; height: calc(40px / var(--pz, 1)) !important; max-width: none; object-fit: cover; object-position: 0 50%; }
+  body:not(.admin) .site-head .bar .brand:has(img.brand-art) { min-width: 0; }
+}
+body:not(.admin) .site-head .brand:has(img.brand-art) { flex: 0 1 auto; min-width: calc(124px / var(--pz, 1)); }
+body:not(.admin) .site-head .head-actions { flex: none; }
