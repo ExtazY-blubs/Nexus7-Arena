@@ -6,7 +6,8 @@
   await NX7.info().catch(() => {}); // media slots + brand before the first picture()
   const code = qs('code') || '';
   const main = $('#main');
-  main.innerHTML = NX7.skeleton(2);
+  // v8.20 start with the same photo-hero frame the page ends with, so the overlay header never re-lays out #main (layout jump)
+  main.innerHTML = `<header class="page-hero has-photo" aria-busy="true"><div class="bg"></div><div class="wrap"><div class="skel" style="height:22px;width:40%"></div><div class="skel" style="height:44px;width:70%;margin-top:16px"></div></div></header>${NX7.skeleton(2)}`;
   const r = await NX7.shell({ active: '/tournaments.html' });
   let tr, methods = [];
   try { tr = (await api.get('/api/public/tournaments/' + encodeURIComponent(code))).tournament; } catch (e) {
