@@ -66,8 +66,8 @@
     if (!keep.date) $('#dateCard').scrollIntoView({ behavior: NX7.reducedMotion() ? 'auto' : 'smooth', block: 'start' });
   }
   function paintDays() {
-    $('#days').innerHTML = st.days.map((d) => `<button class="day" type="button" aria-pressed="${d.date === st.date}" data-d="${d.date}" ${d.closed ? 'disabled' : ''}>
-      ${d.special || d.holiday ? '<span class="dot" aria-hidden="true"></span>' : ''}<small>${h(d.date === inf.today ? t('today') : fmtDay(d.date).split(',')[0])}</small><b>${h(digits(+d.date.slice(8)))}</b></button>`).join('');
+    $('#days').innerHTML = st.days.map((d) => `<button class="day" type="button" aria-pressed="${d.date === st.date}" data-d="${d.date}" ${d.closed ? 'disabled' : ''} aria-label="${h(NX7.dayLabel(d.date, inf.today))}${d.closed ? ' · ' + h(t('closed_day')) : ''}">
+      ${d.special || d.holiday ? '<span class="dot" aria-hidden="true"></span>' : ''}<small>${h(NX7.dayParts(d.date, inf.today).top)}</small><b>${h(NX7.dayParts(d.date, inf.today).sub)}</b></button>`).join('');
     const cur = st.days.find((d) => d.date === st.date);
     $('#dayNote').textContent = cur && cur.holiday ? `${pick(cur.holiday, 'name')} · ${t('special_day_pricing_short')}` : cur && cur.special ? t('special_day_pricing_short') : '';
   }
@@ -83,22 +83,32 @@
     summary();
   }
   const slotAt = (m) => st.av.slots.find((x) => x.minute === m);
+  const addDay = (d) => new Date(Date.UTC(...d.split('-').map((x, i) => (i === 1 ? x - 1 : +x))) + 86400000).toISOString().slice(0, 10);
+  const nextDay = () => { const i = (st.days || []).findIndex((d) => d.date === st.date); const n = (st.days || []).slice(i + 1).find((d) => !d.closed); return n ? n.date : null; };
   function rangeOpen(m, dur) { for (let x = m; x < m + dur; x += st.act.slot_minutes) { const s = slotAt(x); if (!s || s.state !== 'open') return false; } return true; }
   function paintSlots() {
     if (st.av.closed) { $('#slots').innerHTML = NX7.emptyState({ icon: 'ban', title: t('closed_day'), text: st.av.closed }); return; }
     if (!st.av.price_set) { $('#slots').innerHTML = `<p class="note warn">${svg('info')} ${h(t('price_not_set_long'))}</p>`; return; }
     const groups = [['morning', 0, 12 * 60], ['afternoon', 12 * 60, 17 * 60], ['evening', 17 * 60, 24 * 60], ['late_night', 24 * 60, 30 * 60]];
     const free = st.av.slots.filter((x) => x.state === 'open').length;
-    $('#slots').innerHTML = free ? groups.map(([k, a, b]) => {
-      const list = st.av.slots.filter((x) => x.minute >= a && x.minute < b);
-      if (!list.length || (matchMedia('(max-width: 760px)').matches && list.every((x) => x.state === 'past'))) return ''; // phones hide past times: no empty headings
-      return `<div class="slot-group"><h3 class="group-title">${h(t('tod_' + k))}</h3><div class="slots" role="radiogroup" aria-label="${h(t('tod_' + k))}">${list.map((x) => {
+    // v8.20: past times are folded away (one tap shows them), so today's list starts at the next free time; period chips jump.
+    const past = st.av.slots.filter((x) => x.state === 'past').length, showPast = !!st.showPast;
+    const vis = (x) => showPast || x.state !== 'past';
+    const per = groups.map(([k, a, b]) => [k, st.av.slots.filter((x) => x.minute >= a && x.minute < b && vis(x))]).filter(([, l]) => l.length);
+    const dl = NX7.dayLabel(st.date, inf.today);
+    const nav = free && per.length > 1 ? `<div class="period-nav row" aria-label="${h(t('jump_to'))}">${per.map(([k, l]) => `<a class="chip" href="#pg-${k}">${h(t('tod_' + k))} <small>${h(digits(l.filter((x) => x.state === 'open').length))}</small></a>`).join('')}</div>` : '';
+    const pastBtn = past ? `<button type="button" class="linkbtn small past-toggle" id="pastToggle" aria-expanded="${showPast}">${h(showPast ? t('hide_past') : t('show_past', { n: digits(past) }))}</button>` : '';
+    $('#slots').innerHTML = free ? nav + pastBtn + per.map(([k, list]) => {
+      return `<div class="slot-group" id="pg-${k}"><h3 class="group-title">${h(t('tod_' + k))}${k === 'late_night' ? ` <small class="muted">${h(t('after_midnight_note', { d: NX7.dayLabel(addDay(st.date), inf.today) }))}</small>` : ''}</h3><div class="slots" role="radiogroup" aria-label="${h(t('tod_' + k))}">${list.map((x) => {
         const inR = st.minute != null && x.minute > st.minute && x.minute < st.minute + st.dur;
         const cls = [x.state !== 'open' ? x.state : '', x.minute === st.minute ? 'sel' : '', inR ? 'in-range' : ''].join(' ');
         const sub = x.state === 'open' ? (st.act.unit_mode === 'one_unit' && x.total_units > 1 ? t('n_of_m_free', { n: digits(x.free_units), m: digits(x.total_units) }) : st.act.unit_mode === 'capacity' ? t('spots_left', { n: digits(x.free_capacity) }) : money(x.price)) : t('slot_' + x.state);
-        return `<button type="button" class="slot ${cls}" role="radio" aria-checked="${x.minute === st.minute}" data-m="${x.minute}" ${x.state !== 'open' ? 'disabled' : ''}><b>${h(fmtTime(x.start_at))}</b><small>${h(sub)}</small>${x.peak ? '<span class="pk" aria-label="' + h(t('peak')) + '">●</span>' : ''}${x.floodlit ? '' : ''}</button>`;
+        const name = [fmtTime(x.start_at), x.minute >= 1440 ? NX7.dayLabel(addDay(st.date), inf.today) : dl, sub, x.peak ? t('peak') : '', x.minute === st.minute ? t('selected') : ''].filter(Boolean).join(', ');
+        return `<button type="button" class="slot ${cls}" role="radio" aria-checked="${x.minute === st.minute}" aria-label="${h(name)}" data-m="${x.minute}" ${x.state !== 'open' ? 'disabled' : ''}><b>${h(fmtTime(x.start_at))}</b><small>${h(sub)}</small>${x.peak ? `<span class="pk" aria-hidden="true">${h(t('peak'))}</span>` : ''}${x.floodlit ? '' : ''}</button>`;
       }).join('')}</div></div>`;
-    }).join('') : NX7.emptyState({ icon: 'cal', title: t('no_slots_day'), text: t('no_slots_day_d') });
+    }).join('') : NX7.emptyState({ icon: 'cal', title: t('no_slots_day'), text: t('no_slots_day_d'), action: nextDay() ? `<button class="btn btn-primary" type="button" data-nextday="${nextDay()}">${h(t('try_day', { d: NX7.dayLabel(nextDay(), inf.today) }))}</button>` : '' });
+    $('#pastToggle')?.addEventListener('click', () => { st.showPast = !st.showPast; paintSlots(); $('#pastToggle')?.focus(); });
+    $('[data-nextday]', $('#slots'))?.addEventListener('click', async (e) => { st.date = e.currentTarget.dataset.nextday; st.minute = null; st.quote = null; paintDays(); await loadSlots(); });
     $('#durRow').hidden = st.minute == null;
     $('#dOut').textContent = st.dur < 60 ? t('n_minutes', { n: digits(st.dur) }) : digits(st.dur / 60) + ' ' + t(st.dur === 60 ? 'hour' : 'hours');
     const fixed = st.act.min_minutes === st.act.max_minutes;
@@ -291,7 +301,7 @@
       else $('#bookbar').classList.remove('on');
       agentCheck(); return;
     }
-    $('#sumBody').innerHTML = `<div class="row nowrap" style="margin-bottom:10px"><span class="ico-circle">${actIcon(st.act.code)}</span><div><b>${h(pick(st.act, 'name'))}</b><div class="small muted">${h(q.date_label)} · ${h(q.time_label)}</div></div></div>
+    $('#sumBody').innerHTML = `<div class="row nowrap" style="margin-bottom:10px"><span class="ico-circle">${actIcon(st.act.code)}</span><div><b>${h(pick(st.act, 'name'))}</b><div class="small muted">${h(NX7.dayParts(st.date, inf.today).wd)} ${h(q.date_label)} · ${h(q.time_label)}</div>${q.after_midnight ? `<div class="small" style="color:var(--warn)">${h(t('after_midnight_sum', { d: q.date_label, b: NX7.dayLabel(st.date, inf.today) }))}</div>` : ''}</div></div>
       ${(q.segments || []).map((g) => `<div class="sum-row"><span>${h(t('seg_' + g.label))} ${h(g.from)}–${h(g.to)}</span><span class="num">${money(g.amount)}</span></div>`).join('')}
       ${(q.discount_lines || []).map((l) => `<div class="sum-row" style="color:var(--ok)"><span>${h(l.name)}</span><span class="num">−${money(l.amount)}</span></div>`).join('')}
       ${q.charge_per_person && q.quantity > 1 ? `<div class="sum-row"><span>${h(t('n_people', { n: digits(q.quantity) }))}</span><span class="num small muted">${h(t('price_per_person'))}</span></div>` : ''}
@@ -323,6 +333,7 @@
     bb.innerHTML = `${h(st.mode === 'hold' ? t('hold_short') : lbl[1])} ${svg('arrow')}`; bb.disabled = st.mode === 'none';
     bb.classList.toggle('btn-primary', st.mode === 'hold' || st.mode === 'login'); bb.classList.toggle('btn-glass', !(st.mode === 'hold' || st.mode === 'login'));
     $('#holdNote').hidden = st.mode !== 'hold' && st.mode !== 'none';
+    document.body.classList.toggle('booking-bar-on', $('#bookbar').classList.contains('on')); // one sticky action region
   }
   function basketTotals() {
     const items = allItems();

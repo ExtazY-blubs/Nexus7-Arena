@@ -376,7 +376,7 @@ function publicView(b, { lang, noGroup = false } = {}) {
     booking_date: b.booking_date,
     date_label: time.fmtDate(b.start_at),
     start_at: b.start_at, end_at: b.end_at,
-    time_label: `${time.fmtTime(b.start_at)} – ${time.fmtTime(b.end_at)}`,
+    time_label: time.rangeLabel(b.start_at, b.end_at),
     hours: (b.end_at - b.start_at) / 3600,
     units: snap.units || [], unit_labels: b.unit_labels,
     players: b.players, quantity: b.quantity, hand_cash: !!b.hand_cash_at,

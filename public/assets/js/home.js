@@ -7,13 +7,13 @@
   const main = $('#main');
   main.innerHTML = `<section class="hero" id="hero" aria-roledescription="carousel" aria-label="${h(t('hero_label'))}"><div class="slides" id="slides"></div>
       <div class="spot" aria-hidden="true"></div>
-      <div class="hero-float" aria-hidden="true"><span class="live-dot"></span><b>${h(t('live_booking'))}</b><small>${h(t('hours_short'))}</small></div>
       <div class="wrap hero-body"><p class="eyebrow"><span class="live-dot" aria-hidden="true"></span> <span id="heroEyebrow"></span></p>
       <h1 id="heroTitle"></h1><p class="lead" id="heroSub"></p>
       <div class="hero-ctas"><a class="btn btn-primary btn-lg" href="/book.html">${svg('plus')} ${h(t('book_now'))}</a><a class="btn btn-glass btn-lg" href="/availability.html">${svg('cal')} ${h(t('see_availability'))}</a></div>
+      <p class="hero-loc small" id="heroLoc"></p>
       <div class="hero-meta" id="heroMeta"></div>
       <a class="scroll-cue" href="#quick">${h(t('scroll_explore'))}</a>
-      <div class="hero-ctrl"><button class="icon-btn" type="button" id="heroPause" aria-label="${h(t('pause_slides'))}">${svg('clock')}</button><div class="hero-dots" id="heroDots" role="tablist" aria-label="${h(t('slides'))}"></div></div></div></section>
+      <div class="hero-ctrl"><button class="icon-btn" type="button" id="heroPause" aria-label="${h(t('pause_slides'))}">${svg('pause')}</button><div class="hero-dots" id="heroDots" role="tablist" aria-label="${h(t('slides'))}"></div></div></div></section>
     <section class="band tight" id="quick"><div class="wrap"><div class="sec-head"><div><p class="eyebrow">${h(t('popular_sports'))}</p><h2>${h(t('book_by_sport'))}</h2></div></div><div class="sport-strip" id="sportStrip"></div></div></section>
     <div class="marquee" aria-hidden="true"><div class="mq-track" id="mq"></div></div>
     <section class="band tight"><div class="wrap"><div class="card" id="overview"></div></div></section>
@@ -48,21 +48,33 @@
   $('#heroTitle').innerHTML = SL.map(([, , tk], i) => `<span class="ht${i === 0 ? ' on' : ''}" aria-hidden="${i ? 'true' : 'false'}">${t(tk).replace(/\*(.+?)\*/, '<em>$1</em>')}</span>`).join('');
   $('#heroSub').innerHTML = SL.map(([, , , sk], i) => `<span class="ht${i === 0 ? ' on' : ''}" aria-hidden="${i ? 'true' : 'false'}">${h(t(sk))}</span>`).join('');
   $('#heroEyebrow').textContent = [pick(s, 'business_city') || '', t('live_booking')].filter(Boolean).join(' · ');
-  let cur = 0, timer = null, paused = NX7.reducedMotion();
-  const show = (i) => {
+  // v8.20 one static hero on phones and under reduced motion (manual arrows / dots / swipe still work); elsewhere it pauses
+  // while a pointer or keyboard focus is inside, and a pause the visitor chose stays paused.
+  let cur = 0, timer = null, paused = NX7.reducedMotion() || matchMedia('(max-width: 700px)').matches, holding = false;
+  let show = (i) => {
     cur = (i + SL.length) % SL.length;
     $$('#slides .slide').forEach((el, j) => { el.classList.toggle('on', j === cur); el.setAttribute('aria-hidden', j === cur ? 'false' : 'true'); });
     $$('#heroDots button').forEach((b, j) => { b.classList.remove('on'); b.setAttribute('aria-selected', String(j === cur)); if (j === cur) requestAnimationFrame(() => requestAnimationFrame(() => b.classList.add('on'))); });
     for (const box of [$('#heroTitle'), $('#heroSub')]) [...box.children].forEach((el, j) => { el.classList.toggle('on', j === cur); el.setAttribute('aria-hidden', j === cur ? 'false' : 'true'); });
   };
-  const play = () => { clearInterval(timer); if (!paused) timer = setInterval(() => show(cur + 1), 6000); $('#heroPause').innerHTML = svg(paused ? 'arrow' : 'clock'); $('#heroPause').setAttribute('aria-label', t(paused ? 'play_slides' : 'pause_slides')); };
+  const play = () => { clearInterval(timer); if (!paused && !holding) timer = setInterval(() => show(cur + 1), 6000); $('#heroPause').innerHTML = svg(paused ? 'play' : 'pause'); $('#heroPause').setAttribute('aria-label', t(paused ? 'play_slides' : 'pause_slides')); $('#heroPause').setAttribute('aria-pressed', String(paused)); };
   $$('#heroDots button').forEach((b, i) => b.addEventListener('click', () => { show(i); play(); }));
   $('#heroPause').addEventListener('click', () => { paused = !paused; play(); });
   let sx = null; const hero = $('#hero');
+  const hold = (on) => { holding = on; play(); };
+  hero.addEventListener('pointerenter', () => hold(true)); hero.addEventListener('pointerleave', () => hold(false));
+  hero.addEventListener('focusin', () => hold(true)); hero.addEventListener('focusout', (e) => { if (!hero.contains(e.relatedTarget)) hold(false); });
+  hero.addEventListener('keydown', (e) => { if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { show(cur + (e.key === 'ArrowRight' ? 1 : -1)); e.preventDefault(); } });
   hero.addEventListener('touchstart', (e) => { sx = e.touches[0].clientX; }, { passive: true });
   hero.addEventListener('touchend', (e) => { if (sx == null) return; const dx = e.changedTouches[0].clientX - sx; if (Math.abs(dx) > 50) { show(cur + (dx < 0 ? 1 : -1)); play(); } sx = null; });
   show(0); play();
-  $('#heroMeta').innerHTML = [svg('clock') + ' ' + h(t('hours_short')), svg('bolt') + ' ' + h(t('floodlit')), svg('shield') + ' ' + h(t('secure_booking'))].map((x) => `<span class="chip">${x}</span>`).join('');
+  // v8.20 facts follow the slide's sport (no "Floodlit turf" on the pool-table slide); hours appear once.
+  const FACT = { football: ['bolt', 'floodlit'], cricket: ['bolt', 'floodlit'], pool_8ball: ['clock', 'fact_pool'], badminton: ['shield', 'fact_indoor'], swimming: ['users', 'fact_swim'], mini_bar_football: ['bolt', 'fact_minibar'] };
+  const meta = () => { const code = SL[cur][1], a = acts.find((x) => x.code === code), f = FACT[code] || ['shield', 'secure_booking'];
+    $('#heroMeta').innerHTML = [svg('clock') + ' ' + h(t('hours_short')), a ? svg('cash') + ' ' + h(NX7.fromText(a)) : '', svg(f[0]) + ' ' + h(t(f[1]))].filter(Boolean).map((x) => `<span class="chip">${x}</span>`).join(''); };
+  meta(); const show0 = show; show = (i) => { show0(i); meta(); }; // eslint-disable-line no-func-assign
+  { const v = NX7.venue(); $('#heroLoc').innerHTML = `${svg('pin')} <span>${h(pick(s, 'business_city') || '')}</span>${v ? ` · <a href="${h(v.google.directions)}" target="_blank" rel="noopener" data-map="directions">${h(t('directions'))}</a>` : ''} · <a href="/?intro=1" data-intro>${h(t('how_booking_works'))}</a>`; }
+  $('[data-intro]', $('#heroLoc'))?.addEventListener('click', (e) => { e.preventDefault(); NX7.onboarding(true); });
 
   // ---------------------------------------------------------------- overview (animated counters)
   const units = acts.reduce((a, x) => a + (x.active ? x.units.length : 0), 0);
@@ -166,5 +178,5 @@
   }
 
   // onboarding on first visit (or ?intro=1)
-  NX7.onboarding(NX7.qs('intro') === '1');
+  if (NX7.qs('intro') === '1') NX7.onboarding(true); // v8.20: optional, never in front of booking on a first visit
 })();

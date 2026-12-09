@@ -30,6 +30,14 @@
   function fmtDate(e) { const p = dk(e); return digits(`${p2(p.d)}/${p2(p.m + 1)}/${p2(p.y % 100)}`); }
   const fmtYmd = (s) => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s || ''); return m ? digits(`${m[3]}/${m[2]}/${m[1].slice(2)}`) : (s || ''); };
   const fmtDay = (d, o) => fmtDate(toEpoch(d, 720), o);
+  // v8.20 compact day labels for choosing a day: 'Today · 9 Dec', 'Thu · 10 Dec' (full dates stay dd/mm/yy).
+  const WD = { en: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'], bn: ['রবি', 'সোম', 'মঙ্গল', 'বুধ', 'বৃহঃ', 'শুক্র', 'শনি'] };
+  function dayParts(d, today) {
+    const [y, m, dd] = d.split('-').map(Number), wd = new Date(Date.UTC(y, m - 1, dd)).getUTCDay();
+    const tm = today ? new Date(Date.UTC(...today.split('-').map((x, i) => (i === 1 ? x - 1 : +x))) + 86400000).toISOString().slice(0, 10) : '';
+    return { top: d === today ? t('today') : d === tm ? t('tomorrow') : (WD[lang] || WD.en)[wd], sub: `${digits(dd)} ${(MON[lang] || MON.en)[m - 1]}`, wd: (WD[lang] || WD.en)[wd] };
+  }
+  function dayLabel(d, today) { const p = dayParts(d, today); return `${p.top} · ${p.sub}`; }
   const fmtMinute = (m) => fmtTime(toEpoch('2026-01-01', m));
   const fmtDateTime = (e) => (e ? `${fmtDate(e)} · ${fmtTime(e)}` : '—');
   function ago(e) { const s = Math.floor(Date.now() / 1000) - e; if (s < 60) return t('just_now'); if (s < 3600) return t('min_ago', { n: digits(Math.floor(s / 60)) }); if (s < 86400) return t('h_ago', { n: digits(Math.floor(s / 3600)) }); return fmtDate(e); }
@@ -102,6 +110,7 @@
     ticket: 'M3 8a2 2 0 0 0 2-2h14a2 2 0 0 0 2 2v2a2 2 0 0 0 0 4v2a2 2 0 0 0-2 2H5a2 2 0 0 0-2-2v-2a2 2 0 0 0 0-4zM14 6v12', user: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c1.5-4 4.5-6 8-6s6.5 2 8 6',
     users: 'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21c1-3.5 3.6-5.5 7-5.5s6 2 7 5.5M16 3.5a4 4 0 0 1 0 7.5M18 15c2 .7 3.4 2.6 4 5', trophy: 'M8 4h8v5a4 4 0 0 1-8 0zM8 6H4a3 3 0 0 0 4 4M16 6h4a3 3 0 0 1-4 4M12 13v4M8 21h8M9 17h6',
     pin: 'M12 21s-7-6.5-7-12a7 7 0 0 1 14 0c0 5.5-7 12-7 12zM12 11.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z', bell: 'M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4', sun: 'M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M5 19l1.5-1.5M17.5 6.5L19 5',
+    pause: 'M9 5v14M15 5v14', play: 'M8 5l11 7-11 7z', // v8.20 real pause / play icons (the clock read as a clock)
     moon: 'M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z', menu: 'M4 7h16M4 12h16M4 17h16', x: 'M6 6l12 12M18 6L6 18', check: 'M5 12l5 5 9-10', clock: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3 2',
     ban: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM6 6l12 12', flag: 'M5 21V4h11l-2 4 2 4H5', search: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4', filter: 'M4 5h16l-6 8v6l-4-2v-4z',
     arrow: 'M5 12h14M13 6l6 6-6 6', back: 'M19 12H5M11 6l-6 6 6 6', chev: 'M9 6l6 6-6 6', down: 'M6 9l6 6 6-6', repeat: 'M4 12a8 8 0 0 1 14-5l2 2M20 4v5h-5M20 12a8 8 0 0 1-14 5l-2-2M4 20v-5h5',
@@ -955,6 +964,12 @@
   function setTheme(th) { root.dataset.theme = th; LS.set('nx7_theme', th); paintLogos(); $$('[data-theme-ico]').forEach((b) => { b.innerHTML = svg(th === 'dark' ? 'sun' : 'moon'); }); document.dispatchEvent(new CustomEvent('nx7:theme')); }
   const toggleTheme = (ev) => { const next = root.dataset.theme === 'dark' ? 'light' : 'dark'; themeWipe(ev, () => setTheme(next)); };
   function setLang(l) { LS.set('nx7_lang', l); location.reload(); }
+  // v8.20 virtual keyboard open (touch): sticky action bars step aside so they never cover the field, its error or Submit.
+  if (matchMedia('(pointer: coarse)').matches) {
+    const isField = (el) => el && el.matches && el.matches('input:not([type=checkbox]):not([type=radio]):not([type=button]):not([type=submit]), textarea, select');
+    document.addEventListener('focusin', (e) => { if (isField(e.target)) document.body.classList.add('kb-open'); });
+    document.addEventListener('focusout', () => setTimeout(() => { if (!isField(document.activeElement)) document.body.classList.remove('kb-open'); }, 60));
+  }
   function setMotion(reduced) { if (reduced) { root.dataset.motion = 'reduced'; LS.set('nx7_motion', 'reduced'); } else { delete root.dataset.motion; LS.del('nx7_motion'); } }
 
   // ---------------------------------------------------------------- PWA: install sheet, iOS guide, update prompt
@@ -1044,11 +1059,11 @@
       <nav class="mainnav" aria-label="${h(t('nav_main'))}"><span class="navpill" aria-hidden="true"></span>${NAV.map(([href, k]) => `<a href="${href}"${cur(href)}>${h(t(k))}</a>`).join('')}</nav>
       <div class="head-actions">
         <button class="icon-btn" type="button" data-install hidden aria-label="${h(t('install_title'))}">${svg('install')}</button>
-        ${clockHtml({ cls: 'head-clock', size: 'nixie' })}
+        ${/^\/(book|booking)\.html/.test(location.pathname) ? '' : clockHtml({ cls: 'head-clock', size: 'nixie' })}
         <button class="icon-btn lang-btn" type="button" id="langBtn" aria-label="${lang === 'bn' ? 'EN' : 'বাং'} – ${h(t('switch_lang'))}">${lang === 'bn' ? 'EN' : 'বাং'}</button>
         <button class="icon-btn" type="button" data-theme-ico id="themeBtn" aria-label="${h(t('switch_theme'))}">${svg(root.dataset.theme === 'dark' ? 'sun' : 'moon')}</button>
         ${cust ? `<a class="icon-btn" href="/account/#/notifications" aria-label="${h(t('nav_notifications'))}" id="bellBtn">${svg('bell')}</a>` : ''}
-        <a class="btn btn-primary btn-sm btn-book" href="/book.html">${svg('plus')}<span>${h(t('book_now'))}</span></a>
+        ${location.pathname === '/book.html' ? '' : `<a class="btn btn-primary btn-sm btn-book" href="/book.html">${svg('plus')}<span>${h(t('book_now'))}</span></a>`}
         ${cust ? `<button class="icon-btn head-user" type="button" id="userBtn" aria-haspopup="menu" aria-expanded="false" aria-controls="userMenu" aria-label="${h(t('nav_account'))}">${cust.photo ? `<img class="avatar" src="${h(cust.photo)}" alt="">` : svg('user')}</button>`
           : `<a class="icon-btn head-user" href="/login.html" aria-label="${h(t('login'))}">${svg('user')}</a>`}
         ${onAcc ? '' : `<button class="icon-btn" type="button" id="menuBtn" aria-label="${h(t('menu'))}" aria-expanded="false" aria-controls="drawer">${svg('menu')}</button>`}
@@ -1995,8 +2010,8 @@
   new MutationObserver(() => clockStart()).observe(root, { attributes: true, attributeFilter: ['data-motion'] });
 
   window.NX7 = {
-    venueAddress, mapButtons, mapEmbed,
-    bus: NX7Bus, realtime, pushNotif, rulesHtml, showRules, attachPwToggles, productArt, facCard, facSizes, settingsNow: () => settings || {}, t, lang, h, $, $$, qs, api, info, me: () => me, whoami, money, num, digits, pick, fmtTime, fmtDate, fmtYmd, fmtDay, fmtMinute, fmtDateTime, ago, toEpoch,
+    venueAddress, mapButtons, mapEmbed, venue: V,
+    bus: NX7Bus, realtime, pushNotif, rulesHtml, showRules, attachPwToggles, productArt, facCard, facSizes, settingsNow: () => settings || {}, t, lang, h, $, $$, qs, api, info, me: () => me, whoami, money, num, digits, pick, fmtTime, fmtDate, fmtYmd, fmtDay, dayParts, dayLabel, fmtMinute, fmtDateTime, ago, toEpoch,
     priceUnit, rateText, fromText, advanceText, areaKind, productPrice, safeNext,
     svg, actIcon, art, emptyArt, picture, hasPhoto, toast, modal, confirmBox, askReason, showErr, formData, bindForm, skeleton, emptyState, errorState, load,
     badge, facState, foodTile, pwPanel, timePicker, pickGame, tmScan, sampleTag, reveal, counters, swap, themeWipe, dodge, pwToggle, waLink, agentCard, sessionTicker, cameraCapture, mountChart, barsSvg, confetti, slideTo, tabs, barChart, donut, logoHtml, paintLogos, setTheme, toggleTheme, setLang, setMotion, reducedMotion,

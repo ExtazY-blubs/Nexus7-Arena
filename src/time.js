@@ -51,6 +51,8 @@ function fmtDate(epoch) {
 function fmtYmd(s) { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s || ''); return m ? `${m[3]}/${m[2]}/${m[1].slice(2)}` : (s || ''); }
 /** dd/mm/yy h:mm AM */
 function fmtDateTime(epoch) { return `${fmtDate(epoch)} ${fmtTime(epoch)}`; }
+/** '7:00 PM – 8:00 PM', or '11:00 PM – 1:00 AM (11/12/26)' when the end is on the next calendar day (v8.20). */
+function rangeLabel(s, e) { const a = `${fmtTime(s)} – ${fmtTime(e)}`; return fmtDate(s) === fmtDate(e - 1) ? a : `${a} (${fmtDate(e)})`; }
 
 /**
  * Blueprint §32.2 "Business Day": 06:00 to 02:59 next morning counts as one day. A 01:00 slot, a 02:30 POS sale or
@@ -62,4 +64,4 @@ function businessDate(epoch = Math.floor(Date.now() / 1000)) { return parts(epoc
 function businessRange(dateStr) { const s = toEpoch(dateStr, BUSINESS_DAY_START_MIN); return [s, s + 86400]; }
 function fmtMinute(m) { return fmtTime(toEpoch('2026-01-01', m)); }
 
-module.exports = { BUSINESS_DAY_START_MIN, businessDate, businessRange, fmtMinute, OFFSET, toEpoch, parts, today, addDays, isValidDate, fmtTime, fmtDate, fmtYmd, fmtDateTime, pad };
+module.exports = { BUSINESS_DAY_START_MIN, businessDate, businessRange, fmtMinute, OFFSET, toEpoch, parts, today, addDays, isValidDate, fmtTime, fmtDate, fmtYmd, fmtDateTime, rangeLabel, pad };

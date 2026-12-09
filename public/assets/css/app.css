@@ -1678,6 +1678,8 @@ body.no-bnav .site-foot { padding-bottom: 40px; }
 /* v5.9.3 hero headline: every slide's text shares one cell, so the hero never changes height (no jump). */
 #heroTitle, #heroSub { display: grid; }
 #heroTitle > .ht, #heroSub > .ht { grid-area: 1 / 1; opacity: 0; transition: opacity .5s ease; }
+/* v8.20 a short headline sits right above its text (no big gap on the 8-ball slide); the block height stays fixed */
+#heroTitle > .ht { align-self: end; } #heroSub > .ht { align-self: start; }
 #heroTitle > .ht.on, #heroSub > .ht.on { opacity: 1; }
 #heroTitle > .ht:not(.on), #heroSub > .ht:not(.on) { visibility: hidden; transition: opacity .5s ease, visibility 0s linear .5s; }
 
@@ -2806,3 +2808,36 @@ body:not(.admin) #main > .hero:first-child { padding-top: var(--navbar-height); 
 @media (min-width: 1600px) { #main > .hero { min-height: max(560px, min(88vh, 42.86vw)); } }
 /* the hero already starts below the header (padding-top: --navbar-height), so its text needs only a little more room */
 @media (min-width: 1024px) { #main > .hero .hero-body { padding-top: 48px; } }
+
+/* ---------------------------------------------------------------- v8.20 booking clarity */
+.hero-loc { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 14px 0 0; color: rgba(243, 237, 228, .86); }
+.hero-loc svg { width: 16px; height: 16px; } .hero-loc a { color: inherit; text-decoration: underline; text-underline-offset: 3px; min-height: 44px; display: inline-flex; align-items: center; }
+.period-nav { gap: 8px; margin: 0 0 10px; flex-wrap: wrap; } .period-nav .chip { min-height: 44px; text-decoration: none; }
+.period-nav .chip small { opacity: .7; margin-left: 2px; }
+.past-toggle { display: inline-flex; min-height: 44px; align-items: center; margin: 0 0 6px; }
+.slot-group { scroll-margin-top: calc(var(--header-h, 64px) + 12px); }
+/* peak shown as text, not colour alone */
+.slot .pk { position: absolute; top: 3px; right: 5px; font: 700 .58rem/1 var(--font-body); letter-spacing: .02em; text-transform: uppercase; color: var(--warn); }
+.slot.sel .pk { color: var(--accent-ink); }
+/* selected slot readable in both themes: a ring + tick as well as the fill */
+.slot.sel { outline: 2px solid var(--ink); outline-offset: 2px; }
+.slot.sel::after { content: '✓'; position: absolute; left: 6px; top: 3px; font-size: .7rem; font-weight: 800; }
+.next-card { border-left: 4px solid var(--warn); } .next-card.ok { border-left-color: var(--ok); } .next-card.bad { border-left-color: var(--bad); }
+.next-card .ref { font-family: var(--font-mono, monospace); overflow-wrap: anywhere; }
+.member-line a { font-weight: 700; display: inline-flex; min-height: 44px; align-items: center; }
+.rules-toc { flex-wrap: wrap; gap: 8px; } .rules-toc .chip { min-height: 44px; text-decoration: none; }
+.rules section[id] { scroll-margin-top: calc(var(--header-h, 64px) + 16px); }
+.price-big.counter, .price-big.sold_out { font-size: .9rem; font-weight: 600; color: var(--muted); }
+/* one sticky action region while booking: the book bar replaces the quick nav; a field with the keyboard open is never covered */
+@media (max-width: 959px) { body.booking-bar-on .bnav { display: none; } body.booking-bar-on .bookbar { bottom: max(10px, env(safe-area-inset-bottom)); } }
+body.kb-open .bookbar { display: none !important; }
+@media (prefers-reduced-motion: reduce) { .slot.sel { animation: none; transform: none; } }
+:root[data-motion="reduced"] .slot.sel { animation: none; transform: none; }
+details.av-slots > summary { list-style: none; cursor: pointer; min-height: 44px; display: flex; align-items: center; margin-top: 8px; font-weight: 600; color: var(--accent); }
+details.av-slots > summary::-webkit-details-marker { display: none; }
+details.av-slots > summary::before { content: '▸'; margin-right: 8px; transition: transform .18s ease-out; }
+details.av-slots[open] > summary::before { transform: rotate(90deg); }
+@media (min-width: 761px) { details.av-slots > summary { display: none; } }
+.pk-key { color: var(--warn); font-size: .7rem; text-transform: uppercase; }
+@media (prefers-reduced-motion: reduce) { details.av-slots > summary::before { transition: none; } }
+:root[data-motion="reduced"] details.av-slots > summary::before { transition: none; }

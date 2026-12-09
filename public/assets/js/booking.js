@@ -68,7 +68,7 @@
       ${groupCard(b, owner)}
       <div class="card stack"><div class="row between"><div class="row nowrap"><span class="ico-circle">${actIcon(b.activity)}</span><div><h1 style="font-size:var(--fs-h3);margin:0">${h(pick(b, 'activity_name'))}</h1><div class="muted small num">${h(b.reference)} ${NX7.sampleTag(b.is_sample)}</div></div></div>
         <div class="row">${badge(ds)} ${badge(b.payment_status)}</div></div>
-        ${owner && b.hold_expires_at ? `<div class="note warn"><svg class="ring" viewBox="0 0 44 44" aria-hidden="true"><circle class="bg" cx="22" cy="22" r="18"/><circle class="fg" cx="22" cy="22" r="18" stroke-dasharray="113" id="ringFg"/></svg><div><b class="timer" id="timer"></b><div>${h(t('hold_explain'))}</div></div></div>` : ''}
+        ${owner && b.hold_expires_at ? `<div class="note warn"><svg class="ring" viewBox="0 0 44 44" aria-hidden="true"><circle class="bg" cx="22" cy="22" r="18"/><circle class="fg" cx="22" cy="22" r="18" stroke-dasharray="113" id="ringFg"/></svg><div><b class="timer" id="timer" aria-hidden="true"></b><span class="sr-only" id="timerSr" aria-live="polite"></span><div>${h(t('hold_explain'))}</div></div></div>` : ''}
         ${b.status_reason && ['rejected', 'cancelled', 'on_hold', 'no_show'].includes(b.booking_status) ? `<p class="note bad">${svg('info')} ${h(b.status_reason)}</p>` : ''}
         ${owner && b.cancellation && b.cancellation.status !== 'cancelled' ? `<div class="note ${b.cancellation.status === 'refunded' ? 'ok' : 'warn'} cx-state">${svg(b.cancellation.status === 'refunded' ? 'check' : 'clock')}<div><b>${h(t(b.cancellation.status === 'requested' ? 'cx_requested' : b.cancellation.status === 'refund_pending' ? 'cx_refund_pending' : 'cx_refunded'))}</b><div>${h(t(b.cancellation.status === 'refunded' ? 'cx_refunded_d' : 'cx_policy'))}</div></div></div>` : ''}
         ${['cancelled', 'rejected', 'expired', 'no_show'].includes(b.booking_status) ? '' : `<ol class="steps" aria-label="${h(t('progress'))}">${stages.map(([k, done], i) => `<li class="${done ? 'done' : (stages.findIndex((x) => !x[1]) === i ? 'on' : '')}">${h(t('stage_' + k))}</li>`).join('')}</ol>`}
@@ -111,8 +111,11 @@
     clearInterval(tick);
     if (owner && b.hold_expires_at) {
       const total = (r.info?.settings?.pending_hold_minutes || 15) * 60;
+      const skew = d.server_now ? d.server_now - Math.floor(Date.now() / 1000) : 0; let lastSay = -1;
       const upd = () => {
-        const left = b.hold_expires_at - Math.floor(Date.now() / 1000);
+        const left = b.hold_expires_at - (Math.floor(Date.now() / 1000) + skew);
+        // screen readers hear the time left once a minute (and in the last minute), never every second
+        const say = left > 60 ? Math.ceil(left / 60) : 0; if (say !== lastSay) { lastSay = say; const sr = $('#timerSr'); if (sr) sr.textContent = t('hold_left', { t: say ? t('n_minutes', { n: digits(say) }) : t('under_a_minute') }); }
         if (left <= 0) { clearInterval(tick); $('#timer').textContent = t('hold_expired'); setTimeout(load, 3000); return; }
         $('#timer').textContent = t('hold_left', { t: digits(`${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`) });
         $('#ringFg').style.strokeDashoffset = String(113 * (1 - left / total));

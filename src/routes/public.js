@@ -177,7 +177,7 @@ router.post('/public/quote', (req, res) => {
   });
   if (!q.price_set) return res.json({ price_set: false });
   const loyalty = req.customer ? { balance: require('../discounts').balance(req.customer.id) } : null;
-  res.json({ ...q, loyalty, time_label: `${time.fmtTime(iv.startAt)} – ${time.fmtTime(iv.endAt)}`, date_label: time.fmtDate(iv.startAt) });
+  res.json({ ...q, loyalty, time_label: time.rangeLabel(iv.startAt, iv.endAt), date_label: time.fmtDate(iv.startAt), after_midnight: time.parts(iv.startAt).date !== String(req.body.date || '') });
 });
 
 // ---------------------------------------------------------------- booking access
@@ -289,6 +289,7 @@ router.get('/bookings/:ref', (req, res) => {
   }
   const b = loadOwnedBooking(req);
   res.json({
+    server_now: db.now(), // v8.20 the hold countdown runs on server time, not the phone's clock
     booking: bookings.publicView(b), is_owner: true, team_members: social.bookingTeam(b.id),
     payments: b.recurring_id ? [] : payments.forBooking(b.id).map(payments.customerView),
     refunds: db.get().prepare('SELECT amount, status, reason, created_at, decided_at FROM refunds WHERE booking_id = ? ORDER BY id').all(b.id),
