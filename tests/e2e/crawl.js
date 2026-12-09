@@ -84,7 +84,7 @@ try { ({ chromium } = require('playwright')); } catch { console.error('Playwrigh
     visits++;
     await page.waitForLoadState('networkidle').catch(() => {});
     await page.waitForTimeout(150);
-    const info = await page.evaluate(() => {
+    const info = await page.evaluate((secret) => {
       const de = document.documentElement;
       const over = de.scrollWidth - window.innerWidth;
       const offenders = over > 1 ? [...document.querySelectorAll('body *')].filter((el) => { const rc = el.getBoundingClientRect(); return rc.right > window.innerWidth + 1 && rc.width > 0 && getComputedStyle(el).position !== 'fixed'; })
@@ -98,9 +98,12 @@ try { ({ chromium } = require('playwright')); } catch { console.error('Playwrigh
       // Floating chrome (tab bar, header) must be fully on screen and centred.
       const chrome = [...document.querySelectorAll('.bnav, body:not(.admin) .site-head')].filter((e) => e.offsetParent !== null || getComputedStyle(e).position === 'fixed').filter((e) => getComputedStyle(e).display !== 'none')
         .map((e) => { const r = e.getBoundingClientRect(); return { cls: e.className, off: r.left < -1 || r.right > innerWidth + 1, skew: Math.abs((r.left + r.right) / 2 - innerWidth / 2) > 2 }; }).filter((x) => x.off || x.skew).map((x) => x.cls);
-      const adminLinks = location.pathname.startsWith('/admin') || location.pathname.startsWith('/account') ? 0 : [...document.querySelectorAll('a[href*="/admin"]')].length;
+      // v8.20 the admin lives at a secret address (v8.15+): an admin page is one inside it (or the admin shell); a public page
+      // must link neither to /admin nor to that secret address.
+      const inAdmin = location.pathname.startsWith('/admin') || location.pathname.startsWith(secret) || document.body.classList.contains('admin');
+      const adminLinks = inAdmin || location.pathname.startsWith('/account') ? 0 : [...document.querySelectorAll('a[href]')].filter((a) => { const u = a.getAttribute('href'); return u.includes('/admin') || u.includes(secret); }).length;
       return { chrome, hrefs, adminLinks, over, offenders, deadButtons, lorem: /lorem ipsum|coming soon/i.test(text) || /\bTODO\b/.test(text), main: (document.querySelector('#main, main, #view')?.innerText || '').trim().length };
-    });
+    }, require('../../src/adminGate').adminPath());
     for (const u of info.hrefs) if (!allLinks.has(u)) allLinks.set(u, label);
     if (info.chrome.length) problems.push(`[chrome off-centre] ${label} @${width}: ${info.chrome.join(', ')}`);
     if (info.adminLinks) problems.push(`[admin link on public page] ${label} @${width}`);

@@ -2849,3 +2849,4 @@ details.av-slots[open] > summary::before { transform: rotate(90deg); }
 .sport-tile .st-next { position: absolute; z-index: 2; top: 10px; left: 10px; right: 10px; width: fit-content; max-width: calc(100% - 20px); padding: 4px 8px; border-radius: 999px; background: rgba(10,12,10,.72); color: #F3EDE4; font: 600 .72rem/1.2 var(--font-body); }
 .sport-tile .st-next:empty { display: none; }
 .live-cap .photo-date { display: block; font-weight: 500; opacity: .85; }
+.day small.dd { font-size: 10px; font-weight: 600; text-transform: none; letter-spacing: 0; } /* v8.20 full dd/mm/yy under the day number */

@@ -30,12 +30,12 @@
   function fmtDate(e) { const p = dk(e); return digits(`${p2(p.d)}/${p2(p.m + 1)}/${p2(p.y % 100)}`); }
   const fmtYmd = (s) => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s || ''); return m ? digits(`${m[3]}/${m[2]}/${m[1].slice(2)}`) : (s || ''); };
   const fmtDay = (d, o) => fmtDate(toEpoch(d, 720), o);
-  // v8.20 compact day labels for choosing a day: 'Today · 9 Dec', 'Thu · 10 Dec' (full dates stay dd/mm/yy).
+  // v8.20 day labels for choosing a day: 'Today · 09/12/26', 'Thu · 10/12/26' (owner rule: dates are always dd/mm/yy).
   const WD = { en: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'], bn: ['রবি', 'সোম', 'মঙ্গল', 'বুধ', 'বৃহঃ', 'শুক্র', 'শনি'] };
   function dayParts(d, today) {
     const [y, m, dd] = d.split('-').map(Number), wd = new Date(Date.UTC(y, m - 1, dd)).getUTCDay();
     const tm = today ? new Date(Date.UTC(...today.split('-').map((x, i) => (i === 1 ? x - 1 : +x))) + 86400000).toISOString().slice(0, 10) : '';
-    return { top: d === today ? t('today') : d === tm ? t('tomorrow') : (WD[lang] || WD.en)[wd], sub: `${digits(dd)} ${(MON[lang] || MON.en)[m - 1]}`, wd: (WD[lang] || WD.en)[wd] };
+    return { top: d === today ? t('today') : d === tm ? t('tomorrow') : (WD[lang] || WD.en)[wd], sub: fmtDay(d), wd: (WD[lang] || WD.en)[wd] };
   }
   function dayLabel(d, today) { const p = dayParts(d, today); return `${p.top} · ${p.sub}`; }
   const fmtMinute = (m) => fmtTime(toEpoch('2026-01-01', m));

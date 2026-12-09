@@ -166,7 +166,7 @@
     const paintGal = (i) => {
       if (!slots.length) { gal.innerHTML = ''; return; }
       const f = slots[i];
-      gal.innerHTML = `<a class="gal-feature" href="/facility.html?code=${encodeURIComponent(f.code)}">${picture(f.slot, { fallback: f.code, sizes: '(max-width: 900px) 100vw, 46vw', alt: f.name })}<span class="live-cap"><b>${h(f.name)}</b>${photoDate(f.slot)}</span></a>
+      gal.innerHTML = `<a class="gal-feature" href="/facility.html?code=${encodeURIComponent(f.code)}">${picture(f.slot, { fallback: f.code, sizes: '(max-width: 900px) 100vw, 46vw', alt: '' })}<span class="live-cap"><b>${h(f.name)}</b>${photoDate(f.slot)}</span></a>
         <div class="live-thumbs">${slots.map((x, j) => `<button class="live-thumb${j === i ? ' on' : ''}" type="button" data-gal="${j}" aria-label="${h(x.name)}" aria-pressed="${j === i}">${picture(x.slot, { fallback: x.code, sizes: '96px', alt: '' })}</button>`).join('')}</div>`;
     };
     paintGal(0);

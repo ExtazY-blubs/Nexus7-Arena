@@ -16,7 +16,7 @@
   let date = qs('date') || today;
   const focus = qs('activity');
   const days = Array.from({ length: Math.min(15, r.info.settings.booking_window_days + 1) }, (_, i) => { const d = new Date(Date.UTC(...today.split('-').map((x, j) => (j === 1 ? x - 1 : +x))) + i * 86400000); return d.toISOString().slice(0, 10); });
-  const paintDays = () => { $('#days').innerHTML = days.map((d) => `<button class="day" type="button" aria-pressed="${d === date}" data-d="${d}" aria-label="${h(NX7.dayLabel(d, today))}"><small>${h(NX7.dayParts(d, today).top)}</small><b>${h(NX7.dayParts(d, today).sub)}</b></button>`).join(''); };
+  const paintDays = () => { $('#days').innerHTML = days.map((d) => `<button class="day" type="button" aria-pressed="${d === date}" data-d="${d}"><small>${h(NX7.dayParts(d, today).top)}</small> <b aria-hidden="true">${h(NX7.digits(+d.slice(8)))}</b> <small class="dd">${h(NX7.dayParts(d, today).sub)}</small></button>`).join(''); };
   $('#days').addEventListener('click', (e) => { const b = e.target.closest('[data-d]'); if (b) { date = b.dataset.d; paintDays(); load(); } });
   $('#refresh').addEventListener('click', () => load(true));
   // v8.20 phones: pick a sport (its times open) instead of scrolling every schedule; "Show all times" opens everything.
@@ -35,7 +35,7 @@
           ${((nf) => `<details class="av-slots" data-code="${f.code}" ${openSet.has(f.code) || !phone() || f.code === focus ? 'open' : ''}><summary class="av-sum">${h(t('show_times'))}${nf ? ` · ${h(t('next_free_at', { t: fmtTime(nf.start_at) }))}` : ''}</summary>`)(f.slots.find((s) => s.state === 'open'))}
           <div class="slots" style="margin-top:12px">${f.slots.map((s) => {
             const lbl = s.state === 'open' ? (f.unit_mode === 'one_unit' && s.total_units > 1 ? t('n_of_m_free', { n: digits(s.free_units), m: digits(s.total_units) }) : f.unit_mode === 'capacity' && s.free_capacity != null ? t('spots_left', { n: digits(s.free_capacity) }) : (s.price != null ? money(s.price) : t('slot_open'))) : t('slot_' + s.state);
-            const nm = [fmtTime(s.start_at), dl, lbl, s.peak ? t('peak') : ''].filter(Boolean).join(', ');
+            const nm = [`${fmtTime(s.start_at)} ${lbl}`, dl, s.peak ? t('peak') : ''].filter(Boolean).join(', ');
             return s.state === 'open' ? `<a class="slot" style="text-decoration:none" aria-label="${h(nm)}" href="/book.html?activity=${f.code}&date=${date}&minute=${s.minute}"><b>${h(fmtTime(s.start_at))}</b><small>${h(lbl)}</small>${s.peak ? `<span class="pk" aria-hidden="true">${h(t('peak'))}</span>` : ''}</a>`
               : `<span class="slot ${s.state}" role="img" aria-label="${h(nm)}"><b>${h(fmtTime(s.start_at))}</b><small>${h(lbl)}</small></span>`;
           }).join('')}</div></details></div>`;

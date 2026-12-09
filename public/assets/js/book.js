@@ -66,8 +66,8 @@
     if (!keep.date) $('#dateCard').scrollIntoView({ behavior: NX7.reducedMotion() ? 'auto' : 'smooth', block: 'start' });
   }
   function paintDays() {
-    $('#days').innerHTML = st.days.map((d) => `<button class="day" type="button" aria-pressed="${d.date === st.date}" data-d="${d.date}" ${d.closed ? 'disabled' : ''} aria-label="${h(NX7.dayLabel(d.date, inf.today))}${d.closed ? ' · ' + h(t('closed_day')) : ''}">
-      ${d.special || d.holiday ? '<span class="dot" aria-hidden="true"></span>' : ''}<small>${h(NX7.dayParts(d.date, inf.today).top)}</small><b>${h(NX7.dayParts(d.date, inf.today).sub)}</b></button>`).join('');
+    $('#days').innerHTML = st.days.map((d) => `<button class="day" type="button" aria-pressed="${d.date === st.date}" data-d="${d.date}" ${d.closed ? 'disabled' : ''}>
+      ${d.special || d.holiday ? '<span class="dot" aria-hidden="true"></span>' : ''}<small>${h(NX7.dayParts(d.date, inf.today).top)}</small> <b aria-hidden="true">${h(digits(+d.date.slice(8)))}</b> <small class="dd">${h(NX7.dayParts(d.date, inf.today).sub)}</small>${d.closed ? `<span class="sr-only"> · ${h(t('closed_day'))}</span>` : ''}</button>`).join('');
     const cur = st.days.find((d) => d.date === st.date);
     $('#dayNote').textContent = cur && cur.holiday ? `${pick(cur.holiday, 'name')} · ${t('special_day_pricing_short')}` : cur && cur.special ? t('special_day_pricing_short') : '';
   }
@@ -103,7 +103,7 @@
         const inR = st.minute != null && x.minute > st.minute && x.minute < st.minute + st.dur;
         const cls = [x.state !== 'open' ? x.state : '', x.minute === st.minute ? 'sel' : '', inR ? 'in-range' : ''].join(' ');
         const sub = x.state === 'open' ? (st.act.unit_mode === 'one_unit' && x.total_units > 1 ? t('n_of_m_free', { n: digits(x.free_units), m: digits(x.total_units) }) : st.act.unit_mode === 'capacity' ? t('spots_left', { n: digits(x.free_capacity) }) : money(x.price)) : t('slot_' + x.state);
-        const name = [fmtTime(x.start_at), x.minute >= 1440 ? NX7.dayLabel(addDay(st.date), inf.today) : dl, sub, x.peak ? t('peak') : '', x.minute === st.minute ? t('selected') : ''].filter(Boolean).join(', ');
+        const name = [`${fmtTime(x.start_at)} ${sub}`, x.minute >= 1440 ? NX7.dayLabel(addDay(st.date), inf.today) : dl, x.peak ? t('peak') : '', x.minute === st.minute ? t('selected') : ''].filter(Boolean).join(', ');
         return `<button type="button" class="slot ${cls}" role="radio" aria-checked="${x.minute === st.minute}" aria-label="${h(name)}" data-m="${x.minute}" ${x.state !== 'open' ? 'disabled' : ''}><b>${h(fmtTime(x.start_at))}</b><small>${h(sub)}</small>${x.peak ? `<span class="pk" aria-hidden="true">${h(t('peak'))}</span>` : ''}${x.floodlit ? '' : ''}</button>`;
       }).join('')}</div></div>`;
     }).join('') : NX7.emptyState({ icon: 'cal', title: t('no_slots_day'), text: t('no_slots_day_d'), action: nextDay() ? `<button class="btn btn-primary" type="button" data-nextday="${nextDay()}">${h(t('try_day', { d: NX7.dayLabel(nextDay(), inf.today) }))}</button>` : '' });
