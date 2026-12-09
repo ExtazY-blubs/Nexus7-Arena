@@ -2,6 +2,7 @@
    guest booking for that number. A booking ID alone or a mobile number alone shows nothing. */
 (async function () {
   'use strict';
+  if (NX7.stale(document.currentScript)) return; // v8.26 a newer page was opened before this one arrived
   const { t, h, $, api, svg, money, pick, actIcon, digits, qs, badge, toast } = NX7;
   const main = $('#main');
   main.innerHTML = `<header class="page-hero"><div class="wrap"><nav class="crumbs"><a href="/">${h(t('nav_home'))}</a> / <span>${h(t('nav_track'))}</span></nav><p class="eyebrow">${h(t('guest_mode'))}</p><h1>${h(t('track_title'))}</h1><p class="lead">${h(t('track_lead'))}</p></div></header>

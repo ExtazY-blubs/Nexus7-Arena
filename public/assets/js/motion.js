@@ -16,7 +16,7 @@
   const lenis = new Lenis({ lerp: 0.14, wheelMultiplier: 0.9, smoothWheel: true, anchors: { offset: -90 } });
   lenis.on('scroll', ScrollTrigger.update);
   const ticks = []; // every function this file adds to the GSAP ticker (removed again if motion is switched off)
-  const tick = (fn) => { ticks.push(fn); gsap.ticker.add(fn); };
+  const tick = (fn) => { ticks.push(fn); gsap.ticker.add(fn); return fn; };
   let dead = false;
   tick((t) => lenis.raf(t * 1000));
   gsap.ticker.lagSmoothing(0);
@@ -176,10 +176,11 @@
     const track = mq.querySelector('.mq-track');
     let x = 0, speed = 0.35, skew = 0, W = 0;
     const measure = () => { W = track.querySelector('.mq-run').offsetWidth; };
-    measure(); addEventListener('resize', measure, { passive: true });
+    measure(); window.NX7.page.on(window, 'resize', measure, { passive: true });
     const w = () => W;
     lenis.on('scroll', (e) => { speed = 0.35 + Math.min(6, Math.abs(e.velocity) * 0.35); skew = Math.max(-8, Math.min(8, e.velocity * 0.6)); });
-    tick(() => {
+    const run = tick(() => {
+      if (!track.isConnected) { gsap.ticker.remove(run); return; } // v8.26 the page was switched in place
       x -= speed; const W = w(); if (W && -x >= W) x += W;
       speed += (0.35 - speed) * 0.04; skew += (0 - skew) * 0.08;
       track.style.transform = `translate3d(${x}px,0,0) skewX(${skew.toFixed(2)}deg)`;
@@ -205,8 +206,17 @@
     document.querySelectorAll('.marquee[data-motion]').forEach((mq) => { mq.classList.remove('js'); delete mq.dataset.motion; const tr = mq.querySelector('.mq-track'); if (tr) tr.style.transform = ''; });
   }
 
+  // v8.26 in-place page switch: drop the scroll effects of the page that was left (its elements are gone) and start the
+  // next page at the top. The new page's effects are added by scan() when it draws.
+  function leave() {
+    if (dead) return;
+    ScrollTrigger.getAll().forEach((st) => { const tr = st.trigger; if (!tr || !tr.isConnected) st.kill(); });
+    gsap.globalTimeline.getChildren(true, true, false).forEach((tw) => { const tg = tw.targets ? tw.targets() : []; if (tg.length && tg.every((x) => x && x.nodeType === 1 && !x.isConnected)) tw.kill(); });
+    try { lenis.scrollTo(0, { immediate: true, force: true }); } catch { /* older Lenis */ }
+    ScrollTrigger.refresh();
+  }
   function scan(scope) { if (dead) return; hero(); banners(); expanders(); reveals(scope); marquee(); if (window.NX7Motion.scanMag) window.NX7Motion.scanMag(); ScrollTrigger.refresh(); }
-  window.NX7Motion = { lenis, scan, stop: stopMotion };
+  window.NX7Motion = { lenis, scan, leave, stop: stopMotion };
   cursor();
   scan(document);
   // Late content (images, async sections) changes heights: keep triggers accurate.

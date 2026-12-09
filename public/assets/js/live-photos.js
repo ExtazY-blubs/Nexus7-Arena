@@ -11,7 +11,7 @@
   function mount(host, info) {
     if (!host || host.dataset.live) return;
     host.dataset.live = '1';
-    const { t, h, svg, pick, api, digits } = window.NX7;
+    const { t, h, svg, pick, api, digits } = window.NX7, NX7 = window.NX7;
     const acts = (info && info.activities) || [];
     const tagName = (tag) => { const a = acts.find((x) => x.code === tag); return a ? pick(a, 'name') : t('live_tag_general'); };
     const V = window.NX7Venue && window.NX7Venue.VENUE;
@@ -72,7 +72,8 @@
     }
     const start = () => { if (!timer) timer = setInterval(() => { if (!document.hidden) load(); }, POLL_MS); };
     const stop = () => { clearInterval(timer); timer = null; };
-    document.addEventListener('visibilitychange', () => { if (document.hidden) stop(); else { load(); start(); } });
+    NX7.page.onLeave(stop); // v8.26 stops with the page
+    NX7.page.on(document, 'visibilitychange', () => { if (document.hidden) stop(); else { load(); start(); } });
     load(); if (!document.hidden) start();
   }
 

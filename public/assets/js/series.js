@@ -1,6 +1,7 @@
 /* v8.2 Master voucher for a recurring booking: ONE QR and every date (dd/mm/yy) with its status, PDF and print. */
 (async function () {
   'use strict';
+  if (NX7.stale(document.currentScript)) return; // v8.26 a newer page was opened before this one arrived
   const { t, h, $, api, svg, money, pick, digits, qs, badge } = NX7;
   const code = qs('code') || '';
   const main = $('#main');

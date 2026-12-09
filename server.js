@@ -24,17 +24,10 @@ function createApp() {
   const { PERMISSIONS } = require('./src/securityHeaders');
   app.use((req, res, next) => { res.setHeader('Permissions-Policy', PERMISSIONS); next(); });
 
-  // Instant page switches: the browser prepares a public page as soon as a finger touches (or a mouse rests on) a link.
-  // Same pages, same animations — they are just ready before the tap ends. Never for admin, API, account or logout.
-  const SPEC_RULES = JSON.stringify({
-    prerender: [{ source: 'document', where: { and: [{ href_matches: '/*' }, { not: { href_matches: ['/admin*', '/manage-*', '/api/*', '/account*', '/v/*', '/voucher*', '/booking*', '/*\\?*logout*'] } }, { not: { selector_matches: '[data-logout], [target=_blank], [download], [rel~=nofollow]' } }] }, eagerness: 'moderate' }],
-    prefetch: [{ source: 'document', where: { and: [{ href_matches: '/*' }, { not: { href_matches: ['/admin*', '/manage-*', '/api/*', '/v/*'] } }, { not: { selector_matches: '[data-logout]' } }] }, eagerness: 'moderate' }],
-  });
-  app.get('/speculation-rules.json', (req, res) => { res.type('application/speculationrules+json'); res.setHeader('Cache-Control', 'public, max-age=3600'); res.send(SPEC_RULES); });
-  app.use((req, res, next) => {
-    if (req.method === 'GET' && !req.path.startsWith('/api/') && !req.path.startsWith('/admin') && !req.path.startsWith('/manage-') && (req.path === '/' || /\.html$|^\/[a-z-]+$/.test(req.path) || req.path.startsWith('/account'))) res.setHeader('Speculation-Rules', '"/speculation-rules.json"');
-    next();
-  });
+  // v8.26: pages now switch in place (app.js router), which reads the next page's files itself while the browser is idle
+  // or a finger / mouse rests on a link. The browser's own prerender ran whole pages (and their data requests) in the
+  // background for nothing, so no speculation rules are sent any more; old cached pages that still ask get an empty list.
+  app.get('/speculation-rules.json', (req, res) => { res.type('application/speculationrules+json'); res.setHeader('Cache-Control', 'public, max-age=3600'); res.send('{"prefetch":[]}'); });
 
   app.use(express.json({ limit: '256kb' }));
   app.use(auth.attach);

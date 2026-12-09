@@ -4,6 +4,7 @@
    animations" / prefers-reduced-motion. v8.2: smooth on laptops (float position) and manual scrolling only holds it. */
 (async function () {
   'use strict';
+  if (NX7.stale(document.currentScript)) return; // v8.26 a newer page was opened before this one arrived
   const { t, h, $, svg } = NX7;
   await NX7.info().catch(() => {});
   $('#main').innerHTML = `<section class="band tight"><div class="wrap mid"><nav class="crumbs"><a href="/">${h(t('nav_home'))}</a> / <span>${h(t('rules_title'))}</span></nav>

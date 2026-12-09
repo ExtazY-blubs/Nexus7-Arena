@@ -1,6 +1,7 @@
 /* Facilities list (§5.2) with live open/closed state, pricing and a rate comparison table. */
 (async function () {
   'use strict';
+  if (NX7.stale(document.currentScript)) return; // v8.26 a newer page was opened before this one arrived
   const { t, h, $, svg, picture, money, pick, actIcon, fmtMinute, badge, reveal } = NX7;
   await NX7.info().catch(() => {}); // media slots + brand before the first picture()
   const main = $('#main');

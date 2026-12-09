@@ -2,12 +2,21 @@
    TrxID (always "pending verification" until staff/SMS match verify it), payments, refunds, cancel (72-hour rule), voucher. */
 (async function () {
   'use strict';
+  if (NX7.stale(document.currentScript)) return; // v8.26 a newer page was opened before this one arrived
   const { t, h, $, $$, api, svg, money, pick, actIcon, fmtDateTime, digits, qs, badge, toast, confetti } = NX7;
   const ref = qs('ref') || '';
   const main = $('#main');
   main.innerHTML = `<section class="band tight"><div class="wrap mid" id="box">${NX7.skeleton(2)}</div></section>`;
   const r = await NX7.shell({ active: '/book.html' });
-  let tick = null;
+  let tick = null, sig = '';
+  NX7.page.onLeave(() => clearInterval(tick));
+  // v8.26 back on this tab (or from another browser tab): the server's latest status, payments and refunds are shown
+  // without a manual reload; what the visitor was typing (TrxID, amount) stays.
+  const sigOf = (d) => JSON.stringify(d, (k, v) => (k === 'server_now' ? undefined : v)); // anything the server changed
+  NX7.page.bus('resume', async () => {
+    let d; try { d = await api.get('/api/bookings/' + encodeURIComponent(ref)); } catch { return; }
+    if (sigOf(d) !== sig) await NX7.keepInputs($('#box'), () => paint(d));
+  });
   async function load() {
     let d;
     try { d = await api.get('/api/bookings/' + encodeURIComponent(ref)); }
@@ -33,6 +42,7 @@
       <div class="sum-row"><span>${h(t('advance_required'))}</span><span class="num">${money(g.advance)}</span></div><div class="sum-row"><span>${h(t('paid_verified'))}</span><span class="num">${money(g.paid || 0)}</span></div></div>`;
   }
   function paint(d) {
+    sig = sigOf(d);
     const b = d.booking, ds = b.display_status;
     // v8.20 "What happens next": one line per real backend state (display_status) with the booking ID and one action.
     const nextCard = (bk, openAmt, pendAmt) => {
@@ -120,7 +130,7 @@
       if (payRes === 'paid') confetti();
       history.replaceState(null, '', location.pathname + '?ref=' + encodeURIComponent(ref));
     }
-    if (isNew) { confetti(); history.replaceState(null, '', location.pathname + '?ref=' + encodeURIComponent(ref)); }
+    if (isNew) { confetti(); history.replaceState(history.state, '', location.pathname + '?ref=' + encodeURIComponent(ref)); }
     // hold countdown
     clearInterval(tick);
     if (owner && b.hold_expires_at) {

@@ -1,6 +1,7 @@
 /* About, contact, location & directions, opening hours, policies. */
 (async function () {
   'use strict';
+  if (NX7.stale(document.currentScript)) return; // v8.26 a newer page was opened before this one arrived
   const { t, h, $, svg, picture, pick, fmtMinute, actIcon } = NX7;
   await NX7.info().catch(() => {}); // media slots + brand before the first picture()
   const main = $('#main');

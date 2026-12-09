@@ -72,7 +72,7 @@
   ADM.confirm = (title, text, ok = 'Confirm', cls = 'btn-primary') => NX7.confirmBox(title, text, ok, cls);
 
   /** Run an action with toast + reload. */
-  ADM.act$ = async (fn, msg = 'Saved') => { try { const out = await fn(); toast(msg); ADM.reload(); return out; } catch (e) { toast(e.message, 'err'); return null; } };
+  ADM.act$ = async (fn, msg = 'Saved') => { try { const out = await fn(); toast(msg); ADM.reload(); return out; } catch (e) { toast(e.message, 'err'); return null; } }; // reload also refreshes the sidebar counts
 
   // ---------------------------------------------------------------- image upload with crop (Media, products, tournaments, brand)
   ADM.pickImage = ({ title = 'Upload image', aspect = null, url, headers = {}, note = '' }) => new Promise((resolve) => {
@@ -174,20 +174,20 @@
     const cur = location.hash || '#/';
     if (ADM.counterMode()) {
       document.body.classList.add('adm-counter');
-      $('#admNav').innerHTML = COUNTER_RAIL.map(([hsh, l, ic]) => { const on = cur === hsh || (hsh === '#/orders' && cur === '#/orders') || (hsh !== '#/orders' && cur.startsWith(hsh));
+      setNav(COUNTER_RAIL.map(([hsh, l, ic]) => { const on = cur === hsh || (hsh === '#/orders' && cur === '#/orders') || (hsh !== '#/orders' && cur.startsWith(hsh));
         return `<a href="${hsh}" class="${on ? 'on' : ''}" ${on ? 'aria-current="page"' : ''} title="${h(l)}" aria-label="${h(l)}">${svg(ic)}<span>${h(l)}</span></a>`; }).join('')
-        + `<a href="#" data-logout class="rail-out" title="Log out" aria-label="Log out">${svg('logout')}<span>Log out</span></a>`;
+        + `<a href="#" data-logout class="rail-out" title="Log out" aria-label="Log out">${svg('logout')}<span>Log out</span></a>`);
       $('#modTabs').hidden = true; $('#admTitle').textContent = 'Counter';
       return;
     }
     const { mod, tab } = locate(cur);
-    $('#admNav').innerHTML = MODULES.map((m) => {
+    setNav(MODULES.map((m) => {
       const [key, label, icon, bk, tabs] = m;
       const first = tabs.find(tabOk);
       if (!first) return '';
       const n = bk && badges[bk] ? badges[bk] : 0;
       return `<a href="${first[0]}" class="${m === mod ? 'on' : ''}" ${m === mod ? 'aria-current="page"' : ''} data-mod="${key}">${svg(icon)}<span>${h(label)}</span>${n ? `<b class="adm-badge ${bk === 'notifications' ? 'warn' : ''}">${n > 99 ? '99+' : n}</b>` : ''}</a>`;
-    }).join('');
+    }).join(''));
     paintTabBar(mod);
     const vis = mod[4].filter(tabOk);
     const tabsEl = $('#modTabs');
@@ -195,6 +195,15 @@
     tabsEl.innerHTML = vis.map(([hsh, l]) => `<a href="${hsh}" ${hsh === tab ? 'aria-current="page"' : ''}>${h(l)}</a>`).join('');
     $('#admTitle').textContent = mod[1];
     const on = $('[aria-current="page"]', tabsEl); if (on && on.scrollIntoView) on.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }
+  // v8.26 the sidebar is redrawn only when its content changed, and it stays where it was scrolled to (no jump to the top)
+  function setNav(html) {
+    const nav = $('#admNav'), aside = $('#aside');
+    if (nav._html === html) return;
+    const keep = [nav.scrollTop, aside ? aside.scrollTop : 0];
+    nav.innerHTML = html; nav._html = html;
+    if (nav.scrollTop !== keep[0]) nav.scrollTop = keep[0];
+    if (aside && aside.scrollTop !== keep[1]) aside.scrollTop = keep[1];
   }
   // v7.6 phones: a bottom tab bar (like the owner's reference) for the most used sections; "More" opens the full menu.
   function paintTabBar(mod) {
@@ -212,19 +221,50 @@
     bar.hidden = ADM.counterMode();
   }
   async function refreshBadges() {
-    try { badges = await api.get('/api/admin/badges'); paintNav(); } catch { /* offline or signed out */ }
+    try { badges = await api.get('/api/admin/badges', { keep: true }); paintNav(); } catch { /* offline or signed out */ }
   }
 
   // ---------------------------------------------------------------- router
   let current = null;
   // v8.3 view lifecycle: pages register cleanups (timers, camera, listeners) that run before the next view renders.
-  const leaving = [];
-  ADM.onLeave = (fn) => { if (typeof fn === 'function') leaving.push(fn); };
-  ADM.every = (fn, ms) => { const id = setInterval(fn, ms); leaving.push(() => clearInterval(id)); return id; };
+  // v8.26 it is the shared page lifecycle (app.js): leaving a section also drops its data still on the way, so a slow
+  // answer for an earlier section can never draw over the one the staff member opened last.
+  ADM.onLeave = (fn) => NX7.page.onLeave(fn);
+  ADM.every = (fn, ms) => NX7.page.every(fn, ms);
+  // ---- v8.26 coming back to the same place (this browser tab only; wiped on sign-out and when permissions change)
+  const MEMO_KEY = 'nx7_adm:';
+  const memo = {
+    get(k) { try { const v = JSON.parse(sessionStorage.getItem(MEMO_KEY + k) || 'null'); return v && Date.now() - v.at < 30 * 60e3 ? v : null; } catch { return null; } },
+    set(k, v) { try { sessionStorage.setItem(MEMO_KEY + k, JSON.stringify({ ...v, at: Date.now() })); } catch { /* storage off */ } },
+  };
+  function wipePrivate() { try { Object.keys(sessionStorage).filter((k) => k.startsWith(MEMO_KEY) || /^nx7_(v:|draft)/.test(k)).forEach((k) => sessionStorage.removeItem(k)); } catch { /* storage off */ } }
+  ADM.wipePrivate = wipePrivate;
+  // lists whose filters, date range and page come back when the section is opened again from the menu
+  const MEMO = /^(bookings|payments|payments\/verify|refunds|cancellations|customers|vouchers|recurring|dues|reports\/[\w-]+)$/;
+  let navTap = false, pendingY = null;
+  // each history entry keeps its scroll place (Back from a booking returns to the same row of the list)
+  const saveY = () => { try { history.replaceState({ ...(history.state || {}), admY: Math.round(scrollY) }, ''); } catch { /* sandboxed */ } };
   async function route() {
-    while (leaving.length) { try { leaving.pop()(); } catch { /* a cleanup never blocks navigation */ } }
+    NX7.page.leave();
     const raw = location.hash.replace(/^#\/?/, '');
     const [path, query] = raw.split('?');
+    const memoKey = path.replace(/\/$/, '');
+    const here = locate(location.hash || '#/').mod;
+    // from the menu / phone tab bar: the module opens on the tab and filters last used there; from the module tabs:
+    // that list opens with its last filters. A list opened any other way (a link, Clear, a bookmark) is shown as asked.
+    if (navTap && !query) {
+      const mm = navTap === 'mod' ? memo.get('mod:' + here[0]) : null;
+      const pm = MEMO.test(memoKey) ? memo.get(memoKey) : null;
+      const go = mm && mm.h && norm(mm.h) !== norm(location.hash) ? mm : pm && pm.q ? { h: '#/' + memoKey + '?' + pm.q, y: pm.y } : null;
+      if (go) { navTap = false; pendingY = go.y || 0; location.replace(go.h); return; }
+    }
+    navTap = false;
+    if (MEMO.test(memoKey) || here[4].some(([hsh]) => norm(hsh) === norm('#/' + memoKey))) {
+      const keepQ = new URLSearchParams(query || ''); keepQ.delete('open'); // a payment pop-up is not reopened later
+      const at = '#/' + memoKey + (keepQ.toString() ? '?' + keepQ : '');
+      NX7.page.onLeave(() => { const y = Math.round(scrollY); if (MEMO.test(memoKey)) memo.set(memoKey, { q: keepQ.toString(), y }); memo.set('mod:' + here[0], { h: at, y }); });
+    }
+    const backY = pendingY != null ? pendingY : history.state && history.state.admY != null ? history.state.admY : null; pendingY = null;
     const parts = path.split('/').filter(Boolean);
     // Longest matching page key, rest are params.
     let key = '', params = [];
@@ -249,22 +289,24 @@
     const silent = route.silent; route.silent = false;
     const scrollY = window.scrollY;
     const body = async () => { await page.render(view, params, q); NX7.counters(view); view.querySelectorAll('.reveal').forEach((e) => e.classList.add('in')); bindTabs(view); };
-    if (silent) { await NX7.load(view, body, { skel: view.innerHTML }); window.scrollTo(0, scrollY); return; }
-    if (window.scrollY > 0) window.scrollTo(0, 0);
+    // a quiet refresh (Sync, coming back to the tab): the same place, nothing typed is lost
+    if (silent) { await NX7.keepInputs(view, () => NX7.load(view, body, { skel: view.innerHTML })); if (Math.abs(window.scrollY - scrollY) > 2) window.scrollTo(0, scrollY); return; }
+    if (backY == null && window.scrollY > 0) window.scrollTo(0, 0);
     if (!(await NX7.swap(view, body, { skel: `<div class="skel" style="height:60px;margin-bottom:16px"></div>${NX7.skeleton(3)}` }))) return;
+    if (backY) NX7.restoreScroll(backY); else { if (backY === 0 && window.scrollY > 0) window.scrollTo(0, 0); saveY(); } // saveY marks the entry as visited
     view.focus({ preventScroll: true });
   }
   function bindTabs(view) { $$('[data-tabs]', view).forEach((el) => { const ind = document.createElement('span'); ind.className = 'ind'; el.appendChild(ind); requestAnimationFrame(() => NX7.slideTo(el, $('[aria-selected="true"]', el), ind)); }); }
-  ADM.reload = () => route();
+  ADM.reload = () => { refreshBadges(); return route(); };
   ADM.go = (hash) => { if (location.hash === hash) route(); else location.hash = hash; };
 
   // ---------------------------------------------------------------- boot
   async function boot() {
     let me;
-    try { me = (await api.get('/api/admin/auth/me')).staff; } catch { me = null; }
+    try { me = (await api.get('/api/admin/auth/me', { keep: true })).staff; } catch { me = null; }
     if (!me) { location.replace(window.NX7_ADMIN + 'login.html' + location.hash); return; }
     ADM.me = me;
-    try { ADM.meta = await api.get('/api/admin/meta'); } catch (e) { if (e.code === 'setup_2fa') { ADM.meta = { activities: [], units: [], today: '' }; } }
+    try { ADM.meta = await api.get('/api/admin/meta', { keep: true }); } catch (e) { if (e.code === 'setup_2fa') { ADM.meta = { activities: [], units: [], today: '' }; } }
     await NX7.info().catch(() => {});
     NX7.paintLogos();
     $('#navBtn').innerHTML = svg('menu'); $('#siteBtn').innerHTML = svg('home'); $('#userBtn').innerHTML = `<span class="adm-avatar">${h(me.full_name[0])}</span>`;
@@ -278,6 +320,26 @@
     // The admin keeps its own theme (light studio by default), separate from the public site's choice.
     $('#themeBtn').addEventListener('click', (ev) => { const th = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'; NX7.themeWipe(ev, () => { document.documentElement.dataset.theme = th; try { localStorage.setItem('nx7_admin_theme', th); } catch {} $('#themeBtn').innerHTML = svg(th === 'dark' ? 'sun' : 'moon'); }); });
     const closeNav = () => { $('#aside').classList.remove('on'); $('#asideBack').hidden = true; $('#navBtn').setAttribute('aria-expanded', 'false'); };
+    // v8.26 a section chosen from the menu, the phone tab bar or the module tabs: the list comes back as it was left;
+    // any in-page link: the place on the current page is noted first (for Back)
+    document.addEventListener('click', (e) => {
+      const a = e.target.closest && e.target.closest('a[href^="#"]'); if (!a) return;
+      saveY();
+      if (a.closest('#admNav, #admTabBar')) { navTap = 'mod'; if (a.closest('#admNav')) closeNav(); } else if (a.closest('#modTabs')) navTap = 'tab';
+    }, true);
+    let syT = 0; addEventListener('scroll', () => { clearTimeout(syT); syT = setTimeout(saveY, 200); }, { passive: true });
+    addEventListener('pagehide', saveY);
+    // Back after signing out (or into another account) must not show the earlier staff page from the browser cache
+    addEventListener('pageshow', (e) => { if (e.persisted) { document.documentElement.style.visibility = 'hidden'; location.reload(); } });
+    // a second click while a save is still on its way is ignored (approve, verify, refund, cancel …)
+    const busyGuard = (e) => {
+      const b = e.target.closest && e.target.closest('button, [type="submit"]'); if (!b || !b.closest('#view, .modal-back, .modal')) return;
+      if (NX7.writes.open > 0 || b.dataset.busy) { e.preventDefault(); e.stopImmediatePropagation(); return; }
+      const n0 = NX7.writes.started;
+      setTimeout(() => { if (NX7.writes.started > n0 && NX7.writes.open) { b.dataset.busy = '1'; b.setAttribute('aria-busy', 'true'); NX7.writes.idle().then(() => { delete b.dataset.busy; b.removeAttribute('aria-busy'); }); } }, 0);
+    };
+    document.addEventListener('click', busyGuard, true);
+    document.addEventListener('submit', (e) => { if (NX7.writes.open > 0 && e.target.closest('#view, .modal-back, .modal')) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
     $('#navBtn').addEventListener('click', () => { const on = !$('#aside').classList.contains('on'); $('#aside').classList.toggle('on', on); $('#asideBack').hidden = !on; $('#navBtn').setAttribute('aria-expanded', String(on)); });
     $('#asideBack').addEventListener('click', closeNav);
     $('#userBtn').addEventListener('click', (e) => {
@@ -288,20 +350,42 @@
       document.body.appendChild(m);
       setTimeout(() => document.addEventListener('click', () => m.remove(), { once: true }));
     });
-    document.addEventListener('click', async (e) => { if (e.target.closest('[data-logout]')) { e.preventDefault(); await api.post('/api/admin/auth/logout'); location.href = window.NX7_ADMIN + 'login.html'; } });
+    document.addEventListener('click', async (e) => { if (e.target.closest('[data-logout]')) { e.preventDefault(); NX7.page.leave(); wipePrivate(); $('#view').innerHTML = ''; await api.post('/api/admin/auth/logout').catch(() => {}); location.replace(window.NX7_ADMIN + 'login.html'); } });
+    // v8.26 role or permissions changed (or signed out elsewhere): start clean, so no list the role may no longer see stays on screen
+    const sigOf = (x) => (x ? [x.id, x.role, [...(x.permissions || [])].sort().join(',')].join('|') : '');
+    const checkMe = async () => {
+      let m; try { m = (await api.get('/api/admin/auth/me', { keep: true })).staff; } catch (e) { if (e.status !== 401) return true; m = null; }
+      if (sigOf(m) === sigOf(ADM.me)) return true;
+      NX7.page.leave(); wipePrivate(); document.documentElement.style.visibility = 'hidden';
+      if (!m) location.replace(window.NX7_ADMIN + 'login.html'); else location.reload();
+      return false;
+    };
+    // sections whose numbers change on the server while they are open (queues, payments, the dashboard)
+    const LIVE = /^(|approvals|payments|payments\/verify|bookings|bookings\/\d+|refunds|dues|cancellations)$/;
+    const QUEUES = /^(|approvals|payments\/verify)$/;
+    const where = () => location.hash.replace(/^#\/?/, '').split('?')[0].replace(/\/$/, '');
+    const quiet = () => !document.querySelector('.modal-back, .adm-user-menu') && !(document.activeElement && document.activeElement.closest('#view') && document.activeElement.matches('input, textarea, select'))
+      && !String(window.getSelection ? window.getSelection() : '') && NX7.writes.open === 0;
     // Business date (dd/mm/yy) and live Dhaka clock.
     // v8.2 the shared seconds clock (same component as the public site and the gate dashboard)
     $('#liveClock').innerHTML = NX7.clockHtml({ cls: 'adm-nx-clock', size: 'bar' }); NX7.clockStart();
     // Sync: manual button + automatic every 30 s while the tab is visible (badges always; the dashboard re-reads its data).
-    const sync = async (manual) => {
+    const sync = async (manual, list = QUEUES) => {
       const b = $('#syncBtn'); b.classList.add('spin');
+      if (!(await checkMe())) return;
       await refreshBadges();
-      if (manual || (current && current.page === ADM.pages[''])) { route.silent = !manual; await route(); }
+      if (manual || (list.test(where()) && quiet())) { route.silent = !manual; await route(); }
       setTimeout(() => b.classList.remove('spin'), 400);
       if (manual) toast('Data refreshed');
     };
     $('#syncBtn').addEventListener('click', () => sync(true));
     setInterval(() => { if (document.visibilityState === 'visible' && !document.querySelector('.modal-back')) sync(false); }, 30000);
+    // back from another browser tab or app: counts, permissions and the open list are read again (quietly)
+    let hiddenAt = 0;
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) { hiddenAt = Date.now(); saveY(); return; }
+      if (hiddenAt && Date.now() - hiddenAt > 2000) sync(false, LIVE);
+    });
     refreshBadges();
     if (me.must_setup_2fa) location.hash = '#/me';
     addEventListener('hashchange', route);

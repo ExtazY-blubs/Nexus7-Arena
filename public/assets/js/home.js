@@ -2,6 +2,7 @@
    upcoming tournaments, shop & refreshments, player community, contact, location & map, social links. */
 (async function () {
   'use strict';
+  if (NX7.stale(document.currentScript)) return; // v8.26 a newer page was opened before this one arrived
   const { t, h, $, $$, api, svg, picture, money, digits, pick, fmtDay, actIcon, emptyState, badge, sampleTag, reveal, counters } = NX7;
   await NX7.info().catch(() => {}); // media slots + brand before the first picture()
   const main = $('#main');
@@ -56,6 +57,7 @@
     $$('#heroDots button').forEach((b, j) => { b.classList.remove('on'); b.setAttribute('aria-selected', String(j === cur)); if (j === cur) requestAnimationFrame(() => requestAnimationFrame(() => b.classList.add('on'))); });
     for (const box of [$('#heroTitle'), $('#heroSub')]) [...box.children].forEach((el, j) => { el.classList.toggle('on', j === cur); el.setAttribute('aria-hidden', j === cur ? 'false' : 'true'); });
   };
+  NX7.page.onLeave(() => clearInterval(timer)); // v8.26 the slideshow stops when another page is opened
   const play = () => { clearInterval(timer); if (!paused && !holding) timer = setInterval(() => show(cur + 1), 6000); $('#heroPause').innerHTML = svg(paused ? 'play' : 'pause'); $('#heroPause').setAttribute('aria-label', t(paused ? 'play_slides' : 'pause_slides')); $('#heroPause').setAttribute('aria-pressed', String(paused)); };
   $$('#heroDots button').forEach((b, i) => b.addEventListener('click', () => { show(i); play(); }));
   $('#heroPause').addEventListener('click', () => { paused = !paused; play(); });
@@ -143,11 +145,11 @@
     const loopW = () => strip.querySelector('.st-copy').offsetLeft - tiles[0].offsetLeft;
     // enough copies that the strip can always scroll one full loop past its own width (wide screens need more than one)
     const fill = () => { for (let i = 0; i < 4 && loopW() > 0 && strip.scrollWidth - strip.clientWidth < loopW() + 8; i++) addCopy(); };
-    fill(); addEventListener('resize', fill, { passive: true });
+    fill(); NX7.page.on(window, 'resize', fill, { passive: true });
     btn.hidden = false;
     const SPEED = 34; // CSS px per second (about one card every 5 s)
     let x = strip.scrollLeft, last = 0, raf = 0, paused = false, hold = 0, inView = true;
-    const moving = () => !paused && !hold && inView && !document.hidden && !reduced();
+    const moving = () => strip.isConnected && !paused && !hold && inView && !document.hidden && !reduced();
     const frame = (now) => {
       raf = 0;
       if (!moving()) { last = 0; return; }
@@ -186,8 +188,8 @@
       btn.setAttribute('aria-pressed', String(paused));
       go();
     });
-    new IntersectionObserver((es) => { inView = es.some((e) => e.isIntersecting); go(); }).observe(strip);
-    document.addEventListener('visibilitychange', go);
+    NX7.page.observe(new IntersectionObserver((es) => { inView = es.some((e) => e.isIntersecting); go(); })).observe(strip);
+    NX7.page.on(document, 'visibilitychange', go);
     go();
   }
 

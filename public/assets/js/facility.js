@@ -1,11 +1,12 @@
 /* Facility details (§5.2): name, images, description, pricing, available time, booking rules, features, Book Now. */
 (async function () {
   'use strict';
+  if (NX7.stale(document.currentScript)) return; // v8.26 a newer page was opened before this one arrived
   const { t, h, $, $$, api, svg, picture, money, pick, actIcon, fmtMinute, fmtTime, badge, reveal, digits, qs } = NX7;
   await NX7.info().catch(() => {}); // media slots + brand before the first picture()
   const code = qs('code') || '';
   const main = $('#main');
-  main.innerHTML = NX7.skeleton(3);
+  main.innerHTML = `<header class="page-hero has-photo" aria-busy="true"><div class="bg"></div><div class="wrap"><div class="skel" style="height:22px;width:40%"></div><div class="skel" style="height:44px;width:70%;margin-top:16px"></div></div></header>${NX7.skeleton(3)}`;
   const r = await NX7.shell();
   if (!r.info) return;
   const a = r.info.activities.find((x) => x.code === code);

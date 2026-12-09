@@ -7,6 +7,41 @@
   const root = document.documentElement;
   const lang = root.lang === 'bn' ? 'bn' : 'en';
 
+  // ---------------------------------------------------------------- v8.26 page lifecycle (in-place page switching)
+  // Everything a page starts (window/document listeners, timers, observers, bus subscriptions, reads from the server)
+  // belongs to that page and stops when the visitor opens another one. A read that finishes after its page was left
+  // never settles, so a slow answer from an earlier page can never change the current screen.
+  const HANG = () => new Promise(() => { /* the page this belonged to is gone */ });
+  // one name per page, whether the address ends in .html (local server) or not (Cloudflare Pages): /shop.html = /shop
+  const pageKey = (p) => { let k = String(p || '/').replace(/\/index(\.html)?$/, '/').replace(/\.html$/, ''); if (k === '/account') k = '/account/'; return k || '/'; };
+  const life = (() => {
+    let gen = 0, ac = new AbortController(), done = [];
+    return {
+      get gen() { return gen; },
+      get signal() { return ac.signal; },
+      alive: (g) => g === gen,
+      onLeave(fn) { if (typeof fn === 'function') done.push(fn); return fn; },
+      on(target, type, fn, opts) {
+        if (!target || !target.addEventListener) return;
+        const o = typeof opts === 'boolean' ? { capture: opts } : { ...(opts || {}) }; o.signal = ac.signal;
+        target.addEventListener(type, fn, o);
+        if (target.addListener && !target.dispatchEvent) done.push(() => target.removeEventListener(type, fn)); // very old MediaQueryList
+      },
+      every(fn, ms) { const id = setInterval(fn, ms); done.push(() => clearInterval(id)); return id; },
+      later(fn, ms) { const g = gen; return setTimeout(() => { if (g === gen) fn(); }, ms); },
+      observe(o) { done.push(() => { try { o.disconnect(); } catch { /* gone */ } }); return o; },
+      bus(k, fn) { NX7Bus.on(k, fn); done.push(() => NX7Bus.off(k, fn)); },
+      guard(p) { const g = gen; return Promise.resolve(p).then((v) => (g === gen ? v : HANG()), (e) => (g === gen ? Promise.reject(e) : HANG())); },
+      // a page script inserted for an earlier switch that only arrived now: it must not draw over the current page
+      stale(script) { return !!(script && script.dataset && script.dataset.gen && Number(script.dataset.gen) !== gen); },
+      leave() {
+        gen++; try { ac.abort(); } catch { /* very old browser */ } ac = new AbortController();
+        const fns = done; done = [];
+        for (let i = fns.length - 1; i >= 0; i--) { try { fns[i](); } catch { /* a cleanup never blocks the next page */ } }
+      },
+    };
+  })();
+
   // ---------------------------------------------------------------- i18n & formatting
   const dict = () => (window.NX7_I18N || {})[lang] || {};
   function t(key, vars) {
@@ -58,7 +93,15 @@
   const csrf = () => { const m = document.cookie.match(/(?:^|;\s*)nx7_csrf=([^;]+)/); return m ? decodeURIComponent(m[1]) : null; };
   let csrfP = null;
   async function ensureCsrf(force) { if (csrf() && !force) return; if (force) csrfP = null; csrfP ||= fetch('/api/csrf', { credentials: 'same-origin', cache: 'no-store' }); await csrfP; }
+  // v8.26 saves on their way (POST / PATCH / PUT / DELETE): the staff panel ignores a second click while one is open.
+  const writes = { open: 0, started: 0, waiters: [], idle() { return this.open ? new Promise((ok) => this.waiters.push(ok)) : Promise.resolve(); } };
   async function api(method, url, body, extra = {}, retried = false) {
+    if (method !== 'GET' && !retried) {
+      writes.open++; writes.started++;
+      try { return await api(method, url, body, extra, true); }
+      finally { if (--writes.open === 0) writes.waiters.splice(0).forEach((f) => f()); }
+    }
+    const scoped = method === 'GET' && !extra.keep, g = life.gen; // v8.26 reads of a page that was left never land
     if (method !== 'GET') await ensureCsrf();
     const isBlob = body instanceof Blob, isForm = typeof FormData !== 'undefined' && body instanceof FormData;
     let res;
@@ -67,22 +110,24 @@
         method, credentials: 'same-origin',
         headers: { ...(body !== undefined && !isBlob && !isForm ? { 'Content-Type': 'application/json' } : {}), ...(isBlob ? { 'Content-Type': 'application/octet-stream' } : {}), ...(method !== 'GET' ? { 'X-CSRF-Token': csrf() || '' } : {}), ...(extra.headers || {}) },
         body: body === undefined ? undefined : isBlob || isForm ? body : JSON.stringify(body),
+        ...(scoped ? { signal: life.signal } : {}),
       });
-    } catch { const e = new Error(t('err_network')); e.network = true; throw e; }
+    } catch { if (scoped && g !== life.gen) return HANG(); const e = new Error(t('err_network')); e.network = true; throw e; }
     let data = null;
     try { data = await res.json(); } catch { /* not json */ }
+    if (scoped && g !== life.gen) return HANG();
     // Stale security token (older install, new secret, long-open tab): the server just sent a fresh one — retry once, silently.
-    if (res.status === 403 && data && data.error === 'csrf' && !retried) { await ensureCsrf(true); return api(method, url, body, extra, true); }
+    if (res.status === 403 && data && data.error === 'csrf' && !extra.csrfRetried) { await ensureCsrf(true); return api(method, url, body, { ...extra, csrfRetried: true }, true); }
     if (!res.ok) { const e = new Error((data && data.message) || t('err_generic')); e.status = res.status; e.code = data && data.error; e.data = data; throw e; }
     return data;
   }
-  api.get = (u) => api('GET', u); api.post = (u, b = {}) => api('POST', u, b); api.patch = (u, b = {}) => api('PATCH', u, b); api.put = (u, b = {}) => api('PUT', u, b); api.del = (u, b) => api('DELETE', u, b);
+  api.get = (u, o) => api('GET', u, undefined, o || {}); api.post = (u, b = {}) => api('POST', u, b); api.patch = (u, b = {}) => api('PATCH', u, b); api.put = (u, b = {}) => api('PUT', u, b); api.del = (u, b) => api('DELETE', u, b);
   api.upload = (u, file, headers = {}) => api('POST', u, file, { headers });
 
   let infoP = null;
   const INFO_KEY = 'nx7_info_v1', INFO_TTL = 60e3;
   const useInfo = (d) => { infoData = d; media = d.images || {}; brand = d.brand; settings = d.settings; return d; };
-  const freshInfo = () => api.get('/api/public/info').then((d) => { try { sessionStorage.setItem(INFO_KEY, JSON.stringify({ at: Date.now(), lang, d })); } catch { /* storage full or blocked */ } return d; });
+  const freshInfo = () => api.get('/api/public/info', { keep: true }).then((d) => { try { sessionStorage.setItem(INFO_KEY, JSON.stringify({ at: Date.now(), lang, d })); } catch { /* storage full or blocked */ } return d; });
   // A copy kept for one minute in this tab (never across tabs or days) makes page switches start drawing at once;
   // it is refreshed in the background so the next page has the latest prices and photos.
   const info = () => (infoP ||= (() => {
@@ -296,7 +341,7 @@
     });
     const on = (v) => {
       document.body.classList.toggle('photo-editing', v); fab.setAttribute('aria-pressed', String(v)); panel.hidden = !v;
-      if (v) { addInline(); paintPanel(); api.get('/api/admin/media').then((d) => { labels = Object.fromEntries(d.slots.map((x) => [x.slot, x.label])); paintPanel(); }).catch(() => {}); }
+      if (v) { addInline(); paintPanel(); api.get('/api/admin/media', { keep: true }).then((d) => { labels = Object.fromEntries(d.slots.map((x) => [x.slot, x.label])); paintPanel(); }).catch(() => {}); }
       else $$('.slot-edit').forEach((b) => b.remove());
     };
     fab.addEventListener('click', () => on(fab.getAttribute('aria-pressed') !== 'true'));
@@ -329,7 +374,8 @@
       const back = document.createElement('div'); back.className = 'modal-back' + (sheet ? ' sheet' : '');
       back.innerHTML = `<div class="modal ${wide ? 'wide' : ''}" role="dialog" aria-modal="true" aria-label="${h(title)}"><div class="modal-head"><h3>${h(title)}</h3>${dismissable ? `<button class="icon-btn" type="button" data-x aria-label="${h(t('close'))}">${svg('x')}</button>` : ''}</div><div class="modal-body">${body}</div>${actions.length ? `<div class="modal-foot">${actions.map((a, i) => `<button type="button" class="btn ${a.cls || 'btn-glass'}" data-a="${i}">${h(a.label)}</button>`).join('')}</div>` : ''}</div>`;
       const prev = document.activeElement;
-      const done = (v) => { back.remove(); document.removeEventListener('keydown', esc); if (prev && prev.focus) prev.focus(); resolve(v); };
+      const done = (v) => { openModals.delete(done); back.remove(); document.removeEventListener('keydown', esc); if (prev && prev.focus && prev.isConnected) prev.focus(); resolve(v); };
+      openModals.add(done);
       const esc = (e) => { if (e.key === 'Escape' && dismissable) done(null); };
       back.addEventListener('click', async (e) => {
         if (e.target === back && dismissable) return done(null);
@@ -736,7 +782,7 @@
   async function pickGame() {
     const inf = await info().catch(() => null);
     const acts = (inf && inf.activities) || [];
-    if (!acts.length) { location.href = '/book.html'; return; }
+    if (!acts.length) { go('/book.html'); return; }
     const tile = (a) => {
       const [st, lbl] = facState(a);
       const sub = a.active ? fromText(a) : lbl;
@@ -843,9 +889,9 @@
     // v8.20 read the selection when the frame runs: a page that picks a tab straight away (#register) must keep it
     requestAnimationFrame(() => set(btns.find((b) => b.getAttribute('aria-selected') === 'true') || btns[0], false));
     const resync = () => slideTo(el, btns.find((b) => b.getAttribute('aria-selected') === 'true'), ind);
-    addEventListener('resize', resync);
+    life.on(window, 'resize', resync);
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(resync); // widths change when the web font arrives
-    if (window.ResizeObserver) new ResizeObserver(resync).observe(el);
+    if (window.ResizeObserver) life.observe(new ResizeObserver(resync)).observe(el);
     return { set: (k) => { const b = btns.find((x) => x.dataset.tab === k); if (b) set(b); } };
   }
 
@@ -1007,9 +1053,11 @@
     paintArt(el);
   }
   // Page content that arrives after the header (a photo hero) can change the header surface: check once it lands.
+  let headMO = null;
   function watchHeadSurface(head) {
     const main = document.getElementById('main'); if (!main || !window.MutationObserver) return;
-    let q = 0; new MutationObserver(() => { if (q) return; q = requestAnimationFrame(() => { q = 0; repaintHeadLogo(head); }); }).observe(main, { childList: true });
+    if (!headMO) { let q = 0; headMO = new MutationObserver(() => { if (q) return; q = requestAnimationFrame(() => { q = 0; repaintHeadLogo(head); }); }); }
+    headMO.disconnect(); headMO.observe(main, { childList: true }); // v8.26 re-attached when a page is switched in place
   }
 
   // ---------------------------------------------------------------- theme / language / motion
@@ -1096,35 +1144,46 @@
   // ---------------------------------------------------------------- shell
   const NAV = [['/', 'nav_home', 'home'], ['/facilities.html', 'nav_facilities', 'grid'], ['/availability.html', 'nav_availability', 'cal'], ['/tournaments.html', 'nav_tournaments', 'trophy'], ['/shop.html', 'nav_shop', 'coffee'], ['/community.html', 'nav_community', 'users'], ['/about.html', 'nav_contact', 'pin']];
   let me = null;
-  const whoami = () => api.get('/api/auth/me').then((d) => { me = d; return d; }).catch(() => ({ customer: null }));
-  async function shell({ active = location.pathname, bnav = true } = {}) {
-    const [inf, who] = await Promise.all([info().catch(() => null), whoami()]);
+  // v8.26 offline during an in-place switch: keep the signed-in state we already know instead of "signed out"
+  const whoami = () => api.get('/api/auth/me', { keep: true }).then((d) => { me = d; return d; }).catch(() => (me ? { ...me, offline: true } : { customer: null, offline: true }));
+  const who = (w) => (w && w.customer ? 'c' + w.customer.id : 'guest');
+  // Shell parts kept for in-place page switches (v8.26): built once per document, then only re-marked.
+  const SH = { built: false, active: '', who: '', head: null, mn: null, pill: null, curA: null, dr: null, bn: null, tabs: [], items: [], layer: null, fx: null, drawer: null, syncCF: null };
+  const isCur = (p, active) => p === active || (p !== '/' && String(active).startsWith(p.replace('.html', '')));
+  const cleanActive = (a) => (pageKey(a) === '/' ? '/' : String(a || ''));
+  function shell(opts = {}) { return SH.built ? shellUpdate(opts) : shellBuild(opts); }
+  async function shellBuild({ active = location.pathname, bnav = true } = {}) {
+    active = cleanActive(active);
+    const [inf, whoR] = await Promise.all([info().catch(() => null), whoami()]);
     const s = inf ? inf.settings : {};
-    const cur = (p) => (p === active || (p !== '/' && active.startsWith(p.replace('.html', ''))) ? ' aria-current="page"' : '');
-    const cust = who.customer;
-    const onAcc = String(active).startsWith('/account/');
+    const cur = (p) => (isCur(p, active) ? ' aria-current="page"' : '');
+    const cust = whoR.customer;
+    SH.active = active; SH.who = whoR.offline ? (LS.get('nx7_who') || 'guest') : who(whoR); if (!whoR.offline) LS.set('nx7_who', SH.who);
     // test-mode banner
     if (s && s.go_live === false) document.body.insertAdjacentHTML('afterbegin', `<div class="testbar" role="region" aria-label="${h(t('test_mode'))}"><div class="wrap">${svg('warn')}<span>${h(t('test_banner'))}</span></div></div>`);
     document.body.insertAdjacentHTML('afterbegin', `<a class="skip" href="#main">${h(t('skip'))}</a>`);
     const head = document.createElement('header'); head.className = 'site-head';
+    // v8.26 the clock, Book now and the menu button are always built and only shown or hidden per page (pageBits), so
+    // the header never has to be rebuilt when a page is switched in place.
     head.innerHTML = `<div class="wrap bar"><a class="brand" href="/" data-logo aria-label="${h(s.business_name || 'Nexus7')}"></a>
       <nav class="mainnav" aria-label="${h(t('nav_main'))}"><span class="navpill" aria-hidden="true"></span>${NAV.map(([href, k]) => `<a href="${href}"${cur(href)}>${h(t(k))}</a>`).join('')}</nav>
       <div class="head-actions">
         <button class="icon-btn" type="button" data-install hidden aria-label="${h(t('install_title'))}">${svg('install')}</button>
-        ${/^\/(book|booking)\.html/.test(location.pathname) ? '' : chronoHtml()}
+        ${chronoHtml()}
         <button class="icon-btn lang-btn" type="button" id="langBtn" aria-label="${lang === 'bn' ? 'EN' : 'বাং'} – ${h(t('switch_lang'))}">${lang === 'bn' ? 'EN' : 'বাং'}</button>
         <button class="icon-btn" type="button" data-theme-ico id="themeBtn" aria-label="${h(t('switch_theme'))}">${svg(root.dataset.theme === 'dark' ? 'sun' : 'moon')}</button>
         ${cust ? `<a class="icon-btn" href="/account/#/notifications" aria-label="${h(t('nav_notifications'))}" id="bellBtn">${svg('bell')}</a>` : ''}
-        ${location.pathname === '/book.html' ? '' : `<a class="btn btn-primary btn-sm btn-book" href="/book.html">${svg('plus')}<span>${h(t('book_now'))}</span></a>`}
+        <a class="btn btn-primary btn-sm btn-book" href="/book.html">${svg('plus')}<span>${h(t('book_now'))}</span></a>
         ${cust ? `<button class="icon-btn head-user" type="button" id="userBtn" aria-haspopup="menu" aria-expanded="false" aria-controls="userMenu" aria-label="${h(t('nav_account'))}">${cust.photo ? `<img class="avatar" src="${h(cust.photo)}" alt="">` : svg('user')}</button>`
           : `<a class="icon-btn head-user" href="${h(loginHref())}" aria-label="${h(t('login'))}">${svg('user')}</a>`}
-        ${onAcc ? '' : `<button class="icon-btn" type="button" id="menuBtn" aria-label="${h(t('menu'))}" aria-expanded="false" aria-controls="drawer">${svg('menu')}</button>`}
+        <button class="icon-btn" type="button" id="menuBtn" aria-label="${h(t('menu'))}" aria-expanded="false" aria-controls="drawer">${svg('menu')}</button>
       </div></div>`;
     document.body.insertBefore(head, $('main'));
+    SH.head = head;
     chronoLoad();
     if (cust) userMenu($('#userBtn'), cust);
-    // drawer (the site menu) — not on the account pages: they have their own account menu and the bottom bar (owner, v7.6)
-    if (!onAcc) {
+    // drawer (the site menu). The account pages hide its button: they have their own account menu and the bottom bar (owner, v7.6)
+    {
     const back = document.createElement('div'); back.className = 'drawer-back'; back.hidden = true;
     const dr = document.createElement('nav'); dr.className = 'drawer'; dr.id = 'drawer'; dr.setAttribute('aria-label', t('menu'));
     dr.innerHTML = `<div class="row between"><span data-logo></span><button class="icon-btn" type="button" data-close aria-label="${h(t('close'))}">${svg('x')}</button></div>
@@ -1140,16 +1199,17 @@
     document.body.append(back, dr);
     // Closed = removed from layout (no sideways page width on phones, not reachable by Tab); shown just before sliding in.
     dr.hidden = true; let drT = 0;
-    const open = (on) => { back.hidden = !on; clearTimeout(drT); if (on) { dr.hidden = false; void dr.offsetWidth; } else drT = setTimeout(() => { if (!dr.classList.contains('on')) dr.hidden = true; }, 420); requestAnimationFrame(() => { back.classList.toggle('on', on); dr.classList.toggle('on', on); }); $('#menuBtn').setAttribute('aria-expanded', String(on)); if (on) dr.querySelector('a,button').focus(); };
+    const open = (on) => { if (on === dr.classList.contains('on')) return; back.hidden = !on; clearTimeout(drT); if (on) { dr.hidden = false; void dr.offsetWidth; } else drT = setTimeout(() => { if (!dr.classList.contains('on')) dr.hidden = true; }, 420); requestAnimationFrame(() => { back.classList.toggle('on', on); dr.classList.toggle('on', on); }); $('#menuBtn').setAttribute('aria-expanded', String(on)); if (on) dr.querySelector('a,button').focus(); };
     $('#menuBtn').addEventListener('click', () => open(true));
     back.addEventListener('click', () => open(false)); dr.querySelector('[data-close]').addEventListener('click', () => open(false));
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && dr.classList.contains('on')) open(false); });
     $('#motionSw').addEventListener('change', (e) => setMotion(e.target.checked));
+    SH.dr = dr; SH.drawer = open;
     }
     $('#langBtn').addEventListener('click', () => setLang(lang === 'bn' ? 'en' : 'bn'));
     lamp($('#themeBtn'));
     $$('[data-install]').forEach((b) => { b.hidden = !deferredInstall; b.addEventListener('click', install); });
-    $$('[data-logout]').forEach((a) => a.addEventListener('click', async (e) => { e.preventDefault(); await api.post('/api/auth/logout'); location.href = '/'; }));
+    $$('[data-logout]').forEach((a) => a.addEventListener('click', (e) => { e.preventDefault(); logout(); }));
     // Header turns solid once the page scrolls (transparent over photo heroes at the top).
     let ticking = false;
     watchHeadSurface(head);
@@ -1157,10 +1217,10 @@
     window.addEventListener('scroll', onScroll, { passive: true }); onScroll();
     // nav pill follows hover/current (desktop)
     const mn = $('.mainnav'), pill = $('.navpill', mn);
-    const curA = $('a[aria-current="page"]', mn);
-    requestAnimationFrame(() => slideTo(mn, curA, pill));
+    SH.mn = mn; SH.pill = pill; SH.curA = $('a[aria-current="page"]', mn);
+    requestAnimationFrame(() => slideTo(mn, SH.curA, pill));
     $$('a', mn).forEach((a) => a.addEventListener('mouseenter', () => slideTo(mn, a, pill)));
-    mn.addEventListener('mouseleave', () => slideTo(mn, curA, pill));
+    mn.addEventListener('mouseleave', () => slideTo(mn, SH.curA, pill));
     // bottom nav
     if (bnav) { // v7.2: the bottom bar stays after login, on the account pages too
       // v5.10 bottom bar: raised round "Book" button with the N7 mark on the left, five tabs, and a curved raised
@@ -1175,24 +1235,14 @@
       { const ln = bn.querySelector('a[href="/login.html"]'); if (ln) ln.setAttribute('href', loginHref()); } // v8.20 come back here after login
       document.body.appendChild(bn);
       bn.classList.add('dock');
+      SH.bn = bn; SH.items = items; SH.layer = bn.querySelector('.bn-court'); SH.tabs = [...bn.querySelectorAll('a.bn-tab')];
       // v8.23 Court Tab (owner's kit): one motion owner paints the active tab's outline, exterior glow and rear-shoulder
-      // strands (court-motion.js). Links stay ordinary links; on a full page load the previous tab is handed over through
-      // sessionStorage so the outline travels once from where the visitor tapped, without delaying navigation.
-      if (idx >= 0) {
-        const layer = bn.querySelector('.bn-court'), tabs = [...bn.querySelectorAll('a.bn-tab')];
-        let from = -1; try { from = Number(sessionStorage.getItem('nx7_bn_from') ?? -1); sessionStorage.removeItem('nx7_bn_from'); } catch { /* storage off */ }
-        tabs.forEach((a, i) => a.addEventListener('click', () => { try { sessionStorage.setItem('nx7_bn_from', String(idx)); } catch { /* storage off */ } void i; }));
-        const start = () => {
-          if (!window.N7CourtMotion) return;
-          const okFrom = Number.isInteger(from) && from >= 0 && from < tabs.length && from !== idx;
-          const fx = window.N7CourtMotion.mount(layer, tabs, okFrom ? from : idx, { reduceMotion: reducedMotion });
-          if (okFrom) requestAnimationFrame(() => requestAnimationFrame(() => fx.select(idx)));
-          document.addEventListener('nx7:motion', () => fx.refresh());
-          addEventListener('pageshow', (e) => { if (e.persisted) fx.select(idx, false); }); // Back/Forward cache: settle on the real route
-        };
-        if (window.N7CourtMotion) start();
-        else { const sc = document.createElement('script'); sc.src = '/assets/js/court-motion.js'; sc.async = true; sc.onload = start; document.head.append(sc); }
-      }
+      // strands (court-motion.js). On a full page load the previous tab is handed over through sessionStorage so the
+      // outline travels once from where the visitor tapped; v8.26 in-place switches move it directly (courtTo).
+      let from = -1; try { from = Number(sessionStorage.getItem('nx7_bn_from') ?? -1); sessionStorage.removeItem('nx7_bn_from'); } catch { /* storage off */ }
+      SH.tabs.forEach((a) => a.addEventListener('click', () => { try { sessionStorage.setItem('nx7_bn_from', String(SH.tabs.findIndex((x) => x.getAttribute('aria-current') === 'page'))); } catch { /* storage off */ } }));
+      if (idx >= 0) courtTo(idx, { from: Number.isInteger(from) && from >= 0 && from < SH.tabs.length && from !== idx ? from : -1 });
+      addEventListener('pageshow', (e) => { if (e.persisted && SH.fx) { const i = SH.tabs.findIndex((x) => x.getAttribute('aria-current') === 'page'); if (i >= 0) SH.fx.select(i, false); } }); // Back/Forward cache: settle on the real route
       let lastY = scrollY, ticking = false;
       addEventListener('scroll', () => {
         if (ticking) return; ticking = true;
@@ -1213,8 +1263,8 @@
       cfNav.appendChild(cf); document.body.appendChild(cfNav);
       cf.addEventListener('click', () => { try { sessionStorage.setItem('nx7_msg_from', location.pathname + location.search + location.hash); } catch { /* storage off */ } });
       const syncCF = () => { const on = /^\/messages(\.html)?$/.test(location.pathname); cf.hidden = on; document.body.classList.toggle('on-messages', on); };
-      addEventListener('hashchange', syncCF); syncCF();
-      const countCF = () => api.get('/api/me/friends').then((d) => {
+      addEventListener('hashchange', syncCF); syncCF(); SH.syncCF = syncCF;
+      const countCF = () => api.get('/api/me/friends', { keep: true }).then((d) => {
         const n = (d.friends || []).reduce((a, f) => a + (f.unread || 0), 0), nb = cf.querySelector('b');
         nb.hidden = !n; nb.textContent = digits(n > 99 ? '99+' : n); NX7Bus.emit('chat:unread', n); cf.setAttribute('aria-label', n ? `${t('nav_messages')} · ${digits(n)} ${t('unread')}` : t('nav_messages'));
       }).catch(() => {});
@@ -1222,6 +1272,7 @@
       NX7Bus.on('chat:message', countCF); NX7Bus.on('chat:readlocal', countCF);
     }
     footer(s);
+    pageBits();
     // v8.3: the bottom-left desktop corner bar (back / menu / top) is gone; the header menu and the browser cover it.
     paintLogos(); applyI18n(); reveal(); offlineWatch(); photoEditor();
     jellify(document); jellyObs.observe(document.body, { childList: true, subtree: true }); magnetic();
@@ -1235,8 +1286,349 @@
         notify.island(`🔒 ${t('new_message')}`, { title: (m.sender && m.sender.name) || t('nav_messages'), onTap: () => { try { sessionStorage.setItem('nx7_msg_from', location.pathname + location.search + location.hash); } catch { /* private mode */ } location.href = '/messages.html#/' + encodeURIComponent(m.from); } });
       });
     }
-    return { info: inf, me: who };
+    SH.built = true;
+    router.start();
+    return { info: inf, me: whoR };
   }
+  // v8.26 Court Tab: move the outline to tab idx (or hide it for pages that have no bottom-bar tab).
+  function courtTo(idx, { from = -1, animate = true } = {}) {
+    if (!SH.layer) return;
+    if (idx < 0) { SH.layer.hidden = true; return; }
+    const wasHidden = SH.layer.hidden; SH.layer.hidden = false;
+    if (!window.N7CourtMotion) {
+      if (!courtTo.loading) { courtTo.loading = true; const sc = document.createElement('script'); sc.src = '/assets/js/court-motion.js'; sc.async = true; sc.onload = () => { const i = SH.tabs.findIndex((x) => x.getAttribute('aria-current') === 'page'); courtTo(i, { from }); }; document.head.append(sc); }
+      return;
+    }
+    if (!SH.fx) {
+      SH.fx = window.N7CourtMotion.mount(SH.layer, SH.tabs, from >= 0 ? from : idx, { reduceMotion: reducedMotion });
+      document.addEventListener('nx7:motion', () => SH.fx.refresh());
+      if (from >= 0) requestAnimationFrame(() => requestAnimationFrame(() => SH.fx.select(idx)));
+      return;
+    }
+    if (wasHidden) { SH.fx.refresh(); SH.fx.select(idx, false); return; }
+    SH.fx.select(idx, animate);
+  }
+  // v8.26 light the current page in the header menu, the drawer and the bottom bar (at once on tap, before the page arrives)
+  function markActive(active) {
+    if (!SH.built) return;
+    active = cleanActive(active); SH.active = active;
+    const mark = (a, on) => { if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); };
+    $$('a', SH.mn).forEach((a) => mark(a, isCur(a.getAttribute('href'), active)));
+    SH.curA = $('a[aria-current="page"]', SH.mn); slideTo(SH.mn, SH.curA, SH.pill);
+    if (SH.dr) $$('a.navlink', SH.dr).forEach((a) => { const href = a.getAttribute('href'); if (NAV.some(([x]) => x === href)) mark(a, isCur(href, active)); });
+    if (SH.bn) {
+      const idx = SH.items.findIndex(([href]) => isCur(href, active));
+      SH.tabs.forEach((a, i) => mark(a, i === idx));
+      courtTo(idx);
+      SH.bn.classList.remove('bnav-hide');
+    }
+  }
+  // v8.26 header parts that differ per page (they used to be decided once per full page load)
+  function pageBits() {
+    const k = pageKey(location.pathname), hd = SH.head; if (!hd) return;
+    const ck = hd.querySelector('.head-clock'); if (ck) ck.style.display = k === '/book' || k === '/booking' ? 'none' : '';
+    const bb = hd.querySelector('.btn-book'); if (bb) bb.style.display = k === '/book' ? 'none' : '';
+    const mb = hd.querySelector('#menuBtn'); if (mb) mb.style.display = k.startsWith('/account') ? 'none' : '';
+    if (SH.syncCF) SH.syncCF();
+  }
+  async function shellUpdate({ active = location.pathname } = {}) {
+    markActive(active); pageBits();
+    const [inf, w] = await Promise.all([info().catch(() => null), whoami()]);
+    // signed in or out in another tab meanwhile: start clean (no earlier account's details on screen)
+    if (!w.offline && who(w) !== SH.who) { privateWipe(); location.reload(); return HANG(); }
+    const main = document.getElementById('main');
+    paintLogos(); applyI18n(main); reveal(main); repaintHeadLogo(SH.head);
+    return { info: inf, me: w };
+  }
+  // v8.26 sign-out: drafts, remembered filters and the page copies of this tab are cleared before the next page opens,
+  // and the old pages are not kept for Back (location.replace + the identity check on pageshow).
+  function privateWipe() {
+    try { for (let i = sessionStorage.length - 1; i >= 0; i--) { const k = sessionStorage.key(i); if (/^nx7_(v:|draft|msg_from|bn_from)/.test(k)) sessionStorage.removeItem(k); } } catch { /* storage off */ }
+    router.forget();
+  }
+  async function logout() {
+    try { await api.post('/api/auth/logout'); } catch { /* signed out already or offline: clear this device anyway */ }
+    privateWipe(); LS.set('nx7_who', 'guest');
+    const m = document.getElementById('main'); if (m) m.innerHTML = '';
+    location.replace('/');
+  }
+
+  // ---------------------------------------------------------------- v8.26 in-place page switching (customer site)
+  // After the first page, moving between the site's pages swaps only the main area: the header, the drawer, the bottom
+  // bar and the footer stay (no new document, no white flash). The page code is the same one a full load runs: the
+  // target page's own script runs again against a fresh <main>. Anything unusual (a page outside the list, a failed
+  // fetch, a modifier key or middle click, a new tab, a download) is left to the browser's normal navigation.
+  const SOFT_PAGES = new Set(['/', '/facilities', '/facility', '/availability', '/book', '/booking', '/shop', '/community', '/tournaments', '/tournament', '/about', '/rules', '/track', '/series', '/account/', '/login']);
+  // the tab lit at once on tap (detail pages light their list's tab; the page confirms it when it calls shell())
+  const ACTIVE_OF = { '/booking': '/book.html', '/tournament': '/tournaments.html', '/series': '/account/', '/login': '/login.html' };
+  const LIB = /\/assets\/js\/(boot|i18n|venue|app|e2ee|chat|live-photos|court-motion|n7-arena-clock|motion)\.js$/;
+  const BASE_CSS = /\/(tokens|app)\.css$|\/brand\/theme\.css$/;
+  // classes pages add to <body>/<html> while they are open (removed when another page is switched in)
+  const PAGE_BODY = ['booking-bar-on', 'acc-home', 'chat-open', 'photo-editing'], PAGE_ROOT = ['sx-lock', 'acc-lock', 'cs-open'];
+  const openModals = new Set();
+  // v8.26 what a page remembers while the visitor looks at other pages (this browser tab only; cleared on sign-out)
+  const view = {
+    get(k, maxAge = 30 * 60e3) { try { const v = JSON.parse(sessionStorage.getItem('nx7_v:' + k) || 'null'); return v && Date.now() - v.at < maxAge ? v.d : null; } catch { return null; } },
+    set(k, d) { try { sessionStorage.setItem('nx7_v:' + k, JSON.stringify({ at: Date.now(), d })); } catch { /* storage full or off */ } },
+    del(k) { try { sessionStorage.removeItem('nx7_v:' + k); } catch { /* storage off */ } },
+  };
+  /** Re-draw part of a page with fresh server data without losing what the visitor typed, their focus or place. */
+  async function keepInputs(el, fn) {
+    if (!el) return fn();
+    const key = (x) => (x.id ? '#' + CSS.escape(x.id) : x.name ? `[name="${CSS.escape(x.name)}"]${x.type === 'radio' ? `[value="${CSS.escape(x.value)}"]` : ''}` : null);
+    const vals = $$('input, textarea, select', el).filter((x) => x.type !== 'file' && x.type !== 'hidden' && key(x)).map((x) => [key(x), x.type === 'checkbox' || x.type === 'radio' ? x.checked : x.value, x.type]);
+    const act = document.activeElement, actK = act && el.contains(act) && act.matches('input, textarea, select') ? key(act) : null;
+    let sel = null; try { if (actK && act.selectionStart != null) sel = [act.selectionStart, act.selectionEnd]; } catch { /* not a text field */ }
+    const y = scrollY;
+    await fn();
+    for (const [q, v, type] of vals) {
+      const x = el.querySelector(q); if (!x) continue;
+      if (type === 'checkbox' || type === 'radio') { if (x.checked !== v) { x.checked = v; if (v) x.dispatchEvent(new Event('change', { bubbles: true })); } }
+      else if (v !== '' && x.value !== v) { x.value = v; x.dispatchEvent(new Event('input', { bubbles: true })); }
+    }
+    if (actK) { const x = el.querySelector(actK); if (x) { x.focus({ preventScroll: true }); try { if (sel) x.setSelectionRange(sel[0], sel[1]); } catch { /* not a text field */ } } }
+    if (Math.abs(scrollY - y) > 2) window.scrollTo(0, y);
+  }
+  const router = (() => {
+    const R = { staged: null, seq: 0, busy: 0, restoring: 0, key: pageKey(location.pathname), path: location.pathname + location.search, docs: new Map(), warm: new Set(), started: false,
+      pageCls: (document.body && document.body.className) || '', css: new Set() };
+    const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
+    const soft = (u) => u.origin === location.origin && SOFT_PAGES.has(pageKey(u.pathname));
+    function fetchDoc(u, prio = 'auto') {
+      const k = pageKey(u.pathname), c = R.docs.get(k);
+      if (c && Date.now() - c.at < 10 * 60e3) return c.p;
+      const p = fetch(u.pathname, { credentials: 'same-origin', priority: prio, headers: { Accept: 'text/html' } }).then(async (r) => {
+        if (!r.ok || !/text\/html/.test(r.headers.get('content-type') || '')) throw new Error('page ' + r.status);
+        return { path: new URL(r.url).pathname, html: await r.text() };
+      });
+      R.docs.set(k, { at: Date.now(), p }); p.catch(() => R.docs.delete(k));
+      return p;
+    }
+    function parse(html) {
+      const d = new DOMParser().parseFromString(html, 'text/html');
+      const abs = (x) => { const u = new URL(x, location.href); return u.pathname + u.search; };
+      const scripts = [...d.querySelectorAll('body script[src]')].map((x) => abs(x.getAttribute('src')));
+      const css = [...d.querySelectorAll('head link[rel="stylesheet"]')].map((x) => abs(x.getAttribute('href'))).filter((x) => !BASE_CSS.test(x.split('?')[0]));
+      const desc = d.querySelector('meta[name="description"]');
+      return { ok: !!d.getElementById('main') && scripts.some((x) => /\/assets\/js\/app\.js$/.test(x.split('?')[0])), title: d.title, desc: desc ? desc.getAttribute('content') : null,
+        page: d.body.dataset.page || '', cls: d.body.className || '', scripts, css };
+    }
+    // page stylesheets: loaded without applying (media=print) and switched on together with the new page
+    function cssLink(href) { return [...document.querySelectorAll('link[rel="stylesheet"]')].find((l) => { try { const u = new URL(l.href); return u.pathname + u.search === href; } catch { return false; } }); }
+    function loadCss(list) {
+      return Promise.all(list.map((href) => {
+        let l = cssLink(href);
+        if (l) return l.sheet || l.disabled || l.dataset.ready ? null : new Promise((ok) => { const f = () => { l.dataset.ready = '1'; ok(); }; l.addEventListener('load', f, { once: true }); l.addEventListener('error', f, { once: true }); }); // a switched-off sheet (an earlier page) is already loaded
+        l = document.createElement('link'); l.rel = 'stylesheet'; l.href = href; l.media = 'print'; l.dataset.page = '1';
+        const p = new Promise((ok) => { l.onload = l.onerror = () => { l.dataset.ready = '1'; ok(); }; });
+        document.head.appendChild(l); return p;
+      }));
+    }
+    function applyCss(list) {
+      [...document.querySelectorAll('link[rel="stylesheet"]')].forEach((l) => {
+        let p; try { const u = new URL(l.href); p = u.pathname + u.search; } catch { return; }
+        if (BASE_CSS.test(p.split('?')[0]) || p.startsWith('/vendor/')) return;
+        const on = list.includes(p); l.disabled = !on; if (on) l.media = 'all';
+      });
+    }
+    function warmJs(src) {
+      if (R.warm.has(src) || (LIB.test(src.split('?')[0]) && document.querySelector(`script[src="${CSS.escape(src)}"]`))) return Promise.resolve();
+      R.warm.add(src);
+      return fetch(src, { credentials: 'same-origin', priority: 'low' }).then((r) => r.ok ? r.text() : null).catch(() => { R.warm.delete(src); });
+    }
+    function skeletonize(m) {
+      if (!m || !m.isConnected || m.querySelector('.nx-pageskel')) return;
+      const hgt = Math.min(Math.max(m.offsetHeight, innerHeight * 0.6), innerHeight * 1.5);
+      // keep the photo-banner shape when the page had one, so the header over it does not change on the way
+      const hero = m.querySelector(':scope > .hero:first-child, :scope > .page-hero.has-photo:first-child');
+      m.style.minHeight = hgt + 'px'; m.setAttribute('aria-busy', 'true');
+      m.innerHTML = `${hero ? '<header class="page-hero has-photo nx-ps-hero"><div class="bg"></div><div class="wrap"><div class="skel" style="height:20px;width:38%"></div><div class="skel" style="height:44px;width:72%;margin-top:16px"></div></div></header>' : ''}<div class="nx-pageskel wrap band" aria-label="${h(t('loading'))}">${skeleton(3)}</div>`;
+    }
+    function closeOverlays() {
+      openModals.forEach((done) => { try { done(null); } catch { /* gone */ } }); openModals.clear();
+      if (SH.drawer) SH.drawer(false);
+      NX7Bus.emit('menu:open', 'page'); // the notifications panel and the profile menu close
+      $$('.tip-on').forEach((x) => x.classList.remove('tip-on'));
+    }
+    function saveScroll() { try { history.replaceState({ ...(history.state || {}), nx7: { y: Math.round(scrollY) } }, ''); } catch { /* state too big */ } }
+    function scrollNow(y) {
+      const L = window.NX7Motion && window.NX7Motion.lenis;
+      if (L && L.scrollTo) { try { L.scrollTo(y, { immediate: true, force: true }); } catch { /* fallback below */ } }
+      window.scrollTo({ top: y, left: 0, behavior: 'instant' });
+    }
+    // Back/Forward: the page draws its data a moment later, so wait (briefly) until it is tall enough to go back there
+    // The visitor's own scrolling, tapping or typing in the meantime always wins over the remembered place.
+    function restoreY(y, seq) {
+      if (!y) return scrollNow(0);
+      const t0 = performance.now(), my = ++R.restoring;
+      let off = false; const stop = () => { off = true; };
+      const evs = ['wheel', 'touchstart', 'keydown', 'pointerdown'];
+      evs.forEach((ev) => addEventListener(ev, stop, { once: true, passive: true, capture: true }));
+      const done = () => evs.forEach((ev) => removeEventListener(ev, stop, { capture: true }));
+      const step = () => {
+        if (seq !== R.seq || my !== R.restoring || off || Math.abs(scrollY) > 4) { done(); return; }
+        const max = document.documentElement.scrollHeight - innerHeight;
+        if (max >= y - 2 || performance.now() - t0 > 2500) { done(); scrollNow(Math.min(y, Math.max(0, max))); return; }
+        requestAnimationFrame(step);
+      };
+      scrollNow(0); requestAnimationFrame(step);
+    }
+    // The new page is built in a hidden <main> placed before the old one (so #main is the new one for the page script);
+    // the old page stays on screen until the new one has drawn its first frame, then both change in one paint: no
+    // empty frame, no header flicker between a photo banner and a plain page.
+    function stage(pg, oldMain, after) {
+      document.title = pg.title || document.title;
+      const md = document.querySelector('meta[name="description"]'); if (md && pg.desc != null) md.setAttribute('content', pg.desc);
+      document.body.dataset.page = pg.page;
+      const fresh = document.createElement('main'); fresh.id = 'main'; fresh.tabIndex = -1; fresh.style.display = 'none';
+      oldMain.before(fresh);
+      let shown = false, tm = 0;
+      const mo = new MutationObserver(() => show());
+      const cancel = () => { if (shown) return; shown = true; mo.disconnect(); clearTimeout(tm); fresh.remove(); };
+      const show = () => {
+        if (shown) return; shown = true; mo.disconnect(); clearTimeout(tm); R.staged = null;
+        const b = document.body;
+        R.pageCls.split(/\s+/).filter(Boolean).forEach((c) => b.classList.remove(c));
+        PAGE_BODY.forEach((c) => b.classList.remove(c)); PAGE_ROOT.forEach((c) => root.classList.remove(c));
+        pg.cls.split(/\s+/).filter(Boolean).forEach((c) => b.classList.add(c));
+        R.pageCls = pg.cls;
+        applyCss(pg.css);
+        fresh.style.minHeight = Math.min(oldMain.offsetHeight, innerHeight * 1.5) + 'px'; // no footer jump while the data arrives
+        oldMain.remove(); fresh.style.display = '';
+        setTimeout(() => { fresh.style.minHeight = ''; }, 900);
+        if (!reducedMotion()) { fresh.classList.add('nx-enter'); setTimeout(() => fresh.classList.remove('nx-enter'), 420); }
+        if (window.NX7Motion && window.NX7Motion.leave) { try { window.NX7Motion.leave(); } catch { /* optional */ } }
+        watchHeadSurface(SH.head); repaintHeadLogo(SH.head);
+        $$('script[data-gen]').forEach((x) => { if (x.dataset.gen !== String(life.gen)) x.remove(); }); // earlier pages' tags (their code is stopped)
+        after(fresh);
+      };
+      mo.observe(fresh, { childList: true });
+      tm = setTimeout(show, 1500); // a page that draws nothing at once still appears
+      R.staged = { oldMain, cancel };
+      return fresh;
+    }
+    function runScripts(list) {
+      for (const src of list) {
+        const path = src.split('?')[0];
+        if (LIB.test(path)) { if (document.querySelector(`script[src="${CSS.escape(src)}"]`)) continue; }
+        const sc = document.createElement('script'); sc.src = src; sc.async = false;
+        if (!LIB.test(path)) sc.dataset.gen = String(life.gen);
+        document.body.appendChild(sc);
+      }
+    }
+    async function go(href, { push = true, y = null } = {}) {
+      let u; try { u = new URL(href, location.href); } catch { return; }
+      if (!SH.built || !soft(u)) { location.assign(u.href); return; }
+      const seq = ++R.seq, k = pageKey(u.pathname);
+      R.busy = seq; // until this page is on its way, a tap on the page still showing is a real choice, not "same page"
+      if (push) saveScroll();
+      closeOverlays();
+      markActive(ACTIVE_OF[k] || u.pathname);
+      life.leave();
+      // a page still being prepared for an earlier tap is dropped; the one on screen is the one being left
+      let oldMain = document.getElementById('main');
+      if (R.staged) { oldMain = R.staged.oldMain; R.staged.cancel(); R.staged = null; }
+      oldMain.classList.add('nx-leave');
+      const skT = setTimeout(() => { if (seq === R.seq) skeletonize(oldMain); }, 140);
+      let pg;
+      try {
+        const d = await fetchDoc(u, 'high');
+        pg = parse(d.html); pg.path = d.path;
+        if (!pg.ok || !SOFT_PAGES.has(pageKey(pg.path))) throw new Error('not a site page');
+        await Promise.race([Promise.all([loadCss(pg.css), ...pg.scripts.map(warmJs)]), wait(3000)]);
+      } catch { if (seq === R.seq) location.assign(u.href); return; }
+      if (seq !== R.seq) return; // a newer tap won: only the last destination is drawn
+      R.busy = 0;
+      clearTimeout(skT);
+      const url = pg.path + u.search + u.hash;
+      if (push) history.pushState({ nx7: { y: 0 } }, '', url);
+      R.key = pageKey(pg.path); R.path = location.pathname + location.search;
+      pageBits();
+      stage(pg, oldMain, (fresh) => {
+        if (y != null) restoreY(y, seq);
+        else if (u.hash && !/^#\//.test(u.hash)) { scrollNow(0); life.later(() => { const el = document.getElementById(decodeURIComponent(u.hash.slice(1))); if (el) el.scrollIntoView({ block: 'start' }); }, 350); }
+        else scrollNow(0);
+        fresh.focus({ preventScroll: true });
+        announce(pg.title);
+      });
+      runScripts(pg.scripts);
+      LS.set('nx7_views', String(+(LS.get('nx7_views') || 0) + 1));
+      idlePreload();
+    }
+    let live = null;
+    function announce(text) {
+      if (!live) { live = document.createElement('p'); live.className = 'sr-only'; live.setAttribute('aria-live', 'polite'); live.setAttribute('role', 'status'); document.body.appendChild(live); }
+      live.textContent = ''; setTimeout(() => { live.textContent = text || ''; }, 60);
+    }
+    // ------------------------------------------------ preload (read-only: page HTML, its script and stylesheet)
+    const lite = () => { const c = navigator.connection || {}; return !!c.saveData || /(^|-)2g$/.test(c.effectiveType || ''); };
+    function preload(href, prio = 'low') {
+      let u; try { u = new URL(href, location.href); } catch { return; }
+      if (!soft(u) || pageKey(u.pathname) === R.key) return;
+      fetchDoc(u, prio).then((d) => { const pg = parse(d.html); if (!pg.ok) return; pg.css.forEach((x) => { if (!cssLink(x)) warmJs(x); }); pg.scripts.forEach(warmJs); }).catch(() => {});
+    }
+    let idleT = 0;
+    function idlePreload() {
+      if (lite()) return;
+      clearTimeout(idleT);
+      const run = () => {
+        const list = [...new Set([...(SH.tabs || []).map((a) => a.getAttribute('href')), ...NAV.map(([x]) => x), '/book.html'])];
+        let i = 0; const next = () => { if (i >= list.length) return; preload(list[i++]); (window.requestIdleCallback || ((f) => setTimeout(f, 300)))(next, { timeout: 2000 }); };
+        next();
+      };
+      idleT = setTimeout(() => (window.requestIdleCallback ? requestIdleCallback(run, { timeout: 4000 }) : run()), 1500);
+    }
+    function start() {
+      if (R.started) return; R.started = true;
+      // pages that rewrite their own address (Shop ?tab=, booking ?new=) keep the router's idea of the current page right
+      const rs = history.replaceState.bind(history);
+      history.replaceState = function (st, title, url) {
+        const cur = history.state && history.state.nx7; // a page that passes no state keeps the saved scroll place
+        rs(st == null && cur ? { nx7: cur } : st, title, url); R.path = location.pathname + location.search;
+      };
+      try { history.scrollRestoration = 'manual'; } catch { /* old browser */ }
+      $$('head link[rel="stylesheet"]').forEach((l) => { try { const u = new URL(l.href); if (!BASE_CSS.test(u.pathname)) R.css.add(u.pathname + u.search); } catch { /* skip */ } });
+      // a reload or Back to this document: go back to where the visitor was
+      const st = history.state && history.state.nx7;
+      const navType = (performance.getEntriesByType && performance.getEntriesByType('navigation')[0] || {}).type;
+      if (st && st.y && (navType === 'reload' || navType === 'back_forward')) restoreY(st.y, R.seq);
+      document.addEventListener('click', (e) => {
+        if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+        const a = e.target.closest && e.target.closest('a[href]');
+        if (!a || (a.target && a.target !== '_self') || a.hasAttribute('download') || a.hasAttribute('data-hard') || /\bexternal\b/.test(a.rel || '')) return;
+        let u; try { u = new URL(a.href, location.href); } catch { return; }
+        if (!soft(u)) return;
+        if (!R.busy && pageKey(u.pathname) === R.key && u.search === location.search) {
+          if (u.hash && u.hash !== location.hash) return; // anchors and the account's #/ sections: the browser and the page handle them
+          e.preventDefault(); scrollNow(0); return; // the current tab again: back to the top, like an app
+        }
+        e.preventDefault(); go(u.href);
+      });
+      addEventListener('popstate', (e) => {
+        if (location.pathname + location.search === R.path) return; // same page: its own #/ routing
+        if (!soft(new URL(location.href))) { location.reload(); return; }
+        go(location.href, { push: false, y: e.state && e.state.nx7 ? e.state.nx7.y || 0 : 0 });
+      });
+      // hover / keyboard focus (desktop) and the first touch (phones) start fetching the destination at once
+      let hovT = 0;
+      document.addEventListener('pointerover', (e) => { const a = e.target.closest && e.target.closest('a[href]'); if (!a || e.pointerType === 'touch') return; clearTimeout(hovT); hovT = setTimeout(() => preload(a.href, 'high'), 65); }, { passive: true });
+      document.addEventListener('focusin', (e) => { const a = e.target.closest && e.target.closest('a[href]'); if (a) preload(a.href, 'high'); });
+      document.addEventListener('pointerdown', (e) => { const a = e.target.closest && e.target.closest('a[href]'); if (a) preload(a.href, 'high'); }, { passive: true });
+      addEventListener('pagehide', saveScroll);
+      // Back/Forward cache: an earlier account's page must never come back after a sign-out or a sign-in as someone else
+      addEventListener('pageshow', (e) => { if (e.persisted && LS.get('nx7_who') && LS.get('nx7_who') !== SH.who) { root.style.visibility = 'hidden'; privateWipe(); location.reload(); } });
+      // back from another browser tab or app: signed in elsewhere → start clean; otherwise pages refresh their live parts
+      let hiddenAt = 0;
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden) { hiddenAt = Date.now(); saveScroll(); return; }
+        if (LS.get('nx7_who') && LS.get('nx7_who') !== SH.who) { privateWipe(); location.reload(); return; }
+        if (hiddenAt && Date.now() - hiddenAt > 2000) NX7Bus.emit('resume', { away: Date.now() - hiddenAt });
+      });
+      idlePreload();
+    }
+    return { go, start, preload, forget: () => R.docs.clear(), scrollNow, restore: (y) => restoreY(y, R.seq), get key() { return R.key; } };
+  })();
+  const go = (href, o) => router.go(href, o);
 
   // ---------------------------------------------------------------- notification pop-up (v5.13)
   // The bell opens a small panel (latest 8) instead of leaving the page; the link still works without JavaScript.
@@ -1250,7 +1642,7 @@
       if (n) bell.insertAdjacentHTML('beforeend', `<span class="dot" aria-hidden="true">${h(digits(n > 99 ? '99+' : n))}</span>`);
       bell.setAttribute('aria-label', n ? `${digits(n > 99 ? '99+' : n)} ${t('nav_notifications')}` : t('nav_notifications'));
     };
-    const fetchAll = () => api.get('/api/me/notifications').then((d) => { items = d.notifications || []; badgeOut(); if (pop && !pop.hidden) paint(); }).catch(() => {});
+    const fetchAll = () => api.get('/api/me/notifications', { keep: true }).then((d) => { items = d.notifications || []; badgeOut(); if (pop && !pop.hidden) paint(); }).catch(() => {});
     const paint = () => {
       const list = items.slice(0, 8);
       pop.innerHTML = `<div class="np-head"><b id="npTitle">${h(t('nav_notifications'))}</b>${items.some((x) => !x.read_at) ? `<button class="linkbtn small" type="button" data-np-all>${h(t('mark_all_read'))}</button>` : ''}</div>
@@ -1271,7 +1663,7 @@
           const a = e.target.closest('[data-np]');
           // v7.8: any link in the panel ("View all", an item) closes it at once, even when it only changes the #route
           if (e.target.closest('a')) close();
-          if (a) { const it = items.find((x) => String(x.id) === a.dataset.np); if (it && !it.read_at) { e.preventDefault(); await api.post('/api/me/notifications/read', { id: it.id }).catch(() => {}); location.href = a.getAttribute('href'); } }
+          if (a) { const it = items.find((x) => String(x.id) === a.dataset.np); if (it && !it.read_at) { e.preventDefault(); await api.post('/api/me/notifications/read', { id: it.id }).catch(() => {}); go(a.getAttribute('href')); } }
         });
       }
       paint(); pop.style.top = Math.max(12, Math.round(bell.getBoundingClientRect().bottom + 10)) + 'px'; pop.hidden = false; bell.setAttribute('aria-expanded', 'true');
@@ -1309,7 +1701,7 @@
     };
     btn.addEventListener('click', (e) => { e.preventDefault(); if (m.hidden) open(); else close(); });
     m.addEventListener('click', async (e) => {
-      if (e.target.closest('[data-um-out]')) { await api.post('/api/auth/logout').catch(() => {}); location.href = '/'; return; }
+      if (e.target.closest('[data-um-out]')) { logout(); return; }
       if (e.target.closest('a')) close();
     });
     m.addEventListener('keydown', (e) => {
@@ -1394,7 +1786,7 @@
       const perm = await Notification.requestPermission();
       if (perm !== 'granted') throw new Error(t('push_denied'));
       const r = await reg();
-      const { key } = await api.get('/api/public/push-key');
+      const { key } = await api.get('/api/public/push-key', { keep: true });
       let s = await r.pushManager.getSubscription();
       if (!s) s = await r.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64(key) });
       await api.post('/api/me/push/subscribe', { subscription: s.toJSON() });
@@ -1479,7 +1871,7 @@
     if (matchMedia('(pointer: coarse)').matches || innerWidth < 900) return;
     const add = (src) => new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = no; document.head.appendChild(s); });
     Promise.resolve().then(() => {
-      return add('/vendor/gsap/gsap.min.js').then(() => add('/vendor/gsap/ScrollTrigger.min.js')).then(() => add('/vendor/lenis/lenis.min.js')).then(() => add('/assets/js/motion.js?v=12'));
+      return add('/vendor/gsap/gsap.min.js').then(() => add('/vendor/gsap/ScrollTrigger.min.js')).then(() => add('/vendor/lenis/lenis.min.js')).then(() => add('/assets/js/motion.js?v=13'));
     }).catch(() => { /* motion is optional: the site works fully without it */ });
   }
 
@@ -2097,10 +2489,11 @@
 
   window.NX7 = {
     venueAddress, mapButtons, mapEmbed, venue: V,
-    bus: NX7Bus, realtime, pushNotif, rulesHtml, showRules, attachPwToggles, productArt, facCard, facSizes, settingsNow: () => settings || {}, regReason, t, lang, h, $, $$, qs, api, info, me: () => me, whoami, money, num, digits, pick, fmtTime, fmtDate, fmtYmd, fmtDay, dayParts, dayLabel, fmtMinute, fmtDateTime, ago, toEpoch,
+    page: life, go, logout, pageKey, view, keepInputs, writes, scrollTo: (y) => router.scrollNow(y), restoreScroll: (y) => router.restore(y), preload: (href) => router.preload(href, 'high'), stale: (sc) => life.stale(sc), HANG,
+    bus: NX7Bus, realtime, pushNotif, rulesHtml, showRules, attachPwToggles, productArt, facCard, facSizes, settingsNow: () => settings || {}, regReason, t, lang, h, $, $$, qs, api, info: () => life.guard(info()), me: () => me, whoami: () => life.guard(whoami()), money, num, digits, pick, fmtTime, fmtDate, fmtYmd, fmtDay, dayParts, dayLabel, fmtMinute, fmtDateTime, ago, toEpoch,
     priceUnit, rateText, fromText, advanceText, areaKind, productPrice, safeNext, loginHref, photoInfo,
     svg, actIcon, art, emptyArt, picture, hasPhoto, toast, modal, confirmBox, askReason, showErr, formData, bindForm, skeleton, emptyState, errorState, load,
     badge, facState, foodTile, pwPanel, timePicker, pickGame, tmScan, sampleTag, reveal, counters, swap, themeWipe, dodge, pwToggle, waLink, agentCard, sessionTicker, cameraCapture, mountChart, barsSvg, confetti, slideTo, tabs, barChart, donut, logoHtml, paintLogos, setTheme, toggleTheme, setLang, setMotion, reducedMotion,
-    notify, jelly, lamp, clockHtml, setClockColor, clockColor, clockColors, clockStart, clockStop, clockFrac, clockHM, clockText, clockDigits, dhakaNow, trxInput, trxCount, payStatus, contactInput, contactCheck, shotCheck, shotWire, paySubmit, pmText, plural, sparkSvg, areaSvg, barSvg, donutSvg, editSheet, install, shell, onboarding, humanCheck, captcha, otpInputs, applyI18n, LS, settings: () => settings, media: () => media, ICON: P,
+    notify, jelly, lamp, clockHtml, setClockColor, clockColor, clockColors, clockStart, clockStop, clockFrac, clockHM, clockText, clockDigits, dhakaNow, trxInput, trxCount, payStatus, contactInput, contactCheck, shotCheck, shotWire, paySubmit, pmText, plural, sparkSvg, areaSvg, barSvg, donutSvg, editSheet, install, shell: (o) => life.guard(shell(o)), onboarding, humanCheck, captcha, otpInputs, applyI18n, LS, settings: () => settings, media: () => media, ICON: P,
   };
 })();

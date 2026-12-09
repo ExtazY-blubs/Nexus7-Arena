@@ -1,6 +1,6 @@
 'use strict';
 // v5.13: Gmail is the main (free) channel for one-time codes; SIM SMS stays hidden until switched on in Admin.
-// Also: staff "forgot password" while signed in, security headers and instant page switches (speculation rules).
+// Also: staff "forgot password" while signed in, security headers (v8.26: no speculation rules; pages switch in place).
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const T = require('./helpers/setup');
@@ -114,12 +114,12 @@ test('security headers and instant page switches', async () => {
   assert.equal(r.headers.get('referrer-policy'), 'strict-origin-when-cross-origin');
   assert.equal(r.headers.get('cross-origin-opener-policy'), 'same-origin-allow-popups');
   assert.equal(r.headers.get('x-content-type-options'), 'nosniff');
-  assert.equal(r.headers.get('speculation-rules'), '"/speculation-rules.json"');
+  // v8.26: pages switch in place (app.js reads the next page itself), so the browser is no longer asked to prerender
+  // whole pages; old cached pages that still ask for the rules get an empty list (nothing runs in the background).
+  assert.equal(r.headers.get('speculation-rules'), null);
   const sr = await fetch((await T.start()) + '/speculation-rules.json');
   assert.equal(sr.headers.get('content-type').split(';')[0], 'application/speculationrules+json');
   const rules = await sr.json();
-  const blocked = JSON.stringify(rules.prerender);
-  for (const p of ['/admin*', '/api/*', '/account*']) assert.ok(blocked.includes(p), p);
-  // API answers never get the rules header
+  assert.ok(!rules.prerender && !(rules.prefetch || []).length);
   assert.equal((await c.get('/api/public/info')).headers.get('speculation-rules'), null);
 });

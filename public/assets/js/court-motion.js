@@ -1,5 +1,7 @@
-/* v8.23 Court Tab motion renderer, from the owner's N7 Court Tab kit (court-motion.js, unchanged). Paints the active tab's
-   outline, exterior glow and rear-shoulder light strands for the phone bottom bar; app.js mounts it. Links own navigation. */
+/* v8.23 Court Tab motion renderer, from the owner's N7 Court Tab kit. Paints the active tab's outline, exterior glow and
+   rear-shoulder light strands for the phone bottom bar; app.js mounts it. Links own navigation.
+   v8.26 (owner): the outline stays solid like the "7" of the logo (it no longer fades out down the shoulders); the faint
+   light trail follows behind the move: moving right it trails on the left, moving left it trails on the right. */
 /* Flat Court Tab motion. This layer only paints; the site's links own navigation.
    Usage: const fx = N7CourtMotion.mount(layer, fiveLinks, activeIndex);
           fx.select(nextIndex); fx.refresh(); fx.destroy(); */
@@ -20,7 +22,7 @@
     Object.assign(svg.style,{width:'100%',height:'100%',display:'block',overflow:'visible',pointerEvents:'none'});
     svg.innerHTML=`
     <defs>
-      <linearGradient id="${id}ink" x2="0" y2="1"><stop stop-color="currentColor"/><stop offset=".36" stop-color="currentColor" stop-opacity=".88"/><stop offset=".82" stop-color="currentColor" stop-opacity=".23"/><stop offset="1" stop-color="currentColor" stop-opacity="0"/></linearGradient>
+      <linearGradient id="${id}ink" x2="0" y2="1"><stop stop-color="currentColor"/><stop offset=".62" stop-color="currentColor"/><stop offset=".9" stop-color="currentColor" stop-opacity=".78"/><stop offset="1" stop-color="currentColor" stop-opacity=".45"/></linearGradient>
       <linearGradient id="${id}trail" gradientUnits="userSpaceOnUse"><stop stop-color="currentColor" stop-opacity="0"/><stop offset=".37" stop-color="currentColor" stop-opacity=".21"/><stop offset=".76" stop-color="currentColor" stop-opacity=".67"/><stop offset="1" stop-color="currentColor" stop-opacity=".94"/></linearGradient>
       
       <filter id="${id}blur" x="-35%" y="-45%" width="170%" height="190%"><feGaussianBlur/></filter>
@@ -57,7 +59,7 @@
       band.setAttribute('stroke-width',h*.4); // 0.2h outward, with the inside removed by the mask.
       halo.setAttribute('stroke-width',h*.105);
       blur.setAttribute('stdDeviation',h*.046);
-      crown.setAttribute('stroke-width',Math.max(1.55,h*.023));
+      crown.setAttribute('stroke-width',Math.max(2,h*.03));
       return true;
     }
     // Three horizontal filaments start at points ON the trailing shoulder.
@@ -104,7 +106,19 @@
     }
     function stop(){cancelAnimationFrame(frame);frame=0;run=null}
     function settle(){stop();if(w&&h)paint(centres[ix],centres[ix],0,1,0)}
-    function refresh(){if(!disposed&&measure())settle()}
+    // v8.26: the bar can change width while the outline is moving (an in-place page switch changes the page's layout);
+    // the move then continues towards the re-measured tab instead of jumping to the end.
+    function refresh(){
+      if(disposed)return;
+      const before=run&&centres?centres.slice():null;
+      if(!measure())return;
+      if(run&&before&&before.length>1){
+        const remap=(x)=>{let i=0;while(i<before.length-2&&x>before[i+1])i++;const a=before[i],b=before[i+1],t=(x-a)/((b-a)||1);return centres[i]+t*(centres[i+1]-centres[i])};
+        run.from={...run.from,leftCentre:remap(run.from.leftCentre),rightCentre:remap(run.from.rightCentre)};run.dest=centres[ix];
+        return;
+      }
+      settle();
+    }
     function advance(now){
       if(!run||disposed)return;
       const {start,duration,from,dest,dir,lag}=run;

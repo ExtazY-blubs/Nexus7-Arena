@@ -2,6 +2,7 @@
    No customer names, phone numbers or payment details are ever shown. */
 (async function () {
   'use strict';
+  if (NX7.stale(document.currentScript)) return; // v8.26 a newer page was opened before this one arrived
   const { t, h, $, $$, api, svg, money, pick, actIcon, fmtDay, fmtTime, digits, qs, picture, badge } = NX7;
   await NX7.info().catch(() => {}); // media slots + brand before the first picture()
   const main = $('#main');
@@ -47,6 +48,7 @@
     });
   }
   paintDays(); load();
-  setInterval(() => { if (document.visibilityState === 'visible') load(true); }, 60000);
+  NX7.page.every(() => { if (document.visibilityState === 'visible') load(true); }, 60000);
+  NX7.page.bus('resume', () => load(true)); // v8.26 back from another browser tab: the latest free / held / booked state
   $('#expandAll')?.addEventListener('click', () => { const all = $$('#board details.av-slots'); const open = !all.every((d) => d.open); all.forEach((d) => { d.open = open; }); });
 })();

@@ -8,6 +8,7 @@
    No magnetic-card effects in this section (owner's rule). Motion respects "Reduce animations". */
 (async function () {
   'use strict';
+  if (NX7.stale(document.currentScript)) return; // v8.26 a newer page was opened before this one arrived
   const { t, h, $, $$, api, svg, money, pick, emptyState, sampleTag, digits } = NX7;
   await NX7.info().catch(() => {});
   const main = $('#main');
@@ -100,7 +101,8 @@
     requestAnimationFrame(() => { back.classList.add('on'); el.classList.add('on'); (el.querySelector('[data-close]') || el).focus({ preventScroll: true }); });
     const close = () => { back.classList.remove('on'); el.classList.remove('on'); document.documentElement.classList.remove('sx-lock'); removeEventListener('keydown', esc); setTimeout(() => { back.remove(); el.remove(); }, reduced() ? 0 : 260); if (prev && prev.focus) prev.focus({ preventScroll: true }); };
     const esc = (e) => { if (e.key === 'Escape') close(); };
-    addEventListener('keydown', esc); back.addEventListener('click', close);
+    NX7.page.on(window, 'keydown', esc); back.addEventListener('click', close);
+    NX7.page.onLeave(() => { back.remove(); el.remove(); document.documentElement.classList.remove('sx-lock'); });
     el.addEventListener('click', (e) => { if (e.target.closest('[data-close]')) close(); });
     if (wire) wire(el, close);
     return close;
@@ -295,7 +297,7 @@
     const dir = TABS.indexOf(k) >= TABS.indexOf(tab) ? 'r' : 'l';
     tab = k; catOnly = cat && cats.some((c) => c.id === cat) ? cat : null; $$('.sx-tabs [data-tab]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tab === k)));
     $('#sxBody').dataset.tab = k;
-    const u = new URL(location.href); u.searchParams.set('tab', k); u.searchParams.delete('section'); if (catOnly) u.searchParams.set('cat', String(catOnly)); else u.searchParams.delete('cat'); window.history.replaceState(null, '', u);
+    const u = new URL(location.href); u.searchParams.set('tab', k); u.searchParams.delete('section'); if (catOnly) u.searchParams.set('cat', String(catOnly)); else u.searchParams.delete('cat'); window.history.replaceState(history.state, '', u);
     paint();
     const body = $('#sxBody');
     body.classList.remove('sx-in-r', 'sx-in-l'); void body.offsetWidth; body.classList.add('sx-in-' + dir);
@@ -304,6 +306,14 @@
   $('.sx-tabs').addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (b && (b.dataset.tab !== tab || catOnly)) setTab(b.dataset.tab); });
   $('.sx-tabs').addEventListener('keydown', (e) => { if (!['ArrowLeft', 'ArrowRight'].includes(e.key)) return; const ks = ['you', 'new', 'food', 'gear']; const k = ks[(ks.indexOf(tab) + (e.key === 'ArrowRight' ? 1 : 3)) % 4]; setTab(k); $(`.sx-tabs [data-tab="${k}"]`).focus(); });
   const q0 = new URLSearchParams(location.search);
-  const start = q0.get('tab') || (q0.get('section') === 'gear' ? 'gear' : q0.get('section') === 'food' ? 'food' : 'you');
-  paintCart(); setTab(['you', 'new', 'food', 'gear'].includes(start) ? start : 'you', +q0.get('cat') || null);
+  // v8.26 back on Shop from another tab (no tab in the address): the same tab, category, search and place as before
+  const mem = !q0.get('tab') && !q0.get('section') && !q0.get('cat') ? NX7.view.get('shop') : null;
+  const start = mem ? mem.tab : q0.get('tab') || (q0.get('section') === 'gear' ? 'gear' : q0.get('section') === 'food' ? 'food' : 'you');
+  paintCart(); setTab(['you', 'new', 'food', 'gear'].includes(start) ? start : 'you', mem ? mem.cat : +q0.get('cat') || null);
+  const sxBody = $('#sxBody');
+  if (mem) {
+    const q = sxBody.querySelector('#sxQ'); if (q && mem.q) { q.value = mem.q; q.dispatchEvent(new Event('input')); }
+    if (mem.y) NX7.restoreScroll(mem.y);
+  }
+  NX7.page.onLeave(() => { stopArc(); const q = sxBody.querySelector('#sxQ'); NX7.view.set('shop', { tab, cat: catOnly, q: q ? q.value : '', y: Math.round(scrollY) }); });
 })();

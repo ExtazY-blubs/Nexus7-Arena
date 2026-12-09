@@ -3,6 +3,7 @@
    Reading is open to everyone; posting, liking, commenting and friends need an account. Contact details stay private. */
 (async function () {
   'use strict';
+  if (NX7.stale(document.currentScript)) return; // v8.26 a newer page was opened before this one arrived
   const { t, h, $, $$, api, svg, picture, pick, badge, actIcon, fmtDay, digits, emptyState, toast, reveal, sampleTag, ago } = NX7;
   await NX7.info().catch(() => {}); // media slots + brand before the first picture()
   const main = $('#main');
@@ -157,8 +158,8 @@
       else { const d = await api.get('/api/public/community' + (sport ? '?sport=' + sport : '')); communityData = d; posts = d.posts; paintRequests(); }
     }, { skel: NX7.skeleton(4) });
   }
-  const tb = NX7.tabs($('#tabs'), (k) => { tab = k; history.replaceState(null, '', '#' + k); show(); });
-  addEventListener('hashchange', () => { const k = location.hash.slice(1); if (TABS.some(([x]) => x === k) && k !== tab) tb.set(k); });
+  const tb = NX7.tabs($('#tabs'), (k) => { tab = k; history.replaceState(history.state, '', '#' + k); show(); });
+  NX7.page.on(window, 'hashchange', () => { const k = location.hash.slice(1); if (TABS.some(([x]) => x === k) && k !== tab) tb.set(k); });
 
   // A post photo that cannot load is removed (no broken-image icon).
   $('#pane').addEventListener('error', (e) => { if (e.target.tagName === 'IMG' && e.target.closest('.cm-img')) e.target.closest('.cm-img').remove(); }, true);

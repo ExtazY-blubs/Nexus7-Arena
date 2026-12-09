@@ -3,6 +3,7 @@
    Every call goes to /api/me (server-scoped to the logged-in customer). No admin revenue, staff or reports here. */
 (async function () {
   'use strict';
+  if (NX7.stale(document.currentScript)) return; // v8.26 a newer page was opened before this one arrived
   const { t, h, $, $$, api, svg, money, pick, actIcon, fmtDay, fmtDateTime, fmtMinute, digits, badge, toast, emptyState, sampleTag, ago } = NX7;
   const main = $('#main');
   main.innerHTML = `<div class="app nx7-account"><aside class="side" id="side" aria-label="${h(t('nav_account'))}"></aside><div class="app-main"><div id="quick" class="acc-bar"></div><div id="view" class="view"></div></div></div>`;
@@ -26,6 +27,7 @@
         .map(([sec, keys], si) => `<p class="acc-sec">${h(t(sec))}</p>${keys.map((k, i) => { const [, ic, l] = NAV.find(([x]) => x === k); return `<a class="acc-row${k === 'logout' ? ' out' : ''}" style="--i:${si * 4 + i}" href="${k === 'book' ? '/book.html' : k === 'messages' ? '/messages.html' : '#/' + k}" data-k="${k}">${svg(ic)}<span>${h(t(l))}</span>${k === 'notifications' ? '<b class="acc-count" id="accN" hidden></b>' : k === 'messages' ? '<b class="acc-count" id="accM" hidden></b>' : ''}</a>`; }).join('')}`).join('')}</nav>
       <a class="acc-me" href="#/profile"><span class="avatar">${me.photo ? `<img src="${h(me.photo)}" alt="">` : h(me.full_name[0])}</span><span><b>${h(me.full_name)}</b><small class="num">${h(me.customer_code)}</small></span>${svg('chev')}</a></aside>`;
   document.body.append($('#accScrim'), $('#accMenu')); // outside the page layout, so it covers the header too
+  NX7.page.onLeave(() => { $('#accScrim')?.remove(); $('#accMenu')?.remove(); document.documentElement.classList.remove('acc-lock'); });
   NX7.paintLogos();
   const accMenu = $('#accMenu'), accDots = $('#accDots'), accScrim = $('#accScrim');
   // Side panel: slides in from the left over a dimmed page; the page behind does not scroll while it is open.
@@ -42,10 +44,10 @@
   let sx = null; // swipe left to close
   accMenu.addEventListener('touchstart', (e) => { sx = e.touches[0].clientX; }, { passive: true });
   accMenu.addEventListener('touchend', (e) => { if (sx != null && e.changedTouches[0].clientX - sx < -60) accToggle(false); sx = null; }, { passive: true });
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && accMenu.classList.contains('in')) { accToggle(false); accDots.focus(); } });
+  NX7.page.on(document, 'keydown', (e) => { if (e.key === 'Escape' && accMenu.classList.contains('in')) { accToggle(false); accDots.focus(); } });
   const wide = matchMedia('(min-width: 900px)');
   const syncQuick = () => { $('#quick').hidden = wide.matches || location.hash.replace(/^#\/?/, '').split(/[/?]/)[0] === ''; };
-  wide.addEventListener?.('change', syncQuick);
+  NX7.page.on(wide, 'change', syncQuick);
   const view = $('#view');
   const head = (title, sub = '', actions = '') => `<div class="view-head"><div><p class="eyebrow">${h(t('nav_account'))}</p><h1>${h(title)}</h1>${sub ? `<p class="muted" style="margin:0">${h(sub)}</p>` : ''}</div><div class="row">${actions}</div></div>`;
   const bookingRow = (b) => `<a class="card pad-sm card-hover card-link" href="/booking.html?ref=${encodeURIComponent(b.reference)}"><div class="row between"><span class="row nowrap"><span class="ico-circle">${actIcon(b.activity)}</span><span><b>${h(pick(b, 'activity_name'))}</b> ${sampleTag(b.is_sample)}<br><small class="muted num">${h(b.date_label)} · ${h(b.time_label)}</small></span></span>
@@ -406,7 +408,7 @@
       }
       const c = e.target.closest('.pr-copy');
       if (c) { try { await navigator.clipboard.writeText(c.dataset.copy); NX7.notify.bubble(t('copied')); } catch { toast(c.dataset.copy); } return; }
-      if (e.target.closest('#prOut')) { await api.post('/api/auth/logout').catch(() => {}); location.href = '/'; return; }
+      if (e.target.closest('#prOut')) { NX7.logout(); return; }
       if (e.target.closest('#pfRm')) { await api.del('/api/me/profile/photo'); who = { ...who, photo: null }; NX7.notify.progress(t('saved')); paint(); }
     });
     box.addEventListener('change', async (e) => {
@@ -466,11 +468,12 @@
   // (phones: the list, then the conversation with a back button).
   let chatParts = [];
   const chatCleanup = () => { chatParts.forEach((p) => p && p.destroy()); chatParts = []; };
-  addEventListener('hashchange', () => { if (!/^#\/messages/.test(location.hash)) chatCleanup(); });
+  NX7.page.on(window, 'hashchange', () => { if (!/^#\/messages/.test(location.hash)) chatCleanup(); });
+  NX7.page.onLeave(() => chatCleanup());
   // v7.7: Messages is its own page (/messages.html, own design). Old links (#/messages/7) are forwarded there.
   V.messages = async (q, rest) => { location.replace('/messages.html' + (Number(rest) ? '#/' + Number(rest) : '')); };
 
-  V.logout = async () => { await api.post('/api/auth/logout'); location.href = '/'; };
+  V.logout = async () => { NX7.logout(); };
 
   let curKey = null, chatShell = null;
   async function route() {
@@ -488,12 +491,25 @@
     if (!(await NX7.swap(view, () => V[key](new URLSearchParams(query || ''), rest.join('/')), { skel: NX7.skeleton(3) }))) return;
     view.querySelectorAll('.reveal').forEach((e) => e.classList.add('in')); // dashboard pages show at once — no scroll-reveal gaps
   }
-  addEventListener('hashchange', route);
+  NX7.page.on(window, 'hashchange', route);
   route();
+  // v8.26 back from another browser tab / app: the lists that change on the server (bookings, payments, the dashboard)
+  // are fetched again quietly — the same tab, the same place, nothing typed is lost; forms and detail pages are left alone.
+  NX7.page.bus('resume', async () => {
+    const [path, query] = location.hash.replace(/^#\/?/, '').split('?');
+    const [k, ...rest] = path.split('/');
+    if (!['', 'bookings', 'payments', 'notifications'].includes(k) || rest.join('') || curKey !== k) return;
+    if (document.querySelector('.modal, dialog[open]') || (view.contains(document.activeElement) && document.activeElement.matches('input, textarea, select'))) return;
+    const q = new URLSearchParams(query || ''); const bt = $('#bt [aria-selected="true"]'); if (k === 'bookings' && bt) q.set('tab', bt.dataset.tab);
+    const y = scrollY;
+    try { await NX7.keepInputs(view, () => V[k](q, '')); } catch { return; }
+    view.querySelectorAll('.reveal').forEach((e) => e.classList.add('in'));
+    if (Math.abs(scrollY - y) > 2) NX7.scrollTo(y);
+  });
   // v7.4: the floating Chat button (app.js) opens Messages directly on every page; the old mini chat box button is retired.
   // One unread number everywhere (rail badge, phone menu, dashboard tile, floating Chat button): app.js counts it from
   // the server and announces it as chat:unread whenever a message arrives or a chat is read.
-  NX7.bus.on('chat:unread', (n) => {
+  NX7.page.bus('chat:unread', (n) => {
     for (const id of ['mCount', 'accM']) { const el = $('#' + id); if (el) { el.hidden = !n; el.textContent = digits(n > 99 ? '99+' : n); } }
     const tb = $('[data-unread-tile] .acc-count'); if (tb) { tb.hidden = !n; tb.textContent = digits(n > 99 ? '99+' : n); }
   });

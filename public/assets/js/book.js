@@ -3,6 +3,7 @@
    (one reservation mechanism). Guests verify their mobile with a one-time code first (§8). */
 (async function () {
   'use strict';
+  if (NX7.stale(document.currentScript)) return; // v8.26 a newer page was opened before this one arrived
   const { t, h, $, $$, api, svg, money, pick, actIcon, fmtDay, fmtTime, fmtMinute, digits, qs, picture, toast } = NX7;
   await NX7.info().catch(() => {}); // media slots + brand before the first picture()
   const main = $('#main');
@@ -189,7 +190,7 @@
     if (!s.guest_needs_code) {
       box.innerHTML = `<form class="card solid pad-sm stack" id="gForm" novalidate style="margin-top:12px"><div class="form-grid">${guestFields()}</div><div id="gcap"></div>
         <p class="small muted" style="margin:0">${h(t('guest_quick_note'))} <a href="/about.html#contact">${h(t('cant_read_picture'))}</a></p><button class="btn btn-primary btn-lg" type="submit">${svg('arrow')} ${h(t('review_booking'))}</button><p class="form-err" role="alert" hidden></p></form>`;
-      openGuest();
+      openGuest(); fillDraft();
       const cap = await NX7.captcha($('#gcap', box));
       NX7.bindForm($('#gForm'), async (d) => {
         try { await api.post('/api/auth/guest/quick', { ...d, ...cap() }); } catch (e) { cap.reload().catch(() => {}); throw e; }
@@ -201,7 +202,7 @@
     box.innerHTML = `<form class="card solid pad-sm stack" id="gForm" novalidate style="margin-top:12px"><p class="small muted" style="margin:0">${h(t('guest_code_flow'))}</p><div class="form-grid">${guestFields()}
       <div class="field full"><label for="ge">${h(t('gmail_for_code'))}</label><input id="ge" name="email" type="email" class="input" inputmode="email" autocomplete="email" placeholder="name@gmail.com" ${NX7.settingsNow().sms_ready ? '' : 'required'}><span class="hint">${h(t('gmail_code_hint'))}</span></div></div><div id="hc"></div>
       <button class="btn btn-primary btn-lg" type="submit">${svg('mail')} ${h(t('send_code'))}</button><p class="form-err" role="alert" hidden></p></form>`;
-    openGuest();
+    openGuest(); fillDraft();
     const human = await NX7.humanCheck($('#hc', box));
     NX7.bindForm($('#gForm'), async (d) => {
       let out; try { out = await api.post('/api/auth/guest/start', { ...d, ...human() }); } catch (e) { human.reload().catch(() => {}); e.message = `${e.message} ${t('new_question_shown')}`; throw e; }
@@ -227,7 +228,7 @@
     qTimer = setTimeout(async () => {
       try {
         try { history.replaceState(history.state, '', '/book.html' + bookQuery()); } catch { /* sandboxed */ }
-        st.quote = await api.post('/api/public/quote', { activity: st.act.code, date: st.date, start_minute: st.minute, duration_minutes: st.dur, quantity: st.qty, unit_code: st.unit, coupon_code: st.coupon || undefined, points: +$('#points').value || 0 });
+        st.quote = await NX7.page.guard(api.post('/api/public/quote', { activity: st.act.code, date: st.date, start_minute: st.minute, duration_minutes: st.dur, quantity: st.qty, unit_code: st.unit, coupon_code: st.coupon || undefined, points: +$('#points').value || 0 }));
         $('#couponMsg').textContent = st.coupon ? (st.quote.coupon_error || (st.quote.coupon ? t('coupon_applied') : '')) : '';
         $('#couponMsg').style.color = st.quote.coupon_error ? 'var(--bad)' : 'var(--ok)';
         if (st.quote.loyalty) $('#pointsHint').textContent = t('points_balance', { n: digits(st.quote.loyalty.balance), min: digits(s.loyalty_min_redeem) });
@@ -275,7 +276,7 @@
     const items = allItems();
     const local = Object.values(perDay(items)).some((n) => n > LIMIT);
     chkTimer = setTimeout(async () => {
-      try { chk = (r.me.customer || guestOK()) && items.length ? await api.post('/api/booking-groups/check', { items: items.map((i) => ({ date: i.date })) }) : { needs_agent: local }; }
+      try { chk = (r.me.customer || guestOK()) && items.length ? await NX7.page.guard(api.post('/api/booking-groups/check', { items: items.map((i) => ({ date: i.date })) })) : { needs_agent: local }; }
       catch { chk = { needs_agent: local }; }
       if (chk.needs_agent && !agentCt) { try { agentCt = await api.get('/api/public/agent'); } catch { agentCt = null; } }
       paintAgent();
@@ -346,7 +347,7 @@
     if (st.mode === 'none') return;
     if (st.mode === 'form') { const f = $('#gForm'); if (f) { f.scrollIntoView({ block: 'center', behavior: NX7.reducedMotion() ? 'auto' : 'smooth' }); ($('.field.invalid input', f) || $('input:not([type=hidden])', f))?.focus({ preventScroll: true }); } return; }
     if (st.mode === 'guest') { guestFlow(); return; }
-    if (!guestOK()) { location.href = loginUrl(); return; }
+    if (!guestOK()) { NX7.go(loginUrl()); return; }
     if (busy) return; busy = true; // repeated taps: one request; retries reuse the same Idempotency-Key (server returns the first hold)
     st.idem = st.idem || `bk_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 12)}`;
     const btn = $('#confirm'); btn.classList.add('is-loading'); btn.disabled = true; $('#bbGo').disabled = true;
@@ -355,9 +356,9 @@
         const body = { items: allItems().map(({ activity, date, start_minute, duration_minutes, unit_code, quantity, players }) => ({ activity, date, start_minute, duration_minutes, unit_code, quantity, players })), note: $('#note').value };
         if (!me) { body.name = $('#gname')?.value; body.email = $('#gemail')?.value; }
         const out = await postIdem('/api/booking-groups', body);
-        cart = []; saveCart();
+        cart = []; saveCart(); dropDraft();
         NX7.confetti();
-        location.href = `/booking.html?ref=${encodeURIComponent(out.booking.reference)}&new=1`;
+        NX7.go(`/booking.html?ref=${encodeURIComponent(out.booking.reference)}&new=1`);
       } catch (e) {
         toast(e.message, 'err');
         if (e.code === 'slot_taken') { st.idem = null; await loadSlots(); }
@@ -370,8 +371,8 @@
       const body = { activity: st.act.code, date: st.date, start_minute: st.minute, duration_minutes: st.dur, unit_code: st.unit, quantity: st.qty, players: $('#players').value || null, note: $('#note').value, coupon_code: st.coupon || undefined, points: +$('#points').value || 0 };
       if (!me) { body.name = $('#gname')?.value; body.email = $('#gemail')?.value; } else if (team.size) body.team_member_ids = [...team];
       const out = await postIdem('/api/bookings', body);
-      NX7.confetti();
-      location.href = `/booking.html?ref=${encodeURIComponent(out.booking.reference)}&new=1`;
+      dropDraft(); NX7.confetti();
+      NX7.go(`/booking.html?ref=${encodeURIComponent(out.booking.reference)}&new=1`);
     } catch (e) {
       toast(e.message, 'err');
       if (e.code === 'slot_taken') { const was = st.minute; st.idem = null; st.minute = null; st.quote = null; await loadSlots(); nearby(was); }
@@ -394,19 +395,47 @@
   }
   $('#confirm').addEventListener('click', confirm); $('#bbGo').addEventListener('click', confirm);
 
+  // ------------------------------------------------ v8.26 unfinished form: kept while the visitor looks at other pages
+  // (this browser tab only; never codes or passwords; cleared after booking and on sign-out / another account)
+  const DRAFT_F = ['players', 'coupon', 'note', 'points', 'gname', 'gemail', 'gn', 'gm', 'ge'];
+  let finished = false;
+  function saveDraft() {
+    if (finished) return;
+    if (!st.act) { NX7.view.del('book'); return; }
+    const f = {}; for (const id of DRAFT_F) { const el = main.querySelector('#' + id); if (el && el.value) f[id] = el.value; }
+    NX7.view.set('book', { activity: st.act.code, date: st.date, minute: st.minute, dur: st.dur, unit: st.unit, qty: st.qty, coupon: st.coupon, f, y: Math.round(scrollY) });
+  }
+  function dropDraft() { finished = true; NX7.view.del('book'); }
+  const dr = qs('activity') ? null : NX7.view.get('book', 6 * 3600e3);
+  const P = (k) => (dr ? (dr[k] == null ? null : String(dr[k])) : qs(k));
+  function fillDraft() { if (!dr || !dr.f) return; for (const [id, v] of Object.entries(dr.f)) { const el = main.querySelector('#' + id); if (el && !el.value) el.value = v; } }
+  NX7.page.onLeave(() => { clearTimeout(qTimer); clearTimeout(chkTimer); saveDraft(); });
+  NX7.page.on(window, 'pagehide', saveDraft);
+
   await paintWho();
-  const pre = qs('activity');
+  const pre = P('activity');
   if (pre && inf.activities.some((a) => a.code === pre && a.active)) {
-    await pickAct(pre, { date: qs('date'), minute: qs('minute') != null && qs('minute') !== '' ? +qs('minute') : null });
-    if (qs('players') && $('#players')) $('#players').value = qs('players');
-    if (qs('dur') && +qs('dur') >= st.act.min_minutes && +qs('dur') <= st.act.max_minutes) st.dur = +qs('dur');
-    if (qs('qty')) st.qty = Math.max(1, +qs('qty') || 1);
+    await pickAct(pre, { date: P('date'), minute: P('minute') != null && P('minute') !== '' ? +P('minute') : null });
+    if (P('players') && $('#players')) $('#players').value = P('players');
+    if (P('dur') && +P('dur') >= st.act.min_minutes && +P('dur') <= st.act.max_minutes) st.dur = +P('dur');
+    if (P('qty')) st.qty = Math.max(1, +P('qty') || 1);
+    if (dr) { fillDraft(); if (dr.coupon) st.coupon = dr.coupon; }
     if (st.minute != null) {
       const m = st.minute, d0 = st.dur; st.minute = null; const b = $(`[data-m="${m}"]`);
       if (b && !b.disabled) { b.click(); if (d0 > st.dur && rangeOpen(m, d0)) st.dur = d0; }
       else if (b || m != null) { const n = document.createElement('p'); n.className = 'note warn'; n.setAttribute('role', 'status'); n.innerHTML = `${svg('info')} ${h(t('linked_slot_gone'))}`; $('#slots').prepend(n); }
-      if (qs('unit') && st.act.units.some((u) => u.code === qs('unit'))) st.unit = qs('unit');
+      if (P('unit') && st.act.units.some((u) => u.code === P('unit'))) st.unit = P('unit');
       paintSlots(); requote();
     }
+    if (dr && dr.y) NX7.restoreScroll(dr.y);
   }
+  // v8.26 back from another browser tab / app: free times and prices are checked again (the choice and typing stay)
+  NX7.page.bus('resume', async () => {
+    if (!st.act || !st.date || busy) return;
+    let av; try { av = await api.get(`/api/public/availability?activity=${st.act.code}&date=${st.date}`); } catch { return; }
+    st.av = av;
+    const was = st.minute;
+    if (was != null && !rangeOpen(was, st.dur)) { st.minute = null; st.quote = null; paintSlots(); summary(); nearby(was); return; }
+    paintSlots(); if (was != null) requote();
+  });
 })();

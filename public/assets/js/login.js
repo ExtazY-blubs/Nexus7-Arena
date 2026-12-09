@@ -2,6 +2,7 @@
    forgot password (one-time code), reset (code or staff link), guest mode (§8). Customer and admin logins are separate. */
 (async function () {
   'use strict';
+  if (NX7.stale(document.currentScript)) return; // v8.26 a newer page was opened before this one arrived
   const { t, h, $, $$, api, svg, picture, qs, toast, pick } = NX7;
   const inf = await NX7.info().catch(() => null); // media slots + brand before the first picture()
   // Facts for the photo panel come from the real facilities, so they stay true when sports or hours change.
@@ -172,5 +173,5 @@
   else if (h0 === 'forgot') show('forgot');
   else show('login');
   // v8.20 a link to #register / #guest / #forgot while already on this page switches the tab too
-  window.addEventListener('hashchange', () => { const k = location.hash.slice(1); if (k === 'register' || k === 'login' || (k === 'guest' && NX7.settingsNow().guest_booking_enabled !== false)) tb.set(k); else if (k === 'forgot') show('forgot'); });
+  NX7.page.on(window, 'hashchange', () => { const k = location.hash.slice(1); if (k === 'register' || k === 'login' || (k === 'guest' && NX7.settingsNow().guest_booking_enabled !== false)) tb.set(k); else if (k === 'forgot') show('forgot'); });
 })();

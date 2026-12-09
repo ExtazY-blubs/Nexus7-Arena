@@ -1809,8 +1809,9 @@ html.tm body:not(.admin) .site-head { transition: none; }
    painted by court-motion.js into this pointer-transparent layer beneath the icons and labels. */
 /* v8.24 fix (owner: "bar mismatch"): the layer is exactly the bar's height, as in the kit (its rail = the whole bar), so the
    arch's top runs just inside the bar's top edge and its feet reach the bottom: no part above the bar, no short legs. */
-.bnav3 .bn-court { position: absolute; z-index: 0; inset: 0; height: auto; pointer-events: none; color: #CA3C03; }
-[data-theme="light"] .bnav3 .bn-court { color: #CF420A; }
+/* v8.26 the outline is the colour of the "7" in the N7 logo, at full strength (owner): #D73E01 on dark, #B52C00 on light */
+.bnav3 .bn-court { position: absolute; z-index: 0; inset: 0; height: auto; pointer-events: none; color: #D73E01; }
+[data-theme="light"] .bnav3 .bn-court { color: #B52C00; }
 .bnav3 .bn-court[hidden] { display: none; }
 .bnav3 a.bn-tab { position: relative; z-index: 1; display: grid; justify-items: center; align-content: center; gap: 3px; padding: 6px 0 4px; min-height: 0; color: var(--bn-muted); font: 700 10.5px/1 var(--font-body); letter-spacing: .01em; text-decoration: none !important; transition: color .2s; }
 .bnav3 a.bn-tab svg { width: 22px; height: 22px; transition: transform .35s cubic-bezier(.34, 1.56, .64, 1); }
@@ -2914,3 +2915,15 @@ body:not(.admin) .site-head .head-actions { flex: none; }
    bottom edge, so the title reads over the bright drink (same treatment as the Shop's Food & Drinks card). */
 .sport-tile.food-tile::after { background: linear-gradient(to top, rgba(36, 18, 10, .97) 0%, rgba(92, 36, 12, .9) 16%, rgba(176, 66, 16, .62) 30%, rgba(200, 80, 24, .22) 44%, rgba(200, 80, 24, 0) 60%); }
 .sport-tile.food-tile .st-from { color: #FFD9BF; }
+
+/* v8.26 in-place page switching (customer site). The page being left stays on screen until the next one has drawn its
+   first frame; it only dims if that takes a moment (no blank or white frame), and the new page fades in (opacity only:
+   no transform, so fixed bars inside a page never jump). Slow network: a same-size skeleton in the main area only. */
+main.nx-leave { opacity: .82; transition: opacity .16s ease .06s; pointer-events: none; }
+main.nx-enter { animation: nx-enter .28s ease-out both; }
+@keyframes nx-enter { from { opacity: .55; } to { opacity: 1; } }
+.nx-ps-hero .bg { background: linear-gradient(180deg, rgba(var(--brand-dark-rgb) / .92), rgba(var(--brand-dark-rgb) / .7)); }
+[data-theme="light"] .nx-ps-hero .bg { background: linear-gradient(180deg, rgba(var(--brand-dark-rgb) / .82), rgba(var(--brand-dark-rgb) / .62)); }
+.nx-ps-hero .skel { background: rgba(244, 246, 242, .14); }
+[data-motion="reduced"] main.nx-leave, [data-motion="reduced"] main.nx-enter { transition: none; animation: none; }
+@media (prefers-reduced-motion: reduce) { main.nx-leave, main.nx-enter { transition: none; animation: none; } }
