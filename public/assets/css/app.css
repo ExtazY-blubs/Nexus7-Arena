@@ -2886,3 +2886,9 @@ body:not(.admin) .site-head .brand:has(img.brand-art) { min-height: 44px; paddin
 }
 body:not(.admin) .site-head .brand:has(img.brand-art) { flex: 0 1 auto; min-width: calc(124px / var(--pz, 1)); }
 body:not(.admin) .site-head .head-actions { flex: none; }
+
+/* v8.21 "Book by sport" cards glide continuously (home.js driftStrip): no snapping while it moves, so the motion is smooth;
+   swiping still works. The small pause button sits beside "All facilities". */
+.sport-strip.drifting { scroll-snap-type: none; scroll-behavior: auto; }
+.sec-tools { gap: 8px; }
+.strip-pause { flex: none; }

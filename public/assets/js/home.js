@@ -14,7 +14,7 @@
       <div class="hero-meta" id="heroMeta"></div>
       <a class="scroll-cue" href="#quick">${h(t('scroll_explore'))}</a>
       <div class="hero-ctrl"><button class="icon-btn" type="button" id="heroPause" aria-label="${h(t('pause_slides'))}">${svg('pause')}</button><div class="hero-dots" id="heroDots" role="tablist" aria-label="${h(t('slides'))}"></div></div></div></section>
-    <section class="band tight" id="quick"><div class="wrap"><div class="sec-head"><div><p class="eyebrow">${h(t('popular_sports'))}</p><h2>${h(t('book_by_sport'))}</h2></div><a class="btn btn-glass" href="/facilities.html">${h(t('all_facilities'))} ${svg('arrow')}</a></div><div class="sport-strip" id="sportStrip"></div></div></section>
+    <section class="band tight" id="quick"><div class="wrap"><div class="sec-head"><div><p class="eyebrow">${h(t('popular_sports'))}</p><h2>${h(t('book_by_sport'))}</h2></div><div class="row nowrap sec-tools"><button class="icon-btn strip-pause" type="button" id="stripPause" hidden aria-pressed="false" aria-controls="sportStrip" aria-label="${h(t('pause_cards'))}">${svg('pause')}</button><a class="btn btn-glass" href="/facilities.html">${h(t('all_facilities'))} ${svg('arrow')}</a></div></div><div class="sport-strip" id="sportStrip"></div></div></section>
     <div class="marquee" aria-hidden="true"><div class="mq-track" id="mq"></div></div>
     <section class="band tight"><div class="wrap"><div class="card" id="overview"></div></div></section>
     <section class="cine-expand" id="arena" aria-label="${h(t('ce_label'))}"><div class="ce-sticky"><div class="ce-frame">${picture('section-community', { sizes: '100vw', fallback: 'football' })}</div>
@@ -109,12 +109,86 @@
   const mqItems = acts.map((a, i) => `<span class="mq-item c${i % 6}">${h(pick(a, 'name'))}</span><span class="mq-dot">✦</span>`).join('');
   $('#mq').innerHTML = `<div class="mq-run">${mqItems}</div><div class="mq-run">${mqItems}</div>`;
   reveal();
+  driftStrip($('#sportStrip'), $('#stripPause'));
   for (const a of homeActs.filter((x) => x.active)) {
     api.get('/api/public/next-free?activity=' + a.code).then((n) => {
-      const el = $(`[data-next="${a.code}"]`); if (!el) return;
-      el.textContent = n ? (n.date === inf.today ? t('free_today_at', { t: NX7.fmtTime(n.start_at) }) : t('free_day_at', { d: NX7.dayParts(n.date, inf.today).top, t: NX7.fmtTime(n.start_at) })) : t('fully_booked_week');
-      if (n) el.classList.add('accent');
-    }).catch(() => { const el = $(`[data-next="${a.code}"]`); if (el) el.remove(); });
+      // every copy of the tile (the moving strip repeats the tiles once for a seamless loop)
+      $$(`[data-next="${a.code}"]`).forEach((el) => {
+        el.textContent = n ? (n.date === inf.today ? t('free_today_at', { t: NX7.fmtTime(n.start_at) }) : t('free_day_at', { d: NX7.dayParts(n.date, inf.today).top, t: NX7.fmtTime(n.start_at) })) : t('fully_booked_week');
+        if (n) el.classList.add('accent');
+      });
+    }).catch(() => $$(`[data-next="${a.code}"]`).forEach((el) => el.remove()));
+  }
+
+  // v8.21 "Book by sport" cards glide continuously, like the sports band below them. The tiles are repeated once (the copy
+  // is hidden from screen readers and the keyboard) so the loop has no seam. The strip stays a normal swipeable row:
+  // a finger, the mouse or keyboard focus on it holds the movement (2.5 s after a touch ends it carries on from there).
+  // Pause button (moving content must be stoppable); no movement with "Reduce animations" / reduced-motion.
+  function driftStrip(strip, btn) {
+    if (!strip || !btn || strip.dataset.drift) return;
+    const reduced = () => document.documentElement.dataset.motion === 'reduced' || matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reduced()) return;
+    const tiles = [...strip.children];
+    if (tiles.length < 3) return;
+    const addCopy = () => {
+      for (const el of tiles) {
+        const c = el.cloneNode(true);
+        c.setAttribute('aria-hidden', 'true'); c.setAttribute('tabindex', '-1'); c.inert = true; c.classList.add('st-copy');
+        c.querySelectorAll('[id]').forEach((x) => x.removeAttribute('id'));
+        strip.append(c);
+      }
+    };
+    strip.dataset.drift = '1'; strip.classList.add('drifting');
+    addCopy();
+    const loopW = () => strip.querySelector('.st-copy').offsetLeft - tiles[0].offsetLeft;
+    // enough copies that the strip can always scroll one full loop past its own width (wide screens need more than one)
+    const fill = () => { for (let i = 0; i < 4 && loopW() > 0 && strip.scrollWidth - strip.clientWidth < loopW() + 8; i++) addCopy(); };
+    fill(); addEventListener('resize', fill, { passive: true });
+    btn.hidden = false;
+    const SPEED = 34; // CSS px per second (about one card every 5 s)
+    let x = strip.scrollLeft, last = 0, raf = 0, paused = false, hold = 0, inView = true;
+    const moving = () => !paused && !hold && inView && !document.hidden && !reduced();
+    const frame = (now) => {
+      raf = 0;
+      if (!moving()) { last = 0; return; }
+      const dt = last ? Math.min(64, now - last) : 16; last = now;
+      const W = loopW();
+      x += (SPEED * dt) / 1000;
+      if (W > 0 && x >= W) x -= W;
+      strip.scrollLeft = x;
+      raf = requestAnimationFrame(frame);
+    };
+    const go = () => { if (!raf && moving()) { x = strip.scrollLeft; raf = requestAnimationFrame(frame); } };
+    let holdTimer = 0;
+    const holdOn = () => { clearTimeout(holdTimer); hold = 1; };
+    const holdOff = (ms = 0) => { clearTimeout(holdTimer); holdTimer = setTimeout(() => { hold = 0; go(); }, ms); };
+    strip.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') holdOn(); });
+    strip.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') holdOff(300); });
+    strip.addEventListener('touchstart', holdOn, { passive: true });
+    strip.addEventListener('touchend', () => holdOff(2500), { passive: true });
+    strip.addEventListener('touchcancel', () => holdOff(2500), { passive: true });
+    strip.addEventListener('wheel', () => { holdOn(); holdOff(2500); }, { passive: true });
+    strip.addEventListener('focusin', holdOn);
+    strip.addEventListener('focusout', () => { if (!strip.contains(document.activeElement)) holdOff(300); });
+    strip.addEventListener('scroll', () => {
+      // our own steps land within a pixel of x; anything else is the visitor (swipe, wheel, keyboard): follow it, and keep
+      // the loop seamless at both ends (the copies look the same, so the jump is invisible)
+      if (Math.abs(strip.scrollLeft - x) <= 2) return;
+      const W = loopW();
+      if (W > 0 && strip.scrollLeft >= W) strip.scrollLeft -= W;
+      else if (W > 0 && strip.scrollLeft <= 0) strip.scrollLeft += W;
+      x = strip.scrollLeft;
+    }, { passive: true });
+    btn.addEventListener('click', () => {
+      paused = !paused;
+      btn.innerHTML = svg(paused ? 'play' : 'pause');
+      btn.setAttribute('aria-label', t(paused ? 'play_cards' : 'pause_cards'));
+      btn.setAttribute('aria-pressed', String(paused));
+      go();
+    });
+    new IntersectionObserver((es) => { inView = es.some((e) => e.isIntersecting); go(); }).observe(strip);
+    document.addEventListener('visibilitychange', go);
+    go();
   }
 
   // ---------------------------------------------------------------- featured services
