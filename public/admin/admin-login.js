@@ -2,7 +2,7 @@
    reset via link (#reset=), accept an invitation (#invite=). */
 (async function () {
   'use strict';
-  try { document.documentElement.dataset.theme = localStorage.getItem('nx7_admin_theme') || 'light'; } catch { document.documentElement.dataset.theme = 'light'; }
+  // v8.23 the theme is the public site's (set before first paint by /assets/js/boot.js); no override here
   const { h, $, api, svg, picture, toast } = NX7;
   const AUTH = '/api/admin/auth';
   const main = $('#main');

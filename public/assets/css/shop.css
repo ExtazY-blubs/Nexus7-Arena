@@ -167,7 +167,8 @@ html.sx-lock, html.sx-lock body { overflow: hidden; }
 html[data-motion="reduced"] .sx :is(.sx-dots button), html[data-motion="reduced"] :is(.sx-sheet, .sx-scrim, .sx-knob, .sx-swipe-fill, .sx-chip span) { transition: none !important; }
 @media (prefers-reduced-motion: reduce) { .sx-dots button, .sx-sheet, .sx-scrim, .sx-knob, .sx-swipe-fill, .sx-chip span { transition: none !important; } }
 /* the site's magnetic / tilt / hover-lift effects never apply inside the shop */
-.sx .sx-card, .sx .sx-mini, .sx .sx-cat, .sx .sx-usual { transform: none !important; }
+/* v8.23: no site magnetic/tilt here (app.js skips .sx); the shop's own card hover lives in the v8.23 block below */
+.sx .sx-mini, .sx .sx-usual { transform: none !important; }
 /* v7.9 polish: category photo sits above the label; tighter arc; sheet buttons use the site font */
 .sx-cat { min-height: 176px; }
 .sx-cat-img { top: 10px; right: 10px; width: 52%; }
@@ -234,7 +235,7 @@ body.shop-v2 .sx { position: relative; isolation: isolate; }
 @media (prefers-reduced-motion: no-preference) {
   html:not([data-motion="reduced"]) .sx-body.sx-in-r > * { animation: sx-in-r 340ms cubic-bezier(.2, .8, .2, 1) both; }
   html:not([data-motion="reduced"]) .sx-body.sx-in-l > * { animation: sx-in-l 340ms cubic-bezier(.2, .8, .2, 1) both; }
-  html:not([data-motion="reduced"]) .sx-body :is(.sx-card, .sx-mini, .sx-cat) { animation: sx-rise 420ms cubic-bezier(.2, .8, .2, 1) both; animation-delay: calc(var(--i, 0) * 45ms); }
+  html:not([data-motion="reduced"]) .sx-body :is(.sx-card, .sx-mini, .sx-cat) { animation: sx-rise 420ms cubic-bezier(.2, .8, .2, 1) backwards; animation-delay: calc(var(--i, 0) * 45ms); }
   html:not([data-motion="reduced"]) .sx-spot { transition: transform 420ms cubic-bezier(.2, .8, .2, 1); animation: sx-breathe 5.5s ease-in-out infinite alternate; }
   html:not([data-motion="reduced"]) .sx-swipe:not(.drag)::after { animation: sx-shimmer 2.4s ease-in-out infinite; }
   html:not([data-motion="reduced"]) .sx-cart.bump { animation: sx-bump 520ms cubic-bezier(.3, 1.6, .5, 1); }
@@ -293,3 +294,71 @@ html[data-motion="reduced"] .sx-arc-nav { transition: none; }
 .sx-arc { overflow: visible; overflow-x: clip; overflow-y: visible; height: 300px; padding-top: 56px; }
 .sx-arc-it { top: 72px; }
 .sx-arc-host { padding-top: 8px; }
+
+/* =====================================================================================================================
+   v8.23 Shop: category photo cards, desktop composition and one card interaction
+   - Category cards (Food & Drinks, Gear & Stationery, Accessories) share one component: full photo, title as real text
+     in a coloured lower band. The band is a CSS gradient layer (::after), strongest in the lower third, so any crop works.
+   - Desktop no longer reuses the 1080px phone column: the content aligns with the header (--wrap + gutters), the
+     category row follows the real number of cards, "The usual" and "Featured" sit side by side, products keep their own
+     responsive grid.
+   - Hover lift only for a fine pointer; keyboard focus ring; instant pressed feedback on touch. The entrance reveal
+     no longer pins transform (fill-mode backwards), which is what blocked the hover lift on PC before.
+   ===================================================================================================================== */
+.sx-cats2 { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.sx-cats2 > .sx-cat { position: relative; display: block; aspect-ratio: 7 / 6; min-height: 0; padding: 0; border-radius: 20px; overflow: hidden; isolation: isolate;
+  background: #1A1410; border: 1px solid var(--sx-line); text-align: left; color: #FFF4EA; -webkit-tap-highlight-color: transparent;
+  transition: transform 220ms cubic-bezier(.2, .8, .2, 1), box-shadow 220ms ease; }
+.sx-cats2 > .sx-cat .sx-cat-img { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; margin: 0; aspect-ratio: auto; border-radius: 0; object-fit: cover; object-position: 50% 35%;
+  z-index: 0; pointer-events: none; transition: transform 240ms cubic-bezier(.2, .8, .2, 1); }
+.sx-cats2 > .sx-cat::after { content: ""; position: absolute; inset: 0; z-index: 1; pointer-events: none; opacity: .94; transition: opacity 220ms ease; }
+.sx-cats2 > .sx-cat .sx-cat-tx { position: absolute; z-index: 2; left: 14px; right: 14px; bottom: 12px; display: grid; gap: 3px; pointer-events: none; }
+.sx-cats2 > .sx-cat b { font: 800 1.08rem/1.15 var(--font-body); color: #FFF6EC; text-shadow: 0 1px 2px rgba(0, 0, 0, .45); }
+.sx-cats2 > .sx-cat small { font: 600 .8rem/1.2 var(--font-body); color: rgba(255, 236, 220, .88); }
+/* Food & Drinks: burnt orange / terracotta fading into espresso at the bottom edge (hues from the coffee photo + brand) */
+.sx-cats2 > .sx-cat-food::after { background: linear-gradient(to top, rgba(36, 18, 10, .97) 0%, rgba(92, 36, 12, .9) 16%, rgba(176, 66, 16, .62) 30%, rgba(200, 80, 24, .22) 44%, rgba(200, 80, 24, 0) 60%); }
+/* Gear & Stationery: deep pitch green-navy */
+.sx-cats2 > .sx-cat-gear::after { background: linear-gradient(to top, rgba(8, 20, 30, .96) 0%, rgba(12, 44, 60, .86) 17%, rgba(20, 90, 110, .45) 31%, rgba(20, 90, 110, 0) 56%); }
+/* Accessories: graphite / deep navy with a restrained burnt-orange accent, same placement and intensity as Food */
+.sx-cats2 > .sx-cat-acc::after { background: linear-gradient(to top, rgba(14, 16, 24, .97) 0%, rgba(24, 30, 46, .9) 16%, rgba(36, 44, 66, .58) 30%, rgba(36, 44, 66, .18) 44%, rgba(36, 44, 66, 0) 60%),
+  radial-gradient(70% 34% at 0% 100%, rgba(207, 66, 10, .45), transparent 70%); }
+.sx-cats2 > .sx-cat-acc .sx-cat-img { object-position: 42% 50%; }
+/* phones: the approved 2-up row; the third card spans the row as a wider card of the same component */
+.sx-cats2 > .sx-cat-acc { grid-column: 1 / -1; aspect-ratio: 7 / 3; }
+@media (min-width: 760px) {
+  .sx-cats2 { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; }
+  .sx-cats2 > .sx-cat-acc { grid-column: auto; aspect-ratio: 7 / 6; }
+  .sx-cats2 > .sx-cat b { font-size: 1.25rem; }
+}
+@media (min-width: 1024px) {
+  .sx-wrap { max-width: calc(var(--wrap) + 80px); padding: 26px var(--gutter) 48px; }
+  .sx-title { font-size: 2.3rem !important; }
+  .sx-cats2 { gap: 20px; margin-bottom: 24px; }
+  .sx-cats2 > .sx-cat { aspect-ratio: 4 / 3; border-radius: 24px; }
+  .sx-cats2 > .sx-cat .sx-cat-tx { left: 22px; right: 22px; bottom: 20px; }
+  .sx-cats2 > .sx-cat b { font-size: 1.55rem; }
+  .sx-cats2 > .sx-cat small { font-size: .9rem; }
+  /* overview: "The usual" and "Featured" side by side instead of stacked phone panels */
+  .sx-body[data-tab="you"] { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 20px; align-items: start; }
+  .sx-body[data-tab="you"] > :not(.sx-usual) { grid-column: 1 / -1; }
+  .sx-search { max-width: 560px; }
+  .sx-cat-head { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; }
+  .sx-cat-head .sx-serif { text-align: left; }
+  .sx-cat-head .sx-allgear { width: auto; }
+}
+@media (min-width: 1600px) { .sx-cats2 > .sx-cat { aspect-ratio: 16 / 10; } }
+/* one card interaction for category cards and product cards */
+.sx-card { transition: transform 220ms cubic-bezier(.2, .8, .2, 1), box-shadow 220ms ease; }
+.sx-card .sx-card-img { transition: transform 240ms cubic-bezier(.2, .8, .2, 1); }
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  html:not([data-motion="reduced"]) .sx-cats2 > .sx-cat:hover { transform: translate3d(0, -3px, 0); box-shadow: 0 18px 34px -18px rgba(0, 0, 0, .7); }
+  html:not([data-motion="reduced"]) .sx-cats2 > .sx-cat:hover .sx-cat-img { transform: scale(1.045); }
+  .sx-cats2 > .sx-cat:hover::after { opacity: 1; }
+  html:not([data-motion="reduced"]) .sx-grid > .sx-card:hover { transform: translate3d(0, -3px, 0); box-shadow: 0 16px 30px -18px rgba(0, 0, 0, .55); }
+  html:not([data-motion="reduced"]) .sx-grid > .sx-card:hover .sx-card-img { transform: scale(1.04); }
+}
+.sx-cats2 > .sx-cat:focus-visible { outline: 3px solid var(--sx-acc); outline-offset: 3px; }
+.sx-cats2 > .sx-cat:focus-visible::after { opacity: 1; }
+.sx-cats2 > .sx-cat:active { transform: scale(.98); transition-duration: 90ms; }
+html[data-motion="reduced"] :is(.sx-cats2 > .sx-cat, .sx-cats2 > .sx-cat .sx-cat-img, .sx-card, .sx-card .sx-card-img) { transition: none; }
+@media (prefers-reduced-motion: reduce) { :is(.sx-cats2 > .sx-cat, .sx-cats2 > .sx-cat .sx-cat-img, .sx-card, .sx-card .sx-card-img) { transition: none; } .sx-cats2 > .sx-cat:hover, .sx-grid > .sx-card:hover { transform: none; } .sx-cats2 > .sx-cat:hover .sx-cat-img, .sx-grid > .sx-card:hover .sx-card-img { transform: none; } }

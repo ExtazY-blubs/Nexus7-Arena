@@ -1,5 +1,5 @@
 /* Shop — v7.9 Food & Stationery redesign (owner's 1:1 spec, Part L). Minimal white / black look of its own (shop.css).
-   Tabs: For you (overview: search, two big category cards, "The usual", Featured) · New arrivals · Food & Drinks ·
+   Tabs: For you (overview: search, category cards (v8.23: Food & Drinks, Gear & Stationery, Accessories), "The usual", Featured) · New arrivals · Food & Drinks ·
    Gear & Stationery (parabolic 3-item arc carousel + pagination + 2-column grid per category).
    Product sheet: full-bleed photo, floating add-on cards (real products of the same section, real prices), "Custom"
    preference chips (free notes for the counter), 4-column specs, quantity pills and "Swipe to order".
@@ -238,18 +238,23 @@
   }
 
   // ---------------------------------------------------------------- screens
-  let tab = 'you', stopArc = () => {};
+  let tab = 'you', catOnly = null, stopArc = () => {};
   const catTitle = (c) => pick(c, 'name');
+  // v8.23 category cards: one component for Food & Drinks, Gear & Stationery and Accessories — a full photo with the
+  // title as real text in a coloured lower band (CSS gradient layer, so any crop works). The photo is fixed per card
+  // (owner-approved menu photography), so the card keeps its identity whatever is in stock.
+  const acc = cats.find((c) => String(c.name_en || '').toLowerCase() === 'accessories') || null;
+  const catCard = (key, go, catId, src, title, n) => `<button type="button" class="sx-cat sx-cat-${key}" data-tab-go="${go}"${catId ? ` data-cat="${catId}"` : ''}><img class="sx-cat-img" src="${src}" alt="" width="640" height="640" loading="lazy" decoding="async"><span class="sx-cat-tx"><b>${h(title)}</b><small>${h(t(n === 1 ? 'n_item' : 'n_items', { n: digits(n) }))}</small></span></button>`;
   function paint() {
     stopArc(); stopArc = () => {};
     const body = $('#sxBody');
     if (!all.length) { body.innerHTML = emptyState({ icon: 'coffee', title: t('no_products'), text: t('no_products_d') }); return; }
     if (tab === 'you') {
       const f = all.filter((p) => sec(p) === 'food'), g = all.filter((p) => sec(p) === 'gear');
+      const accItems = acc ? all.filter((p) => p.category_id === acc.id) : [];
       const featured = all.filter((p) => p.featured).concat(all.filter((p) => !p.featured)).slice(0, 3);
       body.innerHTML = `<label class="sx-search">${svg('search')}<input type="search" id="sxQ" placeholder="${h(t('search_menu'))}" aria-label="${h(t('search_menu'))}"></label><div id="sxHits"></div>
-        <div class="sx-cats2"><button type="button" class="sx-cat" data-tab-go="food">${f[0] ? img(f[0], 'sx-cat-img') : ''}<b>${h(t('shop_food'))}</b><small>${h(t('n_items', { n: digits(f.length) }))}</small></button>
-          <button type="button" class="sx-cat" data-tab-go="gear">${g[0] ? img(g[0], 'sx-cat-img') : ''}<b>${h(t('shop_gear2'))}</b><small>${h(t('n_items', { n: digits(g.length) }))}</small></button></div>
+        <div class="sx-cats2">${catCard('food', 'food', null, '/assets/menu/cold-coffee.webp', t('shop_food'), f.length)}${catCard('gear', 'gear', null, '/assets/menu/gear-football.webp', t('shop_gear2'), g.length)}${acc ? catCard('acc', 'gear', acc.id, '/assets/menu/gear-gk-gloves.webp', t('shop_accessories'), accItems.length) : ''}</div>
         <section class="sx-usual"><header><b>${h(t('the_usual'))}</b><button type="button" class="sx-edit" id="sxEdit">${h(t('edit'))}</button></header><div class="sx-mini3">${usualItems().map(miniCard).join('')}</div><button type="button" class="sx-seeall" data-tab-go="food">${h(t('see_all'))} ${svg('chev')}</button></section>
         <section class="sx-usual light"><header><b>${h(t('featured'))}</b></header><div class="sx-mini3">${featured.map(miniCard).join('')}</div><button type="button" class="sx-seeall" data-tab-go="new">${h(t('see_all'))} ${svg('chev')}</button></section>`;
       $('#sxEdit').addEventListener('click', customize);
@@ -260,6 +265,12 @@
       const items = all.slice().sort((a, b) => (b.is_new - a.is_new) || (b.id - a.id)); // v8.19: admin "New arrival" first
       body.innerHTML = `<h2 class="sx-serif">${h(t('new_arrivals_h'))}</h2><div id="sxArc" class="sx-arc-host"></div><h3 class="sx-sec">${h(t('shop_new'))}</h3><div class="sx-grid">${items.map(gridCard).join('')}</div>`;
       stopArc = arc($('#sxArc'), items.slice(0, 5));
+      return;
+    }
+    if (catOnly) { // one category (e.g. Accessories card): its products, or the shop's normal empty state
+      const c = cats.find((x) => x.id === catOnly), list = all.filter((p) => p.category_id === catOnly);
+      body.innerHTML = `<div class="sx-cat-head"><h2 class="sx-serif">${h(c ? catTitle(c) : t('shop_gear2'))}</h2><button type="button" class="sx-seeall sx-allgear" data-tab-go="${tab}">${h(t(tab === 'food' ? 'shop_food' : 'shop_gear2'))} ${svg('chev')}</button></div>
+        ${list.length ? `<div class="sx-grid">${list.map(gridCard).join('')}</div>` : emptyState({ icon: 'box', title: t('no_products'), text: t('no_products_d') })}`;
       return;
     }
     const items = all.filter((p) => sec(p) === tab);
@@ -275,23 +286,24 @@
     root.addEventListener('click', (e) => {
       const add = e.target.closest('[data-add]'); if (add) { e.stopPropagation(); const p = byId(+add.dataset.add); if (p && !sold(p)) addToList(p, 1, [], [], add); return; }
       const op = e.target.closest('[data-open]'); if (op) { const p = byId(+op.dataset.open); if (p) product(p); return; }
-      const go = e.target.closest('[data-tab-go]'); if (go && root === $('#sxBody')) setTab(go.dataset.tabGo);
+      const go = e.target.closest('[data-tab-go]'); if (go && root === $('#sxBody')) setTab(go.dataset.tabGo, go.dataset.cat ? +go.dataset.cat : null);
     });
   }
   wireCards($('#sxBody'));
   const TABS = ['you', 'new', 'food', 'gear'];
-  function setTab(k) {
+  function setTab(k, cat = null) {
     const dir = TABS.indexOf(k) >= TABS.indexOf(tab) ? 'r' : 'l';
-    tab = k; $$('.sx-tabs [data-tab]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tab === k)));
-    const u = new URL(location.href); u.searchParams.set('tab', k); u.searchParams.delete('section'); window.history.replaceState(null, '', u);
+    tab = k; catOnly = cat && cats.some((c) => c.id === cat) ? cat : null; $$('.sx-tabs [data-tab]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tab === k)));
+    $('#sxBody').dataset.tab = k;
+    const u = new URL(location.href); u.searchParams.set('tab', k); u.searchParams.delete('section'); if (catOnly) u.searchParams.set('cat', String(catOnly)); else u.searchParams.delete('cat'); window.history.replaceState(null, '', u);
     paint();
     const body = $('#sxBody');
     body.classList.remove('sx-in-r', 'sx-in-l'); void body.offsetWidth; body.classList.add('sx-in-' + dir);
     $$('.sx-card, .sx-mini, .sx-cat', body).forEach((c, i) => c.style.setProperty('--i', String(Math.min(i, 12))));
   }
-  $('.sx-tabs').addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (b && b.dataset.tab !== tab) setTab(b.dataset.tab); });
+  $('.sx-tabs').addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (b && (b.dataset.tab !== tab || catOnly)) setTab(b.dataset.tab); });
   $('.sx-tabs').addEventListener('keydown', (e) => { if (!['ArrowLeft', 'ArrowRight'].includes(e.key)) return; const ks = ['you', 'new', 'food', 'gear']; const k = ks[(ks.indexOf(tab) + (e.key === 'ArrowRight' ? 1 : 3)) % 4]; setTab(k); $(`.sx-tabs [data-tab="${k}"]`).focus(); });
   const q0 = new URLSearchParams(location.search);
   const start = q0.get('tab') || (q0.get('section') === 'gear' ? 'gear' : q0.get('section') === 'food' ? 'food' : 'you');
-  paintCart(); setTab(['you', 'new', 'food', 'gear'].includes(start) ? start : 'you');
+  paintCart(); setTab(['you', 'new', 'food', 'gear'].includes(start) ? start : 'you', +q0.get('cat') || null);
 })();

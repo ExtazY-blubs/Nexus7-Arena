@@ -1020,7 +1020,7 @@
     document.addEventListener('focusin', (e) => { if (isField(e.target)) document.body.classList.add('kb-open'); });
     document.addEventListener('focusout', () => setTimeout(() => { if (!isField(document.activeElement)) document.body.classList.remove('kb-open'); }, 60));
   }
-  function setMotion(reduced) { if (reduced) { root.dataset.motion = 'reduced'; LS.set('nx7_motion', 'reduced'); } else { delete root.dataset.motion; LS.del('nx7_motion'); } }
+  function setMotion(reduced) { if (reduced) { root.dataset.motion = 'reduced'; LS.set('nx7_motion', 'reduced'); } else { delete root.dataset.motion; LS.del('nx7_motion'); } document.dispatchEvent(new CustomEvent('nx7:motion')); }
 
   // ---------------------------------------------------------------- PWA: install sheet, iOS guide, update prompt
   let deferredInstall = null;
@@ -1167,13 +1167,30 @@
       const bn = document.createElement('nav'); bn.className = 'bnav bnav3'; bn.setAttribute('aria-label', t('nav_bottom'));
       const idx = items.findIndex(([href]) => cur(href));
       bn.style.setProperty('--n', String(items.length));
-      bn.innerHTML = `<a class="bn-book" href="/book.html" aria-label="${h(t('book_now'))}"><span class="bn-orb"><img src="/brand/logo-mark.svg?v=${(brand && brand.version) || 1}" width="30" height="30" alt=""><span class="bn-plus" aria-hidden="true">${svg('plus')}</span></span></a>
-        <div class="bn-tabs"><span class="bn-hump" aria-hidden="true" style="--i:${Math.max(0, idx)};${idx < 0 ? 'opacity:0' : ''}"><svg viewBox="0 0 120 64" preserveAspectRatio="none"><defs><linearGradient id="bnEdge" x1="0" x2="1"><stop offset="0" stop-color="rgb(var(--brand-accent-rgb))" stop-opacity="0"/><stop offset=".22" stop-color="rgb(var(--brand-accent-rgb))"/><stop offset=".78" stop-color="rgb(var(--brand-accent-rgb))"/><stop offset="1" stop-color="rgb(var(--brand-accent-rgb))" stop-opacity="0"/></linearGradient></defs>
-          <path class="bn-hump-fill" d="M0 64 C14 64 16 6 32 4 L88 4 C104 6 106 64 120 64 Z"/><path class="bn-hump-edge" d="M0 63 C14 63 16 6 32 4 L88 4 C104 6 106 63 120 63" fill="none" stroke="url(#bnEdge)" stroke-width="2.2" vector-effect="non-scaling-stroke"/></svg></span>
-        ${items.map(([href, k, ic], i) => `<a href="${href}" class="bn-tab"${i === idx ? ' aria-current="page"' : ''}>${svg(ic)}<i class="bn-dot" aria-hidden="true"></i><span>${h(t(k))}</span></a>`).join('')}</div>`;
+      bn.innerHTML = `<a class="bn-book" href="/book.html" aria-label="${h(t('book_now'))}"><span class="bn-orb"><img class="bn-mark bn-mark-dark" src="/images/brand/n7-mark-dark-64.png" srcset="/images/brand/n7-mark-dark-64.png 2x, /images/brand/n7-mark-dark-96.png 3x" width="28" height="17" alt="" decoding="async"><img class="bn-mark bn-mark-light" src="/images/brand/n7-mark-light-64.png" srcset="/images/brand/n7-mark-light-64.png 2x, /images/brand/n7-mark-light-96.png 3x" width="28" height="18" alt="" decoding="async"><span class="bn-plus" aria-hidden="true">${svg('plus')}</span></span></a>
+        <div class="bn-tabs"><span class="bn-court" aria-hidden="true"${idx < 0 ? ' hidden' : ''}></span>
+        ${items.map(([href, k, ic], i) => `<a href="${href}" class="bn-tab"${i === idx ? ' aria-current="page"' : ''}>${svg(ic)}<span>${h(t(k))}</span></a>`).join('')}</div>`;
       { const ln = bn.querySelector('a[href="/login.html"]'); if (ln) ln.setAttribute('href', loginHref()); } // v8.20 come back here after login
       document.body.appendChild(bn);
       bn.classList.add('dock');
+      // v8.23 Court Tab (owner's kit): one motion owner paints the active tab's outline, exterior glow and rear-shoulder
+      // strands (court-motion.js). Links stay ordinary links; on a full page load the previous tab is handed over through
+      // sessionStorage so the outline travels once from where the visitor tapped, without delaying navigation.
+      if (idx >= 0) {
+        const layer = bn.querySelector('.bn-court'), tabs = [...bn.querySelectorAll('a.bn-tab')];
+        let from = -1; try { from = Number(sessionStorage.getItem('nx7_bn_from') ?? -1); sessionStorage.removeItem('nx7_bn_from'); } catch { /* storage off */ }
+        tabs.forEach((a, i) => a.addEventListener('click', () => { try { sessionStorage.setItem('nx7_bn_from', String(idx)); } catch { /* storage off */ } void i; }));
+        const start = () => {
+          if (!window.N7CourtMotion) return;
+          const okFrom = Number.isInteger(from) && from >= 0 && from < tabs.length && from !== idx;
+          const fx = window.N7CourtMotion.mount(layer, tabs, okFrom ? from : idx, { reduceMotion: reducedMotion });
+          if (okFrom) requestAnimationFrame(() => requestAnimationFrame(() => fx.select(idx)));
+          document.addEventListener('nx7:motion', () => fx.refresh());
+          addEventListener('pageshow', (e) => { if (e.persisted) fx.select(idx, false); }); // Back/Forward cache: settle on the real route
+        };
+        if (window.N7CourtMotion) start();
+        else { const sc = document.createElement('script'); sc.src = '/assets/js/court-motion.js'; sc.async = true; sc.onload = start; document.head.append(sc); }
+      }
       let lastY = scrollY, ticking = false;
       addEventListener('scroll', () => {
         if (ticking) return; ticking = true;

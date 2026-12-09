@@ -40,6 +40,23 @@ async function bbox(file, test) {
         .toFile(path.join(OUT, `header-${k}-${w}.png`));
     }
   }
+  // v8.23 icon-only N7 mark (boxed N7, transparent, no backing) for the round Book button in the phone bottom bar.
+  // Cut from the same transparent header masters (the mark is the first opaque column run, before "NEXUS7"), trimmed
+  // tight so it centres optically. Served as plain static files from /images/brand/ (no Worker request on Cloudflare).
+  const MARK = path.join(ROOT, 'public', 'images', 'brand');
+  fs.mkdirSync(MARK, { recursive: true });
+  for (const [v, k] of [['Dark', 'dark'], ['Light', 'light']]) {
+    const f = path.join(SRC, `N7_${v}_Header.png`);
+    const { data, info } = await sharp(f).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+    let x = 0; const col = (cx) => { for (let y = 0; y < info.height; y++) if (data[(y * info.width + cx) * 4 + 3] > 8) return true; return false; };
+    while (x < info.width && !col(x)) x++;
+    const mx0 = x; while (x < info.width && col(x)) x++;
+    const mb = await bbox(f, (d, p) => d[p + 3] > 8 && ((p / 4) % info.width) >= mx0 && ((p / 4) % info.width) < x);
+    const mc = { left: mb.x0, top: mb.y0, width: mb.x1 - mb.x0 + 1, height: mb.y1 - mb.y0 + 1 };
+    const buf = await sharp(f).extract(mc).png().toBuffer();
+    for (const w of [32, 64, 96]) await sharp(buf).resize({ width: w, kernel: 'lanczos3' }).png({ compressionLevel: 9 }).toFile(path.join(MARK, `n7-mark-${k}-${w}.png`));
+    console.log('mark', k, mc);
+  }
   const ig = path.join(SRC, 'N7_Instagram.png');
   const m = await bbox(ig, (d, p) => d[p] + d[p + 1] + d[p + 2] > 90);
   const side = Math.round(Math.max(m.x1 - m.x0, m.y1 - m.y0) * 1.12);

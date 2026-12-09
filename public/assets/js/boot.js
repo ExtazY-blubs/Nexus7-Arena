@@ -21,4 +21,11 @@
   var touch = window.matchMedia && matchMedia('(pointer: coarse)').matches, c = navigator.connection || {};
   if ((navigator.hardwareConcurrency && navigator.hardwareConcurrency <= (touch ? 4 : 2)) || (navigator.deviceMemory && navigator.deviceMemory <= 2) || c.saveData || ls('nx7_lite') === '1') r.classList.add('lite');
   try { localStorage.removeItem('nx7_auto_lite'); } catch (e) { /* v8.16 flag: no longer used */ }
+  // v8.23: when Chrome cancels the incoming page-change animation (e.g. after the /staff-login redirect), its promises
+  // reject; the page itself shows normally, so catch them instead of surfacing a console error.
+  window.addEventListener('pagereveal', function (e) {
+    var vt = e.viewTransition; if (!vt) return;
+    var q = function () { /* animation skipped: nothing to do */ };
+    if (vt.ready) vt.ready.catch(q); if (vt.finished) vt.finished.catch(q); if (vt.updateCallbackDone) vt.updateCallbackDone.catch(q);
+  });
 })();
