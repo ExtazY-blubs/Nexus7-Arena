@@ -14,6 +14,7 @@ point, so you can download or go back to it at any time.
 
 | Version | What changed | Get it |
 |---|---|---|
+| **v8.24** | Arena Chrono header clock (owner's kit) + bottom bar Court Tab aligned to the bar | [Download zip](https://github.com/ExtazY-blubs/Nexus7-Arena/archive/decc7645e888cf0256734c0ee5d42cd271dfe039.zip) · [View code](https://github.com/ExtazY-blubs/Nexus7-Arena/tree/decc7645e888cf0256734c0ee5d42cd271dfe039) |
 | **v8.23** | N7 nav button + Court Tab trail, Staff Login uses site theme, desktop Shop redesign, Food & Drinks colour, Accessories category | [Download zip](https://github.com/ExtazY-blubs/Nexus7-Arena/archive/243238f7c5873ac3603e000196afe81389d5fe10.zip) · [View code](https://github.com/ExtazY-blubs/Nexus7-Arena/tree/243238f7c5873ac3603e000196afe81389d5fe10) |
 | **v8.22** | One sign-in for every role: the Super Admin signs in at the footer Staff login too; the separate Super Admin address is retired (old bookmarks forward to it) | [Download zip](https://github.com/ExtazY-blubs/Nexus7-Arena/archive/f282d50438fb117ed8a2d062bcf96092b0d89e7f.zip) · [View code](https://github.com/ExtazY-blubs/Nexus7-Arena/tree/f282d50438fb117ed8a2d062bcf96092b0d89e7f) |
 | **v8.21** | Book by sport cards glide continuously like the sports band (pause button, holds on touch/hover/focus, off with Reduce animations) | [Download zip](https://github.com/ExtazY-blubs/Nexus7-Arena/archive/4d5e15300dc37924cfb2f595888f7ed4296c165b.zip) · [View code](https://github.com/ExtazY-blubs/Nexus7-Arena/tree/4d5e15300dc37924cfb2f595888f7ed4296c165b) |
