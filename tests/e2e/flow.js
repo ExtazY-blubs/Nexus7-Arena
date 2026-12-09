@@ -89,8 +89,10 @@ const expect = (cond, msg) => { if (!cond) throw new Error(msg); };
       // v8.4 the in-app agent reads the TrxID from the screenshot (real OCR here), so the SAMPLE screenshot shows it
       fs.writeFileSync(shot, await require('sharp')(Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="360" height="640"><rect width="360" height="640" fill="#fff"/><rect width="360" height="90" fill="#E2136E"/><text x="20" y="55" font-family="DejaVu Sans" font-size="26" fill="#fff">SAMPLE bKash</text><text x="20" y="260" font-family="DejaVu Sans" font-size="14" fill="#666">Transaction ID</text><text x="20" y="285" font-family="DejaVu Sans" font-size="18" fill="#222">FLOWTRX001</text></svg>')).png().toBuffer());
       await c.setInputFiles('#payForm .shot-file', shot); await c.waitForSelector('#payForm .shot-prev img');
-      await c.click('#payForm button[type="submit"]'); await c.waitForTimeout(1500);
-      const row = db.get().prepare('SELECT p.status FROM payments p JOIN bookings b ON b.id = p.booking_id WHERE b.reference = ?').get(ref);
+      await c.click('#payForm button[type="submit"]');
+      // v8.20 the submit runs real OCR on the screenshot (can take a few seconds on a busy machine): wait for the row, not a fixed time
+      const q = db.get().prepare('SELECT p.status FROM payments p JOIN bookings b ON b.id = p.booking_id WHERE b.reference = ?');
+      let row; for (let i = 0; i < 50 && !(row = q.get(ref)); i++) await c.waitForTimeout(200);
       expect(row && row.status === 'pending_verification', 'payment not pending: ' + JSON.stringify(row));
     });
 

@@ -103,7 +103,7 @@
         const inR = st.minute != null && x.minute > st.minute && x.minute < st.minute + st.dur;
         const cls = [x.state !== 'open' ? x.state : '', x.minute === st.minute ? 'sel' : '', inR ? 'in-range' : ''].join(' ');
         const sub = x.state === 'open' ? (st.act.unit_mode === 'one_unit' && x.total_units > 1 ? t('n_of_m_free', { n: digits(x.free_units), m: digits(x.total_units) }) : st.act.unit_mode === 'capacity' ? t('spots_left', { n: digits(x.free_capacity) }) : money(x.price)) : t('slot_' + x.state);
-        const name = [`${fmtTime(x.start_at)} ${sub}`, x.minute >= 1440 ? NX7.dayLabel(addDay(st.date), inf.today) : dl, x.peak ? t('peak') : '', x.minute === st.minute ? t('selected') : ''].filter(Boolean).join(', ');
+        const name = [`${fmtTime(x.start_at)} ${sub}${x.peak ? ' ' + t('peak') : ''}`, x.minute >= 1440 ? NX7.dayLabel(addDay(st.date), inf.today) : dl, x.minute === st.minute ? t('selected') : ''].filter(Boolean).join(', ');
         return `<button type="button" class="slot ${cls}" role="radio" aria-checked="${x.minute === st.minute}" aria-label="${h(name)}" data-m="${x.minute}" ${x.state !== 'open' ? 'disabled' : ''}><b>${h(fmtTime(x.start_at))}</b><small>${h(sub)}</small>${x.peak ? `<span class="pk" aria-hidden="true">${h(t('peak'))}</span>` : ''}${x.floodlit ? '' : ''}</button>`;
       }).join('')}</div></div>`;
     }).join('') : NX7.emptyState({ icon: 'cal', title: t('no_slots_day'), text: t('no_slots_day_d'), action: nextDay() ? `<button class="btn btn-primary" type="button" data-nextday="${nextDay()}">${h(t('try_day', { d: NX7.dayLabel(nextDay(), inf.today) }))}</button>` : '' });

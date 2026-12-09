@@ -2728,7 +2728,7 @@ html[data-motion="reduced"] .lamp-cone { transition: none; }
 .gal-feature, .live-feature { position: relative; display: block; width: 100%; aspect-ratio: 16 / 10; padding: 0; border: 0; border-radius: var(--r-md, 14px); overflow: hidden; background: var(--surface-2); cursor: zoom-in; color: #F4F6F2; text-align: left; }
 .gal-feature { cursor: pointer; }
 .gal-feature :is(img, picture, svg), .live-feature img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.live-cap { position: absolute; inset: auto 0 0 0; display: grid; gap: 2px; padding: 28px 14px 12px; background: linear-gradient(180deg, transparent, rgba(10, 8, 6, .82)); }
+.live-cap { position: absolute; inset: auto 0 0 0; display: grid; gap: 2px; padding: 28px 14px 12px; background: linear-gradient(180deg, transparent, rgba(10, 8, 6, .7) 40%, rgba(10, 8, 6, .9)); } /* v8.20 caption stays readable on light photos */
 .live-thumbs { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: thin; padding-bottom: 2px; }
 .live-thumb { flex: 0 0 auto; width: 76px; aspect-ratio: 4 / 3; padding: 0; border: 2px solid transparent; border-radius: 10px; overflow: hidden; background: var(--surface-2); cursor: pointer; }
 .live-thumb :is(img, picture, svg) { width: 100%; height: 100%; object-fit: cover; display: block; }

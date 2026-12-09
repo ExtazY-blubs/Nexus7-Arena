@@ -35,7 +35,7 @@
           ${((nf) => `<details class="av-slots" data-code="${f.code}" ${openSet.has(f.code) || !phone() || f.code === focus ? 'open' : ''}><summary class="av-sum">${h(t('show_times'))}${nf ? ` · ${h(t('next_free_at', { t: fmtTime(nf.start_at) }))}` : ''}</summary>`)(f.slots.find((s) => s.state === 'open'))}
           <div class="slots" style="margin-top:12px">${f.slots.map((s) => {
             const lbl = s.state === 'open' ? (f.unit_mode === 'one_unit' && s.total_units > 1 ? t('n_of_m_free', { n: digits(s.free_units), m: digits(s.total_units) }) : f.unit_mode === 'capacity' && s.free_capacity != null ? t('spots_left', { n: digits(s.free_capacity) }) : (s.price != null ? money(s.price) : t('slot_open'))) : t('slot_' + s.state);
-            const nm = [`${fmtTime(s.start_at)} ${lbl}`, dl, s.peak ? t('peak') : ''].filter(Boolean).join(', ');
+            const nm = [`${fmtTime(s.start_at)} ${lbl}${s.peak ? ' ' + t('peak') : ''}`, dl].filter(Boolean).join(', ');
             return s.state === 'open' ? `<a class="slot" style="text-decoration:none" aria-label="${h(nm)}" href="/book.html?activity=${f.code}&date=${date}&minute=${s.minute}"><b>${h(fmtTime(s.start_at))}</b><small>${h(lbl)}</small>${s.peak ? `<span class="pk" aria-hidden="true">${h(t('peak'))}</span>` : ''}</a>`
               : `<span class="slot ${s.state}" role="img" aria-label="${h(nm)}"><b>${h(fmtTime(s.start_at))}</b><small>${h(lbl)}</small></span>`;
           }).join('')}</div></details></div>`;
