@@ -43,6 +43,17 @@ foreign keys enforced, partial unique indexes created. Still to verify on a real
 | Date | Phase | Done | Tests |
 |---|---|---|---|
 | 2026-12-05 | 6 | **Switched D1 → SQLite Durable Object** (owner's choice). The D1 TypeScript ports (phases 4–5) were removed (still in git history); the Node app now runs inside the Durable Object: shim, schema snapshot, bundle (2.6 MB), Pages proxy, maintenance alarm. Passwords on Cloudflare: new hashes PBKDF2 only; old bcrypt-only hashes still sign in and get the PBKDF2 part | Vitest 10/10 (schema, append-only, register/login, hidden admin 404, old bcrypt login, booking overlap, 6 parallel bookings → 1 wins, alarm expiry, proxy), tsc clean, Node `tests/cfhash.test.js` 2/2 |
+| 2026-12-05/08 | 7–11 | Files in the Durable Object (no R2), WebAssembly image processing, voucher PDF, web push, live WebSockets, Gmail SMTP over Cloudflare sockets, one-time data move (`scripts/move-to-cloudflare.js` + token-protected import door), two-way switch (`npm run go-cloud` / `npm run go-pc`), GitHub Actions deploys every passing push to `main` | Vitest + Node tests in CI |
+| 2026-12-09 | 12 | **Live check of the deployed site** (`https://nexus7-98r.pages.dev`, read-only): every page, API, CSP, hidden admin 404s, CSRF refusal pass. Found: the Durable Object never ran the brand start-up step, so logo files it stored earlier beat the new approved logo. Fixed in v8.20.1 (`brand.ensure()` on every object start, approved PNGs embedded, `sharp({create})` in the image shim); verified live afterwards | Vitest 26/26 (new `test/brand.test.ts`), Node 6/6, tsc clean |
 
-Not done yet: R2 file storage (uploads, payment screenshots), PDF vouchers, web push, realtime (WebSocket), Brevo e-mail,
-deploy. Free-plan Durable Object limits are to be checked on the real account before go-live.
+Pages answers `/page.html` with a 308 to `/page` (Cloudflare's clean URLs); query strings are kept, so booking links work.
+
+## Still to do (owner steps — they need your Cloudflare dashboard or the PC with today's data)
+1. **Move the data once** (PC → Cloudflare). Set a long random import token on Cloudflare
+   (`cd cloudflare && npx wrangler secret put IMPORT_TOKEN -c wrangler.api.toml`), then on the PC run
+   `node scripts/move-to-cloudflare.js https://nexus7-98r.pages.dev` with the same token in `NX7_IMPORT_TOKEN`
+   (never on the command line or in chat). Afterwards delete the token (`npx wrangler secret delete IMPORT_TOKEN -c wrangler.api.toml`).
+2. **Check the moved site** as staff: bookings, payments (history unchanged), customers, photos, logo.
+3. **Go live**: Pages project → Custom domains → add the venue domain (+ `www`), after removing the old tunnel DNS record.
+   Then stop the PC site (or keep it as the fallback: `npm run go-pc` brings everything back).
+4. E-mail, push and payments: only claim they work after a real test message / payment on the live domain.
