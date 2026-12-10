@@ -35,7 +35,7 @@
     NX7.bindForm($('#f'), async (d) => {
       const out = await api.post(AUTH + '/forgot', d);
       pane.innerHTML = `<div class="stack"><h1 style="font-size:var(--fs-h2);margin:0">Next step</h1>${out.email_configured ? `<p class="note ok">${svg('mail')} If the account has an email address, a reset link was sent to it. It is valid for one hour.</p>`
-        : `<p class="note warn">${svg('info')} Email is not connected yet, so no link can be emailed. Ask the Super Admin to open <b>Staff &amp; Roles → Staff</b> and create a reset link for you.</p>`}<button class="btn btn-glass" type="button" id="back">Back to login</button></div>`;
+        : `<p class="note warn">${svg('info')} <span>Email is not connected yet, so no link can be emailed. Ask the Super Admin to open <b>Staff &amp; Roles → Staff</b> and create a reset link for you.</span></p>`}<button class="btn btn-glass" type="button" id="back">Back to login</button></div>`;
       $('#back').addEventListener('click', () => login());
     });
   }
