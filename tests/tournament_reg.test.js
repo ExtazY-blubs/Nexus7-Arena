@@ -135,3 +135,16 @@ test('v8.4.1 a tournament started by mistake can reopen registration until a res
   db.get().prepare(`INSERT INTO tournament_matches(tournament_id, stage, round, match_no, status, home_score, away_score, updated_at) VALUES (?, 'final', 1, 1, 'completed', 2, 1, ?)`).run(t0.id, db.now());
   assert.throws(() => tournaments.setStatus(t0.id, 'registration', { staff: st }), /results are already recorded/);
 });
+
+test('v8.26.7 "Hide from the public site" and "Close registration" ticked when creating are saved (not only on Edit)', async () => {
+  const hidden = mk({ hide_public: true });
+  assert.equal(hidden.hide_public, 1, 'hide saved on create');
+  const pub = await cust.get('/api/public/tournaments');
+  assert.ok(!JSON.stringify(pub.data).includes(hidden.code), 'not in the public list');
+  assert.equal((await cust.get('/api/public/tournaments/' + hidden.code)).status, 404, 'direct link: not found');
+  const closed = mk({ registration_closed: true });
+  assert.equal(closed.registration_closed, 1, 'close registration saved on create');
+  assert.equal((await detail(cust, closed)).reg, 'closed');
+  const plain = mk();
+  assert.equal(plain.hide_public, 0); assert.equal(plain.registration_closed, 0);
+});

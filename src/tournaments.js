@@ -81,9 +81,9 @@ function create(b, { staff, ip, isSample = false }) {
     const code = makeId('TUR', v.start_date);
     const t = db.now();
     const id = Number(db.get().prepare(`INSERT INTO tournaments(code, name_en, name_bn, sport, format, start_date, end_date, registration_deadline, registration_fee, prize_money, prize_note,
-      max_teams, team_size_min, team_size_max, groups_count, match_minutes, description_en, description_bn, rules_en, image, status, is_sample, created_by, created_at, updated_at)
+      max_teams, team_size_min, team_size_max, groups_count, match_minutes, description_en, description_bn, rules_en, image, registration_closed, hide_public, status, is_sample, created_by, created_at, updated_at)
       VALUES (@code, @name_en, @name_bn, @sport, @format, @start_date, @end_date, @registration_deadline, @registration_fee, @prize_money, @prize_note,
-      @max_teams, @team_size_min, @team_size_max, @groups_count, @match_minutes, @description_en, @description_bn, @rules_en, @image, @status, @is_sample, @by, @t, @t)`)
+      @max_teams, @team_size_min, @team_size_max, @groups_count, @match_minutes, @description_en, @description_bn, @rules_en, @image, @registration_closed, @hide_public, @status, @is_sample, @by, @t, @t)`) // v8.26.7 hide / close ticked on create were not saved
       .run({ ...v, code, status: isOpenStatus(b.status) ? 'registration' : 'draft', is_sample: isSample ? 1 : 0, by: staff ? staff.id : null, t }).lastInsertRowid);
     audit.log(staff ? { type: 'staff', id: staff.id } : { type: 'system' }, 'tournament.create', 'tournament', id, null, { code, name: v.name_en }, null, ip);
     return byId(id);
