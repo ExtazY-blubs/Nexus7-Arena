@@ -90,7 +90,7 @@
       for (let i = 0; i < lead; i++) cells.push('<td role="gridcell" aria-hidden="true"></td>');
       for (let k = 1; k <= n; k++) {
         const d = `${view}-${p2(k)}`, off = why(d), sel = d === date, td = d === today;
-        const lbl = [`${WDF[dow(d)]}, ${NX7.fmtDay(d)}`, td && t('today'), sel && t('cal_selected'), off].filter(Boolean).join(', ');
+        const lbl = [`${digits(k)} ${MONTHS[m - 1]} ${digits(y)}`, WDF[dow(d)], td && t('today'), sel && t('cal_selected'), off].filter(Boolean).join(', ');
         cells.push(`<td role="gridcell" aria-selected="${sel}"><button type="button" class="cal-d${td ? ' is-today' : ''}${sel ? ' is-sel' : ''}${off ? ' is-off' : ''}${dayInfo.get(d)?.closed ? ' is-closed' : ''}" data-d="${d}" tabindex="${d === focusD ? 0 : -1}" aria-label="${h(lbl)}"${off ? ' aria-disabled="true"' : ''}>${h(digits(k))}</button></td>`);
       }
       while (cells.length % 7) cells.push('<td role="gridcell" aria-hidden="true"></td>');

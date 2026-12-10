@@ -51,7 +51,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   let AXE = null; try { AXE = fs.readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8'); } catch { /* optional */ }
   const axe = async (p, nm) => {
     if (!AXE) return console.log('skip - axe-core not installed (' + nm + ')');
-    await p.addScriptTag({ content: AXE });
+    await p.evaluate(AXE); // the site CSP forbids inline <script>; evaluate is the test harness, not the page
     const v = await p.evaluate(async () => (await axe.run(document.querySelector('.cal-panel'), { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'] }, rules: { 'color-contrast': { enabled: false } } })).violations.map((x) => x.id + ' ×' + x.nodes.length));
     ok(!v.length, `axe: open calendar has no WCAG A/AA findings (${nm}) ${v.join(', ')}`);
   };
@@ -70,7 +70,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   const c10 = await cell(p, '2026-12-10'), c24 = await cell(p, '2026-12-24'), c25 = await cell(p, '2026-12-25'), c09 = await cell(p, '2026-12-09');
   ok(/is-today/.test(c10.cls) && /is-sel/.test(c10.cls), 'today is marked today + selected');
   ok(!c24.off, '24/12/26 (last day of a 14-day window) is selectable');
-  ok(c25.off && /not open for booking yet/.test(c25.label), '25/12/26 is disabled and says why');
+  ok(c25.off && /^25 December 2026, Friday, not open for booking yet/.test(c25.label), '25/12/26 is disabled and says why');
   ok(c09.off && /already passed/.test(c09.label), '09/12/26 is disabled (past)');
   ok(/Bookable until Thu · 24\/12\/26/.test(await p.textContent('.cal-last')), 'picker shows the last bookable date (Thu · 24/12/26)');
   await p.waitForFunction(() => document.querySelector('.cal-d[data-d="2026-12-16"]')?.classList.contains('is-closed'), null, { timeout: 5000 }).catch(() => {});
