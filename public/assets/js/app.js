@@ -1472,7 +1472,9 @@
       evs.forEach((ev) => addEventListener(ev, stop, { once: true, passive: true, capture: true }));
       const done = () => evs.forEach((ev) => removeEventListener(ev, stop, { capture: true }));
       const step = () => {
-        if (seq !== R.seq || my !== R.restoring || off || Math.abs(scrollY) > 4) { done(); return; }
+        // v8.27 a few pixels of drift while the page settles (layout / scroll anchoring) is not the visitor scrolling — their
+        // wheel, touch, keys and pointer stop this above; only a real move (a scrollbar drag) of more than 48 px does here
+        if (seq !== R.seq || my !== R.restoring || off || Math.abs(scrollY) > 48) { done(); return; }
         const max = document.documentElement.scrollHeight - innerHeight;
         if (max >= y - 2 || performance.now() - t0 > 2500) { done(); scrollNow(Math.min(y, Math.max(0, max))); return; }
         requestAnimationFrame(step);

@@ -12,7 +12,7 @@
     <section class="band tight"><div class="wrap split"><div class="stack">
       <ol class="steps" id="steps"><li>${h(t('step_facility'))}</li><li>${h(t('step_date'))}</li><li>${h(t('step_time'))}</li><li>${h(t('step_details'))}</li><li>${h(t('step_confirm'))}</li></ol>
       <div class="card"><h2 class="h3" style="font-size:var(--fs-h3)">1 · ${h(t('choose_facility'))}</h2><div class="grid g3" id="acts" role="radiogroup" aria-label="${h(t('choose_facility'))}" style="margin-top:12px"></div></div>
-      <div class="card" id="dateCard" hidden><h2 style="font-size:var(--fs-h3)">2 · ${h(t('choose_date'))}</h2><div class="days" id="days" role="group" aria-label="${h(t('choose_date'))}"></div><p class="small muted" id="dayNote"></p></div>
+      <div class="card" id="dateCard" hidden><h2 style="font-size:var(--fs-h3)">2 · ${h(t('choose_date'))}</h2><div id="dateWarn"></div><div class="days" id="days" role="group" aria-label="${h(t('choose_date'))}"></div><p class="small muted" id="dayNote"></p></div>
       <div class="card" id="timeCard" hidden><div class="row between"><h2 style="font-size:var(--fs-h3);margin:0">3 · ${h(t('choose_time'))}</h2><div class="legend"><span><i class="l-open"></i>${h(t('slot_open'))}</span><span><i class="l-sel"></i>${h(t('selected'))}</span><span><i class="l-booked"></i>${h(t('slot_booked'))}</span><span>● ${h(t('peak'))}</span></div></div>
         <div id="slots" style="margin-top:12px"></div>
         <div class="row between" style="margin-top:16px" id="durRow" hidden><span class="label">${h(t('duration'))}<small class="muted" id="durNote" hidden style="display:block;font-weight:400"></small></span><div class="stepper"><button type="button" id="dMinus" aria-label="${h(t('shorter'))}">−</button><output id="dOut" aria-live="polite"></output><button type="button" id="dPlus" aria-label="${h(t('longer'))}">+</button></div></div>
@@ -60,9 +60,23 @@
       $('#playersField').innerHTML = `<label for="players">${h(t('players'))}</label><select id="players" name="players" class="input">${opts.map((n) => `<option value="${n}">${h(t('n_players', { n: digits(n) }))}</option>`).join('')}</select>`;
     } else $('#playersField').innerHTML = `<label for="players">${h(t('players_optional'))}</label><input id="players" name="players" type="number" min="1" max="100" inputmode="numeric">`;
     $('#players').addEventListener('change', () => summary());
-    const d = await api.get('/api/public/days?activity=' + code);
-    st.days = d.days;
-    st.date = keep.date && d.days.some((x) => x.date === keep.date) ? keep.date : (d.days.find((x) => !x.closed) || d.days[0]).date;
+    // v8.27 a date handed over (Availability link, calendar, saved draft) is checked by the server for that exact day — it is
+    // kept even beyond the first 31 days, and never silently swapped for another date: if it can't be booked we say why.
+    const want = keep.date || null;
+    const d = await api.get('/api/public/days?activity=' + code + (want ? '&date=' + encodeURIComponent(want) : ''));
+    st.days = d.days; $('#dateWarn').innerHTML = '';
+    const rq = d.requested;
+    if (want && rq && rq.ok) st.date = want;
+    else if (want) {
+      const fd = (x) => (/^\d{4}-\d{2}-\d{2}$/.test(x || '') ? NX7.dayLabel(x, inf.today) : String(x).slice(0, 20));
+      const reason = rq ? rq.reason : 'closed';
+      const why = reason === 'closed' && rq?.holiday ? ` (${pick(rq.holiday, 'name')})` : '';
+      $('#dateWarn').innerHTML = `<p class="note warn" role="alert" style="margin:0 0 10px">${svg('info')} ${h(t('date_reason_' + reason, { d: fd(want), last: NX7.dayLabel(d.last || inf.today, inf.today), n: digits(d.window_days ?? s.booking_window_days), why }))}</p>`;
+      st.date = null; st.minute = null; st.av = null;
+      paintDays(); $('#timeCard').hidden = true;
+      $('#dateCard').scrollIntoView({ behavior: NX7.reducedMotion() ? 'auto' : 'smooth', block: 'start' });
+      return;
+    } else st.date = (d.days.find((x) => !x.closed) || d.days[0]).date;
     paintDays(); await loadSlots();
     if (!keep.date) $('#dateCard').scrollIntoView({ behavior: NX7.reducedMotion() ? 'auto' : 'smooth', block: 'start' });
   }
@@ -72,7 +86,7 @@
     const cur = st.days.find((d) => d.date === st.date);
     $('#dayNote').textContent = cur && cur.holiday ? `${pick(cur.holiday, 'name')} · ${t('special_day_pricing_short')}` : cur && cur.special ? t('special_day_pricing_short') : '';
   }
-  $('#days').addEventListener('click', async (e) => { const b = e.target.closest('[data-d]'); if (!b || b.disabled) return; st.date = b.dataset.d; st.minute = null; st.quote = null; paintDays(); await loadSlots(); });
+  $('#days').addEventListener('click', async (e) => { const b = e.target.closest('[data-d]'); if (!b || b.disabled) return; $('#dateWarn').innerHTML = ''; st.date = b.dataset.d; st.minute = null; st.quote = null; paintDays(); await loadSlots(); });
 
   // ------------------------------------------------ step 3: slots + duration + unit
   async function loadSlots() {

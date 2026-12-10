@@ -194,7 +194,10 @@
     tabsEl.hidden = vis.length < 2;
     tabsEl.innerHTML = vis.map(([hsh, l]) => `<a href="${hsh}" ${hsh === tab ? 'aria-current="page"' : ''}>${h(l)}</a>`).join('');
     $('#admTitle').textContent = mod[1];
-    const on = $('[aria-current="page"]', tabsEl); if (on && on.scrollIntoView) on.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    // v8.27 only the tab strip scrolls sideways to show the current tab — scrollIntoView also moved the page a few pixels,
+    // which made Back (list → booking → Back) give up restoring the list's place now and then
+    const on = $('[aria-current="page"]', tabsEl);
+    if (on) { const r = on.getBoundingClientRect(), p = tabsEl.getBoundingClientRect(); if (r.left < p.left || r.right > p.right) tabsEl.scrollLeft += (r.left - p.left) - (p.width - r.width) / 2; }
   }
   // v8.26 the sidebar is redrawn only when its content changed, and it stays where it was scrolled to (no jump to the top)
   function setNav(html) {

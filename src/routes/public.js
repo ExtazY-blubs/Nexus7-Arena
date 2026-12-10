@@ -93,20 +93,47 @@ router.get('/public/home', (req, res) => {
 });
 
 // Next N days with a flag for special pricing (weekend/holiday/event rules) and closed days.
+// v8.27 the booking window is the business date .. business date + booking_window_days (inclusive), set by Admin. Without
+// parameters the list is unchanged (first 31 days, existing callers). ?month=YYYY-MM returns that month's days inside the
+// window (the full calendar), and ?date=YYYY-MM-DD also returns `requested`: whether that exact date can be booked and,
+// if not, why (invalid / past / too_far / closed); a bookable date beyond the first 31 is added to `days`.
 router.get('/public/days', (req, res) => {
-  const a = activeActivity(req.query.activity);
-  const n = Math.min(settings.get('booking_window_days') + 1, 31);
-  const start = time.businessDate();
-  const end = time.addDays(start, n - 1);
-  const holidays = pricing.loadHolidays(start, end);
-  const hnames = Object.fromEntries(db.get().prepare('SELECT date, name_en, name_bn, kind FROM holidays WHERE date BETWEEN ? AND ?').all(start, end).map((h) => [h.date, h]));
-  const rules = pricing.loadRules(a.code);
-  const days = [];
-  for (let i = 0; i < n; i++) {
-    const d = time.addDays(start, i);
-    days.push({ date: d, dow: time.parts(time.toEpoch(d, 720)).dow, special: pricing.isSpecialDay(a.code, d, rules, holidays), holiday: hnames[d] || null, closed: hnames[d]?.kind === 'closed' });
+  const a = req.query.activity || !req.query.month ? activeActivity(req.query.activity) : null;
+  const windowDays = settings.get('booking_window_days');
+  const today = time.businessDate();
+  const last = time.addDays(today, windowDays);
+  const dayOf = (d, rules, holidays, hnames) => ({ date: d, dow: time.parts(time.toEpoch(d, 720)).dow, special: a ? pricing.isSpecialDay(a.code, d, rules, holidays) : false, holiday: hnames[d] || null, closed: hnames[d]?.kind === 'closed' });
+  const build = (start, end) => {
+    const holidays = pricing.loadHolidays(start, end);
+    const hnames = Object.fromEntries(db.get().prepare('SELECT date, name_en, name_bn, kind FROM holidays WHERE date BETWEEN ? AND ?').all(start, end).map((h) => [h.date, h]));
+    const rules = a ? pricing.loadRules(a.code) : [];
+    const out = [];
+    for (let d = start; d <= end; d = time.addDays(d, 1)) out.push(dayOf(d, rules, holidays, hnames));
+    return out;
+  };
+  const base = { activity: a ? a.code : null, today, last, window_days: windowDays };
+  if (req.query.month !== undefined) {
+    const m = /^(\d{4})-(\d{2})$/.exec(String(req.query.month));
+    if (!m || !time.isValidDate(`${m[1]}-${m[2]}-01`)) fail(400, 'bad_month', 'Choose a valid month.');
+    const first = `${m[1]}-${m[2]}-01`, monthEnd = time.addDays(time.addDays(first, 32).slice(0, 8) + '01', -1);
+    const start = first > today ? first : today, end = monthEnd < last ? monthEnd : last;
+    return res.json({ ...base, month: `${m[1]}-${m[2]}`, days: start <= end ? build(start, end) : [], rates: a ? pricing.rateCard(a.code) : undefined });
   }
-  res.json({ activity: a.code, days, rates: pricing.rateCard(a.code) });
+  const n = Math.min(windowDays + 1, 31);
+  const days = build(today, time.addDays(today, n - 1));
+  let requested;
+  if (req.query.date !== undefined) {
+    const d = String(req.query.date);
+    if (!time.isValidDate(d)) requested = { date: d, ok: false, reason: 'invalid' };
+    else if (d < today) requested = { date: d, ok: false, reason: 'past' };
+    else if (d > last) requested = { date: d, ok: false, reason: 'too_far' };
+    else {
+      const day = days.find((x) => x.date === d) || build(d, d)[0];
+      if (!days.includes(day)) days.push(day);
+      requested = { date: d, ok: !day.closed, reason: day.closed ? 'closed' : null, holiday: day.holiday };
+    }
+  }
+  res.json({ ...base, days, requested, rates: pricing.rateCard(a.code) });
 });
 
 function availabilityFor(a, date) {
@@ -152,7 +179,8 @@ router.get('/public/board', (req, res) => {
       slots: av.slots.map((s) => ({ minute: s.minute, start_at: s.start_at, label: s.label, state: s.state, price: s.price, peak: s.peak, free_units: s.free_units, total_units: s.total_units, free_capacity: s.free_capacity, floodlit: s.floodlit })) });
   }
   res.json({ date, date_label: time.fmtDate(time.toEpoch(date, 720)), facilities: out,
-    events: db.get().prepare('SELECT date, name_en, name_bn, kind FROM holidays WHERE date >= ? ORDER BY date LIMIT 10').all(time.businessDate()) });
+    // v8.27 the chosen day's own notices are always included (a date far ahead was missing from "the next 10")
+    events: db.get().prepare(`SELECT date, name_en, name_bn, kind FROM holidays WHERE date = ? UNION SELECT * FROM (SELECT date, name_en, name_bn, kind FROM holidays WHERE date >= ? ORDER BY date LIMIT 10) ORDER BY date`).all(date, time.businessDate()) });
 });
 
 // First open slot from now, for the facility cards.

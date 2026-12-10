@@ -322,6 +322,17 @@
     // ---- availability board
     ['live', 'Live', 'লাইভ'], ['availability_title', 'Live availability', 'লাইভ খালি সময়'], ['availability_lead', 'Free, booked and on-hold times for every facility. No personal details are shown.', 'প্রতিটি সুবিধার খালি, বুকড ও হোল্ড সময়। কোনো ব্যক্তিগত তথ্য দেখানো হয় না।'],
     ['choose_date', 'Choose a date', 'তারিখ বেছে নিন'], ['peak', 'Peak', 'পিক'], ['from', 'from', 'থেকে'], ['n_of_m_free', '{n}/{m} free', '{n}/{m} খালি'], ['spots_left', '{n} spots', '{n}টি জায়গা'],
+    // v8.27 full booking calendar (Availability) and the exact-date booking handoff
+    ['cal_choose', 'Choose another date', 'অন্য তারিখ বেছে নিন'], ['cal_prev_month', 'Previous month', 'আগের মাস'], ['cal_next_month', 'Next month', 'পরের মাস'],
+    ['cal_month', 'Month', 'মাস'], ['cal_year', 'Year', 'বছর'], ['cal_selected', 'Selected', 'বাছাই করা'], ['cal_unavailable', 'Unavailable', 'বুকিং করা যাবে না'],
+    ['cal_last', 'Bookable until {d}', '{d} পর্যন্ত বুকিং করা যায়'],
+    ['cal_window_hint', 'Online booking opens {n} days ahead. Later dates open day by day.', 'অনলাইনে {n} দিন আগে পর্যন্ত বুকিং করা যায়। পরের তারিখগুলো দিনে দিনে খুলবে।'],
+    ['cal_past', 'already passed', 'পেরিয়ে গেছে'], ['cal_too_far', 'not open for booking yet', 'এখনো বুকিং খোলেনি'], ['cal_closed', 'arena closed', 'অ্যারেনা বন্ধ'],
+    ['cal_showing', 'Showing {d}', '{d} দেখানো হচ্ছে'],
+    ['date_reason_invalid', 'The date in your link ({d}) is not a valid date. Choose a date below.', 'আপনার লিংকের তারিখটি ({d}) সঠিক নয়। নিচে একটি তারিখ বেছে নিন।'],
+    ['date_reason_past', '{d} has already passed. Choose a date below.', '{d} তারিখ পেরিয়ে গেছে। নিচে একটি তারিখ বেছে নিন।'],
+    ['date_reason_too_far', '{d} is after the last bookable date ({last}). Online booking opens {n} days ahead. Choose a date below.', '{d} শেষ বুকিংযোগ্য তারিখের ({last}) পরে। অনলাইনে {n} দিন আগে পর্যন্ত বুকিং করা যায়। নিচে একটি তারিখ বেছে নিন।'],
+    ['date_reason_closed', 'The arena is closed on {d}{why}. Choose another date below.', '{d} তারিখে অ্যারেনা বন্ধ{why}। নিচে অন্য তারিখ বেছে নিন।'],
     ['day_kind_holiday', 'Holiday', 'ছুটির দিন'], ['day_kind_event', 'Special event', 'বিশেষ ইভেন্ট'], ['day_kind_closed', 'Closed all day', 'সারাদিন বন্ধ'],
     ['slot_open', 'Free', 'খালি'], ['slot_booked', 'Booked', 'বুকড'], ['slot_held', 'On hold', 'হোল্ডে'], ['slot_past', 'Past', 'শেষ'], ['slot_maintenance', 'Maintenance', 'রক্ষণাবেক্ষণ'], ['slot_closed', 'Closed', 'বন্ধ'],
     // ---- booking flow
