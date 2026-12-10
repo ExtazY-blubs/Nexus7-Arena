@@ -14,6 +14,7 @@ point, so you can download or go back to it at any time.
 
 | Version | What changed | Get it |
 |---|---|---|
+| **v8.27** | Full booking calendar beside the quick-date strip (sheet on phones, panel on desktop, month/year menus, last bookable date); exact booking date kept from Availability to booking, or explained, never swapped; Back restores list place reliably | [Download zip](https://github.com/ExtazY-blubs/Nexus7-Arena/archive/e6e48cdec2a9452f7f0d7733a54f56498e170af7.zip) · [View code](https://github.com/ExtazY-blubs/Nexus7-Arena/tree/e6e48cdec2a9452f7f0d7733a54f56498e170af7) |
 | **v8.26.8** | Admin top bar uses the same Arena Chrono clock as the public site, shown at once | [Download zip](https://github.com/ExtazY-blubs/Nexus7-Arena/archive/b3eb833a79f9ca37acd2a1043cbb05fe95149459.zip) · [View code](https://github.com/ExtazY-blubs/Nexus7-Arena/tree/b3eb833a79f9ca37acd2a1043cbb05fe95149459) |
 | **v8.26.7** | Tournament Hide / Close registration ticked on create are saved (were only saved on Edit) | [Download zip](https://github.com/ExtazY-blubs/Nexus7-Arena/archive/b11708fd5e8169acda1d9af4804026daee1a73f1.zip) · [View code](https://github.com/ExtazY-blubs/Nexus7-Arena/tree/b11708fd5e8169acda1d9af4804026daee1a73f1) |
 | **v8.26.6** | Bottom bar highlight stays centred on the last tab (Log in / Account); night-time test check | [Download zip](https://github.com/ExtazY-blubs/Nexus7-Arena/archive/5779cd3e2b3d9a4a4f8b0519d7bf01b33c7edae8.zip) · [View code](https://github.com/ExtazY-blubs/Nexus7-Arena/tree/5779cd3e2b3d9a4a4f8b0519d7bf01b33c7edae8) |
