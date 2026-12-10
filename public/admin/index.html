@@ -20,6 +20,8 @@
   <link rel="stylesheet" href="/assets/css/app.css">
   <link rel="stylesheet" href="admin.css">
   <script src="/assets/js/boot-admin.js"></script>
+  <!-- v8.26.8 same Arena Chrono clock as the public site; loads in parallel and draws before the admin data arrives -->
+  <script src="/assets/js/n7-arena-clock.js" async></script>
 </head>
 <body class="admin">
   <a class="skip" href="#view">Skip to content</a>
@@ -34,7 +36,7 @@
         <button class="adm-icon adm-menu" type="button" id="navBtn" aria-label="Menu" aria-controls="aside" aria-expanded="false"></button>
         <div class="adm-top-title"><h2 id="admTitle">Dashboard</h2><span class="adm-role" id="admRole"></span></div>
         <div class="adm-top-actions">
-          <span class="adm-clock" id="liveClock" aria-label="Business date and time (Asia/Dhaka)"></span>
+          <span class="adm-clock" id="liveClock"><n7-arena-clock class="head-clock adm-chrono"></n7-arena-clock></span>
           <button class="adm-btn" type="button" id="syncBtn" title="Refresh data (auto every 30 s)"></button>
           <span class="adm-exports" id="exportBtns"></span>
           <button class="adm-icon" type="button" id="themeBtn" data-theme-ico aria-label="Switch theme"></button>

@@ -79,8 +79,8 @@ const check = (where, text) => {
         if (!/[0-9০-৯]{1,2}:[0-9০-৯]{2}:[0-9০-৯]{2}/.test(clk)) fails.push(`${lang} ${kind}: live clock with seconds missing ("${clk}")`);
       } else {
         await page.goto(base + '/admin/#/'); await page.waitForTimeout(1300);
-        const clk = await page.evaluate(() => (document.querySelector('.nx-clock') || {}).textContent || '');
-        if (!/\d{1,2}:\d{2}:\d{2}\s?(AM|PM)/.test(clk)) fails.push(`admin: live clock with seconds missing ("${clk}")`);
+        const clk = await page.evaluate(() => { const c = document.querySelector('#liveClock n7-arena-clock'); const f = c && c.shadowRoot && c.shadowRoot.querySelector('.face'); return f ? f.getAttribute('aria-label') || '' : ''; });
+        if (!/\d{1,2}:\d{2}:\d{2}/.test(clk)) fails.push(`admin: live clock with seconds missing ("${clk}")`);
       }
       await ctx.close();
     }

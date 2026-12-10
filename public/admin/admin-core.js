@@ -366,9 +366,9 @@
     const where = () => location.hash.replace(/^#\/?/, '').split('?')[0].replace(/\/$/, '');
     const quiet = () => !document.querySelector('.modal-back, .adm-user-menu') && !(document.activeElement && document.activeElement.closest('#view') && document.activeElement.matches('input, textarea, select'))
       && !String(window.getSelection ? window.getSelection() : '') && NX7.writes.open === 0;
-    // Business date (dd/mm/yy) and live Dhaka clock.
-    // v8.2 the shared seconds clock (same component as the public site and the gate dashboard)
-    $('#liveClock').innerHTML = NX7.clockHtml({ cls: 'adm-nx-clock', size: 'bar' }); NX7.clockStart();
+    // Live Dhaka clock. v8.26.8 the same Arena Chrono as the public site header (owner): it is in the page itself
+    // (index.html) and its script loads early, so it shows at once; here only the saved colour and Reduce animations apply.
+    { const ck = $('#liveClock n7-arena-clock'); if (ck) { ck.setAttribute('accent', NX7.clockColor()); ck.toggleAttribute('reduced-motion', document.documentElement.dataset.motion === 'reduced'); } }
     // Sync: manual button + automatic every 30 s while the tab is visible (badges always; the dashboard re-reads its data).
     const sync = async (manual, list = QUEUES) => {
       const b = $('#syncBtn'); b.classList.add('spin');

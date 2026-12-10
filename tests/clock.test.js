@@ -54,7 +54,8 @@ test('the clock is the shared component everywhere, with aria label, tooltip, re
   assert.match(css, /:root\[data-motion="reduced"\] [^{]*\.nx-clock \.ck-prog \{ transition: none !important; \}/);
   assert.match(css, /\.nx-clock \.ck-pill \{[^}]*background: #0A0A0B;/, 'black pill');
   assert.match(css, /--ck-on: #FF9F0A;/, 'orange ring and digits');
-  for (const f of ['public/admin/admin-core.js', 'public/admin/admin-ops.js']) assert.match(fs.readFileSync(path.join(__dirname, '..', f), 'utf8'), /NX7\.clockHtml\(\{ cls: '[a-z-]+', size: '(bar|widget)' \}\)/, f);
+  // v8.26.8 the admin top bar uses the Arena Chrono (below); the gate dashboard keeps the widget clock
+  for (const f of ['public/admin/admin-ops.js']) assert.match(fs.readFileSync(path.join(__dirname, '..', f), 'utf8'), /NX7\.clockHtml\(\{ cls: '[a-z-]+', size: '(bar|widget)' \}\)/, f);
 });
 
 test('v8.19.3 nixie tubes (header + customer panel): 12-hour hhMMSS in Dhaka time, Latin digits in Bangla too; admin keeps the pill', () => {
@@ -97,4 +98,14 @@ test('v8.19.3 clock colour: six colours, six colours, saved per device and appli
   assert.match(src, /if \(sw\) \{ setClockColor\(sw\.dataset\.ckc\); return; \}/, 'swatch click keeps the card open');
   assert.equal((src.match(/\$\{clockSwatches\(\)\}/g) || []).length, 3, 'card + menu + footer');
   assert.doesNotMatch(src, / on[a-z]+="/, 'no inline handlers');
+});
+
+test('v8.26.8 admin top bar: the same Arena Chrono as the public header, in the page itself and loaded early', () => {
+  const html = fs.readFileSync(path.join(__dirname, '../public/admin/index.html'), 'utf8');
+  assert.match(html, /<script src="\/assets\/js\/n7-arena-clock\.js" async><\/script>/, 'clock script in <head>, loads in parallel');
+  assert.ok(html.indexOf('n7-arena-clock.js') < html.indexOf('/assets/js/app.js'), 'before the admin scripts');
+  assert.match(html, /id="liveClock"><n7-arena-clock class="head-clock adm-chrono"><\/n7-arena-clock>/);
+  const core = fs.readFileSync(path.join(__dirname, '../public/admin/admin-core.js'), 'utf8');
+  assert.doesNotMatch(core, /clockHtml\(\{ cls: 'adm-nx-clock'/, 'the old pill is gone');
+  assert.match(core, /setAttribute\('accent', NX7\.clockColor\(\)\)/, 'saved colour applies');
 });
