@@ -77,16 +77,19 @@
       const top=.055*h,bottom=.965*h;
       // Shorten the outer shoulder at the final tab so the arc stays within the rounded rail.
       const lo=clamp(leftCentre-half,h*.14,w-h*.14),hi=clamp(rightCentre+half,h*.14,w-h*.14);
-      const shoulder=Math.min(half*.63,(hi-lo)*.43);
-      const a=lo+shoulder,b=hi-shoulder;
-      const path=`M ${n(lo)} ${n(bottom)} C ${n(lo+shoulder*.36)} ${n(bottom-h*.045)} ${n(lo+shoulder*.27)} ${n(top)} ${n(a)} ${n(top)} L ${n(b)} ${n(top)} C ${n(hi-shoulder*.27)} ${n(top)} ${n(hi-shoulder*.36)} ${n(bottom-h*.045)} ${n(hi)} ${n(bottom)}`;
+      // v8.26.6 the top of the outline stays centred on the tab: only the side cut short by the rail's end gets a steeper
+      // shoulder (one shared shoulder pulled the whole top off-centre on the last tab, e.g. "Log in" / "Account").
+      const flat=half*.37,minSh=h*.12;
+      const a=Math.max(lo+minSh,Math.min(leftCentre-flat,hi-minSh)),b=Math.min(hi-minSh,Math.max(rightCentre+flat,a));
+      const sl=Math.min(half*.63,a-lo),sr=Math.min(half*.63,hi-b);
+      const path=`M ${n(lo)} ${n(bottom)} C ${n(lo+sl*.36)} ${n(bottom-h*.045)} ${n(lo+sl*.27)} ${n(top)} ${n(a)} ${n(top)} L ${n(b)} ${n(top)} C ${n(hi-sr*.27)} ${n(top)} ${n(hi-sr*.36)} ${n(bottom-h*.045)} ${n(hi)} ${n(bottom)}`;
       for(const p of [crown,halo,band])p.setAttribute('d',path);
       interior.setAttribute('d',path+' Z');
       if(strength<.001||wakeLength<.3){
         streaks.setAttribute('opacity','0');return;
       }
       const root=dir>0?a:b,heel=dir>0?lo:hi;
-      const shoulderCtrl1=heel+dir*shoulder*.27,shoulderCtrl2=heel+dir*shoulder*.36;
+      const shoulder=dir>0?sl:sr,shoulderCtrl1=heel+dir*shoulder*.27,shoulderCtrl2=heel+dir*shoulder*.36;
       for(const [i,thread] of threads.entries()){
         const f=strands[i],u=f.u;
         const x=cubic(root,shoulderCtrl1,shoulderCtrl2,heel,u);
