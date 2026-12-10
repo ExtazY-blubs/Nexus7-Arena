@@ -14,6 +14,7 @@ point, so you can download or go back to it at any time.
 
 | Version | What changed | Get it |
 |---|---|---|
+| **v8.26.7** | Tournament Hide / Close registration ticked on create are saved (were only saved on Edit) | [Download zip](https://github.com/ExtazY-blubs/Nexus7-Arena/archive/b11708fd5e8169acda1d9af4804026daee1a73f1.zip) · [View code](https://github.com/ExtazY-blubs/Nexus7-Arena/tree/b11708fd5e8169acda1d9af4804026daee1a73f1) |
 | **v8.26.6** | Bottom bar highlight stays centred on the last tab (Log in / Account); night-time test check | [Download zip](https://github.com/ExtazY-blubs/Nexus7-Arena/archive/5779cd3e2b3d9a4a4f8b0519d7bf01b33c7edae8.zip) · [View code](https://github.com/ExtazY-blubs/Nexus7-Arena/tree/5779cd3e2b3d9a4a4f8b0519d7bf01b33c7edae8) |
 | **v8.26.5** | Test-mode banner no longer pushes the page down while it loads (Home layout jump 0.058 -> 0.002 on an older phone) | [Download zip](https://github.com/ExtazY-blubs/Nexus7-Arena/archive/a729175dd4dead358157888195dd708df62fdc27.zip) · [View code](https://github.com/ExtazY-blubs/Nexus7-Arena/tree/a729175dd4dead358157888195dd708df62fdc27) |
 | **v8.26.4** | Test suite counts days on the venue's business day (passes at any hour, including midnight to 06:00); app code same as v8.26.3 | [Download zip](https://github.com/ExtazY-blubs/Nexus7-Arena/archive/b4261cd05eaa59159ee9fce3dbd0d9d93050823f.zip) · [View code](https://github.com/ExtazY-blubs/Nexus7-Arena/tree/b4261cd05eaa59159ee9fce3dbd0d9d93050823f) |
