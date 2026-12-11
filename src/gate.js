@@ -185,6 +185,7 @@ function extend(bookingId, minutes, { staff, ip, reason }) {
       }
       db.get().prepare('UPDATE reservations SET end_at = MAX(end_at, ?) WHERE id = ?').run(newEnd, held.id);
       db.get().prepare('UPDATE reservation_units SET end_at = MAX(end_at, ?) WHERE reservation_id = ? AND active = 1').run(newEnd, held.id);
+      require('./slotRev').bump(); // v8.28 an extended session keeps the slot taken on every open page
     }
     db.get().prepare('UPDATE bookings SET session_ends_at = ?, updated_at = ? WHERE id = ?').run(newEnd, db.now(), b.id);
     db.get().prepare(`INSERT INTO session_events(booking_id, kind, minutes, ends_at, staff_id, reason, created_at) VALUES (?, 'extend', ?, ?, ?, ?, ?)`).run(b.id, m, newEnd, staff.id, str(reason, 200) || null, db.now());

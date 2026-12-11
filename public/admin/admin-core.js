@@ -290,6 +290,9 @@
     if (page.perm && !ADM.can(page.perm)) { view.innerHTML = ADM.empty('lock', 'No access', `Your role (${ADM.me.role_label}) does not include this module. Ask the Super Admin if you need it.`); return; }
     document.title = `${page.title || 'Admin'} · Nexus7 Arena Admin`;
     const silent = route.silent; route.silent = false;
+    // v8.28 screens that show slots or bookings re-read quietly within seconds of any booking, cancellation or block
+    // made anywhere (website, another staff member, an expired hold) — not while someone is typing or a dialog is open
+    if (/^(|calendar|bookings|bookings\/:id|approvals|slots|agent-requests|cancellations)$/.test(key)) NX7.onSlots(() => { if (!ADM.quiet || ADM.quiet()) { route.silent = true; route(); } });
     const scrollY = window.scrollY;
     const body = async () => { await page.render(view, params, q); NX7.counters(view); view.querySelectorAll('.reveal').forEach((e) => e.classList.add('in')); bindTabs(view); };
     // a quiet refresh (Sync, coming back to the tab): the same place, nothing typed is lost
@@ -369,6 +372,7 @@
     const where = () => location.hash.replace(/^#\/?/, '').split('?')[0].replace(/\/$/, '');
     const quiet = () => !document.querySelector('.modal-back, .adm-user-menu') && !(document.activeElement && document.activeElement.closest('#view') && document.activeElement.matches('input, textarea, select'))
       && !String(window.getSelection ? window.getSelection() : '') && NX7.writes.open === 0;
+    ADM.quiet = quiet;
     // Live Dhaka clock. v8.26.8 the same Arena Chrono as the public site header (owner): it is in the page itself
     // (index.html) and its script loads early, so it shows at once; here only the saved colour and Reduce animations apply.
     { const ck = $('#liveClock n7-arena-clock'); if (ck) { ck.setAttribute('accent', NX7.clockColor()); ck.toggleAttribute('reduced-motion', document.documentElement.dataset.motion === 'reduced'); } }

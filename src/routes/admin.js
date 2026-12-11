@@ -569,6 +569,7 @@ router.post('/holidays', P('pricing.edit'), (req, res) => {
   if (!time.isValidDate(date) || !name) fail(400, 'validation', 'Enter a date and a name.');
   db.get().prepare('INSERT INTO holidays(date, name_en, name_bn, kind) VALUES (?, ?, ?, ?) ON CONFLICT(date) DO UPDATE SET name_en = excluded.name_en, name_bn = excluded.name_bn, kind = excluded.kind').run(date, name, str(req.body?.name_bn, 80) || null, kind);
   audit.log(actor(req), 'holiday.set', 'holiday', date, null, { name }, null, req.ip);
+  require('../slotRev').bump(); // v8.28 a closed day shows on every open page within seconds
   res.json({ ok: true });
 });
 
@@ -577,6 +578,7 @@ router.delete('/holidays/:date', P('pricing.edit'), (req, res) => {
   if (!h) fail(404, 'not_found', 'Holiday not found.');
   db.get().prepare('DELETE FROM holidays WHERE date = ?').run(h.date);
   audit.log(actor(req), 'holiday.delete', 'holiday', h.date, h, null, null, req.ip);
+  require('../slotRev').bump();
   res.json({ ok: true });
 });
 

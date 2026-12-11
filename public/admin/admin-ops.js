@@ -348,6 +348,23 @@
         $('#quote').innerHTML = q.price_set ? `${q.segments.map((s) => `<div class="sum-row"><span>${A.label(s.label)} ${h(s.from)}–${h(s.to)}</span><span class="num">${money(s.amount)}</span></div>`).join('')}${(q.discount_lines || []).map((l) => `<div class="sum-row" style="color:var(--ok)"><span>${h(l.name)}</span><span>−${money(l.amount)}</span></div>`).join('')}${q.coupon_error ? `<p class="small" style="color:var(--bad)">${h(q.coupon_error)}</p>` : ''}<div class="sum-row total"><span>Total</span><b>${money(q.total)}</b></div><div class="sum-row"><span>Advance</span><span>${money(q.advance)}</span></div>` : '<p class="note warn">Price not set for this facility.</p>';
       } catch (e) { $('#quote').innerHTML = `<p class="note bad">${h(e.message)}</p>`; }
     }
+    // v8.28 the start times stay true while this form is open: any booking, cancellation or block made elsewhere
+    // (website, another staff member) updates the buttons within seconds; typing and the chosen time stay, and if the
+    // chosen time was just taken it is cleared with a message (the server's conflict check still has the last word)
+    NX7.onSlots(async () => {
+      const a = act(), dt = $('#dt').value; if (!a || !$('#slotPick .slots')) return;
+      let av; try { av = await api.get(`/api/admin/availability?activity=${a.code}&date=${dt}`); } catch { return; }
+      if (act() !== a || $('#dt').value !== dt) return; // changed meanwhile
+      st.av = av;
+      for (const s of av.slots) {
+        const b = $(`#slotPick .slot[data-m="${s.minute}"]`); if (!b) continue;
+        const open = s.state === 'open';
+        b.className = `slot ${open ? '' : s.state}${st.minute === s.minute && open ? ' sel' : ''}`; b.disabled = !open;
+        b.querySelector('small').textContent = open ? (s.price != null ? money(s.price) : 'no price') : A.label(s.state);
+      }
+      if (st.minute != null && !av.slots.some((s) => s.minute === st.minute && s.state === 'open')) { st.minute = null; toast('That start time was just taken — pick another.', 'warn'); }
+      quote();
+    });
     ['#ac', '#dt'].forEach((s) => $(s).addEventListener('change', slots)); ['#qt', '#cp', '#un'].forEach((s) => $(s).addEventListener('change', quote)); // v8.26.2 the court's own rate
     slots();
     NX7.bindForm($('#nb'), async (f) => {

@@ -72,6 +72,7 @@ function reserve({ kind, bookingId = null, activity = null, startAt, endAt, unit
     VALUES (?, ?, ?, ?, ?, 'active', ?, ?, ?)`).run(kind, bookingId, activity, startAt, endAt, note, createdBy, t).lastInsertRowid;
   const ins = d.prepare('INSERT INTO reservation_units(reservation_id, unit_id, start_at, end_at, quantity, active) VALUES (?, ?, ?, ?, ?, 1)');
   for (const u of units) ins.run(rid, u.unit_id, startAt, endAt, u.quantity);
+  require('./slotRev').bump(); // v8.28 open pages re-read the slots within seconds
   return Number(rid);
 }
 
@@ -79,6 +80,7 @@ function release(reservationId) {
   const d = db.get();
   d.prepare(`UPDATE reservations SET status = 'released', released_at = ? WHERE id = ? AND status = 'active'`).run(db.now(), reservationId);
   d.prepare('UPDATE reservation_units SET active = 0 WHERE reservation_id = ?').run(reservationId);
+  require('./slotRev').bump();
 }
 
 function activeReservationForBooking(bookingId) {

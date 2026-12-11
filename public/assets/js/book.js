@@ -444,12 +444,20 @@
     if (dr && dr.y) NX7.restoreScroll(dr.y);
   }
   // v8.26 back from another browser tab / app: free times and prices are checked again (the choice and typing stay)
-  NX7.page.bus('resume', async () => {
+  // v8.28 the same re-check runs whenever any slot changes on the server (an admin booking, a cancellation, a block):
+  // the free times update within seconds, the customer's choice and typing stay, and a time just taken is offered nearby
+  const recheck = async () => {
     if (!st.act || !st.date || busy) return;
-    let av; try { av = await api.get(`/api/public/availability?activity=${st.act.code}&date=${st.date}`); } catch { return; }
+    const a0 = st.act.code, d0 = st.date;
+    let av; try { av = await api.get(`/api/public/availability?activity=${a0}&date=${d0}`); } catch { return; }
+    if (busy || !st.act || st.act.code !== a0 || st.date !== d0) return; // the customer moved on meanwhile
     st.av = av;
     const was = st.minute;
     if (was != null && !rangeOpen(was, st.dur)) { st.minute = null; st.quote = null; paintSlots(); summary(); nearby(was); return; }
-    paintSlots(); if (was != null) requote();
-  });
+    const fm = document.activeElement?.closest?.('#slots [data-m]')?.dataset.m; // keyboard focus stays on the same time
+    paintSlots(); if (fm != null) $(`#slots [data-m="${fm}"]`)?.focus({ preventScroll: true });
+    if (was != null) requote();
+  };
+  NX7.page.bus('resume', recheck);
+  NX7.onSlots(recheck);
 })();

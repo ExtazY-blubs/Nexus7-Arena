@@ -183,6 +183,14 @@ router.get('/public/board', (req, res) => {
     events: db.get().prepare(`SELECT date, name_en, name_bn, kind FROM holidays WHERE date = ? UNION SELECT * FROM (SELECT date, name_en, name_bn, kind FROM holidays WHERE date >= ? ORDER BY date LIMIT 10) ORDER BY date`).all(date, time.businessDate()) });
 });
 
+// v8.28 "Did any slot change?" — a few bytes, asked every few seconds by open availability / booking / admin pages,
+// which re-read the slots only when the value moved. Lapsed holds are released here too, so an unpaid hold frees up
+// on every open page within seconds instead of waiting for someone to load the board.
+router.get('/public/slots-rev', (req, res) => {
+  bookings.expireStale();
+  res.json({ rev: require('../slotRev').get() });
+});
+
 // First open slot from now, for the facility cards.
 router.get('/public/next-free', (req, res) => {
   const a = activeActivity(req.query.activity);

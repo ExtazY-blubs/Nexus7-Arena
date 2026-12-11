@@ -643,6 +643,28 @@
     if (retry) $('button', el).addEventListener('click', retry);
   }
   /** load(el, fn): shows skeleton, runs fn, shows error with retry on failure. */
+  // v8.28 Live slots: while a page that shows slots is open and visible, ask the server every 4 s whether ANY slot changed
+  // (GET /api/public/slots-rev, a few bytes). Only when it moved does the page re-read its slots — so an admin / walk-in
+  // booking, a cancellation, an expired hold or a maintenance block shows on every open screen within seconds.
+  const slotSubs = new Set(); let slotRev = null, slotT = 0;
+  async function slotTick() {
+    slotT = 0;
+    if (!slotSubs.size) return;
+    if (document.visibilityState === 'visible') {
+      try {
+        const r = await fetch('/api/public/slots-rev', { cache: 'no-store', credentials: 'same-origin' });
+        if (r.ok) { const { rev } = await r.json(); const was = slotRev; slotRev = rev; if (was !== null && rev !== was) [...slotSubs].forEach((f) => { try { f(); } catch { /* one page's refresh never stops the others */ } }); }
+      } catch { /* offline: try again on the next tick */ }
+    }
+    if (slotSubs.size && !slotT) slotT = setTimeout(slotTick, slotGap());
+  }
+  // every 4 s while someone is using the page; every 15 s once it has been left untouched for 90 s (a screen left open on
+  // a counter or a phone on the table), so an idle tab costs a quarter of the requests; nothing while the tab is hidden
+  let slotActive = Date.now();
+  ['pointerdown', 'keydown', 'touchstart', 'wheel', 'scroll'].forEach((ev) => addEventListener(ev, () => { slotActive = Date.now(); }, { passive: true, capture: true }));
+  const slotGap = () => (Date.now() - slotActive < 90000 ? 4000 : 15000);
+  /** Run fn whenever any slot changes on the server (until the page is left). */
+  function onSlots(fn) { slotSubs.add(fn); life.onLeave(() => slotSubs.delete(fn)); slotActive = Date.now(); if (!slotT) slotT = setTimeout(slotTick, slotRev === null ? 300 : 4000); }
   async function load(el, fn, { skel = skeleton(3) } = {}) {
     el.innerHTML = skel;
     try { await fn(); } catch (e) { if (e.status === 401 && e.code !== 'guest_verify') return; errorState(el, e, () => load(el, fn, { skel })); }
@@ -2497,7 +2519,7 @@
 
   window.NX7 = {
     venueAddress, mapButtons, mapEmbed, venue: V,
-    page: life, go, logout, pageKey, view, keepInputs, writes, scrollTo: (y) => router.scrollNow(y), restoreScroll: (y) => router.restore(y), preload: (href) => router.preload(href, 'high'), stale: (sc) => life.stale(sc), HANG,
+    onSlots, page: life, go, logout, pageKey, view, keepInputs, writes, scrollTo: (y) => router.scrollNow(y), restoreScroll: (y) => router.restore(y), preload: (href) => router.preload(href, 'high'), stale: (sc) => life.stale(sc), HANG,
     bus: NX7Bus, realtime, pushNotif, rulesHtml, showRules, attachPwToggles, productArt, facCard, facSizes, settingsNow: () => settings || {}, regReason, t, lang, h, $, $$, qs, api, info: () => life.guard(info()), me: () => me, whoami: () => life.guard(whoami()), money, num, digits, pick, fmtTime, fmtDate, fmtYmd, fmtDay, dayParts, dayLabel, fmtMinute, fmtDateTime, ago, toEpoch,
     priceUnit, rateText, fromText, advanceText, areaKind, productPrice, safeNext, loginHref, photoInfo,
     svg, actIcon, art, emptyArt, picture, hasPhoto, toast, modal, confirmBox, askReason, showErr, formData, bindForm, skeleton, emptyState, errorState, load,

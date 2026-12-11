@@ -208,6 +208,7 @@ function transition(bookingId, to, { actor, reason = null, ip = null, staffId = 
         hold_expires_at = CASE WHEN ? IN ('approved','on_hold') THEN NULL ELSE hold_expires_at END
       WHERE id = ?`).run(to, reason, t, to, staffId, to, t, to, b.id);
     let nb = byId(b.id);
+    require('./slotRev').bump(); // v8.28 held / booked / free changed for this slot
     audit.log(actor, `booking.${to}`, 'booking', b.id, { booking_status: b.booking_status }, { booking_status: to }, reason, ip);
     if (to === 'approved') vouchers.issueForBooking(nb, actor);
     if (RELEASING.has(to)) { vouchers.cancelForBooking(b.id, actor); nb = recalcPayment(b.id); } // v8.25 closed: collectible due 0

@@ -156,7 +156,7 @@
     refreshing = refresh; keepY = window.scrollY;
     const my = ++seq, date0 = date;
     NX7.load($('#board'), async () => {
-      let d; try { d = await api.get('/api/public/board?date=' + date0); } catch (e) { if (my !== seq) return; throw e; }
+      let d; try { d = await api.get('/api/public/board?date=' + date0); } catch (e) { if (my !== seq || (refresh && $('#board .card'))) return; throw e; } // a background refresh that fails keeps the board
       if (my !== seq || d.date !== date0) return;
       const date = date0; const dl = NX7.dayLabel(date, today);
       $('#events').innerHTML = d.events.filter((e) => e.date === date).map((e) => `<p class="note ${e.kind === 'closed' ? 'bad' : 'warn'}" style="margin-top:12px">${svg('flag')} ${h(pick(e, 'name'))} — ${h(t('day_kind_' + e.kind))}</p>`).join('');
@@ -177,10 +177,11 @@
       if (refreshing) window.scrollTo(0, keepY); // a refresh keeps the place and the open sports
       else if (focus) $('#f-' + focus)?.scrollIntoView({ behavior: NX7.reducedMotion() ? 'auto' : 'smooth', block: 'start' });
       refreshing = false;
-    });
+    }, refresh && $('#board .card') ? { skel: $('#board').innerHTML } : undefined); // v8.28 a refresh keeps the board on screen (no flash)
   }
   paintDays(); load();
   NX7.page.every(() => { if (document.visibilityState === 'visible') load(true); }, 60000);
   NX7.page.bus('resume', () => load(true)); // v8.26 back from another browser tab: the latest free / held / booked state
+  NX7.onSlots(() => load(true)); // v8.28 any booking, cancellation or block anywhere: this board within seconds
   $('#expandAll')?.addEventListener('click', () => { const all = $$('#board details.av-slots'); const open = !all.every((d) => d.open); all.forEach((d) => { d.open = open; }); });
 })();
