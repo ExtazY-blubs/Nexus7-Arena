@@ -65,7 +65,7 @@ try { ({ chromium } = require('playwright')); } catch { console.error('Playwrigh
 
   function watch(page, where) {
     const own = (u) => u.startsWith(base);
-    page.on('console', (m) => { if (m.type() === 'error' && !(/status of 404/.test(m.text()) && /this-page-does-not-exist|signed-out/.test(where()))) problems.push(`[console] ${where()}: ${m.text()}`); });
+    page.on('console', (m) => { if (m.type() === 'error' && !(/status of 404/.test(m.text()) && /this-page-does-not-exist|signed-out|code=nope/.test(where()))) problems.push(`[console] ${where()}: ${m.text()}`); });
     page.on('pageerror', (e) => problems.push(`[pageerror] ${where()}: ${e.message}`));
     page.on('requestfailed', (q) => { const f = q.failure()?.errorText || ''; if (own(q.url()) && !/ERR_ABORTED/.test(f)) problems.push(`[requestfailed] ${where()}: ${q.url()} ${f}`); });
     page.on('response', (res) => {
@@ -74,6 +74,7 @@ try { ({ chromium } = require('playwright')); } catch { console.error('Playwrigh
       // Expected answers: logged-out "me" probes and deliberate 404 page.
       if (/\/api\/(auth\/me|admin\/auth\/me|guest\/)/.test(u) && res.status() === 401) return;
       if (/\/this-page-does-not-exist/.test(u)) return;
+      if (/\/api\/public\/tournaments\/nope$/.test(u) && res.status() === 404) return; // v8.28.1 a made-up tournament code: 404 on purpose
       // A booking/voucher looked up while signed out answers 404 on purpose (no probing other people's records).
       if (/\/api\/(bookings|vouchers)\//.test(u) && res.status() === 404 && /signed-out/.test(where())) return;
       problems.push(`[http ${res.status()}] ${where()}: ${u}`);
@@ -115,7 +116,7 @@ try { ({ chromium } = require('playwright')); } catch { console.error('Playwrigh
   }
 
   const publicRoutes = ['/', '/facilities.html', ...acts.map((a) => `/facility.html?code=${a}`), '/availability.html', '/book.html', ...acts.map((a) => `/book.html?activity=${a}`),
-    `/booking.html?ref=${ref}`, '/track.html', '/login.html', '/login.html#register', '/login.html#forgot', '/login.html#guest', '/shop.html', '/tournaments.html', `/tournament.html?code=${tour}`,
+    `/booking.html?ref=${ref}`, '/track.html', '/login.html', '/login.html#register', '/login.html#forgot', '/login.html#guest', '/shop.html', '/tournaments.html', `/tournament.html?code=${tour}`, '/tournament.html', '/tournament.html?code=nope', '/facility.html', '/voucher.html', '/series.html', // v8.28.1 cut-off links: a clear message, no crash
     '/community.html', '/messages.html', '/about.html', '/offline.html', '/styleguide', '/this-page-does-not-exist', '/sport/football', `/voucher.html?ref=${ref}`];
   const accountRoutes = ['#/', '#/bookings', '#/bookings?tab=pending', '#/bookings?tab=history', '#/recurring', '#/recurring/new', '#/payments', '#/vouchers', '#/notifications', '#/player', '#/community', '#/tournaments', '#/loyalty', '#/settings', '#/profile'];
 

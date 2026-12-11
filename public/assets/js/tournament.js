@@ -11,7 +11,8 @@
   main.innerHTML = `<header class="page-hero has-photo" aria-busy="true"><div class="bg"></div><div class="wrap"><div class="skel" style="height:22px;width:40%"></div><div class="skel" style="height:44px;width:70%;margin-top:16px"></div></div></header>${NX7.skeleton(2)}`;
   const r = await NX7.shell({ active: '/tournaments.html' });
   let tr, methods = [];
-  try { tr = (await api.get('/api/public/tournaments/' + encodeURIComponent(code))).tournament; } catch (e) {
+  // v8.28.1 no code in the address (an old or cut-off link): "not found" instead of a broken page
+  try { tr = code ? (await api.get('/api/public/tournaments/' + encodeURIComponent(code))).tournament : null; if (!tr) throw new Error(t('tournament_not_found')); } catch (e) {
     main.innerHTML = `<div class="wrap band">${emptyState({ icon: 'trophy', title: t('not_found'), text: e.message, action: `<a class="btn btn-primary" href="/tournaments.html">${h(t('nav_tournaments'))}</a>` })}</div>`; return;
   }
   document.title = `${pick(tr, 'name')} · ${r.info.settings.business_name}`;
