@@ -237,7 +237,7 @@ router.patch('/discounts/:id', P('discounts.manage'), (req, res) => {
   if (!old) fail(404, 'not_found', 'Discount not found.');
   const v = discountInput({ ...old, ...req.body });
   db.get().prepare(`UPDATE discounts SET name=@name, kind=@kind, value_type=@value_type, value=@value, activity=@activity, customer_id=@customer_id, tournament_id=@tournament_id, min_amount=@min_amount,
-    max_discount=@max_discount, valid_from=@valid_from, valid_to=@valid_to, active=@active, show_public=@show_public, is_sample=0, updated_at=@t WHERE id=@id`).run({ ...v, t: db.now(), id: old.id });
+    max_discount=@max_discount, valid_from=@valid_from, valid_to=@valid_to, active=@active, is_sample=0, updated_at=@t WHERE id=@id`).run({ ...v, t: db.now(), id: old.id }); // v8.28.2 show_public is a coupon column, not a discount one
   audit.log(actor(req), 'discount.update', 'discount', old.id, old, v, null, req.ip);
   res.json({ ok: true });
 });
@@ -265,7 +265,7 @@ router.patch('/coupons/:id', P('discounts.manage'), (req, res) => {
   if (!old) fail(404, 'not_found', 'Coupon not found.');
   const v = couponInput({ ...old, ...req.body });
   db.get().prepare(`UPDATE coupons SET code=@code, description=@description, value_type=@value_type, value=@value, activity=@activity, min_amount=@min_amount, max_discount=@max_discount, max_uses=@max_uses,
-    per_customer_limit=@per_customer_limit, valid_from=@valid_from, valid_to=@valid_to, active=@active, is_sample=0, updated_at=@t WHERE id=@id`).run({ ...v, t: db.now(), id: old.id });
+    per_customer_limit=@per_customer_limit, valid_from=@valid_from, valid_to=@valid_to, active=@active, show_public=@show_public, is_sample=0, updated_at=@t WHERE id=@id`).run({ ...v, t: db.now(), id: old.id }); // v8.28.2 the Offers switch is saved
   audit.log(actor(req), 'coupon.update', 'coupon', old.id, old, v, null, req.ip);
   res.json({ ok: true });
 });

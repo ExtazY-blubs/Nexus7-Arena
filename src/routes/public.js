@@ -205,6 +205,7 @@ router.get('/public/next-free', (req, res) => {
 });
 
 router.post('/public/quote', (req, res) => {
+  req.body = req.body && typeof req.body === 'object' ? req.body : {}; // v8.28.2 no JSON body: "choose a facility", not a crash
   const a = activeActivity(req.body.activity);
   const iv = bookings.resolveInterval(a, req.body, { isStaff: false });
   const quantity = Math.max(1, int(req.body.quantity) || 1);

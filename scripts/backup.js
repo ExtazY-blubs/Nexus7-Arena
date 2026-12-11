@@ -18,6 +18,8 @@ function run({ dbPath = config.dbPath, dir = config.backupDir, keep = config.bac
   if (!fs.existsSync(dbPath)) throw new Error(`Database not found: ${dbPath}`);
   fs.mkdirSync(dir, { recursive: true });
   const target = path.join(dir, `nexus7-${stamp()}.db`);
+  // v8.28.2 a second backup in the same second (double click, or the nightly run at that moment): that one is it
+  if (fs.existsSync(target)) return target;
   const src = new Database(dbPath, { readonly: true, fileMustExist: true });
   try {
     // VACUUM INTO writes a compact, consistent single-file copy (no -wal needed).
