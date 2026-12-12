@@ -99,7 +99,10 @@ const BEACON = 'https://static.cloudflareinsights.com/beacon.min.js';
       const x = bookings.create({ activity: 'badminton', date, start_minute: minute, duration_minutes: 60, unit_code: 'badminton_court_1' }, { customerId: cust.id, source: 'online', actor: { type: 'customer', id: cust.id }, isSample: true });
       return d.prepare('SELECT * FROM bookings WHERE reference = ?').get((x.booking || x).reference);
     };
-    const date = time.addDays(time.businessDate(), 6); // the venue's business day, as the app counts it
+    // the venue's business day, as the app counts it; a weekday (Fri/Sat are one weekend price all day, so the
+    // 'cheaper hour' move below needs Sun-Thu — v8.28.3: the test failed whenever +6 days landed on a weekend)
+    let date = time.addDays(time.businessDate(), 6);
+    while ([5, 6].includes(new Date(date + 'T00:00:00Z').getUTCDay())) date = time.addDays(date, 1);
     const full = make(date, 20 * 60), part = make(date, 8 * 60);
     const steps = [await sp(`/api/admin/bookings/${full.id}/payments`, { method: 'cash', amount: full.total_amount }), await sp(`/api/admin/bookings/${full.id}/status`, { to: 'approved' }),
       await sp(`/api/admin/bookings/${part.id}/payments`, { method: 'cash', amount: part.advance_amount }), await sp(`/api/admin/bookings/${part.id}/status`, { to: 'approved' })];

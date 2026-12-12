@@ -191,6 +191,9 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   for (const [theme, lang] of [['light', 'en'], ['dark', 'en'], ['dark', 'bn']]) {
     p = await open(devices['Pixel 7'], { theme, lang });
     await p.goto(base + '/availability.html'); await board(p);
+    // v8.28.3 every day word fits its button ("Tomorrow" was cut to "TOMORRO" in English)
+    const cut = await p.$$eval('#days .day small', (xs) => xs.filter((x) => x.scrollWidth > x.closest('.day').clientWidth).map((x) => x.textContent.trim()));
+    ok(!cut.length, `phone ${theme}/${lang}: every day word fits its button ${cut.length ? '— cut: ' + cut.join(', ') : ''}`);
     await openCal(p);
     const sh = await p.evaluate(() => { const b0 = document.querySelector('.cal-back'), r = document.querySelector('.cal-panel').getBoundingClientRect(); return { sheet: b0.classList.contains('sheet'), bottom: Math.round(innerHeight - r.bottom), w: Math.round(r.width), vw: innerWidth, cell: Math.round(document.querySelector('.cal-d').getBoundingClientRect().height) }; });
     ok(sh.sheet && sh.bottom <= 1 && sh.w >= sh.vw - 1 && sh.cell >= 44, `phone ${theme}/${lang}: bottom sheet, full width, day cells ${sh.cell}px tall`);
