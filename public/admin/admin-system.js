@@ -390,6 +390,7 @@
       `<div class="split"><div class="card pad-sm">${A.table([['File', (b) => `<code class="k">${h(b.file)}</code>`], ['Created', (b) => A.dt(b.created_at)], ['Size', (b) => `${(b.size / 1024 / 1024).toFixed(2)} MB`], ['', (b) => `<a class="btn btn-sm btn-glass" href="/api/admin/backups/${h(b.file)}">${svg('download')} Download</a>`, { cls: 'actions' }]], d.backups, { empty: A.empty('download', 'No backups yet') })}</div>
       <div class="card stack"><h3>How to restore</h3><p class="muted">Restoring replaces all data, so it is done on the computer running the server, not from the browser:</p><ol class="small"><li>Stop the server (close the window or press Ctrl+C).</li><li>Run <code class="k">npm run restore -- backups/&lt;file&gt;.db</code> (the current database is kept as a copy).</li><li>Start the server again (<code class="k">npm start</code>).</li></ol><p class="small muted">Folder: <code class="k">${h(d.dir)}</code>. Copy backups to another drive or cloud storage regularly.</p></div></div>`;
     $('#mk').addEventListener('click', () => A.act$(() => api.post('/api/admin/backups'), 'Backup written'));
+    await driveCard(v);
     updatesCard(v);
     if (['super_admin', 'admin'].includes(A.me.role)) {
       $('#runCheck').insertAdjacentHTML('afterend', ` <a class="btn btn-glass btn-sm" href="/api/admin/export/database" download>${svg('download')} Export database (JSON)</a>`);
@@ -401,6 +402,81 @@
     }
     $('#runCheck').addEventListener('click', (e) => { e.currentTarget.classList.add('is-loading'); A.act$(() => api.post('/api/admin/system/nightly-check'), 'Check finished'); });
   } });
+
+  // v8.29 Google Drive: automatic daily off-site backup, and restore on a new host (src/driveBackup.js)
+  async function driveCard(v) {
+    let d;
+    try { d = await api.get('/api/admin/backups/drive'); } catch { return; }
+    const kb = (n) => (n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round((n || 0) / 1024))} KB`);
+    const last = d.last;
+    const state = !d.connected ? A.badge('not_configured', 'Not connected') : !d.enabled ? A.badge('pending', 'Paused') : last && !last.ok ? A.badge('rejected', 'Last backup failed') : last ? A.badge('verified', 'On — backing up daily') : A.badge('pending', 'Connected — first backup soon');
+    const steps = `<ol class="small stack-sm" style="margin:0;padding-left:18px">
+      <li>Open <b>console.cloud.google.com</b> with the Google account that should keep the backups → create a project (any name) → <b>APIs &amp; Services → Library</b> → turn on <b>Google Drive API</b>.</li>
+      <li><b>OAuth consent screen</b>: type External, app name "Nexus7 Arena", your e-mail; add yourself as a test user (or press Publish app). Then <b>Credentials → Create credentials → OAuth client ID</b> → Web application → under <b>Authorized JavaScript origins</b> add <code class="k">${h(location.origin)}</code> (after moving to a new host, add the new address too). Paste the Client ID and Client secret below.</li>
+      <li>Press <b>Connect Google Drive</b> and allow access. The app can only see the files it creates itself, nothing else in that Drive.</li></ol>`;
+    v.insertAdjacentHTML('beforeend', `<section class="card stack" id="gdrive" style="margin-top:16px" aria-labelledby="gdH">
+      <div class="row between"><h2 id="gdH" style="margin:0;font-size:var(--fs-h3);display:flex;align-items:center;gap:8px">${svg('download')} Google Drive backup</h2>${state}</div>
+      <p class="small muted" style="margin:0">Every day after ${h(d.run_at)} a full copy of the database goes to the folder <b>Nexus7 Arena backups</b> in your Google Drive (the newest ${h(d.keep)} are kept), and payment screenshots, chat files and uploaded photos are copied to its <b>files</b> folder. When you move to a new host, install Nexus7 there, connect the same Google account and press <b>Restore</b>: all bookings, customers, payments, staff and settings come back.</p>
+      ${d.connected ? `<dl class="kv small"><dt>Google account</dt><dd>${h(d.email || '—')}</dd>
+        <dt>Last backup</dt><dd>${last ? `${A.dt(last.at)} · ${last.ok ? `${kb(last.bytes)}, ${h(last.rows)} rows · files: ${h(last.files)} (${h(last.uploaded)} new, ${h(last.deleted)} removed)${last.pending ? ` · ${h(last.pending)} more files follow in the next minutes` : ''}` : `<span style="color:var(--bad)">${h(last.error)}</span> — tried again every 30 minutes`}` : 'Not yet'}</dd>
+        <dt>Last successful</dt><dd>${d.last_ok_at ? A.dt(d.last_ok_at) : '—'}</dd></dl>
+        <div class="row" style="gap:8px"><button class="btn btn-primary btn-sm" type="button" id="gdRun">${svg('upload')} Back up to Drive now</button>
+          <button class="btn btn-glass btn-sm" type="button" id="gdPause">${d.enabled ? 'Pause daily backup' : 'Turn daily backup on'}</button>
+          ${A.me.role === 'super_admin' ? `<button class="btn btn-glass btn-sm" type="button" id="gdRestore">${svg('refresh')} Restore from Drive</button>` : ''}
+          <button class="btn btn-glass btn-sm" type="button" id="gdOff">Disconnect</button></div>`
+      : `${steps}<form class="stack-sm" id="gdSetup" novalidate autocomplete="off">
+          <div class="field"><label for="gdId">Client ID</label><input class="input" id="gdId" name="client_id" value="${h(d.client_id)}" placeholder="…apps.googleusercontent.com" spellcheck="false"></div>
+          <div class="field"><label for="gdSec">Client secret ${d.client_secret_set ? '<span class="small muted">(saved — leave empty to keep it)</span>' : ''}</label><input class="input" id="gdSec" name="client_secret" type="password" autocomplete="new-password" spellcheck="false"></div>
+          <div class="row" style="gap:8px"><button class="btn btn-glass btn-sm" type="submit">Save</button><button class="btn btn-primary btn-sm" type="button" id="gdConnect" ${d.client_id_set && d.client_secret_set ? '' : 'disabled'}>${svg('key')} Connect Google Drive</button></div>
+          <p class="form-err" hidden></p></form>`}
+      <p class="small muted" style="margin:0">Not on the admin screen? On a PC host the newest backup can also be restored offline: download it from Drive and run <code class="k">node scripts/restore-backup.js &lt;file&gt;.json.gz</code> (server stopped).</p></section>`);
+    const busy = (b, on) => { if (b) { b.disabled = on; b.classList.toggle('is-loading', on); } };
+    $('#gdSetup')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      try { await api.post('/api/admin/backups/drive/setup', { client_id: $('#gdId').value.trim(), client_secret: $('#gdSec').value.trim() }); toast('Saved'); A.reload(); }
+      catch (err) { const p = $('#gdSetup .form-err'); p.textContent = err.message; p.hidden = false; }
+    });
+    $('#gdConnect')?.addEventListener('click', async (e) => {
+      const b = e.currentTarget; busy(b, true);
+      const start = () => {
+        const client = google.accounts.oauth2.initCodeClient({ client_id: d.client_id, scope: d.scope, ux_mode: 'popup',
+          callback: async (r) => {
+            if (!r || !r.code) { busy(b, false); toast(r && r.error ? 'Google: ' + r.error : 'Cancelled', 'err'); return; }
+            try { await api.post('/api/admin/backups/drive/connect', { code: r.code }); toast('Google Drive connected — the first backup starts within a minute'); A.reload(); }
+            catch (err) { busy(b, false); toast(err.message, 'err'); }
+          },
+          error_callback: (er) => { busy(b, false); toast(er && er.type === 'popup_closed' ? 'The Google window was closed' : 'Google sign-in could not open (allow pop-ups for this site)', 'err'); } });
+        client.requestCode();
+      };
+      if (window.google && google.accounts && google.accounts.oauth2) return start();
+      const sc = document.createElement('script'); sc.src = 'https://accounts.google.com/gsi/client'; sc.async = true; sc.onload = start;
+      sc.onerror = () => { busy(b, false); toast('Could not load Google sign-in. Check the internet connection.', 'err'); };
+      document.head.appendChild(sc);
+    });
+    $('#gdRun')?.addEventListener('click', async (e) => { busy(e.currentTarget, true); await A.act$(() => api.post('/api/admin/backups/drive/run', {}), 'Backed up to Google Drive'); });
+    $('#gdPause')?.addEventListener('click', () => A.act$(() => api.patch('/api/admin/backups/drive', { enabled: !d.enabled }), d.enabled ? 'Daily backup paused' : 'Daily backup on'));
+    $('#gdOff')?.addEventListener('click', async () => {
+      if (!(await NX7.confirmBox('Disconnect Google Drive?', 'Daily backups stop. The backups already in Drive stay there.', 'Disconnect', 'btn-danger'))) return;
+      A.act$(() => api.post('/api/admin/backups/drive/disconnect', {}), 'Disconnected');
+    });
+    $('#gdRestore')?.addEventListener('click', async () => {
+      if (!d.can_restore) { NX7.modal({ title: 'Restore on the new host', body: '<p>This site runs on Cloudflare and its data is already here. Restoring is for a new host: install Nexus7 there, sign in as Super Admin, connect the same Google account on this page and press Restore.</p>', actions: [{ label: 'OK', value: null }] }); return; }
+      let list;
+      try { list = await api.get('/api/admin/backups/drive/list'); } catch (err) { toast(err.message, 'err'); return; }
+      if (!list.backups.length) { toast('No backups in Google Drive yet', 'err'); return; }
+      NX7.modal({ title: 'Restore from Google Drive', wide: true,
+        body: `<p class="small">The chosen backup replaces <b>all</b> data on this installation. The current database is kept as a file in data/backups first. Everyone signs in again afterwards.</p>
+          <div class="field"><label for="gdPick">Backup</label><select class="input" id="gdPick">${list.backups.map((x) => `<option value="${h(x.id)}">${h(x.name.replace(/^nexus7-database-(\d{4})(\d\d)(\d\d)-(\d\d)(\d\d)\d\d\.json\.gz$/, (m0, y, mo, dd, hh, mi) => `${dd}/${mo}/${y.slice(2)} ${hh}:${mi}`))} · ${kb(x.size)}${x.rows ? ` · ${h(x.rows)} rows` : ''}${x.app ? ` · v${h(x.app)}` : ''}</option>`).join('')}</select></div>
+          ${list.fresh ? '' : `<div class="field"><label for="gdConf">This installation already has real customers, bookings or payments. Type <b>REPLACE ALL DATA</b> to continue</label><input class="input" id="gdConf" autocomplete="off" spellcheck="false"></div>`}`,
+        actions: [{ label: 'Cancel', value: null }, { label: 'Restore', cls: 'btn-danger', handler: async (m) => {
+          try {
+            const out = await api.post('/api/admin/backups/drive/restore', { file_id: $('#gdPick', m).value, confirm: list.fresh ? '' : ($('#gdConf', m).value || '').trim() });
+            toast(`Restored ${out.rows} rows and ${out.files} files. Please sign in again.`);
+            setTimeout(() => location.reload(), 1500);
+          } catch (err) { toast(err.message, 'err'); return false; }
+        } }] });
+    });
+  }
 
   // ---- SMS inbox & auto-match (step 9)
   A.page('sms', { title: 'SMS inbox', perm: 'sms.view', async render(v, p, q) {

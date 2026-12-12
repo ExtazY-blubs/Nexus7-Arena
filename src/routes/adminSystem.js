@@ -558,6 +558,33 @@ router.post('/backups', P('backup.manage'), (req, res) => {
   audit.log(actor(req), 'backup.create', 'backup', path.basename(f), null, null, null, req.ip);
   res.status(201).json({ file: path.basename(f), backups: backupFiles() });
 });
+// v8.29 Google Drive backup (src/driveBackup.js). Secrets are written here and never read back.
+const drive = () => require('../driveBackup');
+const superRestore = (req) => { if (req.staff.role !== 'super_admin') fail(403, 'forbidden', 'Only the Super Admin can restore a backup.'); };
+router.get('/backups/drive', P('backup.manage'), (req, res) => res.json(drive().status()));
+router.post('/backups/drive/setup', P('backup.manage'), (req, res) => {
+  const b = req.body || {};
+  drive().setClient({ client_id: b.client_id, client_secret: b.client_secret }, req.staff.id);
+  audit.log(actor(req), 'backup.drive_setup', 'system', 'gdrive', null, { client_id: drive().status().client_id, secret_changed: !!String(b.client_secret || '').trim() }, null, req.ip);
+  res.json(drive().status());
+});
+router.post('/backups/drive/connect', P('backup.manage'), asyncH(async (req, res) => res.json(await drive().connect((req.body || {}).code, { staff: req.staff, ip: req.ip }))));
+router.post('/backups/drive/disconnect', P('backup.manage'), asyncH(async (req, res) => res.json(await drive().disconnect({ staff: req.staff, ip: req.ip }))));
+router.patch('/backups/drive', P('backup.manage'), (req, res) => {
+  const b = req.body || {};
+  res.json(drive().setOptions({ enabled: typeof b.enabled === 'boolean' ? b.enabled : undefined, keep: b.keep }, req.staff.id));
+});
+router.post('/backups/drive/run', P('backup.manage'), asyncH(async (req, res) => {
+  const last = await drive().backupNow({ reason: 'manual', staff: req.staff, ip: req.ip });
+  res.status(201).json({ last, status: drive().status() });
+}));
+router.get('/backups/drive/list', P('backup.manage'), asyncH(async (req, res) => { superRestore(req); res.json({ backups: await drive().listBackups(), fresh: drive().isFresh() }); }));
+router.post('/backups/drive/restore', P('backup.manage'), asyncH(async (req, res) => {
+  superRestore(req);
+  const b = req.body || {};
+  const out = await drive().restoreFromDrive(str(b.file_id, 200), { confirm: String(b.confirm || ''), staff: req.staff, ip: req.ip });
+  res.json(out); // the sessions table was not restored: every one signs in again (the next request answers 401)
+}));
 // Exports (Super Admin): database as JSON (secrets removed) and the full source code as one Markdown file.
 const superOnly = (req) => { if (!['super_admin', 'admin'].includes(req.staff.role)) fail(403, 'forbidden', 'Only the Super Admin or Admin can export.'); };
 router.get('/export/database', P('backup.manage'), (req, res) => {

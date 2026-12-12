@@ -57,7 +57,8 @@ export class NexusDB extends DurableObject {
   webSocketError(ws) { realtime.closed(ws); }
 
   async alarm() {
-    try { runMaintenance(); } finally { await this.ctx.storage.setAlarm(Date.now() + 60_000); }
+    await this.ctx.storage.setAlarm(Date.now() + 60_000);
+    try { await runMaintenance(); } catch (e) { console.error('maintenance', e && e.message); }
   }
 }
 

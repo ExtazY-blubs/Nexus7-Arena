@@ -86,11 +86,12 @@ function createApp() {
 let lastPoints = 0;
 /** Housekeeping of server.js (runMaintenance every minute, points expiry every 6 h) — run by the Durable Object alarm. */
 function runMaintenance(now = Date.now()) {
-  server.runMaintenance();
+  const drive = server.runMaintenance();
   if (now - lastPoints >= 6 * 3600e3) {
     lastPoints = now;
     try { require('../../src/discounts').expirePoints(); } catch (e) { console.error('points expiry failed', e); }
   }
+  return drive; // the alarm waits for a Google Drive backup run so the Worker is not stopped half-way
 }
 
 module.exports = { createApp, runMaintenance };

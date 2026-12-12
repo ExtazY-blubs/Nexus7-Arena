@@ -170,6 +170,7 @@ with a process manager (`pm2 start server.js --name nexus7`) behind Nginx/Caddy 
 - Restore: stop the server, then `npm run restore -- backups/nexus7-YYYYMMDD-HHMMSS.db`, then `npm start`.
 - Also copy `public/brand/` and `public/images/uploads/` (your logo and photos) and keep `.env` safe — it holds the session secret.
 - Keep one copy off the PC (USB drive or cloud folder).
+- **Automatic copy to Google Drive (v8.29)** — every day, database + payment screenshots + photos, on Cloudflare and on a PC; and a one-click restore on a new host. Setup and moving guide: [BACKUP-GOOGLE-DRIVE.md](BACKUP-GOOGLE-DRIVE.md).
 
 ## 8. Change the logo, colours and photos (no code)
 
